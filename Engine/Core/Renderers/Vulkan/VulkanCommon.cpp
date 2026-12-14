@@ -164,7 +164,28 @@ VulkanImageResource VulkanCreateImage(VkPhysicalDevice physicalDevice, VkDevice 
     {
         VulkanMemoryTag tag((usage & (VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT))
             ? "images: render targets" : (usage & VK_IMAGE_USAGE_STORAGE_BIT) ? "images: storage" : "images: textures");
-        VkCheck(vkAllocateMemory(device, &allocation, nullptr, &result.memory), "vkAllocateMemory(image)");
+        VkResult allocated = vkAllocateMemory(device, &allocation, nullptr, &result.memory);
+        // Video memory full: system memory where the image may live there (slower to sample,
+        // but the frame goes on; Vulkan does not page video memory out as WDDM does for DX12).
+        if (allocated == VK_ERROR_OUT_OF_DEVICE_MEMORY)
+        {
+            VkPhysicalDeviceMemoryProperties properties{};
+            vkGetPhysicalDeviceMemoryProperties(physicalDevice, &properties);
+            for (uint32_t i = 0; i < properties.memoryTypeCount; ++i)
+            {
+                const VkMemoryPropertyFlags flags = properties.memoryTypes[i].propertyFlags;
+                if (!(requirements.memoryTypeBits & (1u << i)) || (flags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT))
+                    continue;
+                allocation.memoryTypeIndex = i;
+                allocated = vkAllocateMemory(device, &allocation, nullptr, &result.memory);
+                static std::atomic<bool> reported{false};
+                if (allocated == VK_SUCCESS && !reported.exchange(true))
+                    std::fprintf(stderr, "[Vulkan] video memory full: images in system memory (memory type %u)\n", i);
+                break;
+            }
+        }
+        if (allocated != VK_SUCCESS) vkDestroyImage(device, result.image, nullptr);
+        VkCheck(allocated, "vkAllocateMemory(image)");
     }
     if (g_realAllocate && requirements.size >= (VkDeviceSize(32) << 20))
         std::fprintf(stderr, "[VulkanMemory] image %ux%u, %u layers, %u mips, format %d, usage 0x%x: %.1f MB\n",

@@ -9,6 +9,7 @@
 #include "Core/Rendering/Lod/DetailBudget.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Serialization/PrefabLod.h"
+#include "Core/Components/Mesh/Impostor.h"
 
 #include <chrono>
 #include <cstdio>
@@ -247,32 +248,12 @@ std::vector<TerrainObjectLayer::Placement> BuildFarBlockPlacements(const BlockSo
     return result;
 }
 
-// The impostor prefab of a far asset ("Dir/Tree.prefab#lodN" ->
-// "Dir/Impostors/Tree.prefab"), or empty when it has none. Cached; the
-// lookup runs only when a far block installs.
+// The impostor prefab of a far asset: what its prefab's Impostor component
+// (on the prefab root) baked, or empty when it has none
+// (Impostor::PlacementImpostor; cached by file time).
 std::string FarImpostorAsset(const std::string& asset)
 {
-    static std::mutex mutex;
-    static std::map<std::string, std::string> cache;
-    {
-        std::lock_guard lock(mutex);
-        if (const auto found = cache.find(asset); found != cache.end()) return found->second;
-    }
-    std::string impostor;
-    if (Engine::Serialization::PrefabLod::IsPrefab(asset))
-    {
-        const auto base = Engine::Serialization::PrefabLod::Split(asset).base;
-        const auto slash = base.find_last_of("/\\");
-        const std::string candidate = slash == std::string::npos
-            ? "Impostors/" + base
-            : base.substr(0, slash + 1) + "Impostors/" + base.substr(slash + 1);
-        std::error_code error;
-        if (std::filesystem::exists(Engine::Components::Mesh::ResolveFilePath(candidate), error))
-            impostor = candidate;
-    }
-    std::lock_guard lock(mutex);
-    cache[asset] = impostor;
-    return impostor;
+    return Engine::Components::Impostor::PlacementImpostor(asset);
 }
 }
 
@@ -1165,6 +1146,18 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
                 });
             m_farObjectJobs.push_back(std::move(job));
         }
+    }
+    // ENGINE_FAR_OBJECT_LOG=1: the cells still being computed (a job that never returns holds
+    // the far objects unsettled), every 300 frames.
+    static const bool pendingLog = std::getenv("ENGINE_FAR_OBJECT_LOG") != nullptr;
+    if (pendingLog && !m_farObjectPending.empty() && scene->GetFrameIndex() % 300 == 0)
+    {
+        std::string line;
+        for (const Cell cell : m_farObjectPending)
+            line += " " + std::to_string(cell.first) + "," + std::to_string(cell.second);
+        std::printf("[FarObjects] f%llu %zu job(s), %zu queued, computing:%s\n",
+            static_cast<unsigned long long>(scene->GetFrameIndex()), m_farObjectJobs.size(),
+            m_farObjectQueue.size() - std::min(m_farObjectQueueNext, m_farObjectQueue.size()), line.c_str());
     }
 
     // A loaded cell takes over from the far block only once its own object

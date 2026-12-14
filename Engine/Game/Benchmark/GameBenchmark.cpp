@@ -305,6 +305,17 @@ void GameBenchmark::Flag(uint64_t frame)
     std::cout << "[flag] flicker flagged at measured frame " << frame << std::endl;
 }
 
+// A benchmark tour stop begins on this measured frame (frame records carry
+// its index as tour_stop; this names it).
+void GameBenchmark::TourStop(uint64_t frame, int index, const std::string& name)
+{
+    std::string escaped;
+    for (const char c : name) { if (c == '"' || c == '\\') escaped += '\\'; escaped += c; }
+    m_log << "{\"type\":\"tour_stop\",\"frame\":" << frame << ",\"index\":" << index
+          << ",\"name\":\"" << escaped << "\"}\n";
+    m_log.flush();
+}
+
 void GameBenchmark::Record(uint64_t frame, const GameBenchmarkFrameSample& s)
 {
     const auto& r = s.scene.render;
@@ -342,10 +353,16 @@ void GameBenchmark::Record(uint64_t frame, const GameBenchmarkFrameSample& s)
         << ",\"render_scale\":" << s.renderScale
         << ",\"frame_interval_ms\":" << s.intervalMs
         << ",\"render_mode\":" << s.renderMode
+        << ",\"tour_stop\":" << s.tourStop
         << ",\"simulation_update_ms\":" << s.updateMs
         << ",\"scene_prepare_ms\":" << s.prepareMs
         << ",\"prepare_assets_ms\":" << p.assetPublicationMs
         << ",\"prepare_commit_ms\":" << p.objectCommitMs
+        << ",\"prepare_content_geometry_ms\":" << p.contentGeometryMs
+        << ",\"prepare_building_interiors_ms\":" << p.buildingInteriorsMs
+        << ",\"prepare_far_buildings_ms\":" << p.farBuildingsMs
+        << ",\"prepare_road_kits_ms\":" << p.roadKitsMs
+        << ",\"prepare_scene_commit_ms\":" << p.sceneCommitMs
         << ",\"prepare_prefabs_ms\":" << p.prefabInstancesMs
         << ",\"prepare_prefab_signature_ms\":" << p.prefabSignatureMs
         << ",\"prepare_prefab_source_probe_ms\":" << p.prefabSourceProbeMs

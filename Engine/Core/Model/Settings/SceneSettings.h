@@ -391,6 +391,11 @@ struct SceneSettings
     // means its collider and state arrive a few frames on. Spawning on the build budget
     // was ~0.5 s of the Midtown walk in 2-5 ms frames (2026-12-08).
     float doorSpawnBudgetMs = 1.f;
+    // Road kits (street furniture along roads) draw as shared parts in Edit mode too, as while
+    // playing: one object per distinct part for the whole scene instead of one per part per kit.
+    // A city's 4,483 kits were 245,795 mesh objects in the editor (~0.7 s frames, 2026-12-11).
+    // Clicking a piece of street furniture then selects its shared part, not the kit.
+    bool editorSharedRoadKits = true;
     // Instanced LOD cross-fades (trees, shrubs, rocks) last about this long
     // whatever the camera's speed: the dissolve band either side of a switch
     // distance widens with the camera's (smoothed) speed, up to 12 % of
@@ -411,7 +416,8 @@ struct SceneSettings
     // On Play (editor and game), the player and cameras (components that
     // opt in: WaitsForWorld) wait until the world has loaded: every component ready for play
     // (terrain cells, their meshes and trees, far objects) and no texture
-    // uploads for half a second. Streaming and rendering run meanwhile. Once
+    // uploads for half a second. Streaming and rendering run meanwhile; physics
+    // does not step (bodies would fall through ground not yet loaded). Once
     // released it holds no more until the next Play; 30 s at most.
     bool waitForWorldBeforePlay = true;
 };

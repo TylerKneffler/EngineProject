@@ -2,8 +2,7 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="Checkout_Double" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Grocery/Meshes/Checkout_Double_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="117.1" Mesh.gpuLod2Distance="351.3">
-        </components:Mesh>
+      <components:Mesh Mesh.file="Assets/Apocalypse/Interiors/Grocery/Meshes/Checkout_Double_Body_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="117.1" Mesh.gpuLod2Distance="351.3" />
       <components:Material Material.materialAsset="Engine/Core/Assets/Apocalypse/Interiors/Grocery/Materials/Checkout_Double.material" />
       <components:PrimitiveObjectCollider PrimitiveObjectCollider.collisionEnabled="true" PrimitiveObjectCollider.shape="Box" PrimitiveObjectCollider.bendGrass="false">
         <PrimitiveObjectCollider.center _arrayEncoding="spaceSeparatedNumbers">0.001682 0.8021 2.343</PrimitiveObjectCollider.center>

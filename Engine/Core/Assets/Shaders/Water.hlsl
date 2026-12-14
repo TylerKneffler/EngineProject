@@ -127,7 +127,12 @@ float4 PSMain(
     const float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
     float3 reflected = reflect(-view, waveNormal);
     reflected.y = abs(reflected.y);
+#ifdef WATER_REFLECTED_COLOR
+    // Covered water (CoveredWater.hlsl) reflects its enclosure, not the sky.
+    const float3 sky = WATER_REFLECTED_COLOR(reflected);
+#else
     const float3 sky = WaterSkyColor(reflected);
+#endif
 
     const float3 color = surface.rgb + sky * (fresnel * 1.6);
     // Steep views show the lake bed through the material's alpha; grazing

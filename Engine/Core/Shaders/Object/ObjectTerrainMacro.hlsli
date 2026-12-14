@@ -277,39 +277,16 @@ float TerrainGorePaint(float2 p, float2 meet, float2 a, float2 b, float4 gore, f
     return max(border, chevrons);
 }
 
-// Bands across the road filter by the footprint across it, bands along it
-// (dashes, crosswalk depth, stop lines) by the footprint along it.
-float TerrainTrailRoadPaint(ObjectData objectData, TerrainTrailHit hit, out float3 colour)
+// A road's paint at road-space (along, across): record, its texel; stations,
+// the junction stations' texels around it (0: none); footprint, the pixel's
+// across and along the road, metres; wearPosition, where the wear noise is
+// read. Used by the terrain (TerrainTrailRoadPaint) and by meshes with
+// Material::roadMarkings (bridge decks). The trails texture is in slot 3.
+float TerrainRoadPaintAt(uint width, uint record, float along, float across, float2 stations, float2 footprint,
+    float2 wearPosition, float share, out float3 colour)
 {
-    const float acrossFootprint = hit.spread.x, alongFootprint = hit.spread.y;
+    const float acrossFootprint = footprint.x, alongFootprint = footprint.y;
     colour = float3(0.62, 0.62, 0.6);
-    [branch] if (hit.segmentTexel == 0u || hit.share <= 0.0) return 0.0;
-    const uint width = objectData.terrainTrailKeys.w;
-    const float4 extra = TerrainTrailTexel(hit.segmentTexel + 3u, width);
-    const uint record = uint(extra.y);
-    [branch] if (record == 0u) return 0.0;
-    const float4 ends = TerrainTrailTexel(hit.segmentTexel, width);
-    // A gore fill (core -1, its road's record): the triangle meet (a), b, c.
-    [branch] if (TerrainTrailTexel(hit.segmentTexel + 1u, width).x < 0.0)
-    {
-        const float2 c = float2(TerrainTrailTexel(hit.segmentTexel + 2u, width).w, extra.x);
-        const float4 g0 = TerrainTrailTexel(record, width);
-        const float4 gore = TerrainTrailTexel(record + 7u, width);
-        float gorePaint = TerrainGorePaint(hit.position, ends.xy, ends.zw, c, gore, max(acrossFootprint, alongFootprint));
-        [branch] if (g0.z > 0.0 && gorePaint > 0.0)
-        {
-            const float worn = CanopyValueNoise(hit.position * 1.3) * 0.6 + CanopyValueNoise(hit.position * 5.1 + 17.3) * 0.4;
-            gorePaint *= smoothstep(g0.z - 0.1, g0.z + 0.1, worn);
-        }
-        return gorePaint * hit.share;
-    }
-    const float2 ab = ends.zw - ends.xy;
-    const float segmentLength = max(length(ab), 1e-5);
-    const float2 direction = ab / segmentLength;
-    const float2 offset = hit.position - ends.xy;
-    const float along = extra.x + clamp(dot(offset, direction), 0.0, segmentLength);
-    const float across = direction.y * offset.x - direction.x * offset.y;
-
     const float4 r0 = TerrainTrailTexel(record, width);       // length, lines, wear, flags
     const float4 r1 = TerrainTrailTexel(record + 1u, width);  // half-widths, crosswalk offset, depth
     const float4 r2 = TerrainTrailTexel(record + 2u, width);  // bar width, spacing, stop gap, stop width
@@ -325,7 +302,7 @@ float TerrainTrailRoadPaint(ObjectData objectData, TerrainTrailHit hit, out floa
     float paint = 0.0, clearOfLines = 0.0;
     [unroll] for (uint k = 0u; k < 2u; ++k)
     {
-        const uint stationTexel = uint(k == 0u ? extra.z : extra.w);
+        const uint stationTexel = uint(k == 0u ? stations.x : stations.y);
         [branch] if (stationTexel == 0u) continue;
         const float4 station = TerrainTrailTexel(stationTexel, width);
         const float d = along - station.x;
@@ -410,8 +387,43 @@ float TerrainTrailRoadPaint(ObjectData objectData, TerrainTrailHit hit, out floa
     }
     [branch] if (r0.z > 0.0 && paint > 0.0)
     {
-        const float worn = CanopyValueNoise(hit.position * 1.3) * 0.6 + CanopyValueNoise(hit.position * 5.1 + 17.3) * 0.4;
+        const float worn = CanopyValueNoise(wearPosition * 1.3) * 0.6 + CanopyValueNoise(wearPosition * 5.1 + 17.3) * 0.4;
         paint *= smoothstep(r0.z - 0.1, r0.z + 0.1, worn);
     }
-    return paint * inside * hit.share;
+    return paint * inside * share;
+}
+
+// Bands across the road filter by the footprint across it, bands along it
+// (dashes, crosswalk depth, stop lines) by the footprint along it.
+float TerrainTrailRoadPaint(ObjectData objectData, TerrainTrailHit hit, out float3 colour)
+{
+    const float acrossFootprint = hit.spread.x, alongFootprint = hit.spread.y;
+    colour = float3(0.62, 0.62, 0.6);
+    [branch] if (hit.segmentTexel == 0u || hit.share <= 0.0) return 0.0;
+    const uint width = objectData.terrainTrailKeys.w;
+    const float4 extra = TerrainTrailTexel(hit.segmentTexel + 3u, width);
+    const uint record = uint(extra.y);
+    [branch] if (record == 0u) return 0.0;
+    const float4 ends = TerrainTrailTexel(hit.segmentTexel, width);
+    // A gore fill (core -1, its road's record): the triangle meet (a), b, c.
+    [branch] if (TerrainTrailTexel(hit.segmentTexel + 1u, width).x < 0.0)
+    {
+        const float2 c = float2(TerrainTrailTexel(hit.segmentTexel + 2u, width).w, extra.x);
+        const float4 g0 = TerrainTrailTexel(record, width);
+        const float4 gore = TerrainTrailTexel(record + 7u, width);
+        float gorePaint = TerrainGorePaint(hit.position, ends.xy, ends.zw, c, gore, max(acrossFootprint, alongFootprint));
+        [branch] if (g0.z > 0.0 && gorePaint > 0.0)
+        {
+            const float worn = CanopyValueNoise(hit.position * 1.3) * 0.6 + CanopyValueNoise(hit.position * 5.1 + 17.3) * 0.4;
+            gorePaint *= smoothstep(g0.z - 0.1, g0.z + 0.1, worn);
+        }
+        return gorePaint * hit.share;
+    }
+    const float2 ab = ends.zw - ends.xy;
+    const float segmentLength = max(length(ab), 1e-5);
+    const float2 direction = ab / segmentLength;
+    const float2 offset = hit.position - ends.xy;
+    const float along = extra.x + clamp(dot(offset, direction), 0.0, segmentLength);
+    const float across = direction.y * offset.x - direction.x * offset.y;
+    return TerrainRoadPaintAt(width, record, along, across, extra.zw, hit.spread, hit.position, hit.share, colour);
 }

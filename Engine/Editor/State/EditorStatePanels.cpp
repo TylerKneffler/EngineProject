@@ -1,3 +1,4 @@
+#include "Engine/Editor/Startup/EditorStartupSettings.h"
 #include "Core/Inspection/ComponentInspector.h"
 #include "Core/Rendering/RenderSystem.h"
 #include "Core/Rendering/SceneRenderer.h"
@@ -134,12 +135,12 @@ void EditorState::InitializePanels()
         m_projectSettings = m_preferences->GetSettings();
         Engine::Graphics::SetGpuWorkloadCounters(m_projectSettings.editorCountGpuWorkload);
         Engine::Rendering::DetailBudget::Get().Configure(
-            m_projectSettings.layers, m_projectSettings.detailBudget);
+            m_projectSettings.layers, EffectiveDetailBudget(m_projectSettings));
         Engine::Rendering::MaterialCachePolicy::Get().SetProjectSettings(
             m_projectSettings.materialCache);
         Engine::Rendering::RenderingEffects::Get().Configure(
             m_projectSettings.renderingEffects);
-        Engine::Model::ApplyGraphicsProfile(m_projectSettings.graphicsProfile);
+        Engine::Model::ApplyGraphicsProfile(EffectiveGraphicsProfile(m_projectSettings));
         if (m_primaryAssets)
             m_primaryAssets->SetCodeEditor(m_projectSettings.codeEditor);
         if (m_scene)

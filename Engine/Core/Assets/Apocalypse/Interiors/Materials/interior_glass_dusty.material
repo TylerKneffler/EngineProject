@@ -14,5 +14,11 @@
     "baseColorAlpha": 0.35,
     "alphaMode": "Blend",
     "useVertexColors": false,
-    "reflectionStrength": 0.5
+    "environmentDiffuseStrength": 0.22,
+    "ambientColor": [
+        0.0,
+        0.0,
+        0.0
+    ],
+    "reflectionStrength": 0.15
 }

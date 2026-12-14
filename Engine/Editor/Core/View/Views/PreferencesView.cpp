@@ -1575,6 +1575,16 @@ void PreferencesView::DrawEffectsSection(IEditorUi& ui)
     ui.Tooltip("Higher is smoother and steadier; lower reacts faster to motion with less trailing.");
     if (ui.SliderFloat("TAA Sharpening", &aa.taaSharpen, 0.f, 1.f)) changed();
     ui.Tooltip("Restores the detail TAA softens, most visible while the camera moves. 0 is off.");
+    if (ui.SliderFloat("TAA History Weight (Still)", &aa.taaStillFeedback, .75f, .98f)) changed();
+    ui.Tooltip("History kept by pixels that do not move. Higher steadies thin detail on a still camera; "
+        "moving pixels use the weights above.");
+    if (ui.SliderFloat("TAA Still Clamp Floor", &aa.taaStillFloor, 0.f, .5f)) changed();
+    ui.Tooltip("Smallest change a still pixel keeps its history through, as a share of its brightness: thin "
+        "detail on a flat background (a tower's edge on the sky) stops blinking. Too high softens animated things "
+        "seen from a still camera. 0 is off.");
+    if (ui.SliderFloat("TAA Still Clamp", &aa.taaStillClip, 1.f, 8.f)) changed();
+    ui.Tooltip("How much history a still pixel keeps against this frame. Higher stops thin detail (window "
+        "frames, sills, leaves) blinking on a still camera; too high lets animated things trail. 1.25 is the old behaviour.");
     if (ui.Checkbox("TAA Fast Settle", &aa.taaFastSettle)) changed();
     ui.Tooltip("Pixels that just came into view (the leading edge of a turn) settle in a few frames "
         "instead of about ten, and their first frame is softened so dithered fades and jagged edges do not show.");
@@ -1854,6 +1864,24 @@ void PreferencesView::DrawLayersSection(IEditorUi& ui)
     else
         snprintf(status, sizeof(status), "Live: off, every texture stays fully resident");
     ui.DisabledLabel(status);
+
+    ui.Separator();
+    ui.Label("Geometry Memory Budget");
+    ui.DisabledLabel("While video memory is short, content streamed in by distance (the far");
+    ui.DisabledLabel("building shells) draws less far out, and takes its reach back once");
+    ui.DisabledLabel("memory frees up. Off keeps every distance as set.");
+    if (ui.Checkbox("Enable Geometry Memory Budget", &budget.geometryBudgetEnabled))
+        NotifyChanged();
+    const auto headroom = Engine::Rendering::DetailBudget::Get().GetVideoMemoryHeadroomStatus();
+    if (!budget.geometryBudgetEnabled)
+        snprintf(status, sizeof(status), "Live: off");
+    else if (headroom.sampled)
+        snprintf(status, sizeof(status), "Live: %.0f MiB headroom (VRAM %.0f / %.0f MiB, %.0f MiB reserve)",
+            headroom.headroomBytes / 1048576.0, headroom.vramUsageBytes / 1048576.0,
+            headroom.vramBudgetBytes / 1048576.0, headroom.reserveBytes / 1048576.0);
+    else
+        snprintf(status, sizeof(status), "Live: video memory not sampled yet");
+    ui.DisabledLabel(status);
 }
 
 void PreferencesView::DrawAspectRatioSection(IEditorUi& ui)
@@ -2072,6 +2100,9 @@ bool PreferencesView::SaveSettings()
                     effectsNode.append_attribute("TaaMotionFeedback").set_value(aa.taaMotionFeedback);
                     effectsNode.append_attribute("TaaSharpen").set_value(aa.taaSharpen);
                     effectsNode.append_attribute("TaaFastSettle").set_value(aa.taaFastSettle);
+                    effectsNode.append_attribute("TaaStillClip").set_value(aa.taaStillClip);
+                    effectsNode.append_attribute("TaaStillFeedback").set_value(aa.taaStillFeedback);
+                    effectsNode.append_attribute("TaaStillFloor").set_value(aa.taaStillFloor);
                     effectsNode.append_attribute("GrassMinimumWidth").set_value(aa.grassMinimumWidth);
                     effectsNode.append_attribute("GrassMinimumPixels").set_value(aa.grassMinimumPixels);
                     effectsNode.append_attribute("Bloom").set_value(post.bloom);
@@ -2203,6 +2234,8 @@ bool PreferencesView::SaveSettings()
                     m_settings.detailBudget.textureBudgetMiB);
                 budgetNode.append_attribute("ExtendedTextureBudget").set_value(
                     m_settings.detailBudget.extendedTextureBudget);
+                budgetNode.append_attribute("GeometryMemoryBudgetEnabled").set_value(
+                    m_settings.detailBudget.geometryBudgetEnabled);
 
                 if (auto oldProfiles = prop.child("VideoProfiles"))
                     prop.remove_child(oldProfiles);

@@ -1,0 +1,234 @@
+<?xml version='1.0' encoding='utf-8'?>
+<Scene xmlns:components="urn:engine-components" version="1">
+  <settings skyboxEnabled="true" toneMapping="1" showGrid="false" />
+  <objects>
+    <item name="Camera" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">60 60 -120</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Camera Camera.active="true" Camera.useTransformRotation="false" Camera.fov="60" Camera.near="0.1" Camera.far="6000">
+          <Camera.target _arrayEncoding="spaceSeparatedNumbers">0 60 243.154</Camera.target>
+        </components:Camera>
+      </components>
+      <children />
+    </item>
+    <item name="Sun" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">1 1 -1</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0.75 0.6 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Light Light.lightType="1" Light.intensity="2.2" Light.castsShadows="true" />
+      </components>
+      <children />
+    </item>
+    <item name="Water (placeholder)" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 -0.5 243.154</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">900 1 1653.24</Transform.scale>
+      </transform>
+      <components>
+        <components:Mesh Mesh.file="Assets/Mesh/diagnostic_cube.obj" />
+        <components:Material Material.materialAsset="Engine/Core/Assets/City/Manhattan/Materials/curb_concrete.material" />
+      </components>
+      <children />
+    </item>
+    <item name="Deck (placeholder)" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 35.6712 243.154</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">25.908 1.2 1133.24</Transform.scale>
+      </transform>
+      <components>
+        <components:Mesh Mesh.file="Assets/Mesh/diagnostic_cube.obj" />
+        <components:Material Material.materialAsset="Engine/Core/Assets/City/Manhattan/Materials/curb_concrete.material" />
+      </components>
+      <children />
+    </item>
+    <item name="Brooklyn tower (placeholder)" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 42.1386 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">42.672 84.2772 17.9832</Transform.scale>
+      </transform>
+      <components>
+        <components:Mesh Mesh.file="Assets/Mesh/diagnostic_cube.obj" />
+        <components:Material Material.materialAsset="Engine/Core/Assets/City/Manhattan/Materials/curb_concrete.material" />
+      </components>
+      <children />
+    </item>
+    <item name="Manhattan tower (placeholder)" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 42.1386 486.308</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">42.672 84.2772 17.9832</Transform.scale>
+      </transform>
+      <components>
+        <components:Mesh Mesh.file="Assets/Mesh/diagnostic_cube.obj" />
+        <components:Material Material.materialAsset="Engine/Core/Assets/City/Manhattan/Materials/curb_concrete.material" />
+      </components>
+      <children />
+    </item>
+    <item name="Brooklyn anchorage (placeholder)" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 19.05 -303.464</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">38.4048 38.1 39.3192</Transform.scale>
+      </transform>
+      <components>
+        <components:Mesh Mesh.file="Assets/Mesh/diagnostic_cube.obj" />
+        <components:Material Material.materialAsset="Engine/Core/Assets/City/Manhattan/Materials/curb_concrete.material" />
+      </components>
+      <children />
+    </item>
+    <item name="Manhattan anchorage (placeholder)" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 19.05 789.772</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">38.4048 38.1 39.3192</Transform.scale>
+      </transform>
+      <components>
+        <components:Mesh Mesh.file="Assets/Mesh/diagnostic_cube.obj" />
+        <components:Material Material.materialAsset="Engine/Core/Assets/City/Manhattan/Materials/curb_concrete.material" />
+      </components>
+      <children />
+    </item>
+    <item name="Main span cable 1" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-11.6 81.6864 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:BridgeCable BridgeCable.span="486.308" BridgeCable.rise="0" BridgeCable.sag="42.4152" BridgeCable.diameter="0.40005" BridgeCable.deckHeight="45.4152" BridgeCable.deckRise="0" BridgeCable.suspenderSpacing="2.286" BridgeCable.suspenderDiameter="0.06" BridgeCable.suspenderClearance="0.5" BridgeCable.startStays="24" BridgeCable.endStays="24" BridgeCable.stayReach="120" BridgeCable.stayOffset="8.9916" BridgeCable.stayDiameter="0.05" BridgeCable.handropes="true" BridgeCable.handropeHeight="1" BridgeCable.handropeSpread="0.45" BridgeCable.handropeDiameter="0.03" BridgeCable.stanchionSpacing="9" BridgeCable.step="2" BridgeCable.sides="12" BridgeCable.colliders="true" BridgeCable.cableMaterial="Engine/Core/Assets/Roads/Materials/cable_paint.material" BridgeCable.riggingMaterial="Engine/Core/Assets/Roads/Materials/cable_paint.material" />
+      </components>
+      <children />
+    </item>
+    <item name="Brooklyn side span cable 1" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-11.6 38.1 -283.464</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:BridgeCable BridgeCable.span="283.464" BridgeCable.rise="43.5864" BridgeCable.sag="9" BridgeCable.diameter="0.40005" BridgeCable.deckHeight="1.8288" BridgeCable.deckRise="0" BridgeCable.suspenderSpacing="2.286" BridgeCable.suspenderDiameter="0.06" BridgeCable.suspenderClearance="0.5" BridgeCable.startStays="0" BridgeCable.endStays="24" BridgeCable.stayReach="120" BridgeCable.stayOffset="8.9916" BridgeCable.stayDiameter="0.05" BridgeCable.handropes="true" BridgeCable.handropeHeight="1" BridgeCable.handropeSpread="0.45" BridgeCable.handropeDiameter="0.03" BridgeCable.stanchionSpacing="9" BridgeCable.step="2" BridgeCable.sides="12" BridgeCable.colliders="true" BridgeCable.cableMaterial="Engine/Core/Assets/Roads/Materials/cable_paint.material" BridgeCable.riggingMaterial="Engine/Core/Assets/Roads/Materials/cable_paint.material" />
+      </components>
+      <children />
+    </item>
+    <item name="Manhattan side span cable 1" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-11.6 81.6864 486.308</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:BridgeCable BridgeCable.span="283.464" BridgeCable.rise="-43.5864" BridgeCable.sag="9" BridgeCable.diameter="0.40005" BridgeCable.deckHeight="45.4152" BridgeCable.deckRise="0" BridgeCable.suspenderSpacing="2.286" BridgeCable.suspenderDiameter="0.06" BridgeCable.suspenderClearance="0.5" BridgeCable.startStays="24" BridgeCable.endStays="0" BridgeCable.stayReach="120" BridgeCable.stayOffset="8.9916" BridgeCable.stayDiameter="0.05" BridgeCable.handropes="true" BridgeCable.handropeHeight="1" BridgeCable.handropeSpread="0.45" BridgeCable.handropeDiameter="0.03" BridgeCable.stanchionSpacing="9" BridgeCable.step="2" BridgeCable.sides="12" BridgeCable.colliders="true" BridgeCable.cableMaterial="Engine/Core/Assets/Roads/Materials/cable_paint.material" BridgeCable.riggingMaterial="Engine/Core/Assets/Roads/Materials/cable_paint.material" />
+      </components>
+      <children />
+    </item>
+    <item name="Main span cable 2" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-3.4 81.6864 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:BridgeCable BridgeCable.span="486.308" BridgeCable.rise="0" BridgeCable.sag="42.4152" BridgeCable.diameter="0.40005" BridgeCable.deckHeight="45.4152" BridgeCable.deckRise="0" BridgeCable.suspenderSpacing="2.286" BridgeCable.suspenderDiameter="0.06" BridgeCable.suspenderClearance="0.5" BridgeCable.startStays="24" BridgeCable.endStays="24" BridgeCable.stayReach="120" BridgeCable.stayOffset="8.9916" BridgeCable.stayDiameter="0.05" BridgeCable.handropes="true" BridgeCable.handropeHeight="1" BridgeCable.handropeSpread="0.45" BridgeCable.handropeDiameter="0.03" BridgeCable.stanchionSpacing="9" BridgeCable.step="2" BridgeCable.sides="12" BridgeCable.colliders="true" BridgeCable.cableMaterial="Engine/Core/Assets/Roads/Materials/cable_paint.material" BridgeCable.riggingMaterial="Engine/Core/Assets/Roads/Materials/cable_paint.material" />
+      </components>
+      <children />
+    </item>
+    <item name="Brooklyn side span cable 2" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-3.4 38.1 -283.464</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:BridgeCable BridgeCable.span="283.464" BridgeCable.rise="43.5864" BridgeCable.sag="9" BridgeCable.diameter="0.40005" BridgeCable.deckHeight="1.8288" BridgeCable.deckRise="0" BridgeCable.suspenderSpacing="2.286" BridgeCable.suspenderDiameter="0.06" BridgeCable.suspenderClearance="0.5" BridgeCable.startStays="0" BridgeCable.endStays="24" BridgeCable.stayReach="120" BridgeCable.stayOffset="8.9916" BridgeCable.stayDiameter="0.05" BridgeCable.handropes="true" BridgeCable.handropeHeight="1" BridgeCable.handropeSpread="0.45" BridgeCable.handropeDiameter="0.03" BridgeCable.stanchionSpacing="9" BridgeCable.step="2" BridgeCable.sides="12" BridgeCable.colliders="true" BridgeCable.cableMaterial="Engine/Core/Assets/Roads/Materials/cable_paint.material" BridgeCable.riggingMaterial="Engine/Core/Assets/Roads/Materials/cable_paint.material" />
+      </components>
+      <children />
+    </item>
+    <item name="Manhattan side span cable 2" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-3.4 81.6864 486.308</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:BridgeCable BridgeCable.span="283.464" BridgeCable.rise="-43.5864" BridgeCable.sag="9" BridgeCable.diameter="0.40005" BridgeCable.deckHeight="45.4152" BridgeCable.deckRise="0" BridgeCable.suspenderSpacing="2.286" BridgeCable.suspenderDiameter="0.06" BridgeCable.suspenderClearance="0.5" BridgeCable.startStays="24" BridgeCable.endStays="0" BridgeCable.stayReach="120" BridgeCable.stayOffset="8.9916" BridgeCable.stayDiameter="0.05" BridgeCable.handropes="true" BridgeCable.handropeHeight="1" BridgeCable.handropeSpread="0.45" BridgeCable.handropeDiameter="0.03" BridgeCable.stanchionSpacing="9" BridgeCable.step="2" BridgeCable.sides="12" BridgeCable.colliders="true" BridgeCable.cableMaterial="Engine/Core/Assets/Roads/Materials/cable_paint.material" BridgeCable.riggingMaterial="Engine/Core/Assets/Roads/Materials/cable_paint.material" />
+      </components>
+      <children />
+    </item>
+    <item name="Main span cable 3" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">3.4 81.6864 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:BridgeCable BridgeCable.span="486.308" BridgeCable.rise="0" BridgeCable.sag="42.4152" BridgeCable.diameter="0.40005" BridgeCable.deckHeight="45.4152" BridgeCable.deckRise="0" BridgeCable.suspenderSpacing="2.286" BridgeCable.suspenderDiameter="0.06" BridgeCable.suspenderClearance="0.5" BridgeCable.startStays="24" BridgeCable.endStays="24" BridgeCable.stayReach="120" BridgeCable.stayOffset="8.9916" BridgeCable.stayDiameter="0.05" BridgeCable.handropes="true" BridgeCable.handropeHeight="1" BridgeCable.handropeSpread="0.45" BridgeCable.handropeDiameter="0.03" BridgeCable.stanchionSpacing="9" BridgeCable.step="2" BridgeCable.sides="12" BridgeCable.colliders="true" BridgeCable.cableMaterial="Engine/Core/Assets/Roads/Materials/cable_paint.material" BridgeCable.riggingMaterial="Engine/Core/Assets/Roads/Materials/cable_paint.material" />
+      </components>
+      <children />
+    </item>
+    <item name="Brooklyn side span cable 3" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">3.4 38.1 -283.464</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:BridgeCable BridgeCable.span="283.464" BridgeCable.rise="43.5864" BridgeCable.sag="9" BridgeCable.diameter="0.40005" BridgeCable.deckHeight="1.8288" BridgeCable.deckRise="0" BridgeCable.suspenderSpacing="2.286" BridgeCable.suspenderDiameter="0.06" BridgeCable.suspenderClearance="0.5" BridgeCable.startStays="0" BridgeCable.endStays="24" BridgeCable.stayReach="120" BridgeCable.stayOffset="8.9916" BridgeCable.stayDiameter="0.05" BridgeCable.handropes="true" BridgeCable.handropeHeight="1" BridgeCable.handropeSpread="0.45" BridgeCable.handropeDiameter="0.03" BridgeCable.stanchionSpacing="9" BridgeCable.step="2" BridgeCable.sides="12" BridgeCable.colliders="true" BridgeCable.cableMaterial="Engine/Core/Assets/Roads/Materials/cable_paint.material" BridgeCable.riggingMaterial="Engine/Core/Assets/Roads/Materials/cable_paint.material" />
+      </components>
+      <children />
+    </item>
+    <item name="Manhattan side span cable 3" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">3.4 81.6864 486.308</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:BridgeCable BridgeCable.span="283.464" BridgeCable.rise="-43.5864" BridgeCable.sag="9" BridgeCable.diameter="0.40005" BridgeCable.deckHeight="45.4152" BridgeCable.deckRise="0" BridgeCable.suspenderSpacing="2.286" BridgeCable.suspenderDiameter="0.06" BridgeCable.suspenderClearance="0.5" BridgeCable.startStays="24" BridgeCable.endStays="0" BridgeCable.stayReach="120" BridgeCable.stayOffset="8.9916" BridgeCable.stayDiameter="0.05" BridgeCable.handropes="true" BridgeCable.handropeHeight="1" BridgeCable.handropeSpread="0.45" BridgeCable.handropeDiameter="0.03" BridgeCable.stanchionSpacing="9" BridgeCable.step="2" BridgeCable.sides="12" BridgeCable.colliders="true" BridgeCable.cableMaterial="Engine/Core/Assets/Roads/Materials/cable_paint.material" BridgeCable.riggingMaterial="Engine/Core/Assets/Roads/Materials/cable_paint.material" />
+      </components>
+      <children />
+    </item>
+    <item name="Main span cable 4" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">11.6 81.6864 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:BridgeCable BridgeCable.span="486.308" BridgeCable.rise="0" BridgeCable.sag="42.4152" BridgeCable.diameter="0.40005" BridgeCable.deckHeight="45.4152" BridgeCable.deckRise="0" BridgeCable.suspenderSpacing="2.286" BridgeCable.suspenderDiameter="0.06" BridgeCable.suspenderClearance="0.5" BridgeCable.startStays="24" BridgeCable.endStays="24" BridgeCable.stayReach="120" BridgeCable.stayOffset="8.9916" BridgeCable.stayDiameter="0.05" BridgeCable.handropes="true" BridgeCable.handropeHeight="1" BridgeCable.handropeSpread="0.45" BridgeCable.handropeDiameter="0.03" BridgeCable.stanchionSpacing="9" BridgeCable.step="2" BridgeCable.sides="12" BridgeCable.colliders="true" BridgeCable.cableMaterial="Engine/Core/Assets/Roads/Materials/cable_paint.material" BridgeCable.riggingMaterial="Engine/Core/Assets/Roads/Materials/cable_paint.material" />
+      </components>
+      <children />
+    </item>
+    <item name="Brooklyn side span cable 4" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">11.6 38.1 -283.464</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:BridgeCable BridgeCable.span="283.464" BridgeCable.rise="43.5864" BridgeCable.sag="9" BridgeCable.diameter="0.40005" BridgeCable.deckHeight="1.8288" BridgeCable.deckRise="0" BridgeCable.suspenderSpacing="2.286" BridgeCable.suspenderDiameter="0.06" BridgeCable.suspenderClearance="0.5" BridgeCable.startStays="0" BridgeCable.endStays="24" BridgeCable.stayReach="120" BridgeCable.stayOffset="8.9916" BridgeCable.stayDiameter="0.05" BridgeCable.handropes="true" BridgeCable.handropeHeight="1" BridgeCable.handropeSpread="0.45" BridgeCable.handropeDiameter="0.03" BridgeCable.stanchionSpacing="9" BridgeCable.step="2" BridgeCable.sides="12" BridgeCable.colliders="true" BridgeCable.cableMaterial="Engine/Core/Assets/Roads/Materials/cable_paint.material" BridgeCable.riggingMaterial="Engine/Core/Assets/Roads/Materials/cable_paint.material" />
+      </components>
+      <children />
+    </item>
+    <item name="Manhattan side span cable 4" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">11.6 81.6864 486.308</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:BridgeCable BridgeCable.span="283.464" BridgeCable.rise="-43.5864" BridgeCable.sag="9" BridgeCable.diameter="0.40005" BridgeCable.deckHeight="45.4152" BridgeCable.deckRise="0" BridgeCable.suspenderSpacing="2.286" BridgeCable.suspenderDiameter="0.06" BridgeCable.suspenderClearance="0.5" BridgeCable.startStays="24" BridgeCable.endStays="0" BridgeCable.stayReach="120" BridgeCable.stayOffset="8.9916" BridgeCable.stayDiameter="0.05" BridgeCable.handropes="true" BridgeCable.handropeHeight="1" BridgeCable.handropeSpread="0.45" BridgeCable.handropeDiameter="0.03" BridgeCable.stanchionSpacing="9" BridgeCable.step="2" BridgeCable.sides="12" BridgeCable.colliders="true" BridgeCable.cableMaterial="Engine/Core/Assets/Roads/Materials/cable_paint.material" BridgeCable.riggingMaterial="Engine/Core/Assets/Roads/Materials/cable_paint.material" />
+      </components>
+      <children />
+    </item>
+  </objects>
+</Scene>

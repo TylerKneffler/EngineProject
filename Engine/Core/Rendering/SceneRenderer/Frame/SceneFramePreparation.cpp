@@ -20,7 +20,16 @@
 #include "Core/Components/Terrain/Terrain.h"
 #include "Core/Components/Terrain/Objects/TerrainBatchAppearance.h"
 #include "Core/Components/Path/SplineGeometry.h"
+#include "Core/Components/Decals/Decal.h"
 #include "Core/Components/Terrain/Roads/RoadCurbs.h"
+#include "Core/Components/Terrain/Roads/BridgeCable.h"
+#include "Core/Components/Terrain/Roads/BridgePier.h"
+#include "Core/Components/Terrain/Roads/BridgeTower.h"
+#include "Core/Components/Terrain/Roads/BridgeTruss.h"
+#include "Core/Components/Terrain/Roads/RoadDecks.h"
+#include "Core/Components/Terrain/Roads/RoadTunnels.h"
+#include "Core/Components/Terrain/Roads/RoadDebugLines.h"
+#include "Core/Components/Terrain/Water/WaterBody.h"
 #include "Core/Components/Buildings/BuildingAssembly.h"
 #include "Core/Components/Buildings/BuildingFarMeshes.h"
 #include "Core/Components/Buildings/BuildingKit.h"
@@ -476,6 +485,7 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     // frames publish on their simulation commit instead of scanning twice.
     m_scene.CommitPendingObjectChanges();
     const auto afterInitialCommit=PrepareClock::now();
+    m_lastPrepareTimings.sceneCommitMs=std::chrono::duration<double,std::milli>(afterInitialCommit-afterAssetPublication).count();
     const auto prefabBudgetStart = afterInitialCommit;
     // 3 ms while any layer is still building (streaming, edits); once every
     // layer is complete only the once-a-second re-checks remain, and those
@@ -547,17 +557,55 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     const auto afterPrefabInstances=PrepareClock::now();
     m_lastPrepareTimings.prefabBudgetOverrunMs=std::max(0.0,
         std::chrono::duration<double,std::milli>(afterPrefabInstances-prefabDeadline).count());
+    const auto contentStart=PrepareClock::now();
     const auto splineGeometry=m_scene.GetComponents<SplineGeometry>();
     for (auto* geometry:splineGeometry) geometry->PrepareGeometry(m_graphicsProvider);
+    // Decals (Decal): the surfaces in each box, clipped into its runtime mesh.
+    for (auto* decal:m_scene.GetComponents<Engine::Components::Decal>()) decal->PrepareGeometry(m_graphicsProvider);
     // Road curbs (RoadCurbs): swept per loaded terrain cell.
     for (auto* curbs:m_scene.GetComponents<Engine::Components::RoadCurbs>()) curbs->PrepareGeometry(m_graphicsProvider);
+    // Bridge decks (RoadDecks): the roads' stretches off the ground.
+    for (auto* decks:m_scene.GetComponents<Engine::Components::RoadDecks>()) decks->PrepareGeometry(m_graphicsProvider);
+    for (auto* pier:m_scene.GetComponents<Engine::Components::BridgePier>()) pier->PrepareGeometry(m_graphicsProvider);
+    for (auto* cable:m_scene.GetComponents<Engine::Components::BridgeCable>()) cable->PrepareGeometry(m_graphicsProvider);
+    for (auto* tower:m_scene.GetComponents<Engine::Components::BridgeTower>()) tower->PrepareGeometry(m_graphicsProvider);
+    for (auto* truss:m_scene.GetComponents<Engine::Components::BridgeTruss>()) truss->PrepareGeometry(m_graphicsProvider);
+    // Road tunnels' liners (RoadTunnels).
+    for (auto* tunnels:m_scene.GetComponents<Engine::Components::RoadTunnels>()) tunnels->PrepareGeometry(m_graphicsProvider);
+    // Road paths as coloured ribbons (debugging, ENGINE_DEBUG_ROADS=1): one per terrain manager.
+    if (Engine::Components::RoadDebugLines::Enabled())
+        for (auto* manager:m_scene.GetComponents<Engine::Components::TerrainManager>())
+        {
+            if (!manager->Owner) continue;
+            Engine::Components::RoadDebugLines* lines = nullptr;
+            for (auto* child : manager->Owner->Children)
+                if (child && child->runtimeOnly)
+                    if ((lines = child->GetComponent<Engine::Components::RoadDebugLines>())) break;
+            if (!lines)
+            {
+                // A runtime object: never saved with the scene.
+                auto* holder = m_scene.AddObject("Road debug");
+                holder->runtimeOnly = true;
+                m_scene.SetParentLocal(holder, manager->Owner);
+                lines = holder->AddComponent<Engine::Components::RoadDebugLines>();
+            }
+            lines->PrepareGeometry(m_graphicsProvider, *manager);
+        }
+    // Water cut to the shore (WaterBody).
+    for (auto* water:m_scene.GetComponents<Engine::Components::WaterBody>()) water->PrepareGeometry(m_graphicsProvider);
     // Building versions (BuildingKit): the chosen options on each building's parts.
     for (auto* kit:m_scene.GetComponents<Engine::Components::BuildingKit>()) kit->PrepareGeometry(m_graphicsProvider);
+    const auto afterContent=PrepareClock::now();
     // Assembled buildings' interiors: built where the game camera could look in, dropped elsewhere.
     Engine::Components::BuildingAssembly::UpdateInteriors(m_scene);
     // Their ground pads (stampGround) into the terrain's stitched cuts.
     Engine::Components::BuildingAssembly::UpdateGroundStamps(m_scene);
+    const auto afterInteriors=PrepareClock::now();
     Engine::Components::BuildingFarMeshes::Update(m_scene);
+    const auto afterFarBuildings=PrepareClock::now();
+    m_lastPrepareTimings.contentGeometryMs=std::chrono::duration<double,std::milli>(afterContent-contentStart).count();
+    m_lastPrepareTimings.buildingInteriorsMs=std::chrono::duration<double,std::milli>(afterInteriors-afterContent).count();
+    m_lastPrepareTimings.farBuildingsMs=std::chrono::duration<double,std::milli>(afterFarBuildings-afterInteriors).count();
     // Road kits (street furniture along roads): rebuilt when their road or its
     // junctions change, within ~2 ms a frame (a city has thousands; the rest
     // wait for the next frame).
@@ -578,6 +626,7 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
         // check (RoadKit::Pending, ~5 % of the simulation thread, 2026-12-05).
         mix(m_scene.GetComponentRevision<Engine::Components::RoadKit>());
         mix(uint64_t(m_scene.HasStarted()));
+        mix(uint64_t(m_scene.settings.editorSharedRoadKits));   // shared parts in Edit mode (RoadKit::SharedParts)
         mix(uint64_t(uintptr_t(m_graphicsProvider)));
         for (auto* manager:m_scene.GetComponents<Engine::Components::TerrainManager>())
         {
@@ -661,8 +710,11 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     }
     const auto splineInstanceProviders=m_scene.GetComponents<SplineInstancePlacementProvider>();
     for (auto* provider:splineInstanceProviders) provider->PreparePlacements();
+    const auto beforeFinalCommit=PrepareClock::now();
+    m_lastPrepareTimings.roadKitsMs=std::chrono::duration<double,std::milli>(beforeFinalCommit-afterFarBuildings).count();
     m_scene.CommitPendingObjectChanges();
     const auto afterPrefabCommit=PrepareClock::now();
+    m_lastPrepareTimings.sceneCommitMs+=std::chrono::duration<double,std::milli>(afterPrefabCommit-beforeFinalCommit).count();
     m_scene.ProcessGraphicsPreparation(m_graphicsProvider);
     const auto afterGraphicsPreparation=PrepareClock::now();
     SelectNativeFrameBuffers();

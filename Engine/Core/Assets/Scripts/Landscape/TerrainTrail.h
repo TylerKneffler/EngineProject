@@ -79,6 +79,14 @@ protected:
     // the change signature.
     virtual void CustomizeTrail(Engine::Components::TerrainTrail&) const {}
     virtual void MixSettings(uint64_t&) const {}
+    // Whether the published trail carries its points' heights (a road with
+    // decks: TerrainTrail::heights); the spline is then simplified in 3D.
+    virtual bool KeepsHeights() const { return false; }
+    // After CustomizeTrail, with the manager: a subclass may shape the trail
+    // from the terrain (a profile road's decks and tunnels, Road), and add
+    // the terrain state that shaping reads to the change signature.
+    virtual void ClassifyTrail(Engine::Components::TerrainTrail&, Engine::Components::TerrainManager&) const {}
+    virtual void MixManagerState(uint64_t&, const Engine::Components::TerrainManager&) const {}
 
 private:
     Engine::Components::TerrainManager* ResolveManager();
@@ -90,4 +98,5 @@ private:
     Engine::Components::TerrainManager* m_watched = nullptr;
     uint64_t m_publishedSignature = 0;
     std::vector<glm::vec2> m_polyline;
+    std::vector<float> m_heights;   // per polyline point (KeepsHeights)
 };

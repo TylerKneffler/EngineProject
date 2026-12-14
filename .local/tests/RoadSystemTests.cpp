@@ -3,10 +3,18 @@
 // road space (the CPU twin of Object.hlsl TerrainTrailRoadPaint), the GPU
 // packing, and the Road script publishing through a TerrainManager.
 #include "Core/Components/Path/SplinePath.h"
+#include "Core/Components/Terrain/Roads/BridgeCable.h"
+#include "Core/Components/Terrain/Roads/BridgePier.h"
+#include "Core/Components/Terrain/Roads/BridgeTower.h"
+#include "Core/Components/Terrain/Roads/BridgeTruss.h"
 #include "Core/Components/Terrain/Roads/RoadCurbs.h"
+#include "Core/Components/Terrain/Roads/RoadDecks.h"
+#include "Core/Components/Terrain/Roads/RoadTunnels.h"
 #include "Core/Components/Terrain/Roads/RoadKit.h"
 #include "Core/Components/Terrain/Roads/RoadProfile.h"
 #include "Core/Components/Terrain/TerrainManager.h"
+#include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
+#include "Core/Components/Terrain/Water/WaterBody.h"
 #include "Core/Components/Terrain/Roads/TerrainTrails.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
@@ -17,6 +25,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <memory>
@@ -891,6 +900,129 @@ size_t CurbPointsInsideRoads(const std::vector<TrailData>& trails, const std::ve
     return inside;
 }
 
+// A busy city node (2026-12-10, from the city at (1954.2, 3435.9)): an avenue
+// (828) ends at a node where four more roads meet, one a highway; a street (9)
+// meets it 17.5 m short of the node and another (3025) leaves the node north,
+// leaving a 5.3 m sidewalk island between them. Their curbs are cut 5.3 m apart
+// on the avenue's north edge, too far for the near heal: they join along the
+// edge, so neither runs on to the avenue's centre line. A short curbed stub
+// between two highways keeps its curbs open (not folded into rings).
+void TestBusyNodeCurbs()
+{
+    std::vector<TrailData> trails;
+    trails.push_back(RoadTrail({{0.f, 0.f}, {5.28f, 3.54f}, {11.75f, 10.51f}, {14.89f, 16.03f}, {16.96f, 22.03f},
+        {21.26f, 83.59f}}, "W4.6 T3> T3> W4.6"));
+    trails.push_back(RoadTrail({{-17.48f, .02f}, {-16.56f, 83.73f}}, "W3.4 P2.40 T5< P2.40 W4.6"));
+    trails.push_back(RoadTrail({{0.f, 0.f}, {-.38f, -80.f}}, "W5.5 P2.40 T3.30< T3.30< T3.30< T3.30< T3.30< P2.40 W7.3"));
+    trails.push_back(RoadTrail({{0.f, 0.f}, {-17.48f, .02f}, {-120.f, .1f}}, "W5.7 P2.40 T3.38< T3.38< T3.38> T3.38> P2.40 W6.1"));
+    trails.push_back(RoadTrail({{0.f, 0.f}, {61.69f, 2.42f}}, "W4.6 T3> T3> W4.6"));
+    trails.push_back(RoadTrail({{0.f, 0.f}, {.53f, 31.48f}}, "W4.6 T3.05> T3.05> T3.05> T3.05> P2.40 W4.6"));
+    auto highway = std::make_shared<TerrainRoadSurface>(*trails[4].road);
+    highway->curbs = false;
+    trails[4].road = highway;
+    const auto network = TerrainTrailNetwork::Build(trails, 3.f);
+    const float avenue = network->Trails()[3].road->halfWidth0;
+    const auto lines = BuildRoadCurbLines(*network, 3.f);
+    DumpCurbCase("busy_node", trails, lines);
+    size_t openNear = 0, inside = 0;
+    for (const auto& line : lines)
+    {
+        if (!line.closed)
+            for (glm::vec2 e : {line.points.front(), line.points.back()})
+                openNear += glm::length(e - glm::vec2(-9.f, avenue + 4.f)) < 12.f;
+        for (const auto& p : line.points)
+            inside += p.x > -12.f && p.x < -6.f && p.y > .5f && p.y < avenue - .5f;
+    }
+    if (openNear || inside)
+        std::printf("  busy node: %zu open curb ends at the island, %zu curb points inside the avenue\n", openNear,
+            inside);
+    Require(openNear == 0 && inside == 0);
+
+    // The stub: a curbed street ending 5.6 m past a highway's bed.
+    std::vector<TrailData> stub;
+    stub.push_back(RoadTrail({{0.f, -60.f}, {0.f, 60.f}}, "T3.6> T3.6> T3.6>"));
+    stub.push_back(RoadTrail({{0.f, 0.f}, {11.f, 0.f}}, "T3.3> T3.3<"));
+    auto stubHighway = std::make_shared<TerrainRoadSurface>(*stub[0].road);
+    stubHighway->curbs = false;
+    stub[0].road = stubHighway;
+    const auto stubNetwork = TerrainTrailNetwork::Build(stub, 3.f);
+    size_t folded = 0;
+    for (const auto& line : BuildRoadCurbLines(*stubNetwork, 3.f, .5f, false))
+    {
+        if (!line.closed) continue;
+        float area = 0.f;
+        for (size_t i = 0; i < line.points.size(); ++i)
+        {
+            const glm::vec2 a = line.points[i], b = line.points[(i + 1) % line.points.size()];
+            area += a.x * b.y - a.y * b.x;
+        }
+        folded += std::abs(area) * .5f < 1.f;
+    }
+    if (folded) std::printf("  stub street: %zu curb lines folded into rings\n", folded);
+    Require(folded == 0);
+}
+
+// Two roads running side by side and overlapping (551, 552; city node at
+// (1751.8, -7751.0), 2026-12-10; the city's roads within 150 m) at a node of seven: a corner between them met
+// inside 552 and rounded its edge with two sub-corners, taken straight from
+// the node; they touched it ~50 m out on either side, where 552 had curved
+// away, and the corner's join ran 97 m along 552's centre line. Sub-corners
+// stand only where the join stays on the road's real edge.
+void TestSideBySideCorner()
+{
+    std::vector<TrailData> trails;
+    trails.push_back(RoadTrail({{0.83f, 120.46f}, {-10.21f, 119.50f}, {-98.27f, 113.32f}},
+        "W4.6 P2.40 T3.10< P2.40 W3.8"));   // 309
+    trails.push_back(RoadTrail({{-12.24f, 149.50f}, {-10.21f, 119.50f}, {-9.64f, 66.32f}, {-10.04f, -4.16f}},
+        "W4.6 P2.40 T3.35> T3.35> W4.6"));   // 344
+    trails.push_back(RoadTrail({{0.03f, -0.01f}, {1.83f, 68.81f}, {0.83f, 120.46f}, {-1.59f, 149.99f}},
+        "W4.6 T3.57> T3.57> T3.57> W8.6"));   // 345
+    trails.push_back(RoadTrail({{-4.52f, -2.23f}, {-0.35f, -6.63f}, {42.92f, -53.76f}, {91.89f, -109.34f}, {96.41f, -114.92f}},
+        "W4.8 T3.70> P2.40 W3.2"));   // 463
+    trails.push_back(RoadTrail({{-46.61f, -105.12f}, {-41.31f, -95.91f}, {-19.81f, -59.98f}, {-8.60f, -37.12f}, {-3.24f, -21.01f}, {-0.35f, -6.63f}, {0.03f, -0.01f}},
+        "W4.6 T4> T4> P2.40 W4.6"));   // 551
+    trails.push_back(RoadTrail({{-10.04f, -4.16f}, {-10.20f, -12.68f}, {-14.26f, -27.09f}, {-19.90f, -40.96f}, {-27.05f, -54.11f}, {-49.56f, -91.70f}, {-57.54f, -102.53f}},
+        "W4.6 P2.40 T3.27> T3.27> T3.27> W4.6"));   // 552
+    trails.push_back(RoadTrail({{-4.52f, -2.23f}, {0.03f, -0.01f}},
+        "W4.6 P2.40 T3.10< T3.10> P2.40 W4.6"));   // 697
+    trails.push_back(RoadTrail({{0.03f, -0.01f}, {96.39f, 61.68f}, {126.08f, 81.27f}},
+        "W9.0 P2.40 T3.08< T3.08< T3.08< T3.08< P2.40 W1.5"));   // 698
+    trails.push_back(RoadTrail({{-10.04f, -4.16f}, {-22.11f, -3.64f}, {-30.24f, -1.78f}, {-37.98f, 1.17f}, {-45.15f, 5.09f}, {-68.96f, 6.94f}, {-77.18f, 22.44f}, {-84.06f, 49.27f}},
+        "W4.6 T3< T3> W6.2"));   // 705
+    trails.push_back(RoadTrail({{-4.52f, -2.23f}, {-10.04f, -4.16f}},
+        "W4.6 P2.40 T3.10< T3.10> P2.40 W4.6"));   // 706
+    trails.push_back(RoadTrail({{148.60f, 20.44f}, {42.92f, -53.76f}, {17.15f, -71.39f}, {-1.95f, -67.68f}, {-19.81f, -59.98f}, {-27.05f, -54.11f}},
+        "W4.7 P2.40 T5.50< T5.50> P2.40 W4.6"));   // 1085
+    trails.push_back(RoadTrail({{-89.58f, 120.31f}, {-89.18f, 113.68f}},
+        "W3.7 P2.30 T2.70< P2.30 W3.6"));   // 1133
+    trails.push_back(RoadTrail({{-147.15f, -29.08f}, {-122.88f, -12.91f}},
+        "W1.6 T3.60< P2.40 W4.6"));   // 1778
+    trails.push_back(RoadTrail({{-148.23f, 23.00f}, {-122.88f, -12.91f}, {-66.30f, -91.53f}, {-57.54f, -102.53f}},
+        "W4.7 P2.30 T2.70> P2.30 W9.0"));   // 1780
+    trails.push_back(RoadTrail({{-13.60f, -111.53f}, {-1.80f, -113.61f}, {27.79f, -147.40f}},
+        "W5.6 P2.40 T3.70< P2.40 W4.6"));   // 1821
+    trails.push_back(RoadTrail({{-78.39f, -127.88f}, {-74.48f, -124.48f}, {-57.54f, -102.53f}},
+        "W9.0 T3< T3< W4.6"));   // 1849
+    trails.push_back(RoadTrail({{-68.18f, -133.61f}, {-66.07f, -131.69f}, {-52.61f, -114.79f}, {-46.61f, -105.12f}},
+        "W4.6 T3> T3> W4.6"));   // 1850
+    trails.push_back(RoadTrail({{-9.64f, 66.32f}, {-84.06f, 49.27f}, {-146.11f, 33.94f}},
+        "W4.6 T3.60> P2.40 W4.6"));   // 1884
+    trails.push_back(RoadTrail({{-19.58f, -148.72f}, {-13.60f, -111.53f}},
+        "W4.6 P2.40 T4< T4> P2.40 W5.5"));   // 2097
+    trails.push_back(RoadTrail({{-110.99f, -100.90f}, {-57.54f, -102.53f}},
+        "W5.7 T2.60< T2.60< T2.60> T2.60> W4.6"));   // 3029
+    trails.push_back(RoadTrail({{-57.54f, -102.53f}, {-13.60f, -111.53f}},
+        "W6.1 T3.30< T3.30< T3.30< T3.30> T3.30> W6.1"));   // 3032
+    const auto network = TerrainTrailNetwork::Build(trails, 3.f);
+    const auto parts = BuildRoadCurbParts(*network, 3.f);
+    float longest = 0.f;
+    for (const auto& corner : parts.corners)
+        for (size_t i = 1; i < corner.points.size(); ++i)
+            longest = std::max(longest, glm::length(corner.points[i] - corner.points[i - 1]));
+    if (longest > 25.f) std::printf("  side by side: a corner segment %.1f m long\n", longest);
+    Require(longest <= 25.f);
+}
+
 // Junction cases from the city: a shallow crossing of two avenues with a
 // street through it a few metres off (Broadway, 7th Avenue and 45th Street
 // at Times Square), an acute Y off an avenue, a dead end.
@@ -1118,6 +1250,26 @@ void TimeCityRoads()
         std::chrono::duration<double, std::milli>(built - start).count(), curbs.size(), closed, points,
         std::chrono::duration<double, std::milli>(done - built).count());
     DumpCurbCase("city", trails, curbs);
+    // ROAD_CURB_DUMP also gets the unchained parts (corner/cap/edge) and the
+    // chained lines before cutting, for tracing a curb back to its source.
+    if (const char* folder = std::getenv("ROAD_CURB_DUMP"); folder && *folder)
+    {
+        const auto parts = BuildRoadCurbParts(*network, radius);
+        std::ofstream out(std::string(folder) + "/city_parts.txt");
+        const auto write = [&](const char* kind, const std::vector<RoadCurbLine>& pieces)
+        {
+            for (const auto& piece : pieces)
+            {
+                out << kind;
+                for (const auto& p : piece.points) out << ' ' << p.x << ' ' << p.y;
+                out << '\n';
+            }
+        };
+        write("corner", parts.corners);
+        write("cap", parts.caps);
+        write("edge", parts.edges);
+        write("chained", ChainRoadCurbLines(parts, true));
+    }
     if (std::getenv("ROAD_PRINT_STATIONS"))
         for (const auto& st : network->JunctionStations())
             std::printf("station trail %u s %.2f sides %u clear %.2f\n", st.trail, st.s, st.sides, st.clear);
@@ -1403,11 +1555,601 @@ void TestRoadKit()
         Near(copy->parking[0].stall, 6.0));
 }
 
+// Abandoned traffic (RoadKit.h, 2026-12-10): vehicles with bounds never overlap (dense
+// lanes with jitter beside parked cars and a single item); a junction is filled once, by
+// the lowest-index road meeting it; a scene stands all its members, a rolled one on its
+// roof resting on its box; the junction fill saves and loads.
+void TestRoadKitTraffic()
+{
+    const auto path = (std::filesystem::temp_directory_path() / "road_kit_traffic_test.json").generic_string();
+    {
+        std::ofstream kit(path);
+        const char* car = R"({"parts": [{"material": "m", "levels": ["car.mesh"]}], "anchor": "%s", "offset": %s,
+            "yaw": 90, "spacing": 8, "bounds": {"centre": [0, 0.75, 0], "size": [2, 1.5, 4.8]}})";
+        char parked[512], lane[512];
+        std::snprintf(parked, sizeof(parked), car, "parking", "0");
+        std::snprintf(lane, sizeof(lane), car, "centre", "1.7");
+        kit << R"({"name": "test", "items": {"Car": )" << parked << R"(, "Car lane": )" << lane << R"(},
+            "scenes": {"Crash": {"members": [{"item": "Car lane", "x": 0, "z": 0, "yaw": 0},
+                                             {"item": "Car lane", "x": 0.4, "z": 3.3, "yaw": 80}]},
+                       "Flipped": {"members": [{"item": "Car lane", "x": 0, "z": 0, "yaw": 0, "roll": 180}]}},
+            "groups": {"Traffic": {"spacing": 6, "items": {"Car lane": 4, "Flipped": 1}}}})";
+    }
+    Engine::Scene::Scene scene;
+    scene.AddObject("Terrain")->AddComponent<TerrainManager>();
+    const auto makeRoad = [&](const char* name, glm::dvec3 a, glm::dvec3 b) {
+        auto* object = scene.AddObject(name);
+        auto* spline = object->AddComponent<SplinePath>();
+        spline->interpolation = static_cast<int>(SplinePath::Interpolation::Linear);
+        for (int i = 0; i < 2; ++i)
+        {
+            auto* point = scene.AddObject(std::string(name) + " point " + std::to_string(i + 1));
+            scene.SetParentLocal(point, object);
+            point->transform.position = i ? b : a;
+        }
+        auto* road = object->AddComponent<Road>();
+        road->lanes = "W4 P2.4 T3.3< T3.3> P2.4 W4";
+        road->sidewalkLayer = 0;
+        auto* kit = object->AddComponent<RoadKit>();
+        kit->kitAsset = path;
+        road->Publish();
+        return kit;
+    };
+    auto* avenue = makeRoad("Avenue", {0.0, 0.0, 0.0}, {0.0, 0.0, 200.0});
+    auto* street = makeRoad("Street", {-100.0, 0.0, 100.0}, {100.0, 0.0, 100.0});
+    Require(avenue->Kit() && avenue->Kit()->scenes.size() == 2);
+    if (!avenue->Kit()) return;
+    // Footprints of the placements (the test's own: yaw from the transform, the item's box).
+    struct Box { glm::vec2 centre, u, v; };
+    const auto boxOf = [](const RoadKit::Placement& placement) {
+        const glm::vec3 nose = glm::vec3(placement.local * glm::vec4(0.f, 0.f, 1.f, 0.f));
+        Box box;
+        box.u = glm::normalize(glm::vec2(nose.x, nose.z));
+        box.v = glm::vec2(-box.u.y, box.u.x);
+        box.centre = glm::vec2(placement.manager.x, placement.manager.z);
+        return box;
+    };
+    const auto overlap = [](const Box& a, const Box& b) {
+        const glm::vec2 half(2.3f, .95f);   // the 4.8 x 2 box less a little
+        for (const glm::vec2 axis : {a.u, a.v, b.u, b.v})
+        {
+            const float ra = half.x * std::abs(glm::dot(a.u, axis)) + half.y * std::abs(glm::dot(a.v, axis));
+            const float rb = half.x * std::abs(glm::dot(b.u, axis)) + half.y * std::abs(glm::dot(b.v, axis));
+            if (std::abs(glm::dot(b.centre - a.centre, axis)) > ra + rb) return false;
+        }
+        return true;
+    };
+    // Dense rows with wild jitter, a parked row and a single parked car at 30 m.
+    avenue->items.push_back({"Car", 30.f, 1, -1.f, 0.f});
+    avenue->rows.push_back({"Car", 0.f, -1.f, 0, 6.f, -1.f, 1.f, 1.5f, .3f, 6.f});
+    for (const int side : {-1, 1})
+        avenue->rows.push_back({"Traffic", 0.f, -1.f, side, 0.f, 1.65f, 1.f, 3.f, .8f, 35.f});
+    avenue->Changed();
+    const auto placements = avenue->Layout();
+    size_t cars = 0, overlaps = 0, rowCars = 0, flipped = 0;
+    for (size_t i = 0; i < placements.size(); ++i)
+    {
+        cars += 1;
+        rowCars += placements[i].kind == 1;
+        flipped += placements[i].local[1].y < -.9f;
+        for (size_t j = i + 1; j < placements.size(); ++j)
+            overlaps += overlap(boxOf(placements[i]), boxOf(placements[j]));
+    }
+    std::printf("Road kit traffic: %zu vehicles (%zu in rows, %zu flipped), %zu overlapping\n", cars, rowCars,
+        flipped, overlaps);
+    Require(overlaps == 0);
+    Require(rowCars > 30);   // still dense: 200 m of three rows a side
+    for (const auto& placement : placements)
+        if (placement.local[1].y < -.9f)   // on its roof: lifted by its 1.5 m box
+            Require(Near(placement.manager.y, 1.5, 1e-3));
+    // Junction fill on both roads: one of them (the lowest trail index) fills the crossing.
+    avenue->rows.clear();
+    avenue->items.clear();
+    for (auto* kit : {avenue, street})
+    {
+        kit->junctionFill.vehicles = "Traffic";
+        kit->junctionFill.scenes = "Crash";
+        kit->junctionFill.chance = 1.f;
+        kit->junctionFill.lockup = 1.f;
+        kit->junctionFill.column = kit->junctionFill.stalled = kit->junctionFill.scene = 0.f;
+        kit->Changed();
+    }
+    const auto avenueFill = avenue->Layout(), streetFill = street->Layout();
+    const auto filled = [](const std::vector<RoadKit::Placement>& list) {
+        return std::count_if(list.begin(), list.end(), [](const RoadKit::Placement& p) { return p.kind == 3; });
+    };
+    std::printf("Junction fill: avenue %zu, street %zu\n", size_t(filled(avenueFill)), size_t(filled(streetFill)));
+    Require((filled(avenueFill) > 0) != (filled(streetFill) > 0));
+    for (const auto& list : {avenueFill, streetFill})
+        for (const auto& placement : list)
+            if (placement.kind == 3)
+                // Inside the crossing (half-widths 9.3 m) and its crosswalks (4.4 m), short of the rows.
+                Require(std::abs(placement.manager.x) < 16.f && std::abs(placement.manager.z - 100.f) < 16.f);
+    // Only scenes: the crash's two members stand together.
+    for (auto* kit : {avenue, street})
+    {
+        kit->junctionFill.lockup = 0.f;
+        kit->junctionFill.scene = 1.f;
+        kit->Changed();
+    }
+    Require(filled(avenue->Layout()) + filled(street->Layout()) == 2);
+    // Saved and loaded.
+    Engine::Scene::Scene other;
+    auto* copy = other.AddObject("Copy")->AddComponent<RoadKit>();
+    copy->Deserialize(avenue->Serialize());
+    Require(copy->junctionFill.vehicles == "Traffic" && copy->junctionFill.scenes == "Crash" &&
+        Near(copy->junctionFill.chance, 1.0) && Near(copy->junctionFill.lockup, 0.0) && Near(copy->junctionFill.scene, 1.0));
+    std::filesystem::remove(path);
+}
+
 // Combining roads (RoadTool::FindEndJoin, JoinRoads): two roads meeting a
 // street from opposite sides at one point become one road crossing it (a
 // single 4-way junction, the street's crossing station with both sides); the
 // joined path keeps every point in order; roads whose lanes differ stay two
 // and say why.
+// Bridges phase 1 (.md/bridges_plan.md): a road's deck stretches leave the
+// ground: no segment, carve, curb or junction there; RoadDecks builds the
+// deck at the road's heights; the Road script parses its Decks and keeps its
+// points' heights.
+void TestRoadDecks()
+{
+    // A: east along z = 0, sidewalks both sides, a deck over s 100..300 rising
+    // to 12 m over B, a street north across it at x = 200.
+    TrailData a = RoadTrail({{0.f, 0.f}, {100.f, 0.f}, {200.f, 0.f}, {300.f, 0.f}, {400.f, 0.f}},
+        "W2 T3.3< T3.3> W2");
+    a.sidewalkLeft = a.sidewalkRight = 2.f;
+    a.sidewalkLayer = 0;
+    a.heights = {0.f, 0.f, 12.f, 0.f, 0.f};
+    a.decks = {{100.f, 300.f}};
+    std::vector<TrailData> trails{a, RoadTrail({{200.f, -100.f}, {200.f, 100.f}}, "T3.3< T3.3>")};
+    const auto network = TerrainTrailNetwork::Build(trails, 3.f);
+    Require(network->Stations().empty());   // B passes under: no junction
+    auto atGrade = trails;
+    atGrade[0].decks.clear();
+    Require(TerrainTrailNetwork::Build(atGrade, 3.f)->Stations().size() == 2);
+    for (const auto& segment : network->Segments())
+        if (segment.trail == 0 && !segment.fill)
+        {
+            const float middle = segment.arcStart + .5f * glm::length(segment.b - segment.a);
+            Require(middle < 100.f || middle > 300.f);
+        }
+    Require(network->Evaluate(50.f, 0.f).trail == 0);
+    Require(network->Evaluate(150.f, 0.f).trail == -1 && network->Share(150.f, 0.f) == 0.f);
+    Require(network->Evaluate(200.f, 0.f).trail == 1);
+    Require(network->CarvesArea({40.f, -3.f}, {60.f, 3.f}));
+    Require(!network->CarvesArea({140.f, -3.f}, {160.f, 3.f}));
+    // Curbs: none along the deck (B keeps its own; no cap under the deck's ends).
+    for (const auto& line : BuildRoadCurbLines(*network, 3.f))
+        for (const auto& p : line.points)
+            Require(!((p.x > 101.f && p.x < 194.f) || (p.x > 206.f && p.x < 299.f)) || std::abs(p.y) > 12.f);
+    // The deck: the roadbed at the heights (12 m over B), the slab under it,
+    // the parapets over the raised sidewalks; the roadbed faces up.
+    RoadDecks decks;
+    const auto& deckTrail = network->Trails()[0];
+    const auto geometry = decks.BuildDeck(deckTrail, network->TrailLengths()[0], deckTrail.decks[0]);
+    Require(!geometry.surface.empty() && !geometry.structure.empty());
+    Require(geometry.surface.size() % 3 == 0 && geometry.structure.size() % 3 == 0);
+    float top = -1e9f, low = 1e9f, high = -1e9f, west = 1e9f, east = -1e9f;
+    for (const auto& p : geometry.surface)
+    {
+        if (std::abs(p.x - 200.f) < .01f) top = std::max(top, p.y);
+        west = std::min(west, p.x);
+        east = std::max(east, p.x);
+    }
+    for (const auto& p : geometry.structure) { low = std::min(low, p.y); high = std::max(high, p.y); }
+    Require(Near(top, 12.0, 1e-3) && Near(west, 100.0, 1e-3) && Near(east, 300.0, 1e-3));
+    Require(Near(low, -decks.thickness - (decks.girders > 0 ? decks.girderDepth : 0.f), 1e-3) && Near(high, 12.f + decks.sidewalkRaise + decks.parapetHeight, 1e-3));
+    for (size_t i = 0; i + 2 < geometry.surface.size(); i += 3)
+    {
+        const glm::vec3 n = glm::cross(geometry.surface[i + 1] - geometry.surface[i],
+            geometry.surface[i + 2] - geometry.surface[i]);
+        Require(n.y > 0.f);
+    }
+    // The roadbed's road space (its markings): along = x on this straight
+    // road, across + right looking along it (east: right is -z).
+    Require(geometry.surfaceRoad.size() == geometry.surface.size());
+    for (size_t i = 0; i < geometry.surface.size(); ++i)
+        Require(Near(geometry.surfaceRoad[i].x, geometry.surface[i].x, 1e-3) &&
+            Near(geometry.surfaceRoad[i].y, -geometry.surface[i].z, 1e-3));
+    // Each road's record texel as the packed segments name it.
+    {
+        const auto records = network->RecordTexels();
+        const auto packed = network->PackGpu(nullptr, 0);
+        Require(records.size() == 2 && records[0] != 0u && records[1] != 0u && records[0] != records[1]);
+        for (size_t j = 0; j < network->Segments().size(); ++j)
+        {
+            const auto& segment = network->Segments()[j];
+            if (segment.fill) continue;
+            const size_t texel = packed.keys.z + j * TerrainTrailNetwork::SegmentTexels + 3;
+            Require(uint32_t(packed.texels[texel * 4 + 1]) == records[segment.trail]);
+        }
+    }
+    // Piers fit the deck: from below the ground to its underside, across its
+    // width less the cap's inset (a river pier past it), centred under it.
+    for (const char* style : {"Hammerhead", "Bent", "River"})
+    {
+        BridgePier pier;
+        pier.style = style;
+        const auto triangles = pier.BuildGeometry(6.f, 5.f, 7.f);
+        Require(!triangles.empty() && triangles.size() % 3 == 0);
+        glm::vec3 low(1e9f), high(-1e9f);
+        for (const auto& p : triangles) { low = glm::min(low, p); high = glm::max(high, p); }
+        Require(Near(low.y, -pier.bury, 1e-3) && Near(high.y, 6.0, 1e-3));
+        const float reach = pier.style == "River" ? 7.f : 6.f - pier.capInset;
+        Require(Near(high.x, 1.f + reach, 1e-3) && Near(low.x, 1.f - reach, 1e-3));
+        Require(pier.BuildGeometry(.1f, 5.f, 7.f).empty());   // no room under the deck
+    }
+    // Water cut to the shore: a 4 x 4 cell (1 m) sloping east from -2 to +2
+    // is water west of x = 2 (the threshold 0), merged rows there, none east.
+    {
+        std::vector<float> heights;
+        for (int z = 0; z <= 4; ++z)
+            for (int x = 0; x <= 4; ++x) heights.push_back(float(x) - 2.f);
+        std::vector<glm::vec2> water;
+        WaterBody::CellWater(heights, 4, 4, {1.f, 1.f}, {10.f, 20.f}, 0.f, 1, water);
+        Require(!water.empty() && water.size() % 3 == 0);
+        float area = 0.f, east = -1e9f;
+        for (size_t i = 0; i + 2 < water.size(); i += 3)
+        {
+            const glm::vec2 u = water[i + 1] - water[i], v = water[i + 2] - water[i];
+            area += .5f * std::abs(u.x * v.y - u.y * v.x);
+            for (int k = 0; k < 3; ++k) east = std::max(east, water[i + k].x);
+        }
+        Require(Near(area, 8.0, 1e-3) && Near(east, 12.0, 1e-3));
+        Require(water.size() <= 4 * (6 + 12));   // rows merged: a quad per row, and the clipped square (up to 4 triangles)
+        std::vector<glm::vec2> none;
+        WaterBody::CellWater(heights, 4, 4, {1.f, 1.f}, {0.f, 0.f}, -5.f, 2, none);
+        Require(none.empty());
+        std::vector<glm::vec2> whole;   // all under: one quad over the cell
+        WaterBody::CellWater(heights, 4, 4, {1.f, 1.f}, {0.f, 0.f}, 5.f, 1, whole);
+        Require(whole.size() == 6 && Near(whole[2].x, 4.0, 1e-4) && Near(whole[2].y, 4.0, 1e-4));
+    }
+    // Decks parsed: "end" is the path's end; bad pairs fail.
+    std::vector<TrailData::DeckSpan> spans;
+    Require(Road::ParseDecks("120-480 610-end", 700.f, spans) && spans.size() == 2 && Near(spans[1].to, 700.0));
+    std::string error;
+    Require(!Road::ParseDecks("120-480 x-5", 700.f, spans, &error) && spans.empty() && !error.empty());
+    Require(!Road::ParseDecks("300-200", 700.f, spans));
+    // The Road script: its points' heights published with the decks, kept by
+    // the simplification (a straight road rising to 10 m and back).
+    Engine::Scene::Scene scene;
+    auto* manager = scene.AddObject("Terrain")->AddComponent<TerrainManager>();
+    auto* object = scene.AddObject("Bridge");
+    auto* path = object->AddComponent<SplinePath>();
+    path->interpolation = static_cast<int>(SplinePath::Interpolation::Linear);
+    for (int i = 0; i < 3; ++i)
+    {
+        auto* point = scene.AddObject("Point " + std::to_string(i + 1));
+        scene.SetParentLocal(point, object);
+        point->transform.position = glm::dvec3(0.0, i == 1 ? 10.0 : 0.0, 50.0 * i);
+    }
+    auto* road = object->AddComponent<Road>();
+    road->lanes = "T3.3< T3.3>";
+    road->Publish();
+    Require(manager->GetTrails()->Trails().size() == 1 && manager->GetTrails()->Trails()[0].heights.empty());
+    road->decks = "20-end";
+    road->Publish();
+    Require(road->GetProfileError().empty());
+    if (manager->GetTrails()->Trails().size() == 1)
+    {
+        const auto& trail = manager->GetTrails()->Trails()[0];
+        Require(trail.decks.size() == 1 && Near(trail.decks[0].from, 20.0) && trail.decks[0].to > 99.f);
+        Require(trail.heights.size() == trail.points.size() && trail.points.size() >= 3);
+        Require(Near(trail.HeightAt(50.f), 10.0, .05) && trail.OnDeck(50.f) && !trail.OnDeck(10.f));
+    }
+    road->decks = "20-x";
+    road->Publish();
+    Require(!road->GetProfileError().empty() && manager->GetTrails()->Trails()[0].decks.empty());
+    Require(road->Serialize().Has("decks"));
+}
+
+// Tunnels (.md/bridges_plan.md "Tunnels"): a stretch off the ground network as
+// a deck is, lined by RoadTunnels at the road's own heights.
+// Profile roads (.md/bridges_plan.md "Profile roads"): a road's stretches from
+// its heights against the ground, and a tunnel stretch with an open cut
+// between two roofs lined as two tubes with portals and three cuts' ground.
+void TestProfileRoads()
+{
+    // Flat ground at 10 m; east along z = 0 over 600 m. The road: at grade to
+    // 100, down to 2 m by 200 (cover 8: covered), back up to 7 m at 300 (an
+    // open cut, 3 m under), down to 2 m at 400, up to grade at 500.
+    TrailData trail = RoadTrail({{0.f, 0.f}, {100.f, 0.f}, {200.f, 0.f}, {300.f, 0.f}, {400.f, 0.f},
+        {500.f, 0.f}, {600.f, 0.f}}, "S0.5 T3.5< T3.5> S0.5");
+    trail.heights = {10.f, 10.f, 2.f, 7.f, 2.f, 10.f, 10.f};
+    Road::ProfileSettings settings;
+    const auto flat = [](float, float) -> std::optional<float> { return 10.f; };
+    Road::ClassifyProfile(trail, flat, settings);
+    Require(trail.roofsGiven && trail.decks.empty() && trail.tunnels.size() == 1);
+    if (trail.tunnels.size() == 1)
+    {
+        // Under the ground from just past 100 to just before 500.
+        Require(trail.tunnels[0].from > 100.f && trail.tunnels[0].from < 106.f);
+        Require(trail.tunnels[0].to > 494.f && trail.tunnels[0].to < 500.f);
+    }
+    // Covered where 6 m or more stands over it: y <= 4, two roofs round 200
+    // and 400, the cut between them open.
+    Require(trail.tunnelRoofs.size() == 2);
+    if (trail.tunnelRoofs.size() == 2)
+    {
+        Require(Near(trail.tunnelRoofs[0].from, 175.0, 2.5) && Near(trail.tunnelRoofs[0].to, 240.0, 2.5));
+        Require(Near(trail.tunnelRoofs[1].from, 360.0, 2.5) && Near(trail.tunnelRoofs[1].to, 425.0, 2.5));
+    }
+    // Ground that is high only across the road's edges still counts: cover
+    // is the lowest ground across.
+    {
+        TrailData narrow = trail;
+        const auto ditch = [](float, float z) -> std::optional<float> { return std::abs(z) < 1.f ? 10.f : 5.f; };
+        Road::ClassifyProfile(narrow, ditch, settings);
+        Require(narrow.tunnelRoofs.empty() && narrow.tunnels.size() == 1);
+    }
+    // Over the ground: a deck where the road is a metre or more above it.
+    {
+        TrailData bridge = RoadTrail({{0.f, 0.f}, {100.f, 0.f}, {200.f, 0.f}}, "T3.5< T3.5>");
+        bridge.heights = {10.f, 20.f, 10.f};
+        Road::ClassifyProfile(bridge, flat, settings);
+        Require(bridge.tunnels.empty() && bridge.decks.size() == 1);
+        if (bridge.decks.size() == 1) Require(Near(bridge.decks[0].from, 10.0, 2.5) && Near(bridge.decks[0].to, 190.0, 2.5));
+    }
+
+    // The liner over that stretch: walls and ceiling only under the roofs,
+    // a portal frame at each of the four roof ends, the open parts' ground
+    // (three: before, between, after) cut out to the walls' outer faces.
+    const auto network = TerrainTrailNetwork::Build({trail}, 3.f);
+    const auto& published = network->Trails()[0];
+    RoadTunnels tunnels;
+    const auto geometry = tunnels.BuildTunnel(published, network->TrailLengths()[0], published.tunnels[0], flat);
+    const auto underRoof = [&](float x) {
+        for (const auto& roof : published.tunnelRoofs) if (x > roof.from - .1f && x < roof.to + .1f) return true;
+        return false;
+    };
+    for (const auto& p : geometry.ceiling) Require(underRoof(p.x));
+    for (const auto& p : geometry.walls) Require(underRoof(p.x));
+    Require(!geometry.ceiling.empty() && geometry.groundCuts.size() >= 3);
+    for (const auto& border : geometry.groundCuts)
+        for (const auto& p : border) Require(!(p.x > published.tunnelRoofs[0].from + .6f && p.x < published.tunnelRoofs[0].to - .6f));
+    // The open parts' walls stand on the ground: their tops a parapet over
+    // the 10 m ground (or the portal's headwall), never under it.
+    for (size_t i = 0; i + 2 < geometry.structure.size(); i += 3)
+        for (int k = 0; k < 3; ++k)
+            Require(geometry.structure[i + k].y < 10.f + tunnels.trenchParapet + 30.f);
+}
+
+// Roads crossing another road's open cut: bridged where it is deep enough
+// for headroom under a slab, else a gap (the road ends at the cut).
+void TestCutCrossings()
+{
+    // The cut road east along z = 0, open (no roof) over 100..300, at 2 m
+    // under ground at 10 m near x = 150 and 8 m under near x = 250.
+    TrailData cut = RoadTrail({{0.f, 0.f}, {100.f, 0.f}, {150.f, 0.f}, {250.f, 0.f}, {300.f, 0.f}, {400.f, 0.f}},
+        "T3.5< T3.5>");
+    cut.heights = {10.f, 10.f, 8.f, 2.f, 10.f, 10.f};
+    cut.tunnels = {{100.f, 300.f}};
+    cut.roofsGiven = true;
+    // Streets north across it at x = 150 (2 m deep: a gap) and x = 250 (8 m: a deck).
+    TrailData shallow = RoadTrail({{150.f, -50.f}, {150.f, 50.f}}, "T3< T3>");
+    TrailData deep = RoadTrail({{250.f, -50.f}, {250.f, 50.f}}, "T3< T3>");
+    std::vector<TrailData> trails{cut, shallow, deep};
+    const auto flat = [](float, float) -> std::optional<float> { return 10.f; };
+    TerrainTrailNetwork::DeriveCutCrossings(trails, flat, {});
+    Require(trails[1].decks.empty() && trails[1].gaps.size() == 1);
+    if (trails[1].gaps.size() == 1) Require(trails[1].gaps[0].from < 50.f && trails[1].gaps[0].to > 50.f);
+    Require(trails[2].gaps.empty() && trails[2].decks.size() == 1);
+    if (trails[2].decks.size() == 1)
+    {
+        Require(trails[2].decks[0].from < 50.f && trails[2].decks[0].to > 50.f);
+        Require(trails[2].heights.size() == trails[2].points.size());
+        Require(Near(trails[2].HeightAt(50.f), 10.0, 1e-3));   // the deck at the ground's level
+    }
+    // The network leaves the gap undrawn; the deck goes to RoadDecks.
+    const auto network = TerrainTrailNetwork::Build(trails, 3.f);
+    Require(network->Evaluate(150.f, 0.f).trail != 1 && network->Evaluate(150.f, 30.f).trail == 1);
+}
+
+// Placed objects in an open road cut are hidden, not removed.
+void TestHiddenObjects()
+{
+    Engine::Components::TerrainObjectLayer layer;
+    layer.placements.push_back({0, "Assets/a.prefab", {5.f, 0.f, 5.f}});
+    layer.placements.push_back({0, "Assets/a.prefab", {50.f, 0.f, 5.f}});
+    Require(!layer.IsPlacementHidden(layer.placements[0]));
+    const auto before = layer.GetPlacementSignature();
+    auto areas = std::make_shared<std::vector<std::vector<glm::vec2>>>();
+    areas->push_back({{0.f, 0.f}, {10.f, 0.f}, {10.f, 10.f}, {0.f, 10.f}});
+    layer.SetHiddenAreas(areas);
+    Require(layer.IsPlacementHidden(layer.placements[0]) && !layer.IsPlacementHidden(layer.placements[1]));
+    Require(layer.placements.size() == 2 && layer.GetPlacementSignature() != before);
+    layer.SetHiddenAreas(nullptr);
+    Require(!layer.IsPlacementHidden(layer.placements[0]));
+}
+
+void TestRoadTunnels()
+{
+    // East along z = 0 at 2 m, a tunnel over s 100..300 under a hill.
+    TrailData a = RoadTrail({{0.f, 0.f}, {100.f, 0.f}, {200.f, 0.f}, {300.f, 0.f}, {400.f, 0.f}}, "S0.5 T3.5< T3.5> S0.5");
+    a.heights = {2.f, 2.f, 2.f, 2.f, 2.f};
+    a.tunnels = {{100.f, 300.f}};
+    const auto network = TerrainTrailNetwork::Build({a}, 3.f);
+    Require(network->Evaluate(50.f, 0.f).trail == 0 && network->Evaluate(350.f, 0.f).trail == 0);
+    Require(network->Evaluate(200.f, 0.f).trail == -1 && network->Share(200.f, 0.f) == 0.f);
+    Require(!network->CarvesArea({190.f, -3.f}, {210.f, 3.f}));
+    for (const auto& line : BuildRoadCurbLines(*network, 3.f))
+        for (const auto& p : line.points) Require(p.x < 101.f || p.x > 299.f);
+    const auto& trail = network->Trails()[0];
+    Require(trail.InTunnel(200.f) && trail.OffGround(200.f) && !trail.OnDeck(200.f) && !trail.OffGround(50.f));
+
+    // The liner: roadbed at the road's height, ceiling `clearance` over it,
+    // walls at the inside half widths (catwalk right: looking east, -z), all
+    // facing into the tube; the catwalk's top at its height on the right.
+    RoadTunnels tunnels;
+    const auto geometry = tunnels.BuildTunnel(trail, network->TrailLengths()[0], trail.tunnels[0]);
+    Require(!geometry.surface.empty() && !geometry.walls.empty() && !geometry.ceiling.empty() &&
+        !geometry.structure.empty() && !geometry.lights.empty());
+    Require(geometry.surfaceRoad.size() == geometry.surface.size());
+    const float half = trail.road->halfWidth0;
+    const glm::vec2 inside = tunnels.InsideHalfWidths(half);
+    Require(Near(inside.x, half + tunnels.curbWidth, 1e-4) && Near(inside.y, half + tunnels.catwalkWidth, 1e-4));
+    for (const auto& p : geometry.surface) Require(Near(p.y, 2.0, 1e-4) && std::abs(p.z) <= half + 1e-3f);
+    for (const auto& p : geometry.ceiling) Require(Near(p.y, 2.0 + tunnels.clearance, 1e-4));
+    for (size_t i = 0; i + 2 < geometry.ceiling.size(); i += 3)
+        Require(glm::cross(geometry.ceiling[i + 1] - geometry.ceiling[i], geometry.ceiling[i + 2] - geometry.ceiling[i]).y < 0.f);
+    for (size_t i = 0; i + 2 < geometry.walls.size(); i += 3)
+    {
+        const glm::vec3 n = glm::cross(geometry.walls[i + 1] - geometry.walls[i], geometry.walls[i + 2] - geometry.walls[i]);
+        const float z = geometry.walls[i].z;
+        Require(Near(std::abs(z), z > 0.f ? inside.x : inside.y, 1e-3) && n.z * z < 0.f);   // facing the centre
+    }
+    bool catwalkTop = false;
+    for (const auto& p : geometry.structure)
+        if (Near(p.y, 2.0 + tunnels.catwalkHeight, 1e-4) && Near(p.z, -inside.y, 1e-3)) catwalkTop = true;
+    Require(catwalkTop);
+    float west = 1e9f, east = -1e9f;
+    for (const auto& p : geometry.walls) { west = std::min(west, p.x); east = std::max(east, p.x); }
+    Require(Near(west, 100.0, 1e-3) && Near(east, 300.0, 1e-3));
+
+    // The bore: under a hill 14 m high from x 60 to 340 (the ground at the
+    // road's 2 m elsewhere). Box sections behind the entrances, a round tube
+    // between, each capsule followed by the box putting the floor back (same
+    // bounds centre, so the same owning cell), open cuts out to the hill's foot.
+    const auto hill = [](float x, float) -> std::optional<float> { return x > 60.f && x < 340.f ? 16.f : 2.f; };
+    const auto bore = tunnels.BoreEdits(trail, network->TrailLengths()[0], trail.tunnels[0], hill);
+    Require(!bore.empty() && bore.front().shape == TerrainVolumeEdit::Shape::Box && bore.front().subtract);
+    size_t capsules = 0;
+    float cutWest = 1e9f, cutEast = -1e9f;
+    for (size_t i = 0; i < bore.size(); ++i)
+    {
+        const auto& edit = bore[i];
+        if (edit.shape == TerrainVolumeEdit::Shape::Capsule)
+        {
+            ++capsules;
+            Require(edit.a.x >= 112.f - 1e-3f && edit.b.x <= 288.f + 1e-3f);
+            Require(i + 1 < bore.size() && !bore[i + 1].subtract);
+            const glm::vec3 c0 = .5f * (edit.Minimum() + edit.Maximum());
+            const glm::vec3 c1 = .5f * (bore[i + 1].Minimum() + bore[i + 1].Maximum());
+            Require(Near(c0.x, c1.x, 1e-3) && Near(c0.z, c1.z, 1e-3));
+            Require(bore[i + 1].Maximum().y <= 2.f - tunnels.boreMargin + bore[i + 1].blend + .01f);
+        }
+        if (edit.shape == TerrainVolumeEdit::Shape::Box && edit.subtract && edit.Maximum().y > 2.f + 10.f)
+        {
+            cutWest = std::min(cutWest, edit.a.x < 200.f ? edit.a.x - edit.b.x : cutWest);
+            cutEast = std::max(cutEast, edit.a.x > 200.f ? edit.a.x + edit.b.x : cutEast);
+        }
+    }
+    Require(capsules >= 11);
+    Require(cutWest > 55.f && cutWest < 60.f && cutEast > 340.f && cutEast < 345.f);
+    // Every wall and ceiling point lies boreMargin inside the bore.
+    for (const auto* part : {&geometry.walls, &geometry.ceiling})
+        for (const auto& p : *part)
+        {
+            float distance = 1e9f;
+            for (const auto& edit : bore)
+                if (edit.subtract) distance = std::min(distance, edit.Distance(p));
+            Require(distance <= -tunnels.boreMargin + .05f);
+        }
+    // No round tube when it is off: boxes all through.
+    RoadTunnels boxed;
+    boxed.roundBore = false;
+    for (const auto& edit : boxed.BoreEdits(trail, network->TrailLengths()[0], trail.tunnels[0]))
+        Require(edit.shape == TerrainVolumeEdit::Shape::Box && edit.subtract);
+    // An arched ceiling: rising crownRise in the middle, still facing down.
+    RoadTunnels arched;
+    arched.crownRise = 1.5f;
+    const auto vault = arched.BuildTunnel(trail, network->TrailLengths()[0], trail.tunnels[0]);
+    float lowest = 1e9f, highest = -1e9f;
+    for (const auto& p : vault.ceiling) { lowest = std::min(lowest, p.y); highest = std::max(highest, p.y); }
+    Require(Near(lowest, 2.0 + arched.clearance, 1e-3) && Near(highest, 2.0 + arched.clearance + 1.5, .02));
+    for (size_t i = 0; i + 2 < vault.ceiling.size(); i += 3)
+        Require(glm::cross(vault.ceiling[i + 1] - vault.ceiling[i], vault.ceiling[i + 2] - vault.ceiling[i]).y < 0.f);
+
+    // An open trench either side of a roof over s 150..250: ceiling and
+    // lights only under the roof; concrete walls rising from the parapet at
+    // the trench's open end to the frame's head at the roof; the frames at
+    // the roof's ends. The bore: no tube edit outside the roof (its first box
+    // reaching exactly to the entrance), trench boxes over 100..150.
+    {
+        auto open = trail;
+        open.tunnelRoofs = {{150.f, 250.f}};
+        const auto trench = tunnels.BuildTunnel(open, network->TrailLengths()[0], open.tunnels[0]);
+        for (const auto& p : trench.ceiling) Require(p.x > 149.9f && p.x < 250.1f);
+        for (const auto& p : trench.lights) Require(p.x > 149.9f && p.x < 250.1f);
+        for (const auto& p : trench.walls) Require(p.x > 149.9f && p.x < 250.1f);
+        const float head = tunnels.clearance + std::max(tunnels.entranceFrame, tunnels.boreMargin + .4f);
+        float openEnd = -1e9f, atRoof = -1e9f;
+        bool frameAtRoof = false;
+        for (size_t i = 0; i + 2 < trench.structure.size(); i += 3)
+        {
+            const glm::vec3* q = &trench.structure[i];
+            const glm::vec3 n = glm::cross(q[1] - q[0], q[2] - q[0]);
+            for (int k = 0; k < 3; ++k)
+            {
+                if (Near(q[k].x, 100.f, 1e-3)) openEnd = std::max(openEnd, q[k].y);
+                if (Near(q[k].x, 150.f, 1e-3)) atRoof = std::max(atRoof, q[k].y);
+            }
+            // The frame at the roof's start faces west, out of the tube.
+            if (Near(q[0].x, 150.f, 1e-3) && Near(q[1].x, 150.f, 1e-3) && Near(q[2].x, 150.f, 1e-3) && n.x < 0.f)
+                frameAtRoof = true;
+        }
+        Require(Near(openEnd, 2.0 + tunnels.trenchParapet, 1e-3) && Near(atRoof, 2.0 + head, 1e-3) && frameAtRoof);
+        const auto openBore = tunnels.BoreEdits(open, network->TrailLengths()[0], open.tunnels[0], hill);
+        bool trenchCut = false;
+        for (const auto& edit : openBore)
+        {
+            if (edit.shape == TerrainVolumeEdit::Shape::Capsule)
+                Require(std::min(edit.a.x, edit.b.x) > 150.f && std::max(edit.a.x, edit.b.x) < 250.f);
+            // A trench box: from under the roadbed, its middle west of the roof.
+            if (edit.shape == TerrainVolumeEdit::Shape::Box && edit.subtract && edit.a.x < 150.f && edit.a.x > 100.f &&
+                Near(edit.a.y - edit.b.y, 2.0 - .3, 1e-3))
+                trenchCut = true;
+            // The tube's boxes end at the roof's entrance (+ the soft rounding).
+            if (edit.shape == TerrainVolumeEdit::Shape::Box && edit.subtract && edit.a.y - edit.b.y < 2.f - 1.f)
+                Require(edit.a.x - edit.b.x > 150.f - .01f && edit.a.x + edit.b.x < 250.f + .01f);
+        }
+        Require(trenchCut);
+    }
+
+    // Flooded: a V-shaped tube (3 m lower in its middle) holds water 1 m over
+    // its lowest point, only where the roadbed is under it, facing up.
+    {
+        auto dip = trail;
+        dip.heights = {2.f, 2.f, -1.f, 2.f, 2.f};
+        dip.tunnelFlood = 1.f;
+        const auto wet = tunnels.BuildTunnel(dip, network->TrailLengths()[0], dip.tunnels[0]);
+        Require(!wet.water.empty() && geometry.water.empty());
+        float lowX = 1e9f, highX = -1e9f;
+        for (const auto& p : wet.water) { Require(Near(p.y, 0.0, 1e-3)); lowX = std::min(lowX, p.x); highX = std::max(highX, p.x); }
+        Require(Near(lowX, 200.f - 100.f / 3.f, .1) && Near(highX, 200.f + 100.f / 3.f, .1));
+        for (size_t i = 0; i + 2 < wet.water.size(); i += 3)
+            Require(glm::cross(wet.water[i + 1] - wet.water[i], wet.water[i + 2] - wet.water[i]).y > 0.f);
+    }
+
+    // The Road script: tunnels parsed as decks, heights kept, errors named.
+    Engine::Scene::Scene scene;
+    auto* manager = scene.AddObject("Terrain")->AddComponent<TerrainManager>();
+    auto* object = scene.AddObject("Tunnel road");
+    auto* path = object->AddComponent<SplinePath>();
+    path->interpolation = static_cast<int>(SplinePath::Interpolation::Linear);
+    for (int i = 0; i < 3; ++i)
+    {
+        auto* point = scene.AddObject("Point " + std::to_string(i + 1));
+        scene.SetParentLocal(point, object);
+        point->transform.position = glm::dvec3(0.0, i == 1 ? -6.0 : 0.0, 50.0 * i);
+    }
+    auto* road = object->AddComponent<Road>();
+    road->lanes = "T3.3< T3.3>";
+    road->tunnels = "30-70";
+    road->Publish();
+    Require(road->GetProfileError().empty());
+    if (manager->GetTrails()->Trails().size() == 1)
+    {
+        const auto& published = manager->GetTrails()->Trails()[0];
+        Require(published.tunnels.size() == 1 && published.decks.empty() && published.InTunnel(50.f));
+        Require(published.heights.size() == published.points.size() && Near(published.HeightAt(50.f), -6.0, .1));
+    }
+    road->tunnels = "30-";
+    road->Publish();
+    Require(road->GetProfileError().rfind("tunnels:", 0) == 0 && manager->GetTrails()->Trails()[0].tunnels.empty());
+    Require(road->Serialize().Has("tunnels"));
+}
+
 void TestJoinRoads()
 {
     namespace RoadTool = Engine::Editor::RoadTool;
@@ -1471,6 +2213,131 @@ void TestJoinRoads()
     Require(refused.other == nullptr && reason.find("lanes differ") != std::string::npos);
 }
 
+// A main cable over a span (Brooklyn's numbers): the curve meets both ends and
+// sags `sag` under the chord at mid-span; bands and suspenders every spacing
+// where the cable clears the deck; stays fan from the ends down to the deck;
+// handropes run over the cable's top; every triangle faces outward.
+void TestBridgeCable()
+{
+    BridgeCable cable;
+    cable.span = 486.3f;
+    cable.rise = 0.f;
+    cable.sag = 38.f;
+    cable.deckHeight = 40.f;
+    cable.startStays = 20;
+    cable.endStays = 20;
+    Require(Near(cable.CableHeightAt(0.f), 0.0) && Near(cable.CableHeightAt(cable.span), 0.0));
+    Require(Near(cable.CableHeightAt(.5f * cable.span), -38.0, 1e-3));
+    const auto geometry = cable.BuildGeometry();
+    Require(geometry.cable.Triangles() > 0 && geometry.rigging.Triangles() > 0);
+    Require(geometry.cable.positions.size() == geometry.cable.normals.size());
+    // Mid-span the cable is 2 m over the deck: every suspender there clears 0.5 m.
+    const size_t spaces = size_t(std::floor((cable.span - .5f * cable.suspenderSpacing) / cable.suspenderSpacing));
+    Require(geometry.suspenders > 0 && geometry.suspenders <= spaces);
+    Require(geometry.stays == 40);
+    {   // stays leave a tower's face: none starts inside the first 9 m
+        BridgeCable faced = cable;
+        faced.stayOffset = 9.f;
+        faced.handropes = false;
+        faced.suspenderSpacing = 0.f;
+        const auto rig = faced.BuildGeometry().rigging.positions;
+        float nearest = 1e9f;
+        for (const auto& p : rig) nearest = std::min(nearest, std::min(p.z, faced.span - p.z));
+        Require(nearest > 9.f - .1f);
+    }
+    Require(geometry.stanchions == size_t(std::round(cable.span / cable.stanchionSpacing)) + 1);
+    glm::vec3 low(1e9f), high(-1e9f);
+    for (const auto& p : geometry.cable.positions) { low = glm::min(low, p); high = glm::max(high, p); }
+    Require(Near(low.z, 0.0, .5) && Near(high.z, cable.span, .5));
+    Require(high.y <= .5f * cable.diameter * 1.13f + 1e-3f && low.y >= -38.f - .5f * cable.diameter * 1.13f - .05f);
+    glm::vec3 rigLow(1e9f), rigHigh(-1e9f);
+    for (const auto& p : geometry.rigging.positions) { rigLow = glm::min(rigLow, p); rigHigh = glm::max(rigHigh, p); }
+    Require(Near(rigLow.y, -cable.deckHeight, .05));   // suspenders and stays reach the deck
+    Require(rigHigh.y > cable.handropeHeight);          // handropes over the cable at the ends
+    Require(Near(rigHigh.x, cable.handropeSpread + .03 + .02, .02));
+    // Outward-facing: the cable's triangles turn away from its centre line.
+    size_t inward = 0;
+    for (size_t t = 0; t + 2 < geometry.cable.positions.size(); t += 3)
+    {
+        const glm::vec3 a = geometry.cable.positions[t], b = geometry.cable.positions[t + 1],
+                        c = geometry.cable.positions[t + 2];
+        const glm::vec3 n = glm::cross(b - a, c - a);
+        if (glm::length(n) < 1e-9f) continue;
+        const glm::vec3 average = geometry.cable.normals[t] + geometry.cable.normals[t + 1] + geometry.cable.normals[t + 2];
+        if (glm::dot(n, average) < 0.f) ++inward;
+    }
+    Require(inward == 0);
+    // A low deck under the whole span: no suspender, and none without a span.
+    cable.deckHeight = 0.f;
+    Require(cable.BuildGeometry().suspenders == 0);
+    cable.span = 0.f;
+    Require(cable.BuildGeometry().cable.positions.empty());
+    std::cout << "bridge cable: " << geometry.cable.Triangles() << " + " << geometry.rigging.Triangles()
+              << " triangles, " << geometry.suspenders << " suspenders\n";
+}
+
+// Generated bridge steel: every triangle faces out of its member; towers keep
+// the roadway's clearance open between the legs; trusses span their length at
+// their profile's depth, arches spring under the deck and meet it mid-span.
+void TestBridgeSteel()
+{
+    const auto bounds = [](const BridgeParts::Part& part, glm::vec3& low, glm::vec3& high)
+    {
+        low = glm::vec3(1e9f);
+        high = glm::vec3(-1e9f);
+        for (const auto& p : part.positions) { low = glm::min(low, p); high = glm::max(high, p); }
+    };
+    for (const char* style : {"Portal", "Lattice", "Lift"})
+    {
+        BridgeTower tower;
+        tower.style = style;
+        tower.height = 100.f;
+        tower.width = 30.f;
+        tower.deckHeight = 40.f;
+        const auto part = tower.BuildGeometry();
+        Require(part.Triangles() > 0 && part.positions.size() == part.normals.size());
+        glm::vec3 low, high;
+        bounds(part, low, high);
+        if (!(low.y > -.6f && low.y <= 1e-3f && high.y >= 103.f - 1e-3f && high.y <= 107.6f))
+            std::cout << style << " tower bounds y " << low.y << " to " << high.y << "\n";
+        Require(low.y > -.6f && low.y <= 1e-3f && high.y >= 103.f - 1e-3f && high.y <= 107.6f);
+        Require(high.x >= 15.f + .5f * tower.legWidth * (1.f - tower.taper) && Near(low.x, -high.x, 1e-3));
+        // Nothing between the legs over the roadway (40 m to 47 m), well inside them.
+        const float inside = 15.f - .5f * tower.legWidth - .5f;
+        for (const auto& p : part.positions)
+            Require(!(p.y > 40.5f && p.y < 46.5f && std::abs(p.x) < inside));
+    }
+    for (const char* profile : {"Flat", "Camelback", "Cantilever"})
+    {
+        BridgeTruss truss;
+        truss.profile = profile;
+        truss.span = 96.f;
+        truss.height = 12.f;
+        const auto part = truss.BuildGeometry();
+        Require(part.Triangles() > 0);
+        glm::vec3 low, high;
+        bounds(part, low, high);
+        Require(Near(low.z, 0.0, .6) && Near(high.z, 96.0, .6));
+        Require(high.y > truss.DepthAt(.5f) - truss.deckDepth - .1f);
+        Require(Near(high.x, .5 * truss.width, .6));
+    }
+    Require(BridgeTruss().DepthAt(0.f) == BridgeTruss().DepthAt(.5f));
+    {
+        BridgeTruss cantilever;
+        cantilever.profile = "Cantilever";
+        Require(cantilever.DepthAt(0.f) > 2.5f * cantilever.DepthAt(.5f));
+        BridgeTruss arch;
+        arch.placement = "Deck";
+        arch.profile = "Arch";
+        arch.span = 150.f;
+        arch.height = 30.f;
+        glm::vec3 low, high;
+        bounds(arch.BuildGeometry(), low, high);
+        Require(high.y < -arch.deckDepth + .01f && low.y < -arch.deckDepth - 30.f + .01f && low.y > -arch.deckDepth - 32.f);
+    }
+    std::cout << "bridge steel: towers, trusses and an arch built\n";
+}
+
 int main()
 {
     TimeCityRoads();
@@ -1487,10 +2354,20 @@ int main()
     TestGoresGradeAndParts();
     TestDividedAvenue();
     TestOverlappingRoadways();
+    TestBusyNodeCurbs();
+    TestSideBySideCorner();
     TestDowntownCurbs();
     TestCurbJunctionCases();
     TestSidewalks();
     TestRoadKit();
+    TestRoadKitTraffic();
+    TestRoadDecks();
+    TestBridgeCable();
+    TestBridgeSteel();
+    TestProfileRoads();
+    TestHiddenObjects();
+    TestCutCrossings();
+    TestRoadTunnels();
     TestJoinRoads();
     TimeCityGrid();
     if (g_failures)

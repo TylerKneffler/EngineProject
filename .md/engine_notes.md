@@ -26,6 +26,8 @@ from `Game::Start` and `Game::Update`.
 **Fair visibility (user, 2026-11-24).** A player far away must be hidden by foliage by the same amount
 whether seen from near or far, zoomed in or not, on any machine, and both ways round. Review of what
 breaks it, most first:
+Stand-ins (tree impostors, building far levels, the planned building impostors) and full detail around every
+character: [standin_visibility_research.md](standin_visibility_research.md) (2026-12-09).
 
 **Top focus (user, 2026-11-23): seamless transitions.** Seen while walking: trees flicker as they change level
 right in front of the camera, and their shadows with them; nearby grass disappears and reappears; bushes appear
@@ -373,9 +375,15 @@ median/p95 per field). Frame interval median/p95: Times Square 62/70 ms, ruins p
     benchmark's residency wait counts those bakes as unsettled far objects.
   - `ENGINE_FAR_BUILDINGS=0` leaves every building on its parts (A/B); `ENGINE_FAR_BUILDINGS_LOG=1` prints
     cells, bakes and far/near counts.
-  - Stored with the scene: `Assets/Apocalypse/Terrain/Manhattan/FarBuildings/` (2,597 cells, 37,641
-    buildings, 7.8 GB, Git LFS `*.farmesh`; baked in 8.5 min here). `tools/build_apocalypse_city.py`
-    adds the component; rerun the bake after it (the buildings are laid out afresh, so keys change).
+  - Kept beside the scene: `Assets/Apocalypse/Terrain/Manhattan/FarBuildings/` (2,597 cells, 37,641
+    buildings, 7.8 GB; baked in 8.5 min here). Not in git since 2026-12-11 (`*.farmesh` ignored, LFS rule
+    dropped): build output, rebuilt on start. `BuildingFarMeshes::Start` (`rebuildOnStart`, default on)
+    compares `bake.stamp` in the cache (the archive's path, size and write time; the far settings) and, when
+    it differs, bakes every archive cell whose file is missing before the first frame
+    (`BakeBuildingFarMeshArchive`, shared with `BuildingFarMeshBake`; `rebuildJobs` workers), deletes the
+    files no cell names, then writes the stamp. A fresh checkout bakes it all on its first start (~8.5 min);
+    `tools/build_apocalypse_city.py` rewriting the archive triggers it too. `ENGINE_FAR_BUILDINGS_REBUILD=0`
+    skips the check for a run, `=force` bakes every cell again.
 - Sun shadows in the city (2026-12-05, Midtown loop): cascade 0 is redrawn on ~245 of 300 frames
   (moving camera; `shadow_cascades_refreshed` is the bit mask), and that redraw was 11.3 ms of GPU.
   Bisected by skipping casters by object name (a temporary filter, removed): road kits (cars, props;
@@ -998,6 +1006,24 @@ Target after 1-3: render thread 4.7 → ~2 ms, recording smaller by the per-draw
 - Fix: each AO texel is computed at the nearest surface of its block (stable under the jitter):
   84 a frame. Farthest instead: 648. Cost: surfaces behind a thin detail lose some AO (under a car
   31 vs 27 before, 48 without AO, 8-bit grey). Grass and leaves still change with the wind.
+
+## TAA flicker on still sub-pixel detail (2026-12-09, user: "windows going back and forth in color")
+
+- Measured with `tools/flicker_overlay.py` (max diff within 4-frame still bursts, > 12/255, red overlay):
+  "Times Square street", Vulkan, RTX 4090, 1920x1080, `ENGINE_FREEZE_TIME=10` (clouds, wind, animation
+  stopped). Old TAA: 2.70% of pixels flicker; TAA off: 0.29% (aliased but stable).
+- Cause: thin mullions, sills and grid lines cover a pixel under some of the 8 jitter offsets and not
+  under others. The YCoCg clamp (1.25 sigma) let each new sample pull the history across, the history weight
+  0.9 re-converged within a few frames, and the 0.25 sharpen amplified the swing. Each pixel's colour
+  changes with the jitter phase.
+- Fix (PostProcess.hlsl `TemporalClipExtent`, `TemporalStillFeedback`): pixels whose motion is under ~1
+  pixel use a wider clamp (`taaStillClip` 3 sigma), a higher history weight (`taaStillFeedback` 0.97),
+  and a floor on the clamp extent (`taaStillFloor` 0.1 x luma). Moving pixels keep the old values (blend by
+  motion length 0.1-1 px). Project settings with sliders in Preferences; `ENGINE_TAA_STILL_*` override.
+- Results (frozen): clip 3: 1.96%; + still weight 0.95: 0.81%; 0.97: 0.48%; floor 0/0.1/0.2:
+  0.46/0.45/0.44%; sharpen 0 also: 0.37% (sharpen left at 0.25). Live (wind/clouds on): 4.34% → 1.20%.
+  Turning (look-yaw 6): no visible ghosting or trailing compared with the old TAA.
+- What remains is lines thinner than the jitter pattern itself; those need min-width geometry or cards.
 
 ## Did not work / reverted
 

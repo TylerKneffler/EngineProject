@@ -184,6 +184,7 @@ const MaterialRenderRecord* SceneRenderer::HoldFrameMaterialRecord(Engine::Compo
         r.foliageSpecular = material.foliageSpecular;
         r.environmentDiffuseStrength = material.environmentDiffuseStrength;
         r.reflectionStrength = material.reflectionStrength;
+        r.glassFresnel = material.glassFresnel && material.GetAlphaMode() == Engine::Components::MaterialAlphaMode::Blend;
         r.interiorRoomDepth = material.interiorRoomDepth;
         r.interiorLitShare = material.interiorLitShare;
         r.interiorLightBrightness = material.interiorLightBrightness;
@@ -216,6 +217,7 @@ const MaterialRenderRecord* SceneRenderer::HoldFrameMaterialRecord(Engine::Compo
         r.useVertexColors = material.useVertexColors;
         r.subsurfaceEnabled = material.subsurfaceEnabled;
         r.vertexAlphaMasksTextures = material.vertexAlphaMasksTextures;
+        r.roadMarkings = material.roadMarkings;
         r.impostorBillboard = material.impostorBillboard;
         r.interiorEnabled = material.interiorEnabled;
         r.edgeEnabled = material.edgeEnabled;

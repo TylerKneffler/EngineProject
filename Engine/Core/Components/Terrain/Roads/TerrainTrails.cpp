@@ -3,6 +3,7 @@
 #include "Core/Components/Terrain/Roads/RoadCurbs.h"
 
 #include <algorithm>
+#include <limits>
 #include <cmath>
 #include <cstring>
 #include <unordered_map>
@@ -191,6 +192,170 @@ float TerrainGorePaint(const TerrainRoadSurface& road, glm::vec2 meet, glm::vec2
     return phase <= std::clamp(road.chevronWidth, 0.f, period) ? 1.f : 0.f;
 }
 
+void TerrainTrailNetwork::DeriveCutCrossings(std::vector<TerrainTrail>& trails,
+    const std::function<std::optional<float>(float x, float z)>& groundAt, const CutCrossing& settings)
+{
+    using Span = TerrainTrail::DeckSpan;
+    const auto lengthOf = [](const TerrainTrail& trail) {
+        float length = 0.f;
+        for (size_t i = 1; i < trail.points.size(); ++i) length += glm::length(trail.points[i] - trail.points[i - 1]);
+        return length;
+    };
+    // The open cuts: pieces (a, b, s at a, s at b) of each cut road outside its roofs.
+    struct Piece { uint32_t trail; glm::vec2 a, b; float sa, sb, reach; };
+    std::vector<Piece> pieces;
+    for (uint32_t index = 0; index < trails.size(); ++index)
+    {
+        const auto& trail = trails[index];
+        if (trail.tunnels.empty() || !trail.road || trail.heights.size() != trail.points.size()) continue;
+        const float reach = std::max(trail.road->halfWidth0, trail.road->halfWidth1) + std::max(settings.wallReach, 0.f);
+        for (const Span& tunnel : trail.tunnels)
+        {
+            std::vector<Span> roofs;
+            for (const Span& roof : trail.tunnelRoofs)
+                if (roof.to > tunnel.from && roof.from < tunnel.to) roofs.push_back(roof);
+            if (roofs.empty() && !trail.roofsGiven) continue;   // authored: roofed all through
+            std::sort(roofs.begin(), roofs.end(), [](const Span& x, const Span& y) { return x.from < y.from; });
+            std::vector<Span> open;
+            float cursor = tunnel.from;
+            for (const Span& roof : roofs)
+            {
+                if (roof.from > cursor) open.push_back({cursor, std::min(roof.from, tunnel.to)});
+                cursor = std::max(cursor, roof.to);
+            }
+            if (tunnel.to > cursor) open.push_back({cursor, tunnel.to});
+            for (const Span& part : open)
+            {
+                float arc = 0.f;
+                for (size_t i = 1; i < trail.points.size(); ++i)
+                {
+                    const float length = glm::length(trail.points[i] - trail.points[i - 1]);
+                    const float a = std::max(part.from, arc), b = std::min(part.to, arc + length);
+                    if (b > a && length > 0.f)
+                        pieces.push_back({index, glm::mix(trail.points[i - 1], trail.points[i], (a - arc) / length),
+                            glm::mix(trail.points[i - 1], trail.points[i], (b - arc) / length), a, b, reach});
+                    arc += length;
+                }
+            }
+        }
+    }
+    if (pieces.empty() || !groundAt) return;
+    // Every cut's bounds (with its reach): roads nowhere near one are skipped at once.
+    glm::vec2 low(std::numeric_limits<float>::max()), high(std::numeric_limits<float>::lowest());
+    for (const Piece& piece : pieces)
+    {
+        low = glm::min(low, glm::min(piece.a, piece.b) - glm::vec2(piece.reach));
+        high = glm::max(high, glm::max(piece.a, piece.b) + glm::vec2(piece.reach));
+    }
+    for (uint32_t index = 0; index < trails.size(); ++index)
+    {
+        auto& trail = trails[index];
+        if (!trail.road || !trail.tunnels.empty() || trail.points.empty()) continue;
+        glm::vec2 tLow(trail.points.front()), tHigh(trail.points.front());
+        for (const auto& p : trail.points) { tLow = glm::min(tLow, p); tHigh = glm::max(tHigh, p); }
+        if (tHigh.x < low.x || tLow.x > high.x || tHigh.y < low.y || tLow.y > high.y) continue;
+        std::vector<Span> decks, gaps;
+        float arc = 0.f;
+        for (size_t i = 1; i < trail.points.size(); ++i)
+        {
+            const glm::vec2 p = trail.points[i - 1], d1 = trail.points[i] - trail.points[i - 1];
+            const float length = glm::length(d1);
+            const glm::vec2 sLow = glm::min(p, trail.points[i]), sHigh = glm::max(p, trail.points[i]);
+            for (const Piece& piece : pieces)
+            {
+                if (piece.trail == index || length < 1.e-6f) continue;
+                if (sHigh.x < std::min(piece.a.x, piece.b.x) || sLow.x > std::max(piece.a.x, piece.b.x) ||
+                    sHigh.y < std::min(piece.a.y, piece.b.y) || sLow.y > std::max(piece.a.y, piece.b.y)) continue;
+                const glm::vec2 d2 = piece.b - piece.a;
+                const float den = d1.x * d2.y - d1.y * d2.x;
+                if (std::abs(den) < 1.e-9f) continue;
+                const float t = ((piece.a.x - p.x) * d2.y - (piece.a.y - p.y) * d2.x) / den;
+                const float u = ((piece.a.x - p.x) * d1.y - (piece.a.y - p.y) * d1.x) / den;
+                if (t < 0.f || t > 1.f || u < 0.f || u > 1.f) continue;
+                const float at = arc + t * length;
+                if (trail.OffGround(at)) continue;   // its own deck or gap already
+                const float sin = std::abs(den) / std::max(length * glm::length(d2), 1.e-9f);
+                const float half = piece.reach / std::max(sin, .2f) + 1.f;
+                // How deep the cut is under this road: the ground at the crossing over the cut road's bed.
+                const glm::vec2 q = p + d1 * t;
+                const auto ground = groundAt(q.x, q.y);
+                const float cutY = trails[piece.trail].HeightAt(glm::mix(piece.sa, piece.sb, u));
+                const float depth = ground && std::isfinite(cutY) ? *ground - cutY : 0.f;
+                // A road keeping heights of its own (its own decks) is not re-levelled: a gap.
+                const bool bridge = depth >= settings.headroom + settings.slab && trail.heights.empty();
+                (bridge ? decks : gaps).push_back({at - half, at + half});
+            }
+            arc += length;
+        }
+        if (decks.empty() && gaps.empty()) continue;
+        const float total = lengthOf(trail);
+        // Clamped to the road, overlapping ones as one (a crossing where two pieces of a cut meet
+        // is found by both).
+        const auto tidy = [&](std::vector<Span>& spans) {
+            for (Span& span : spans) { span.from = std::max(span.from, 0.f); span.to = std::min(span.to, total); }
+            std::sort(spans.begin(), spans.end(), [](const Span& x, const Span& y) { return x.from < y.from; });
+            std::vector<Span> merged;
+            for (const Span& span : spans)
+                if (!merged.empty() && span.from <= merged.back().to) merged.back().to = std::max(merged.back().to, span.to);
+                else merged.push_back(span);
+            spans = std::move(merged);
+        };
+        tidy(decks);
+        tidy(gaps);
+        // A gap where a deck also is: the deck (the cut under it is deep there).
+        gaps.erase(std::remove_if(gaps.begin(), gaps.end(), [&](const Span& gap) {
+            return std::any_of(decks.begin(), decks.end(), [&](const Span& deck) {
+                return gap.from < deck.to && gap.to > deck.from; }); }), gaps.end());
+        trail.gaps.insert(trail.gaps.end(), gaps.begin(), gaps.end());
+        if (decks.empty()) continue;
+        // The road's heights: the ground at its points (it keeps them only on its decks),
+        // with points at each deck's ends, the deck level between them.
+        std::vector<float> cuts;
+        for (const Span& deck : decks) { cuts.push_back(deck.from); cuts.push_back(deck.to); }
+        std::sort(cuts.begin(), cuts.end());
+        std::vector<glm::vec2> points;
+        std::vector<float> along;
+        float s = 0.f;
+        size_t next = 0;
+        points.push_back(trail.points.front());
+        along.push_back(0.f);
+        for (size_t i = 1; i < trail.points.size(); ++i)
+        {
+            const float length = glm::length(trail.points[i] - trail.points[i - 1]);
+            while (next < cuts.size() && cuts[next] < s + length - .05f)
+            {
+                if (cuts[next] > s + .05f)
+                {
+                    points.push_back(glm::mix(trail.points[i - 1], trail.points[i], (cuts[next] - s) / length));
+                    along.push_back(cuts[next]);
+                }
+                ++next;
+            }
+            s += length;
+            points.push_back(trail.points[i]);
+            along.push_back(s);
+        }
+        std::vector<float> heights(points.size(), 0.f);
+        for (size_t k = 0; k < points.size(); ++k)
+            heights[k] = groundAt(points[k].x, points[k].y).value_or(0.f);
+        for (const Span& deck : decks)
+        {
+            float ya = 0.f, yb = 0.f;
+            for (size_t k = 0; k < points.size(); ++k)
+            {
+                if (std::abs(along[k] - deck.from) < .06f) ya = heights[k];
+                if (std::abs(along[k] - deck.to) < .06f) yb = heights[k];
+            }
+            for (size_t k = 0; k < points.size(); ++k)
+                if (along[k] > deck.from + .05f && along[k] < deck.to - .05f)
+                    heights[k] = glm::mix(ya, yb, (along[k] - deck.from) / std::max(deck.to - deck.from, 1.e-3f));
+        }
+        trail.points = std::move(points);
+        trail.heights = std::move(heights);
+        trail.decks.insert(trail.decks.end(), decks.begin(), decks.end());
+    }
+}
+
 std::shared_ptr<const TerrainTrailNetwork> TerrainTrailNetwork::Build(std::vector<TerrainTrail> trails,
     float junctionRadius)
 {
@@ -215,6 +380,21 @@ std::shared_ptr<const TerrainTrailNetwork> TerrainTrailNetwork::Build(std::vecto
         Mix(hash, &trail.sidewalkLayer, sizeof(trail.sidewalkLayer));
         if (!trail.sidewalkSpans.empty())
             Mix(hash, trail.sidewalkSpans.data(), trail.sidewalkSpans.size() * sizeof(TerrainTrail::SidewalkSpan));
+        if (!trail.gaps.empty())
+            Mix(hash, trail.gaps.data(), trail.gaps.size() * sizeof(TerrainTrail::DeckSpan));
+        if (!trail.decks.empty() || !trail.tunnels.empty())
+        {
+            Mix(hash, trail.decks.data(), trail.decks.size() * sizeof(TerrainTrail::DeckSpan));
+            const uint32_t tunnelCount = uint32_t(trail.tunnels.size());
+            Mix(hash, &tunnelCount, sizeof(tunnelCount));
+            Mix(hash, trail.tunnels.data(), trail.tunnels.size() * sizeof(TerrainTrail::DeckSpan));
+            Mix(hash, &trail.tunnelFlood, sizeof(trail.tunnelFlood));
+            const uint32_t roofCount = uint32_t(trail.tunnelRoofs.size());
+            Mix(hash, &roofCount, sizeof(roofCount));
+            Mix(hash, trail.tunnelRoofs.data(), trail.tunnelRoofs.size() * sizeof(TerrainTrail::DeckSpan));
+            Mix(hash, &trail.roofsGiven, sizeof(trail.roofsGiven));
+            if (!trail.heights.empty()) Mix(hash, trail.heights.data(), trail.heights.size() * sizeof(float));
+        }
         if (!trail.points.empty())
             Mix(hash, trail.points.data(), trail.points.size() * sizeof(glm::vec2));
         if (const auto* road = trail.road.get())
@@ -258,12 +438,20 @@ std::shared_ptr<const TerrainTrailNetwork> TerrainTrailNetwork::Build(std::vecto
             const int pieces = trail.road && pieceLength > RoadSegmentLength
                 ? static_cast<int>(std::ceil(pieceLength / RoadSegmentLength)) : 1;
             // Cut points along the piece (0..1): the even pieces, and where
-            // sidewalk spans begin or end.
+            // sidewalk spans and decks begin or end.
             std::vector<float> cuts;
             for (int k = 0; k <= pieces; ++k) cuts.push_back(float(k) / pieces);
             if (pieceLength > 1e-6f)
                 for (const auto& span : trail.sidewalkSpans)
                     for (const float at : {span.from, span.to})
+                    {
+                        const float t = (at - arc) / pieceLength;
+                        if (t > 1e-4f && t < 1.f - 1e-4f) cuts.push_back(t);
+                    }
+            if (pieceLength > 1e-6f)
+                for (const auto* spans : {&trail.decks, &trail.tunnels, &trail.gaps})
+                for (const auto& deck : *spans)
+                    for (const float at : {deck.from, deck.to})
                     {
                         const float t = (at - arc) / pieceLength;
                         if (t > 1e-4f && t < 1.f - 1e-4f) cuts.push_back(t);
@@ -279,6 +467,9 @@ std::shared_ptr<const TerrainTrailNetwork> TerrainTrailNetwork::Build(std::vecto
                 segment.trail = index;
                 segment.arcStart = arc + pieceLength * cuts[k];
                 const float middle = segment.arcStart + pieceLength * (cuts[k + 1] - cuts[k]) * .5f;
+                // A deck or a tunnel is off the ground: no segment (nothing
+                // shades, carves or meets it there).
+                if (trail.OffGround(middle)) continue;
                 trail.SidewalksAt(middle, segment.sidewalkLeft, segment.sidewalkRight);
                 if (trail.road)
                 {
@@ -816,6 +1007,21 @@ bool TerrainTrailNetwork::Carve(float originX, float originZ, int countX, int co
     return changed;
 }
 
+std::vector<uint32_t> TerrainTrailNetwork::RecordTexels() const
+{
+    std::vector<uint32_t> texels(m_trails.size(), 0);
+    if (m_segments.empty()) return texels;
+    const size_t binCount = static_cast<size_t>(m_binsX) * m_binsZ;
+    size_t next = (binCount + 1 + 3) / 4 + (m_binList.size() + 3) / 4 + m_segments.size() * SegmentTexels;
+    for (size_t trail = 0; trail < m_trails.size(); ++trail)
+        if (const auto* road = m_trails[trail].road.get())
+        {
+            texels[trail] = static_cast<uint32_t>(next);
+            next += RoadRecordTexels + road->lines.size() + road->stalls.size();
+        }
+    return texels;
+}
+
 TerrainTrailNetwork::GpuLayout TerrainTrailNetwork::PackGpu(const glm::vec3* layerFarColors,
     size_t layerColorCount) const
 {
@@ -826,14 +1032,11 @@ TerrainTrailNetwork::GpuLayout TerrainTrailNetwork::PackGpu(const glm::vec3* lay
     const size_t listTexels = (m_binList.size() + 3) / 4;
     const size_t segmentTexels = m_segments.size() * SegmentTexels;
     // Road records, then stations.
-    std::vector<uint32_t> recordTexel(m_trails.size(), 0);
+    const std::vector<uint32_t> recordTexel = RecordTexels();
     size_t next = binTexels + listTexels + segmentTexels;
     for (size_t trail = 0; trail < m_trails.size(); ++trail)
         if (const auto* road = m_trails[trail].road.get())
-        {
-            recordTexel[trail] = static_cast<uint32_t>(next);
             next += RoadRecordTexels + road->lines.size() + road->stalls.size();
-        }
     const size_t stationTexel = next;
     const size_t total = next + m_stations.size();
     layout.width = 2048;

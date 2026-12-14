@@ -21,7 +21,11 @@
       "offset": 0.6,
       "yaw": 0.0,
       "spacing": 30.0,
-      "viewDistance": 600.0
+      "viewDistance": 1200.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Street/Prefabs/StreetLight_Cobra.prefab",
+        "distance": 287.5
+      }
     },
     "Traffic signal": {
       "parts": [
@@ -42,7 +46,11 @@
       "offset": 0.7,
       "yaw": 0.0,
       "spacing": 0.0,
-      "viewDistance": 400.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Street/Prefabs/TrafficSignal_MastArm.prefab",
+        "distance": 267.1
+      }
     },
     "Stop sign": {
       "parts": [
@@ -63,7 +71,11 @@
       "offset": 0.5,
       "yaw": -90.0,
       "spacing": 0.0,
-      "viewDistance": 250.0
+      "viewDistance": 500.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Street/Prefabs/Sign_Stop.prefab",
+        "distance": 84.4
+      }
     },
     "Street name sign": {
       "parts": [
@@ -82,7 +94,11 @@
       "offset": 0.6,
       "yaw": 0.0,
       "spacing": 0.0,
-      "viewDistance": 250.0
+      "viewDistance": 500.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Street/Prefabs/Sign_StreetName.prefab",
+        "distance": 106.2
+      }
     },
     "Hydrant": {
       "parts": [
@@ -103,7 +119,11 @@
       "offset": 0.5,
       "yaw": 0.0,
       "spacing": 0.0,
-      "viewDistance": 150.0
+      "viewDistance": 300.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Props/Prefabs/Hydrant_Aged.prefab",
+        "distance": 50.0
+      }
     },
     "Litter basket": {
       "parts": [
@@ -124,7 +144,11 @@
       "offset": 0.7,
       "yaw": 0.0,
       "spacing": 0.0,
-      "viewDistance": 150.0
+      "viewDistance": 300.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Street/Prefabs/LitterBasket_Slatted.prefab",
+        "distance": 50.0
+      }
     },
     "Bus stop sign": {
       "parts": [
@@ -145,7 +169,11 @@
       "offset": 0.5,
       "yaw": -90.0,
       "spacing": 0.0,
-      "viewDistance": 250.0
+      "viewDistance": 500.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Street/Prefabs/Sign_Parking_A.prefab",
+        "distance": 78.1
+      }
     },
     "Ambulance_A": {
       "parts": [
@@ -174,8 +202,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Ambulance_A.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          1.288,
+          0.0
+        ],
+        "size": [
+          2.591,
+          2.575,
+          6.9
+        ]
+      }
     },
     "Ambulance_A lane": {
       "parts": [
@@ -204,8 +248,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Ambulance_A.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          1.288,
+          0.0
+        ],
+        "size": [
+          2.591,
+          2.575,
+          6.9
+        ]
+      }
     },
     "Bus_School": {
       "parts": [
@@ -234,8 +294,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Bus_School.prefab",
+        "distance": 250.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          1.35,
+          0.0
+        ],
+        "size": [
+          2.582,
+          2.701,
+          8.0
+        ]
+      }
     },
     "Bus_School lane": {
       "parts": [
@@ -264,8 +340,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Bus_School.prefab",
+        "distance": 250.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          1.35,
+          0.0
+        ],
+        "size": [
+          2.582,
+          2.701,
+          8.0
+        ]
+      }
     },
     "Bus_Town": {
       "parts": [
@@ -294,8 +386,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Bus_Town.prefab",
+        "distance": 331.2
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          1.311,
+          0.0
+        ],
+        "size": [
+          2.583,
+          2.623,
+          10.6
+        ]
+      }
     },
     "Bus_Town lane": {
       "parts": [
@@ -324,8 +432,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Bus_Town.prefab",
+        "distance": 331.2
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          1.311,
+          0.0
+        ],
+        "size": [
+          2.583,
+          2.623,
+          10.6
+        ]
+      }
     },
     "Bus_Transit": {
       "parts": [
@@ -354,8 +478,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Bus_Transit.prefab",
+        "distance": 331.2
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          1.34,
+          0.0
+        ],
+        "size": [
+          2.701,
+          2.681,
+          10.6
+        ]
+      }
     },
     "Bus_Transit lane": {
       "parts": [
@@ -384,8 +524,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Bus_Transit.prefab",
+        "distance": 331.2
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          1.34,
+          0.0
+        ],
+        "size": [
+          2.701,
+          2.681,
+          10.6
+        ]
+      }
     },
     "Coupe_Pack": {
       "parts": [
@@ -414,8 +570,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Coupe_Pack.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.6484,
+          0.0
+        ],
+        "size": [
+          1.913,
+          1.297,
+          4.3
+        ]
+      }
     },
     "Coupe_Pack lane": {
       "parts": [
@@ -444,8 +616,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Coupe_Pack.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.6484,
+          0.0
+        ],
+        "size": [
+          1.913,
+          1.297,
+          4.3
+        ]
+      }
     },
     "Hatch_95": {
       "parts": [
@@ -474,8 +662,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Hatch_95.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.7279,
+          0.0
+        ],
+        "size": [
+          1.952,
+          1.456,
+          3.9
+        ]
+      }
     },
     "Hatch_95 lane": {
       "parts": [
@@ -504,8 +708,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Hatch_95.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.7279,
+          0.0
+        ],
+        "size": [
+          1.952,
+          1.456,
+          3.9
+        ]
+      }
     },
     "Hatch_Pack_A": {
       "parts": [
@@ -534,8 +754,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Hatch_Pack_A.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.7485,
+          0.0
+        ],
+        "size": [
+          1.83,
+          1.497,
+          3.7
+        ]
+      }
     },
     "Hatch_Pack_A lane": {
       "parts": [
@@ -564,8 +800,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Hatch_Pack_A.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.7485,
+          0.0
+        ],
+        "size": [
+          1.83,
+          1.497,
+          3.7
+        ]
+      }
     },
     "Hatch_Pack_B": {
       "parts": [
@@ -594,8 +846,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Hatch_Pack_B.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.7011,
+          0.0
+        ],
+        "size": [
+          1.807,
+          1.402,
+          4.1
+        ]
+      }
     },
     "Hatch_Pack_B lane": {
       "parts": [
@@ -624,8 +892,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Hatch_Pack_B.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.7011,
+          0.0
+        ],
+        "size": [
+          1.807,
+          1.402,
+          4.1
+        ]
+      }
     },
     "Jeep_Pack": {
       "parts": [
@@ -654,8 +938,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Jeep_Pack.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.7969,
+          0.0
+        ],
+        "size": [
+          1.99,
+          1.594,
+          4.0
+        ]
+      }
     },
     "Jeep_Pack lane": {
       "parts": [
@@ -684,8 +984,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Jeep_Pack.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.7969,
+          0.0
+        ],
+        "size": [
+          1.99,
+          1.594,
+          4.0
+        ]
+      }
     },
     "Minivan_Pack": {
       "parts": [
@@ -714,8 +1030,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Minivan_Pack.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.9185,
+          0.0
+        ],
+        "size": [
+          1.948,
+          1.837,
+          4.8
+        ]
+      }
     },
     "Minivan_Pack lane": {
       "parts": [
@@ -744,8 +1076,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Minivan_Pack.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.9185,
+          0.0
+        ],
+        "size": [
+          1.948,
+          1.837,
+          4.8
+        ]
+      }
     },
     "Pickup_Classic": {
       "parts": [
@@ -774,8 +1122,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Pickup_Classic.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.8715,
+          0.0
+        ],
+        "size": [
+          2.041,
+          1.743,
+          4.75
+        ]
+      }
     },
     "Pickup_Classic lane": {
       "parts": [
@@ -804,8 +1168,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Pickup_Classic.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.8715,
+          0.0
+        ],
+        "size": [
+          2.041,
+          1.743,
+          4.75
+        ]
+      }
     },
     "Pickup_Pack": {
       "parts": [
@@ -834,8 +1214,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Pickup_Pack.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.8684,
+          0.0
+        ],
+        "size": [
+          2.115,
+          1.737,
+          5.3
+        ]
+      }
     },
     "Pickup_Pack lane": {
       "parts": [
@@ -864,8 +1260,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Pickup_Pack.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.8684,
+          0.0
+        ],
+        "size": [
+          2.115,
+          1.737,
+          5.3
+        ]
+      }
     },
     "Pickup_Survivor": {
       "parts": [
@@ -886,8 +1298,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Pickup_Survivor.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          1.163,
+          0.0
+        ],
+        "size": [
+          2.442,
+          2.327,
+          5.1
+        ]
+      }
     },
     "Pickup_Survivor lane": {
       "parts": [
@@ -908,8 +1336,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Pickup_Survivor.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          1.163,
+          0.0
+        ],
+        "size": [
+          2.442,
+          2.327,
+          5.1
+        ]
+      }
     },
     "PickupVan_Dusty": {
       "parts": [
@@ -930,8 +1374,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/PickupVan_Dusty.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.8524,
+          0.0
+        ],
+        "size": [
+          1.712,
+          1.705,
+          4.1
+        ]
+      }
     },
     "PickupVan_Dusty lane": {
       "parts": [
@@ -952,8 +1412,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/PickupVan_Dusty.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.8524,
+          0.0
+        ],
+        "size": [
+          1.712,
+          1.705,
+          4.1
+        ]
+      }
     },
     "Police_Car": {
       "parts": [
@@ -982,8 +1458,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Police_Car.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.9805,
+          0.0
+        ],
+        "size": [
+          2.087,
+          1.961,
+          5.4
+        ]
+      }
     },
     "Police_Car lane": {
       "parts": [
@@ -1012,8 +1504,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Police_Car.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.9805,
+          0.0
+        ],
+        "size": [
+          2.087,
+          1.961,
+          5.4
+        ]
+      }
     },
     "Sedan_CrownVic": {
       "parts": [
@@ -1042,8 +1550,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Sedan_CrownVic.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.7732,
+          0.0
+        ],
+        "size": [
+          2.117,
+          1.546,
+          5.385
+        ]
+      }
     },
     "Sedan_CrownVic lane": {
       "parts": [
@@ -1072,8 +1596,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Sedan_CrownVic.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.7732,
+          0.0
+        ],
+        "size": [
+          2.117,
+          1.546,
+          5.385
+        ]
+      }
     },
     "Sedan_Pack_A": {
       "parts": [
@@ -1102,8 +1642,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Sedan_Pack_A.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.7082,
+          0.0
+        ],
+        "size": [
+          2.049,
+          1.416,
+          4.6
+        ]
+      }
     },
     "Sedan_Pack_A lane": {
       "parts": [
@@ -1132,8 +1688,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Sedan_Pack_A.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.7082,
+          0.0
+        ],
+        "size": [
+          2.049,
+          1.416,
+          4.6
+        ]
+      }
     },
     "Sedan_Rusty": {
       "parts": [
@@ -1154,8 +1726,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Sedan_Rusty.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.6758,
+          0.0
+        ],
+        "size": [
+          1.985,
+          1.352,
+          4.48
+        ]
+      }
     },
     "Sedan_Rusty lane": {
       "parts": [
@@ -1176,8 +1764,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Sedan_Rusty.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.6758,
+          0.0
+        ],
+        "size": [
+          1.985,
+          1.352,
+          4.48
+        ]
+      }
     },
     "SUV_07": {
       "parts": [
@@ -1206,8 +1810,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/SUV_07.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.7196,
+          0.0
+        ],
+        "size": [
+          2.121,
+          1.439,
+          4.6
+        ]
+      }
     },
     "SUV_07 lane": {
       "parts": [
@@ -1236,8 +1856,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/SUV_07.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.7196,
+          0.0
+        ],
+        "size": [
+          2.121,
+          1.439,
+          4.6
+        ]
+      }
     },
     "SUV_Dusty": {
       "parts": [
@@ -1258,8 +1894,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/SUV_Dusty.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.8292,
+          0.0
+        ],
+        "size": [
+          1.901,
+          1.658,
+          4.24
+        ]
+      }
     },
     "SUV_Dusty lane": {
       "parts": [
@@ -1280,8 +1932,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/SUV_Dusty.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.8292,
+          0.0
+        ],
+        "size": [
+          1.901,
+          1.658,
+          4.24
+        ]
+      }
     },
     "SUV_Pack": {
       "parts": [
@@ -1310,8 +1978,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/SUV_Pack.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.9021,
+          0.0
+        ],
+        "size": [
+          2.152,
+          1.804,
+          4.8
+        ]
+      }
     },
     "SUV_Pack lane": {
       "parts": [
@@ -1340,8 +2024,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/SUV_Pack.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.9021,
+          0.0
+        ],
+        "size": [
+          2.152,
+          1.804,
+          4.8
+        ]
+      }
     },
     "Taxi_CrownVic": {
       "parts": [
@@ -1370,8 +2070,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Taxi_CrownVic.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.8302,
+          0.0
+        ],
+        "size": [
+          2.182,
+          1.66,
+          5.385
+        ]
+      }
     },
     "Taxi_CrownVic lane": {
       "parts": [
@@ -1400,8 +2116,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Taxi_CrownVic.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.8302,
+          0.0
+        ],
+        "size": [
+          2.182,
+          1.66,
+          5.385
+        ]
+      }
     },
     "Taxi_Pack": {
       "parts": [
@@ -1430,8 +2162,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Taxi_Pack.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.784,
+          0.0
+        ],
+        "size": [
+          2.084,
+          1.568,
+          5.3
+        ]
+      }
     },
     "Taxi_Pack lane": {
       "parts": [
@@ -1460,8 +2208,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Taxi_Pack.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.784,
+          0.0
+        ],
+        "size": [
+          2.084,
+          1.568,
+          5.3
+        ]
+      }
     },
     "Truck_Box_07": {
       "parts": [
@@ -1490,8 +2254,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Truck_Box_07.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          1.505,
+          0.0
+        ],
+        "size": [
+          2.851,
+          3.01,
+          6.8
+        ]
+      }
     },
     "Truck_Box_07 lane": {
       "parts": [
@@ -1520,8 +2300,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Truck_Box_07.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          1.505,
+          0.0
+        ],
+        "size": [
+          2.851,
+          3.01,
+          6.8
+        ]
+      }
     },
     "Truck_Box_95": {
       "parts": [
@@ -1550,8 +2346,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Truck_Box_95.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          1.516,
+          0.0
+        ],
+        "size": [
+          2.777,
+          3.032,
+          6.4
+        ]
+      }
     },
     "Truck_Box_95 lane": {
       "parts": [
@@ -1580,8 +2392,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Truck_Box_95.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          1.516,
+          0.0
+        ],
+        "size": [
+          2.777,
+          3.032,
+          6.4
+        ]
+      }
     },
     "Truck_Fire": {
       "parts": [
@@ -1610,8 +2438,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Truck_Fire.prefab",
+        "distance": 268.8
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          1.51,
+          0.0
+        ],
+        "size": [
+          2.667,
+          3.02,
+          8.6
+        ]
+      }
     },
     "Truck_Fire lane": {
       "parts": [
@@ -1640,8 +2484,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Truck_Fire.prefab",
+        "distance": 268.8
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          1.51,
+          0.0
+        ],
+        "size": [
+          2.667,
+          3.02,
+          8.6
+        ]
+      }
     },
     "Truck_Garbage": {
       "parts": [
@@ -1670,8 +2530,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Truck_Garbage.prefab",
+        "distance": 243.8
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          1.443,
+          0.0
+        ],
+        "size": [
+          2.668,
+          2.885,
+          7.8
+        ]
+      }
     },
     "Truck_Garbage lane": {
       "parts": [
@@ -1700,8 +2576,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Truck_Garbage.prefab",
+        "distance": 243.8
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          1.443,
+          0.0
+        ],
+        "size": [
+          2.668,
+          2.885,
+          7.8
+        ]
+      }
     },
     "Truck_RoadService": {
       "parts": [
@@ -1730,8 +2622,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Truck_RoadService.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          1.164,
+          0.0
+        ],
+        "size": [
+          2.372,
+          2.329,
+          5.6
+        ]
+      }
     },
     "Truck_RoadService lane": {
       "parts": [
@@ -1760,8 +2668,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Truck_RoadService.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          1.164,
+          0.0
+        ],
+        "size": [
+          2.372,
+          2.329,
+          5.6
+        ]
+      }
     },
     "Truck_Tow": {
       "parts": [
@@ -1790,8 +2714,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Truck_Tow.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          1.207,
+          0.0
+        ],
+        "size": [
+          2.397,
+          2.414,
+          7.0
+        ]
+      }
     },
     "Truck_Tow lane": {
       "parts": [
@@ -1820,8 +2760,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Truck_Tow.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          1.207,
+          0.0
+        ],
+        "size": [
+          2.397,
+          2.414,
+          7.0
+        ]
+      }
     },
     "Van_92": {
       "parts": [
@@ -1850,8 +2806,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Van_92.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          1.091,
+          0.0
+        ],
+        "size": [
+          2.492,
+          2.181,
+          5.2
+        ]
+      }
     },
     "Van_92 lane": {
       "parts": [
@@ -1880,8 +2852,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Van_92.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          1.091,
+          0.0
+        ],
+        "size": [
+          2.492,
+          2.181,
+          5.2
+        ]
+      }
     },
     "Van_Postal": {
       "parts": [
@@ -1910,8 +2898,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Van_Postal.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.9996,
+          0.0
+        ],
+        "size": [
+          2.21,
+          1.999,
+          5.4
+        ]
+      }
     },
     "Van_Postal lane": {
       "parts": [
@@ -1940,8 +2944,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Van_Postal.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.9996,
+          0.0
+        ],
+        "size": [
+          2.21,
+          1.999,
+          5.4
+        ]
+      }
     },
     "Van_Step_Rusted": {
       "parts": [
@@ -1962,8 +2982,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Van_Step_Rusted.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          1.31,
+          0.0
+        ],
+        "size": [
+          2.551,
+          2.619,
+          4.5
+        ]
+      }
     },
     "Van_Step_Rusted lane": {
       "parts": [
@@ -1984,8 +3020,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Van_Step_Rusted.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          1.31,
+          0.0
+        ],
+        "size": [
+          2.551,
+          2.619,
+          4.5
+        ]
+      }
     },
     "Wagon_84": {
       "parts": [
@@ -2014,8 +3066,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Wagon_84.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.7008,
+          0.0
+        ],
+        "size": [
+          1.852,
+          1.402,
+          5.0
+        ]
+      }
     },
     "Wagon_84 lane": {
       "parts": [
@@ -2044,8 +3112,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Wagon_84.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.7008,
+          0.0
+        ],
+        "size": [
+          1.852,
+          1.402,
+          5.0
+        ]
+      }
     },
     "Wagon_Pack": {
       "parts": [
@@ -2074,8 +3158,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Wagon_Pack.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.7244,
+          0.0
+        ],
+        "size": [
+          2.047,
+          1.449,
+          4.6
+        ]
+      }
     },
     "Wagon_Pack lane": {
       "parts": [
@@ -2104,8 +3204,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Wagon_Pack.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.7244,
+          0.0
+        ],
+        "size": [
+          2.047,
+          1.449,
+          4.6
+        ]
+      }
     },
     "Wreck_Burnt_A": {
       "parts": [
@@ -2126,8 +3242,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Wreck_Burnt_A.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.6527,
+          0.0
+        ],
+        "size": [
+          1.889,
+          1.305,
+          4.5
+        ]
+      }
     },
     "Wreck_Burnt_A lane": {
       "parts": [
@@ -2148,8 +3280,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Wreck_Burnt_A.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.6527,
+          0.0
+        ],
+        "size": [
+          1.889,
+          1.305,
+          4.5
+        ]
+      }
     },
     "Wreck_Burnt_B": {
       "parts": [
@@ -2168,8 +3316,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Wreck_Burnt_B.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.629,
+          0.0
+        ],
+        "size": [
+          1.914,
+          1.258,
+          4.5
+        ]
+      }
     },
     "Wreck_Burnt_B lane": {
       "parts": [
@@ -2188,8 +3352,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Wreck_Burnt_B.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.629,
+          0.0
+        ],
+        "size": [
+          1.914,
+          1.258,
+          4.5
+        ]
+      }
     },
     "Wreck_Burnt_SUV": {
       "parts": [
@@ -2210,8 +3390,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Wreck_Burnt_SUV.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.8511,
+          0.0
+        ],
+        "size": [
+          2.237,
+          1.702,
+          5.086
+        ]
+      }
     },
     "Wreck_Burnt_SUV lane": {
       "parts": [
@@ -2232,8 +3428,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Wreck_Burnt_SUV.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.8511,
+          0.0
+        ],
+        "size": [
+          2.237,
+          1.702,
+          5.086
+        ]
+      }
     },
     "Wreck_Rusted_Sedan": {
       "parts": [
@@ -2254,8 +3466,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Wreck_Rusted_Sedan.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.6391,
+          0.0
+        ],
+        "size": [
+          1.913,
+          1.278,
+          4.448
+        ]
+      }
     },
     "Wreck_Rusted_Sedan lane": {
       "parts": [
@@ -2276,8 +3504,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Wreck_Rusted_Sedan.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.6391,
+          0.0
+        ],
+        "size": [
+          1.913,
+          1.278,
+          4.448
+        ]
+      }
     },
     "Wreck_Sedan_Modern": {
       "parts": [
@@ -2298,8 +3542,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Wreck_Sedan_Modern.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.6864,
+          0.0
+        ],
+        "size": [
+          1.909,
+          1.373,
+          4.8
+        ]
+      }
     },
     "Wreck_Sedan_Modern lane": {
       "parts": [
@@ -2320,8 +3580,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Wreck_Sedan_Modern.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.6864,
+          0.0
+        ],
+        "size": [
+          1.909,
+          1.373,
+          4.8
+        ]
+      }
     },
     "Wreck_Sedan_Red": {
       "parts": [
@@ -2342,8 +3618,24 @@
       "offset": 0.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Wreck_Sedan_Red.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.647,
+          0.0
+        ],
+        "size": [
+          1.703,
+          1.294,
+          4.3
+        ]
+      }
     },
     "Wreck_Sedan_Red lane": {
       "parts": [
@@ -2364,8 +3656,24 @@
       "offset": 1.7,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 450.0,
-      "shadowDistance": 120.0
+      "viewDistance": 1000.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Vehicles/Prefabs/Wreck_Sedan_Red.prefab",
+        "distance": 220.0
+      },
+      "shadowDistance": 120.0,
+      "bounds": {
+        "centre": [
+          0.0,
+          0.647,
+          0.0
+        ],
+        "size": [
+          1.703,
+          1.294,
+          4.3
+        ]
+      }
     },
     "TrashBag": {
       "parts": [
@@ -2384,7 +3692,11 @@
       "offset": 1.0,
       "yaw": 0.0,
       "spacing": 8.0,
-      "viewDistance": 90.0
+      "viewDistance": 180.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Props/Prefabs/TrashBag.prefab",
+        "distance": 50.0
+      }
     },
     "CardboardBox": {
       "parts": [
@@ -2403,7 +3715,11 @@
       "offset": 1.2,
       "yaw": 0.0,
       "spacing": 8.0,
-      "viewDistance": 70.0
+      "viewDistance": 140.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Props/Prefabs/CardboardBox.prefab",
+        "distance": 50.0
+      }
     },
     "TrashCan_Rusted": {
       "parts": [
@@ -2424,7 +3740,11 @@
       "offset": 0.6,
       "yaw": 0.0,
       "spacing": 8.0,
-      "viewDistance": 120.0
+      "viewDistance": 240.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Props/Prefabs/TrashCan_Rusted.prefab",
+        "distance": 50.0
+      }
     },
     "Tyre_Old": {
       "parts": [
@@ -2443,7 +3763,11 @@
       "offset": 0.9,
       "yaw": 0.0,
       "spacing": 8.0,
-      "viewDistance": 80.0
+      "viewDistance": 160.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Props/Prefabs/Tyre_Old.prefab",
+        "distance": 50.0
+      }
     },
     "Can_Rusted": {
       "parts": [
@@ -2462,7 +3786,11 @@
       "offset": 0.8,
       "yaw": 0.0,
       "spacing": 8.0,
-      "viewDistance": 40.0
+      "viewDistance": 80.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Props/Prefabs/Can_Rusted.prefab",
+        "distance": 50.0
+      }
     },
     "Crate_Wood": {
       "parts": [
@@ -2483,7 +3811,11 @@
       "offset": 1.4,
       "yaw": 0.0,
       "spacing": 8.0,
-      "viewDistance": 100.0
+      "viewDistance": 200.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Props/Prefabs/Crate_Wood.prefab",
+        "distance": 50.0
+      }
     },
     "Barrel_Rusted": {
       "parts": [
@@ -2504,7 +3836,11 @@
       "offset": 0.8,
       "yaw": 0.0,
       "spacing": 8.0,
-      "viewDistance": 120.0
+      "viewDistance": 240.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Props/Prefabs/Barrel_Rusted.prefab",
+        "distance": 50.0
+      }
     },
     "Barrel_Dented": {
       "parts": [
@@ -2523,7 +3859,11 @@
       "offset": 0.8,
       "yaw": 0.0,
       "spacing": 8.0,
-      "viewDistance": 120.0
+      "viewDistance": 240.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Props/Prefabs/Barrel_Dented.prefab",
+        "distance": 50.0
+      }
     },
     "Sofa_Dumped": {
       "parts": [
@@ -2544,7 +3884,11 @@
       "offset": 1.6,
       "yaw": 0.0,
       "spacing": 8.0,
-      "viewDistance": 140.0
+      "viewDistance": 280.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Props/Prefabs/Sofa_Dumped.prefab",
+        "distance": 56.5
+      }
     },
     "Television_Old": {
       "parts": [
@@ -2563,7 +3907,11 @@
       "offset": 1.3,
       "yaw": 0.0,
       "spacing": 8.0,
-      "viewDistance": 80.0
+      "viewDistance": 160.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Props/Prefabs/Television_Old.prefab",
+        "distance": 50.0
+      }
     },
     "PlasticChair": {
       "parts": [
@@ -2582,7 +3930,11 @@
       "offset": 1.2,
       "yaw": 0.0,
       "spacing": 8.0,
-      "viewDistance": 90.0
+      "viewDistance": 180.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Props/Prefabs/PlasticChair.prefab",
+        "distance": 50.0
+      }
     },
     "CementBag": {
       "parts": [
@@ -2601,7 +3953,11 @@
       "offset": 1.0,
       "yaw": 0.0,
       "spacing": 8.0,
-      "viewDistance": 70.0
+      "viewDistance": 140.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Props/Prefabs/CementBag.prefab",
+        "distance": 50.0
+      }
     },
     "Wheelchair": {
       "parts": [
@@ -2620,7 +3976,11 @@
       "offset": 1.3,
       "yaw": 0.0,
       "spacing": 8.0,
-      "viewDistance": 110.0
+      "viewDistance": 220.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Props/Prefabs/Wheelchair.prefab",
+        "distance": 50.0
+      }
     },
     "BedFrame_Old": {
       "parts": [
@@ -2639,7 +3999,11 @@
       "offset": 1.7,
       "yaw": 0.0,
       "spacing": 8.0,
-      "viewDistance": 140.0
+      "viewDistance": 280.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Props/Prefabs/BedFrame_Old.prefab",
+        "distance": 62.4
+      }
     },
     "Jerrycan": {
       "parts": [
@@ -2658,7 +4022,11 @@
       "offset": 0.9,
       "yaw": 0.0,
       "spacing": 8.0,
-      "viewDistance": 60.0
+      "viewDistance": 120.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Props/Prefabs/Jerrycan.prefab",
+        "distance": 50.0
+      }
     },
     "WheelRim_Rusted": {
       "parts": [
@@ -2677,7 +4045,11 @@
       "offset": 0.7,
       "yaw": 0.0,
       "spacing": 8.0,
-      "viewDistance": 60.0
+      "viewDistance": 120.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Props/Prefabs/WheelRim_Rusted.prefab",
+        "distance": 50.0
+      }
     },
     "RoadBarrier_A": {
       "parts": [
@@ -2698,7 +4070,11 @@
       "offset": 1.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 250.0
+      "viewDistance": 500.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Props/Prefabs/RoadBarrier_A.prefab",
+        "distance": 50.0
+      }
     },
     "RoadBarrier_B": {
       "parts": [
@@ -2719,7 +4095,11 @@
       "offset": 1.0,
       "yaw": 90.0,
       "spacing": 8.0,
-      "viewDistance": 250.0
+      "viewDistance": 500.0,
+      "impostor": {
+        "prefab": "Assets/Apocalypse/Props/Prefabs/RoadBarrier_B.prefab",
+        "distance": 50.0
+      }
     }
   },
   "junctions": {
@@ -2760,6 +4140,214 @@
   "nearMargin": 32.0,
   "shadowDistance": 40.0,
   "shadowLod": 1,
+  "scenes": {
+    "Crash T-bone": {
+      "anchor": "centre",
+      "offset": 1.7,
+      "spacing": 14.0,
+      "members": [
+        {
+          "item": "Taxi_CrownVic lane",
+          "x": 0,
+          "z": 0,
+          "yaw": 8
+        },
+        {
+          "item": "Sedan_Rusty lane",
+          "x": 0.4,
+          "z": 3.08,
+          "yaw": 78
+        }
+      ]
+    },
+    "Crash head-on": {
+      "anchor": "centre",
+      "offset": 1.7,
+      "spacing": 14.0,
+      "members": [
+        {
+          "item": "Wreck_Burnt_A lane",
+          "x": 0,
+          "z": 0.35,
+          "yaw": 6
+        },
+        {
+          "item": "Wreck_Burnt_B lane",
+          "x": 4.0,
+          "z": -0.35,
+          "yaw": 168
+        }
+      ]
+    },
+    "Crash rear-end": {
+      "anchor": "centre",
+      "offset": 1.7,
+      "spacing": 14.0,
+      "members": [
+        {
+          "item": "Sedan_CrownVic lane",
+          "x": 0,
+          "z": 0,
+          "yaw": -4
+        },
+        {
+          "item": "Hatch_95 lane",
+          "x": -4.29,
+          "z": 0.3,
+          "yaw": 9
+        }
+      ]
+    },
+    "Pileup": {
+      "anchor": "centre",
+      "offset": 1.7,
+      "spacing": 14.0,
+      "members": [
+        {
+          "item": "Sedan_CrownVic lane",
+          "x": 0,
+          "z": 0,
+          "yaw": 3
+        },
+        {
+          "item": "Hatch_95 lane",
+          "x": -4.34,
+          "z": 0.4,
+          "yaw": 14
+        },
+        {
+          "item": "SUV_Pack lane",
+          "x": -8.79,
+          "z": -0.5,
+          "yaw": -18
+        },
+        {
+          "item": "Wreck_Burnt_SUV lane",
+          "x": -13.89,
+          "z": 0.9,
+          "yaw": 32
+        }
+      ]
+    },
+    "Rollover": {
+      "anchor": "centre",
+      "offset": 1.7,
+      "spacing": 14.0,
+      "members": [
+        {
+          "item": "SUV_Dusty lane",
+          "x": 0,
+          "z": 0,
+          "yaw": 35,
+          "roll": 180
+        },
+        {
+          "item": "Hatch_Pack_A lane",
+          "x": -6.2,
+          "z": 1.2,
+          "yaw": -12
+        }
+      ]
+    },
+    "Bus crash": {
+      "anchor": "centre",
+      "offset": 1.7,
+      "spacing": 14.0,
+      "members": [
+        {
+          "item": "Bus_Transit lane",
+          "x": 0,
+          "z": 0,
+          "yaw": 14
+        },
+        {
+          "item": "Sedan_Rusty lane",
+          "x": 7.24,
+          "z": -1.6,
+          "yaw": 148
+        },
+        {
+          "item": "Wreck_Burnt_A lane",
+          "x": -9.05,
+          "z": 1.0,
+          "yaw": -20
+        }
+      ]
+    },
+    "Police roadblock": {
+      "anchor": "centre",
+      "offset": 1.7,
+      "spacing": 14.0,
+      "members": [
+        {
+          "item": "Police_Car lane",
+          "x": 0,
+          "z": -2.1,
+          "yaw": 62
+        },
+        {
+          "item": "Police_Car lane",
+          "x": 0.9,
+          "z": 2.3,
+          "yaw": -116
+        },
+        {
+          "item": "RoadBarrier_A",
+          "x": -4.0,
+          "z": -2.0,
+          "yaw": 0.0
+        },
+        {
+          "item": "RoadBarrier_B",
+          "x": -4.2,
+          "z": 1.8,
+          "yaw": 6.0
+        }
+      ]
+    },
+    "Flipped car": {
+      "anchor": "centre",
+      "offset": 1.7,
+      "spacing": 14.0,
+      "members": [
+        {
+          "item": "Sedan_Rusty lane",
+          "x": 0,
+          "z": 0,
+          "yaw": 12,
+          "roll": 180
+        }
+      ]
+    },
+    "Flipped wreck": {
+      "anchor": "centre",
+      "offset": 1.7,
+      "spacing": 14.0,
+      "members": [
+        {
+          "item": "Wreck_Burnt_B lane",
+          "x": 0,
+          "z": 0,
+          "yaw": -20,
+          "roll": 180
+        }
+      ]
+    },
+    "Car on its side": {
+      "anchor": "centre",
+      "offset": 1.7,
+      "spacing": 14.0,
+      "members": [
+        {
+          "item": "Hatch_95 lane",
+          "x": 0,
+          "z": 0,
+          "yaw": 8,
+          "roll": 90
+        }
+      ]
+    }
+  },
   "groups": {
     "Parked cars": {
       "spacing": 6.5,
@@ -2806,7 +4394,11 @@
         "Wreck_Burnt_A lane": 1.5,
         "Wreck_Burnt_B lane": 1.5,
         "Wreck_Burnt_SUV lane": 1,
-        "Wreck_Rusted_Sedan lane": 0.7
+        "Wreck_Rusted_Sedan lane": 0.7,
+        "Flipped car": 0.4,
+        "Car on its side": 0.25,
+        "Crash T-bone": 0.3,
+        "Crash rear-end": 0.4
       }
     },
     "Jammed traffic": {
@@ -2841,7 +4433,49 @@
         "Wreck_Rusted_Sedan lane": 2.5,
         "Truck_Box_95 lane": 1,
         "Bus_Transit lane": 0.5,
-        "Police_Car lane": 0.4
+        "Police_Car lane": 0.4,
+        "Flipped wreck": 2,
+        "Car on its side": 1,
+        "Crash head-on": 1.5,
+        "Rollover": 1.5,
+        "Pileup": 1
+      }
+    },
+    "Junction traffic": {
+      "spacing": 6.5,
+      "items": {
+        "Taxi_CrownVic lane": 9,
+        "Sedan_CrownVic lane": 3,
+        "Sedan_Pack_A lane": 3,
+        "Hatch_Pack_A lane": 3,
+        "Hatch_95 lane": 2,
+        "SUV_Pack lane": 3,
+        "SUV_Dusty lane": 2,
+        "Wagon_84 lane": 2,
+        "Minivan_Pack lane": 2,
+        "Van_92 lane": 2,
+        "Sedan_Rusty lane": 2,
+        "Pickup_Pack lane": 1.5,
+        "Police_Car lane": 0.7,
+        "Wreck_Burnt_A lane": 1.5,
+        "Wreck_Burnt_B lane": 1.5,
+        "Wreck_Burnt_SUV lane": 1,
+        "Wreck_Rusted_Sedan lane": 1,
+        "Flipped car": 0.5,
+        "Car on its side": 0.3
+      }
+    },
+    "Junction scenes": {
+      "spacing": 14.0,
+      "items": {
+        "Crash T-bone": 3,
+        "Crash head-on": 2,
+        "Crash rear-end": 1.5,
+        "Pileup": 2,
+        "Rollover": 2,
+        "Bus crash": 1,
+        "Police roadblock": 1,
+        "Flipped wreck": 1
       }
     },
     "Sidewalk rubbish": {

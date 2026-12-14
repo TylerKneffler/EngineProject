@@ -74,5 +74,13 @@ struct DetailBudgetSettings
     float textureBudgetMiB = 1024.f;
     // 0..1: share of the spare video memory added on top of the base pool.
     float extendedTextureBudget = .5f;
+
+    // Geometry memory. Content streamed in by distance gives up reach while
+    // video memory is short (the OS grant minus what is in use and the
+    // texture budget's reserve) and takes it back once memory frees up:
+    // today the far building shells (BuildingFarMeshes, shellMaxDistance
+    // in toward shellDistance), which held ~1 GB at Times Square on a 4 GB
+    // GPU (2026-12-14). Off keeps every distance as set.
+    bool geometryBudgetEnabled = true;
 };
 }

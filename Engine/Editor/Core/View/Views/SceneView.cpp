@@ -2122,6 +2122,16 @@ void SceneView::DrawPanel(IEditorUi& ui)
         overlayConsumedClick = roadKit.consumedClick || overlayConsumedClick;
         m_splineEditActive = roadKit.editActive || m_splineEditActive;
     }
+    // Decal paint tool (Scene/SceneDecalTool.h): images painted onto clicked surfaces.
+    bool decalToolActive = false;
+    if (m_scene && m_editMode == SceneEditMode::Object && !splineToolActive && !buildingToolActive &&
+        !roadKitToolActive)
+    {
+        const auto decal = m_decalTool.Update(ui, *m_scene, selected, input, AllowObjectCreation);
+        decalToolActive = decal.active;
+        overlayConsumedClick = decal.consumedClick || overlayConsumedClick;
+        if (decal.created && OnObjectCreated) OnObjectCreated(decal.created);
+    }
     const EditorUiContextMenuResult createMenu = AllowObjectCreation
         ? ui.ContextMenu(this, "Create", nullptr, true)
         : EditorUiContextMenuResult{};
@@ -2208,7 +2218,7 @@ void SceneView::DrawPanel(IEditorUi& ui)
     m_gizmos.SetBoneEditing(m_editMode == SceneEditMode::Skeleton &&
         AllowObjectTransform);
     const EditorGizmoResult gizmoResult = m_scene && AllowObjectTransform && !splineToolActive && !buildingToolActive &&
-        !roadKitToolActive
+        !roadKitToolActive && !decalToolActive
         ? m_gizmos.DrawAndHandle(*m_scene, ui, gizmoInput,
             m_modelManipulation ? EditorTransformTool::Hand : transformTool)
         : EditorGizmoResult{};
@@ -2408,6 +2418,12 @@ void SceneView::DrawPanel(IEditorUi& ui)
         OnObjectSelected(pickedObject);
     }
     SynchronizePlacementProxy();
+    // The viewport tools (road kit, building, interior, decal, spline) draw their buttons at set
+    // places and put the cursor back after the viewport with SetCursorScreenPos; ImGui wants an
+    // item after that before the window ends, else it reports an error each frame (the red
+    // outline and box at the mouse with the city scene open). An empty one grows the window to
+    // the cursor exactly as ImGui's own fallback did.
+    ImGui::Dummy({ 0.f, 0.f });
     if (OnDrawBottomPanel)
     {
         if (OnDocumentDrop) OnDocumentDrop(ui);

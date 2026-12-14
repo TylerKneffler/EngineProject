@@ -152,11 +152,11 @@ public:
     // that only matter near (a forest edge's shrubs, under the far trees).
     bool farObjects = true;
     // Far impostors: beyond farImpostorDistance (m from the camera) the far
-    // blocks draw this layer's placements as their hemi-octahedral impostors
-    // (<prefab folder>/Impostors/<Name>.prefab, baked with Tools > Bake tree
-    // impostors) instead of their last detail level, dither-crossfading at
-    // the switch. Placements whose prefab has no impostor keep their last
-    // level. Meant for very far out (3 km and beyond), where an impostor's
+    // blocks draw this layer's placements as their impostors (the impostor
+    // prefab of the Impostor component on each prefab's root, baked with
+    // Tools > Bake impostors; Impostor::PlacementImpostor) instead of their
+    // last detail level, dither-crossfading at the switch. Placements whose
+    // prefab has no Impostor, or no baked one, keep their last level. Meant for very far out (3 km and beyond), where an impostor's
     // change of view as the camera moves is under a pixel; the far blocks
     // must reach that far (TerrainManager::farObjectRadius,
     // farCanopyDistance). Saved only when on.
@@ -235,6 +235,12 @@ public:
     // -1 follows distance bands; 0..2 pins the prefab shadow proxy only.
     int shadowLod = -1;
     std::vector<Placement> placements;
+    // Ground taken by open road cuts over this layer (TerrainManager hands it
+    // RoadTunnels' cuts): footprints, x and z in the layer's space, whose
+    // placements are neither drawn nor collided while the cut is there.
+    // Nothing is removed: move the road and they are back.
+    void SetHiddenAreas(std::shared_ptr<const std::vector<std::vector<glm::vec2>>> areas);
+    bool IsPlacementHidden(const Placement& placement) const;
     static constexpr size_t MaximumObjectLods = 16;
     using ObjectLods = ObjectLodProfileData;
     // Keyed by the placement's base asset. Resolved N-level chains use N-1 distances.
@@ -351,6 +357,8 @@ private:
     };
     std::map<std::pair<int,int>, ColliderCell> m_colliderCells;
     std::map<std::pair<int,int>, std::vector<uint32_t>> m_colliderIndex;
+    std::shared_ptr<const std::vector<std::vector<glm::vec2>>> m_hiddenAreas;
+    uint64_t m_hiddenRevision = 0;
     uint64_t m_colliderIndexRevision = UINT64_MAX, m_colliderIndexTemplates = 0;
     const Placement* m_colliderIndexData = nullptr;
     size_t m_colliderIndexCount = 0;

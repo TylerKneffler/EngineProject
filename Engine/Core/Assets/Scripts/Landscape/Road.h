@@ -1,5 +1,7 @@
 #pragma once
 #include "Scripts/Landscape/TerrainTrail.h"
+#include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -39,6 +41,56 @@ public:
     // depth where they meet (0: a step at its edge; at most 8).
     PROPERTY(Inspector, EditAnywhere, Category = "Road", ClampMin = "0", ClampMax = "8")
     float gradeLength = 6.f;
+    // Decks (bridges): stretches, metres along the path from its first point,
+    // that leave the ground and run at the control points' own heights:
+    // "from-to" pairs separated by spaces, "end" for the path's end, e.g.
+    // "120-480 610-end". Not carved or painted there, no junction with what
+    // it passes over; the terrain's RoadDecks builds the deck.
+    PROPERTY(Inspector, EditAnywhere, Category = "Bridge")
+    std::string decks;
+    // Tunnels: stretches as decks (same "from-to" form) that run under the
+    // ground at the control points' own heights, through a bore; the ground
+    // above is not painted or carved; the terrain's RoadTunnels builds the liner.
+    PROPERTY(Inspector, EditAnywhere, Category = "Bridge")
+    std::string tunnels;
+    // The roofed parts of the tunnel stretches (same "from-to" form); the
+    // rest is open cut (retaining walls, no roof). Empty: roofed all
+    // through; "none": open cut all through.
+    PROPERTY(Inspector, EditAnywhere, Category = "Bridge")
+    std::string tunnelRoofs;
+    // Metres of standing water over each tunnel's lowest roadbed point (a
+    // flooded tube); 0: dry.
+    PROPERTY(Inspector, EditAnywhere, Category = "Bridge")
+    float tunnelFlood = 0.f;
+    // Profile road (.md/bridges_plan.md "Profile roads"): the road runs at its
+    // control points' own heights everywhere, and its stretches come from the
+    // ground under it (the terrain's seed ground, across its whole width):
+    // at grade; an open cut where it lies cutBelow or more under the ground
+    // (retaining walls, the ground cut out, RoadTunnels); covered where
+    // roofCover or more of ground stands over it all across (the tunnel
+    // liner); a deck where it is deckAbove or more over the ground (RoadDecks).
+    // Moving a point reshapes them. Decks, Tunnels and Tunnel Roofs above are
+    // then ignored.
+    PROPERTY(Inspector, EditAnywhere, Category = "Profile")
+    bool profileHeights = false;
+    PROPERTY(Inspector, EditAnywhere, Category = "Profile", ClampMin = "0.05", ClampMax = "5")
+    float cutBelow = .3f;
+    PROPERTY(Inspector, EditAnywhere, Category = "Profile", ClampMin = "1", ClampMax = "50")
+    float roofCover = 6.f;
+    PROPERTY(Inspector, EditAnywhere, Category = "Profile", ClampMin = "0.2", ClampMax = "20")
+    float deckAbove = 1.f;
+    // Covered parts shorter than this stay open cut (no portal pair for a few metres).
+    PROPERTY(Inspector, EditAnywhere, Category = "Profile", ClampMin = "0", ClampMax = "200")
+    float minCovered = 20.f;
+    // Open parts shorter than this between two covered ones stay covered (a dip
+    // in the ground over a tunnel makes no pair of portals inside it).
+    PROPERTY(Inspector, EditAnywhere, Category = "Profile", ClampMin = "0", ClampMax = "500")
+    float minOpen = 30.f;
+    // Metres past the road's edges the ground is read (its walls and catwalk).
+    PROPERTY(Inspector, EditAnywhere, Category = "Profile", ClampMin = "0", ClampMax = "10")
+    float profileMargin = 1.6f;
+    PROPERTY(Inspector, EditAnywhere, Category = "Profile", ClampMin = "0.5", ClampMax = "20")
+    float profileStep = 2.f;
     PROPERTY(Inspector, EditAnywhere, Category = "Markings")
     bool crosswalks = true;
     PROPERTY(Inspector, EditAnywhere, Category = "Markings")
@@ -65,6 +117,23 @@ public:
     PROPERTY(Inspector, EditAnywhere, Category = "Markings", ClampMin = "0", ClampMax = "1")
     float goreLineWidth = .2f;
 
+    // A profile road's stretches (profileHeights): the trail's decks, tunnels
+    // and tunnel roofs from its heights against groundAt (the ground's height
+    // at x, z; none where unknown, read as at grade). Replaces what is there.
+    struct ProfileSettings
+    {
+        float cutBelow = .3f, roofCover = 6.f, deckAbove = 1.f, minCovered = 20.f, margin = 1.6f, step = 2.f;
+        float minOpen = 30.f;
+    };
+    using GroundAt = std::function<std::optional<float>(float x, float z)>;
+    static void ClassifyProfile(Engine::Components::TerrainTrail& trail, const GroundAt& groundAt,
+        const ProfileSettings& settings);
+
+    // The decks parsed (metres along a path of this length); false, with
+    // error set, when decks does not parse.
+    static bool ParseDecks(const std::string& spec, float length,
+        std::vector<Engine::Components::TerrainTrail::DeckSpan>& out, std::string* error = nullptr);
+
     // Why the lanes did not parse (empty when they did).
     const std::string& GetProfileError() const { return m_profileError; }
 
@@ -85,6 +154,9 @@ public:
 protected:
     void CustomizeTrail(Engine::Components::TerrainTrail& trail) const override;
     void MixSettings(uint64_t& hash) const override;
+    bool KeepsHeights() const override;
+    void ClassifyTrail(Engine::Components::TerrainTrail& trail, Engine::Components::TerrainManager& manager) const override;
+    void MixManagerState(uint64_t& hash, const Engine::Components::TerrainManager& manager) const override;
 
 private:
     mutable std::string m_profileError;

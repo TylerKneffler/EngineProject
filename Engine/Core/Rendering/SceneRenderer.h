@@ -257,6 +257,10 @@ public:
     {
         double assetPublicationMs=0,texturePublicationMs=0,shaderSourcePollMs=0,shaderPipelinePublicationMs=0;
         double objectCommitMs=0,prefabInstancesMs=0,prefabSignatureMs=0,prefabSourceProbeMs=0;
+        // objectCommitMs' parts: the content components' PrepareGeometry (splines, decals, curbs,
+        // bridges, tunnels, water, building kits), building interiors and ground stamps, the far
+        // buildings (BuildingFarMeshes::Update), road kits, and the two scene commits.
+        double contentGeometryMs=0,buildingInteriorsMs=0,farBuildingsMs=0,roadKitsMs=0,sceneCommitMs=0;
         double prefabPlacementAssetsMs=0,prefabLodProfilesMs=0,prefabSourceSetMs=0;
         double prefabRegistryMs=0,prefabValidationMs=0,prefabSourceLookupMs=0;
         double prefabBuildMs=0,prefabMainBufferCreateMs=0;
@@ -774,6 +778,9 @@ private:
     uint64_t m_prepassIdsBytes = 0, m_prepassFlagCount = 0;
     std::unique_ptr<IPipelineState> m_objectBlendPipeline;
     std::unique_ptr<IPipelineState> m_objectBlendDoubleSidedPipeline;
+    // Blended glass that writes depth (Material::glassFresnel).
+    std::unique_ptr<IPipelineState> m_objectGlassPipeline;
+    std::unique_ptr<IPipelineState> m_objectGlassDoubleSidedPipeline;
     std::unique_ptr<IPipelineState> m_objectWirePipeline;
     std::unique_ptr<IPipelineState> m_objectWireDoubleSidedPipeline;
     std::unique_ptr<IPipelineState> m_objectBlendWirePipeline;

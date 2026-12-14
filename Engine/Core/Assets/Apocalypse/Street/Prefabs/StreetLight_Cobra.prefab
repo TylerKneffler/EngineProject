@@ -14,6 +14,7 @@
         <PrimitiveObjectCollider.size _arrayEncoding="spaceSeparatedNumbers">0.3 9.2 0.3</PrimitiveObjectCollider.size>
       </components:PrimitiveObjectCollider>
       <components:RigidBody RigidBody.bodyType="Static" RigidBody.mass="1" RigidBody.useGravity="false" RigidBody.friction="0.85" RigidBody.restitution="0" />
+      <components:Impostor Impostor.bake="true" Impostor.show="true" Impostor.layout="0" Impostor.views="8" Impostor.viewSize="128" Impostor.includeChildren="true" Impostor.foliageShading="false" Impostor.occlusionFloor="0.15" Impostor.tint="1" Impostor.name="StreetLight_Cobra" Impostor.outputFolder="Assets/Apocalypse/Street/Impostors" Impostor.prefabOutput="Assets/Apocalypse/Street/Impostors/Prefabs/StreetLight_Cobra.prefab" />
     </components>
     <children />
     <transform>

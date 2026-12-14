@@ -1,7 +1,16 @@
 """How the setting's assembled buildings meet the ground (.md/apocalypse_notes.md "Buildings on
-the ground").
+the ground", .md/buildings_notes.md "Seated buildings").
 
-The ground inside a Manhattan footprint rises above the building's base (its record's y: the
+Seated (user, 2026-12-11: no concrete foundations; the default, ground_settings): each building
+sinks to the lowest ground along its outline and stands without a base course
+(BuildingAssembly.baseCourse off). The terrain is cut along its outline at the terrain's own height
+(stampGround, groundFollow, a GROUND_BAND strip) and dug out SEAT under the ground floor inside it
+(groundDepth), so the ground meets the walls as it lies and rises against the uphill ones. Entrance
+steps where the street in front still lies lower. Leaning and toppled buildings
+(apocalypse_ruin_rule.tilt_buildings) keep the raised rule below: their lifted backs stand on the
+base course.
+
+Raised (the rule before, ground_settings(..., seated=False)): the ground inside a Manhattan footprint rises above the building's base (its record's y: the
 lowest ground along its outline) by 1.2 m in the median, 5.5 m at the 99th percentile
 (2026-12-05), so the terrain covered the ground floors. The terrain is left as authored; each
 building is raised instead: its record's y goes up to the highest ground inside its footprint,
@@ -21,8 +30,13 @@ apocalypse_ruin_rule.building_archive() calls ground_settings() for each record 
 the archive (from the city's, so a rerun gives the same), and
 apocalypse_kit_tenement.write_kit_json() adds PLINTH to the kits. Standalone, this writes the
 plinth mesh and material, adds the plinth to the setting's kit.json files and updates the
-archive in place (a building already raised stays where it is):
+archive in place (a building already settled stays where it is), and moves what stands on a
+building that moved with it in the setting's object archive (settle_objects: roof items onto
+its roof, ruin pieces and ivy by its move, the stand-in boxes to its roof):
   python tools/apocalypse_ground_rule.py
+Then lay the alleys again (wire heights follow the buildings' tops):
+  python tools/apocalypse_alleys.py
+and rebake the far meshes (tools/build_apocalypse_city.py prints the BuildingFarMeshBake command).
 """
 
 import json
@@ -43,6 +57,11 @@ ARCHIVE = TERRAIN / "world.buildings"
 HEIGHTS = TERRAIN / "world.heights"
 KITS = ASSETS / "Apocalypse" / "Kits"
 
+SEAT = 0.3             # m: a seated building's ground dug out under its ground floor (groundDepth)
+GROUND_BAND = 0.25     # m: a seated building's stitch strip (groundBand; the ground keeps its height)
+LINE_STEP = 4.0        # m: at most between a ground line's points along a wall (and at every corner)
+LINE_FROM = 0.4        # m: a building gets a ground line only where the ground rises this far over its
+                       # ground floor somewhere along its walls (BuildingAssembly.groundBlind is 0.8)
 CLEARANCE = 0.02       # m: the ground floor's slab over the highest ground inside, once raised
 SAMPLE = 2.0           # m between ground samples inside a footprint
 BURIED = 0.3           # m: the base course's foot below the lowest ground along the outline
@@ -106,6 +125,10 @@ def heights():
     return Heights()
 
 
+TIGHT_GAIN = 0.5      # m: a flatter ground bay must stand out this much less to replace the kit's
+FRONT_SEARCH = 9.0    # m: a roadbed is looked for this far out from the front (the longest steps: 7.8 m)
+SIDE_SEARCH = 4.0     # m: and this far out from the other walls (a stoop: 3.2 m)
+FRONT_STEP = 0.25     # m: in steps of this
 MAX_STEPS = 3.0   # m: entrance steps reach at most this far down (waterfront drops run to 27 m)
 OUTSIDE = 1.0     # m: the base course reaches the lowest ground this far out from the walls too
 
@@ -131,9 +154,9 @@ def front_drop(record, cell, header, floor):
     return max(0.0, floor - float(ground.min())) if ground.size else 0.0
 
 
-def lowest_around(record, cell, header):
-    """The lowest ground along the building's outline and along a ring OUTSIDE m out from it
-    (m, the archive's frame; None: no ground)."""
+def lowest_around(record, cell, header, outside=OUTSIDE, step=1.0):
+    """The lowest ground along the building's outline and along a ring `outside` m out from it
+    (0: the outline alone; m, the archive's frame; None: no ground)."""
     import shapely
     span_x = header["cells_x"] * header["cell_width"]
     ox, oz = cell[0] * span_x + record["position"][0], cell[1] * span_x + record["position"][2]
@@ -145,8 +168,9 @@ def lowest_around(record, cell, header):
     if polygon.is_empty:
         return None
     xs, zs = [], []
-    for ring in (polygon.exterior, polygon.buffer(OUTSIDE, join_style=2).exterior):
-        for d in np.arange(0.0, ring.length, 1.0):
+    rings = [polygon.exterior] + ([polygon.buffer(outside, join_style=2).exterior] if outside > 0 else [])
+    for ring in rings:
+        for d in np.arange(0.0, ring.length, step):
             p = ring.interpolate(d)
             xs.append(p.x)
             zs.append(p.y)
@@ -200,12 +224,74 @@ def rise(record, cell, header):
     return float(ground.max() - record["position"][1]) if ground.size else None
 
 
-def ground_settings(record, cell, header):
-    """A record raised onto the highest ground inside its footprint (a new dict), its foundation
-    reaching the ground where the kit's plinth would not. A raised record stays put on a rerun."""
-    building = {k: v for k, v in record["building"].items() if k != "groundCut"}
+SEATED_KEYS = ("baseCourse", "groundFollow", "groundBand", "groundDepth", "groundLine")
+
+
+def ground_line(building, to_world, ground_at, floor):
+    """BuildingAssembly.groundLine: the ground along the ground-floor outline over the ground
+    floor, as flat x, z, height triples in the building frame (every corner and at most
+    LINE_STEP m apart along each wall); None where it nowhere rises LINE_FROM over the floor.
+    to_world maps building-frame (x, z) arrays to city (x, z); ground_at gives the heights there."""
+    ring = ground_outline(building)
+    xs, zs = [], []
+    for k, (ax, az) in enumerate(ring):
+        bx, bz = ring[(k + 1) % len(ring)]
+        n = max(1, math.ceil(math.hypot(bx - ax, bz - az) / LINE_STEP))
+        for i in range(n):
+            xs.append(ax + (bx - ax) * i / n)
+            zs.append(az + (bz - az) * i / n)
+    xs, zs = np.array(xs), np.array(zs)
+    wx, wz = to_world(xs, zs)
+    heights_over = np.asarray(ground_at(wx, wz), dtype=np.float64) - floor
+    if not np.any(heights_over >= LINE_FROM):
+        return None
+    heights_over = np.nan_to_num(heights_over, nan=0.0)
+    out = []
+    for x, z, h in zip(xs, zs, heights_over):
+        out += [round(float(x), 2), round(float(z), 2), round(float(h), 2)]
+    return out
+
+
+def ground_settings(record, cell, header, seated=True):
+    """A record on the ground (a new dict). Seated: sunk to the lowest ground along its outline,
+    no base course, the terrain cut to the outline at its own height and dug out SEAT under the
+    floor. seated False: raised onto the highest ground inside its footprint, its foundation
+    reaching the ground where the kit's plinth would not (a raised record stays put on a rerun).
+    Either way the same on a rerun."""
+    building = {k: v for k, v in record["building"].items() if k != "groundCut" and k not in SEATED_KEYS}
     record = dict(record, building=building)
     if int(building.get("ruin", 0)) >= 3:
+        return record
+    if seated:
+        low = lowest_around(record, cell, header, outside=0.0, step=0.5)
+        position = list(record["position"])
+        if low is not None:
+            position[1] = round(low, 3)
+        record = dict(record, position=position, building=building)
+        building.pop("foundation", None)
+        building.pop("groundDrop", None)
+        building["baseCourse"] = False
+        building["stampGround"] = True
+        building["groundFollow"] = True
+        building["groundBand"] = GROUND_BAND
+        building["groundDepth"] = SEAT
+        span_x = header["cells_x"] * header["cell_width"]
+        ox, oz = cell[0] * span_x + position[0], cell[1] * span_x + position[2]
+        c, s = math.cos(float(record.get("yaw", 0.0))), math.sin(float(record.get("yaw", 0.0)))
+        line = ground_line(building, lambda x, z: (ox + c * x + s * z, oz - s * x + c * z),
+                           lambda x, z: heights().at(x, z, span_x, header["cell_width"]), position[1])
+        if line:
+            building["groundLine"] = line
+        drop = round(front_drop(record, cell, header, position[1]), 2)
+        if 0.05 < drop <= MAX_STEPS:
+            building["entranceDrop"] = drop
+        else:
+            building.pop("entranceDrop", None)
+        room = front_room(record, cell, header)
+        if room is not None:
+            building["frontRoom"] = room
+        else:
+            building.pop("frontRoom", None)
         return record
     up = rise(record, cell, header)
     position = list(record["position"])
@@ -226,6 +312,14 @@ def ground_settings(record, cell, header):
         building["entranceDrop"] = drop
     else:
         building.pop("entranceDrop", None)
+    # Room in front, to the roadbed (user, 2026-12-11: stoops and areaway railings stood in the
+    # road among the parked cars where a lot fronts the roadbed): the assembler lays flush
+    # ground bays and turns or leaves out the entrance steps where they would not fit.
+    room = front_room(record, cell, header)
+    if room is not None:
+        building["frontRoom"] = room
+    else:
+        building.pop("frontRoom", None)
     # The ground cut to the outline and laid as a level pad at the street in front (user,
     # 2026-12-08: entrance steps floated over the terrain): the steps land on it, the base
     # course covers the wall down to it, the terrain ramps to it over groundBand. Deeper than
@@ -293,16 +387,147 @@ def plinth_for(kit):
     return plinth
 
 
+def front_room_for(kit):
+    """kit.json "frontRoom" (BuildingKitDefinition::FrontRoom) of a masonry kit: how far its
+    plain ground bay and its entrance stand out from the facade (a brownstone's areaway railing
+    1.8 m, its stoop 3.2 m), and the ground role laid instead where a building has less room
+    in front: the role that stands out least, if that wins TIGHT_GAIN; for the entrance one
+    with a door. None: nothing of the kit stands out, or it has no flatter bay."""
+    import woodland_assets as wa
+    modules = kit.get("modules") or {}
+    if kit.get("blockBays") or "ground.entrance" not in modules:
+        return None
+
+    def reach(role):
+        out = 0.0
+        mesh = modules[role]
+        for part in (mesh, (kit.get("trimParts") or {}).get(mesh), (kit.get("glassParts") or {}).get(mesh)):
+            if part and (ASSETS / part.removeprefix("Assets/")).exists():
+                data = wa.read_native_mesh(ASSETS / part.removeprefix("Assets/"))
+                points = np.asarray(data[0] if isinstance(data, tuple) else data["positions"])[:, :3]
+                out = max(out, float(points[:, 2].max()))
+        return round(out, 2)
+
+    others = {role: reach(role) for role in modules
+              if role.startswith("ground.") and role not in ("ground.entrance", "ground.railingEnd")}
+    out = {}
+    default = kit.get("groundDefault")
+    if default in others:
+        role = min(others, key=others.get)
+        out["ground"] = [others[default], role if others[default] - others[role] >= TIGHT_GAIN else ""]
+    doors = kit.get("doors") or {}
+    with_door = {role: r for role, r in others.items() if doors.get(modules[role])}
+    entrance = reach("ground.entrance")
+    role = min(with_door, key=with_door.get) if with_door else ""
+    out["entrance"] = [entrance, role if role and entrance - with_door[role] >= TIGHT_GAIN else ""]
+    return out if any(value[1] for value in out.values()) else None
+
+
+@lru_cache(maxsize=None)
+def streets():
+    import apocalypse_overgrowth as overgrowth
+    import apocalypse_street_furniture as furniture
+    return furniture.Streets(overgrowth.roads(overgrowth.SCENE.read_text(encoding="utf-8")))
+
+
+def front_room(record, cell, header):
+    """Clear ground in front of the building's walls, out to the nearest roadbed (m; None: no
+    roadbed within FRONT_SEARCH of its front or SIDE_SEARCH of another wall). The least over its
+    walls: a corner lot's side wall has ground bays too."""
+    span_x = header["cells_x"] * header["cell_width"]
+    ring = ground_outline(record["building"])
+    ox, oz = cell[0] * span_x + record["position"][0], cell[1] * span_x + record["position"][2]
+    yaw = float(record.get("yaw", 0.0))
+    c, s = math.cos(yaw), math.sin(yaw)
+    roads = streets()
+    least = None
+    for k in range(len(ring)):
+        (ax, az), (bx, bz) = ring[k], ring[(k + 1) % len(ring)]
+        length = math.hypot(bx - ax, bz - az)
+        if length < 1.5:
+            continue
+        dx, dz = (bx - ax) / length, (bz - az) / length
+        nx, nz = -dz, dx
+        search = FRONT_SEARCH if k == 0 else SIDE_SEARCH
+        for share in (0.2, 0.5, 0.8):
+            out = FRONT_STEP
+            while out <= (search if least is None else min(search, least)):
+                lx, lz = ax + dx * length * share + nx * out, az + dz * length * share + nz * out
+                if roads.on_roadbed(ox + c * lx + s * lz, oz - s * lx + c * lz, 0.0):
+                    least = out if least is None else min(least, out)
+                    break
+                out += FRONT_STEP
+    return None if least is None else round(max(least - FRONT_STEP, 0.1), 2)
+
+
 def add_plinth_to_kits():
     names = []
     for path in sorted(KITS.glob("*/kit.json")):
         kit = json.loads(path.read_text(encoding="utf-8"))
         plinth = plinth_for(kit)
+        room = front_room_for(kit)
+        if kit.get("frontRoom") != room:
+            kit.pop("frontRoom", None)
+            if room:
+                kit["frontRoom"] = room
+            path.write_text(json.dumps(kit, indent=2) + "\n", encoding="utf-8", newline="\n")
         if kit.get("plinth") != plinth:
             kit["plinth"] = plinth
             path.write_text(json.dumps(kit, indent=2) + "\n", encoding="utf-8", newline="\n")
         names.append(path.parent.name)
     return names
+
+
+def ivy_on_ground(cells, span_x, span_z):
+    """Ivy grown up from the ground (pieces.json attach "ground") stands on the terrain at its wall,
+    at the lowest ground across its width (no end in the air), not on the building's base: a seated
+    building's base lies under the ground on its uphill side. Returns how many moved."""
+    import apocalypse_overgrowth as overgrowth
+    pieces = json.loads(overgrowth.IVY_PIECES.read_text(encoding="utf-8"))
+    ground = {piece["prefab"]: piece["width"] for piece in pieces.values() if piece.get("attach") == "ground"}
+    spacing = span_x / heights().cells_x
+    moved = 0
+    for (cx, cz), entries in cells.items():
+        for i, (name, placements, exact) in enumerate(entries):
+            if name != overgrowth.IVY:
+                continue
+            out = []
+            for p in placements:
+                width = ground.get(p[0])
+                if width is None:
+                    out.append(p)
+                    continue
+                x, z = cx * span_x + p[1][0], cz * span_z + p[1][2]
+                facing = math.radians(p[2])                    # yaw in degrees; the piece's +x along the wall
+                c, s = math.cos(facing), math.sin(facing)
+                half = width / 2 * np.array([-1.0, 0.0, 1.0])
+                g = heights().at(x + c * half, z - s * half, span_x, spacing)
+                g = g[~np.isnan(g)]
+                if g.size and abs(float(g.min()) - p[1][1]) > 0.01:
+                    p = (p[0], (p[1][0], round(float(g.min()), 3), p[1][2]), *p[2:])
+                    moved += 1
+                out.append(p)
+            entries[i] = (name, out, exact)
+    return {"ground ivy put on the terrain": moved}
+
+
+def settle_objects(moved):
+    """What stands on the buildings in the setting's object archive follows them: `moved` is
+    building name -> how far it moved (m, up +). Returns the counts."""
+    import shapely
+    import apocalypse_overgrowth as overgrowth
+    import apocalypse_ruin_rule as ruin_rule
+    import terrain_object_archive as toa
+    header, layer_templates, cells = toa.read(overgrowth.ARCHIVE)
+    span_x, span_z = header["cells_x"] * header["cell_width"], header["cells_y"] * header["cell_depth"]
+    counts = ruin_rule.seat_roof_items(cells, span_x, span_z, shapely)
+    counts |= ruin_rule.raise_ruin_pieces(cells, span_x, span_z, shapely, moved,
+                                          ruin_rule.RAISED_LAYERS + (overgrowth.IVY,))
+    counts |= ruin_rule.fit_stand_ins(cells, span_x, span_z, shapely)
+    counts |= ivy_on_ground(cells, span_x, span_z)
+    toa.write(overgrowth.ARCHIVE, header["extent"], header["cells_x"], header["cells_y"], header["cell_width"],
+              header["cell_depth"], layer_templates, cells)
+    return counts
 
 
 def main():
@@ -311,19 +536,38 @@ def main():
     print(f"plinth: {PLINTH_MESH.relative_to(ROOT)}, {PLINTH_MATERIAL.relative_to(ROOT)}")
     print("kits with the plinth:", ", ".join(add_plinth_to_kits()))
     header, cells = ba.read(ARCHIVE)
-    raised = deep = steps = pads = 0
+    raised = deep = steps = pads = tight = seated = lined = 0
+    moved = {}
     for cell, records in cells.items():
         for i, record in enumerate(records):
             before = record["position"][1]
-            records[i] = ground_settings(record, cell, header)
+            if record.get("pitch") or record.get("roll"):
+                # A tilted building (apocalypse_ruin_rule.tilt_buildings) was seated, then sunk and
+                # turned: only its front room is measured again.
+                room = front_room(record, cell, header)
+                building = {k: v for k, v in record["building"].items() if k != "frontRoom"}
+                if room is not None:
+                    building["frontRoom"] = room
+                records[i] = dict(record, building=building)
+            else:
+                records[i] = ground_settings(record, cell, header)
             raised += records[i]["position"][1] != before
+            if abs(records[i]["position"][1] - before) > 0.005:
+                moved[record.get("name", "")] = records[i]["position"][1] - before
             deep += "foundation" in records[i]["building"]
+            seated += records[i]["building"].get("baseCourse") is False
+            lined += "groundLine" in records[i]["building"]
             steps += "entranceDrop" in records[i]["building"]
             pads += bool(records[i]["building"].get("stampGround"))
+            tight += records[i]["building"].get("frontRoom", 99.0) < 3.5
     size = ba.write(ARCHIVE, header["extent"], header["cells_x"], header["cells_y"],
                     header["cell_width"], header["cell_depth"], cells)
-    print(f"{ARCHIVE.relative_to(ROOT)}: {raised} buildings raised onto the ground, {deep} on a deeper foundation, "
-          f"{steps} with entrance steps, {pads} on a ground pad, {size} bytes")
+    print(f"{ARCHIVE.relative_to(ROOT)}: {seated} seated ({lined} with a ground line), {raised} moved, {deep} on a deeper foundation, "
+          f"{steps} with entrance steps, {pads} on a ground pad, {tight} with less than 3.5 m in front, {size} bytes")
+    if moved:
+        drops = sorted(moved.values())
+        print(f"moved: {len(drops)} buildings, median {drops[len(drops) // 2]:+.2f} m, from {drops[0]:+.2f} to {drops[-1]:+.2f} m")
+        print("objects: " + ", ".join(f"{n} {k}" for k, n in settle_objects(moved).items()))
 
 
 if __name__ == "__main__":

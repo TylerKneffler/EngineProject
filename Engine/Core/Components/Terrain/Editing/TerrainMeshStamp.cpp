@@ -435,12 +435,14 @@ size_t FillTerrainStampInteriors(std::vector<Mesh::Vertex>& vertices, std::vecto
             for (uint32_t k = 0; k < count; ++k)
             {
                 const glm::vec3& a = cut.inner[k], & b = cut.inner[(k + 1) % count];
-                const glm::vec3 d = b - a;
+                // A flat cut's strip points take the terrain's height: matched in (x, z).
+                const glm::vec3 plan = cut.flat ? glm::vec3(1.f, 0.f, 1.f) : glm::vec3(1.f);
+                const glm::vec3 d = (b - a) * plan;
                 const float lengthSquared = glm::dot(d, d);
                 if (lengthSquared < 1e-12f) continue;
-                const float t = glm::dot(x - a, d) / lengthSquared;
+                const float t = glm::dot((x - a) * plan, d) / lengthSquared;
                 if (t <= 1e-4f || t >= 1.f - 1e-4f) continue;
-                if (glm::length(x - (a + d * t)) > 2e-4f) continue;
+                if (glm::length((x - a) * plan - d * t) > 2e-4f) continue;
                 onEdge[k].push_back({t, x});
                 break;
             }
@@ -451,12 +453,27 @@ size_t FillTerrainStampInteriors(std::vector<Mesh::Vertex>& vertices, std::vecto
             points.erase(std::unique(points.begin(), points.end(),
                 [](const auto& l, const auto& r) { return std::abs(l.first - r.first) < 1e-6f; }), points.end());
         }
+        // A flat cut's corners at the height the stitch gave them (the terrain's, never
+        // under flatFloor), where this chunk has them.
+        std::vector<glm::vec3> border = cut.inner;
+        if (cut.flat)
+            for (auto& corner : border)
+            {
+                float top = -1e30f;
+                for (const uint32_t v : candidates)
+                {
+                    const glm::vec3 x = Position(vertices[v]);
+                    if (std::abs(x.x - corner.x) <= 2e-4f && std::abs(x.z - corner.z) <= 2e-4f) top = std::max(top, x.y);
+                }
+                if (top > -1e29f) corner.y = top;
+                else corner.y = std::max(corner.y, cut.flatFloor);
+            }
         // The border's pieces, each counter-clockwise in (x, z): a strip's
         // quads (i, i + 1, n - 2 - i, n - 1 - i), else the whole border.
         // A piece's edges that are border edges carry their strip points.
         std::vector<std::vector<glm::vec3>> pieces;
         const auto walk = [&](std::vector<glm::vec3>& piece, uint32_t from, uint32_t to) {
-            piece.push_back(cut.inner[from]);
+            piece.push_back(border[from]);
             if ((from + 1) % count == to)
                 for (const auto& [t, x] : onEdge[from]) piece.push_back(x);
         };
@@ -519,14 +536,50 @@ size_t FillTerrainStampInteriors(std::vector<Mesh::Vertex>& vertices, std::vecto
                 else ++i;
             }
             if (polygon.size() < 3) continue;
+            glm::vec3 faceNormal = normal;
             const auto addVertex = [&](const glm::vec3& point) {
                 Vertex vertex = vertices[nearestTo(point)];
                 vertex.pos[0] = point.x; vertex.pos[1] = point.y; vertex.pos[2] = point.z;
-                vertex.normal[0] = normal.x; vertex.normal[1] = normal.y; vertex.normal[2] = normal.z;
+                vertex.normal[0] = faceNormal.x; vertex.normal[1] = faceNormal.y; vertex.normal[2] = faceNormal.z;
                 vertices.push_back(vertex);
                 if (touched) touched->push_back(static_cast<uint32_t>(vertices.size() - 1));
                 return static_cast<uint32_t>(vertices.size() - 1);
             };
+            if (cut.pitDepth > 0.f)
+            {
+                // Dug out: a wall down from each border edge (not the clip rectangle's: a
+                // neighbour's piece goes on there) facing into the pit, and the floor
+                // pitDepth under the border's lowest point.
+                float lowest = 1e30f;
+                for (const auto& point : cut.inner) lowest = std::min(lowest, point.y);
+                const float floorY = lowest - cut.pitDepth;
+                const auto onClip = [&](const glm::vec3& p, const glm::vec3& q) {
+                    if (!clipLow || !clipHigh) return false;
+                    const auto same = [](float u, float v, float bound) {
+                        return std::abs(u - bound) <= 1e-5f && std::abs(v - bound) <= 1e-5f; };
+                    return same(p.x, q.x, clipLow->x) || same(p.x, q.x, clipHigh->x) ||
+                        same(p.z, q.z, clipLow->y) || same(p.z, q.z, clipHigh->y);
+                };
+                for (size_t i = 0; i < polygon.size(); ++i)
+                {
+                    const glm::vec3 p = polygon[i], q = polygon[(i + 1) % polygon.size()];
+                    if (onClip(p, q) || std::max(p.y, q.y) <= floorY + 1e-4f) continue;
+                    const glm::vec2 d(q.x - p.x, q.z - p.z);
+                    if (glm::length(d) < 1e-6f) continue;
+                    const glm::vec2 in = glm::vec2(-d.y, d.x) / glm::length(d);   // counter-clockwise: inward
+                    faceNormal = glm::vec3(in.x, 0.f, in.y);
+                    const uint32_t a = addVertex(p), b = addVertex(q);
+                    const uint32_t c = addVertex(glm::vec3(q.x, floorY, q.z)), e = addVertex(glm::vec3(p.x, floorY, p.z));
+                    // (b - a) x (c - a) along the normal on the surface's front faces when upPositive.
+                    const glm::vec3 face = glm::cross(q - p, glm::vec3(q.x, floorY, q.z) - p);
+                    const bool along = glm::dot(face, faceNormal) > 0.f;
+                    if (along == upPositive) indices.insert(indices.end(), {a, b, c, a, c, e});
+                    else indices.insert(indices.end(), {a, c, b, a, e, c});
+                    added += 2;
+                }
+                faceNormal = glm::vec3(0.f, 1.f, 0.f);
+                for (auto& point : polygon) point.y = floorY;
+            }
             // A concave piece (a building's L- or U-shaped pad, BuildingAssembly::
             // stampGround): ear-clipped, as a fan from its centre would cover the
             // notch. Convex pieces keep the fan (curbs: unchanged).
@@ -640,7 +693,7 @@ bool StitchTerrainStamps(std::vector<Mesh::Vertex>& vertices, std::vector<uint32
         Vertex q = vertices[v];
         glm::vec3 position = start ? cut.inner[e] : end ? cut.inner[f]
             : cut.inner[e] + (cut.inner[f] - cut.inner[e]) * s;
-        if (cut.flat) position.y = q.pos[1];
+        if (cut.flat) position.y = std::max(q.pos[1], cut.flatFloor);
         q.pos[0] = position.x; q.pos[1] = position.y; q.pos[2] = position.z;
         const uint32_t index = add(q);
         stampSide.emplace(key, index);

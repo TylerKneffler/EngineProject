@@ -1,13 +1,17 @@
 #define GLM_ENABLE_EXPERIMENTAL
 #include "Scripts/Controllers/FirstPersonController.h"
 #include "Core/Components/Camera/Camera.h"
+#include "Core/Components/Physics/PrimitiveObjectCollider.h"
 #include "Core/Components/Physics/RigidBody.h"
 #include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Input/NativeInputSnapshot.h"
+#include "Core/Physics/Physics.h"
 #include "Core/Serialization/SceneSerializer.h"
 #include <algorithm>
+#include <cstdio>
+#include <optional>
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/gtx/norm.hpp>
@@ -48,6 +52,17 @@ FirstPersonController::FirstPersonController()
     RegisterField("flightResponse", flightResponse);
     RegisterField("flightGroundClearance", flightGroundClearance);
     RegisterField("flightMinimumHeight", flightMinimumHeight);
+    RegisterField("flightCollides", flightCollides);
+    RegisterField("toggleFlightKey", toggleFlightKey);
+    RegisterField("walkSpeed", walkSpeed);
+    RegisterField("runSpeed", runSpeed);
+    RegisterField("jumpSpeed", jumpSpeed);
+    RegisterFieldTooltip("flightCollides", "Flight collides with the world; off: no collision while flying.");
+    RegisterFieldTooltip("toggleFlightKey", "Virtual-key code switching between walking and flight while playing "
+        "(0: none; 86 = V).");
+    RegisterFieldTooltip("walkSpeed", "Walking speed (m/s); 0 uses moveSpeed.");
+    RegisterFieldTooltip("runSpeed", "Running speed with Shift (m/s); 0 uses walkSpeed x sprintMultiplier.");
+    RegisterFieldTooltip("jumpSpeed", "Upward speed of a jump with Space when standing (m/s); 0: no jumping.");
 }
 
 FirstPersonController::~FirstPersonController()
@@ -59,6 +74,71 @@ void FirstPersonController::Disabled()
 {
     m_inputSuspended = true;
     SetCursorLock(false);
+    if (m_modeApplied && m_appliedFlying) ApplyMode(false);   // the body back as it was
+    m_modeApplied = false;
+}
+
+void FirstPersonController::ApplyMode(bool flying)
+{
+    auto* body = Owner ? Owner->GetComponent<Engine::Components::RigidBody>() : nullptr;
+    const bool wasFlying = m_modeApplied && m_appliedFlying;
+    if (body && flying && !wasFlying)
+    {
+        m_gravityBeforeFlight = body->useGravity;
+        body->useGravity = false;
+        body->SetGravityDirection(body->GetGravityDirection());   // pushes the change to the body
+        body->SetLinearVelocity(glm::vec3(0.f));
+        if (!flightCollides) body->SetCollisionSuspended(true);
+    }
+    else if (body && !flying && wasFlying)
+    {
+        // Landing out of a no-collision flight inside the ground or a floor: the
+        // collider's foot back on top of it. (The eye 1 m above the terrain left
+        // the 1.65 m capsule sunk in the street, and it was pushed out downwards.)
+        if (body->IsCollisionSuspended())
+        {
+            if (auto* scene = Owner->GetScene())
+            {
+                // Eye to the bottom of the collider (gravity is -Y in flight).
+                double footOffset = -1.0;
+                if (const auto* collider = Owner->GetComponent<Engine::Components::PrimitiveObjectCollider>())
+                {
+                    const std::string& shape = collider->shape;
+                    const float halfHeight = shape == "Capsule" || shape == "Cylinder"
+                        ? .5f * std::max(collider->height, shape == "Capsule" ? 2.f * collider->radius : 0.f)
+                        : shape == "Sphere" || shape == "Circle" ? collider->radius : .5f * collider->size.y;
+                    footOffset = (collider->center.y - halfHeight) *
+                        glm::length(glm::vec3(Owner->transform.GetWorldMatrix()[1]));
+                }
+                const glm::dvec3 position = Owner->transform.GetWorldPositionD();
+                const double foot = position.y + footOffset;
+                // The first surface facing up from the eye down past the foot (street,
+                // curb, building floor, bridge deck; not the floor above); else the terrain.
+                std::optional<double> ground;
+                const auto hits = scene->GetPhysics().RaycastAll(glm::vec3(position),
+                    glm::vec3(0.f, -1.f, 0.f), .5f - static_cast<float>(footOffset));
+                for (const auto& hit : hits)
+                    if (hit.object != Owner && hit.rigidBody != body && hit.normal.y > .45f)
+                    { ground = hit.point.y; break; }
+                if (!ground)
+                    for (auto* manager : scene->GetComponents<Engine::Components::TerrainManager>())
+                    {
+                        double height = 0.0;
+                        if (manager->TryGetHeightAtWorldPosition(position, height)) { ground = height; break; }
+                    }
+                constexpr double kLandingGap = .05;
+                if (ground && foot < *ground + kLandingGap)
+                    Owner->transform.position.y += *ground + kLandingGap - foot;
+            }
+            body->SetCollisionSuspended(false);
+        }
+        body->useGravity = m_gravityBeforeFlight;
+        body->SetGravityDirection(body->GetGravityDirection());
+        body->SetLinearVelocity(glm::vec3(0.f));
+    }
+    m_flightVelocity = glm::vec3(0.f);
+    m_modeApplied = true;
+    m_appliedFlying = flying;
 }
 
 namespace
@@ -91,6 +171,11 @@ void FirstPersonController::Update()
 
     const float dt = Owner->GetScene()
         ? Owner->GetScene()->GetDeltaTime() : 0.f;
+    // The body's gravity and collision follow the mode whether or not input is
+    // ours yet: a benchmark never gives it, and the player fell under gravity
+    // from an airborne start while the scene was in flight mode.
+    if (!m_modeApplied || m_appliedFlying != flightMode)
+        ApplyMode(flightMode);
 
     const bool focused = IsApplicationFocused();
     // Read both bits in one call. The transition bit preserves a quick
@@ -141,6 +226,16 @@ void FirstPersonController::Update()
     {
         m_leftMouseWasDown = leftMouseDown;
     }
+
+    // The walk/flight toggle (on the key's press).
+    const bool toggleDown = toggleFlightKey > 0 && IsKeyDown(toggleFlightKey);
+    if (toggleDown && !m_toggleWasDown)
+    {
+        flightMode = !flightMode;
+        std::printf("[FirstPersonController] %s\n", flightMode ?
+            (flightCollides ? "flying" : "flying (no collision)") : "walking");
+    }
+    m_toggleWasDown = toggleDown;
 
     UpdateLook();
     if (m_inputSuspended)
@@ -350,6 +445,12 @@ void FirstPersonController::UpdateFlight(float deltaTime)
     const float blend = 1.f - std::exp(-std::max(.5f, flightResponse) * deltaTime);
     m_flightVelocity += (target - m_flightVelocity) * blend;
 
+    // No collision: straight through everything (no ground clearance, no floor).
+    if (!flightCollides)
+    {
+        Owner->transform.position += glm::dvec3(m_flightVelocity * deltaTime);
+        return;
+    }
     // Ground clearance from the streamed terrain, independent of colliders.
     if (auto* scene = Owner->GetScene())
         for (auto* manager : scene->GetComponents<Engine::Components::TerrainManager>())
@@ -392,7 +493,9 @@ void FirstPersonController::UpdateMovement(float deltaTime)
         static_cast<float>(IsKeyDown('A') || IsKeyDown(VK_LEFT));
     const float moveZ = static_cast<float>(IsKeyDown('W') || IsKeyDown(VK_UP)) -
         static_cast<float>(IsKeyDown('S') || IsKeyDown(VK_DOWN));
-    const float sprint = (IsKeyDown(VK_SHIFT) ? sprintMultiplier : 1.f);
+    const float walk = walkSpeed > 0.f ? walkSpeed : moveSpeed;
+    const float run = runSpeed > 0.f ? runSpeed : walk * sprintMultiplier;
+    const float speed = IsKeyDown(VK_SHIFT) ? run : walk;
 
     auto* body = Owner->GetComponent<Engine::Components::RigidBody>();
     const glm::vec3 gravityDown = body
@@ -414,12 +517,12 @@ void FirstPersonController::UpdateMovement(float deltaTime)
             glm::vec3 velocity = body->GetLinearVelocity();
             const glm::vec3 gravityVelocity = gravityDown *
                 glm::dot(velocity, gravityDown);
-            velocity = gravityVelocity + direction * moveSpeed * sprint;
+            velocity = gravityVelocity + direction * speed;
             body->SetLinearVelocity(velocity);
         }
         else
         {
-            Owner->transform.position += direction * moveSpeed * sprint * deltaTime;
+            Owner->transform.position += direction * speed * deltaTime;
         }
     }
     else if (body)
@@ -428,6 +531,15 @@ void FirstPersonController::UpdateMovement(float deltaTime)
         velocity = gravityDown * glm::dot(velocity, gravityDown);
         body->SetLinearVelocity(velocity);
     }
+    // Jump (Space pressed while standing on something).
+    const bool jumpDown = IsKeyDown(VK_SPACE);
+    if (body && jumpSpeed > 0.f && jumpDown && !m_jumpWasDown && body->IsGrounded())
+    {
+        glm::vec3 velocity = body->GetLinearVelocity();
+        velocity += gravityUp * (jumpSpeed - glm::dot(velocity, gravityUp));
+        body->SetLinearVelocity(velocity);
+    }
+    m_jumpWasDown = jumpDown;
 }
 
 void FirstPersonController::SetCursorLock(bool locked)
