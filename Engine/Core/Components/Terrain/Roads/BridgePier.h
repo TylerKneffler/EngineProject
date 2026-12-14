@@ -61,7 +61,12 @@ private:
     TerrainManager* ResolveManager() const;
     void Clear();
 
+    // ResolveManager's last result (the manager's object id) and the name it was found by.
+    mutable uint64_t m_managerObject = 0;
+    mutable std::string m_managerName;
     uint64_t m_signature = 0;
+    // "ground not loaded": the signature then and the loaded cells' revision (retried when it changes).
+    uint64_t m_groundWaitSignature = 0, m_groundWaitRevision = 0;
     uint64_t m_child = 0;
     std::string m_status;
 };

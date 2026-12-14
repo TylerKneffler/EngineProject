@@ -2,6 +2,41 @@
 
 Open work only, as checkboxes. Finished items go to todo_history.md; notes, research and plans are in landscape_notes.md, foliage_notes.md, grass_notes.md and engine_notes.md. Code comments that cite "todo.md Foliage Phase N" (the Grass phases were replaced by "Grass to the horizon" on 2026-11-25) or a todo.md section: the open items are here under the same heading, the description in the matching notes file.
 
+### City frame time regression: distant building shells (found 2026-12-11)
+
+Midtown-loop bench (`.local/apocalypse/bench/ab80.sh`, DX12 1080p, RTX 4090) went from 9.7 ms (Dec 7,
+`6de138c0b`) to 25-29 ms. Bisected to `e98fd063e` (Impostor component, building far shells): commit 28 before it
+11.6 ms, it 22.7 ms. On main, `ENGINE_BUILDING_SHELLS=0` gives 14.3 ms against 33.7 ms with shells (same session;
+the 14.3 vs 9.7 rest is the content added since). The scene sets `BuildingFarMeshes.shellLevel="true"`, so
+archive cells not loaded draw facade shells out to `shellMaxDistance` (6 km, was `distantDistance` 1.5 km): about
+the whole city as per-cell objects (one per material per cell, terrain-format meshes). Per frame: terrain draws
+292 -> 1,862, terrain triangles 4.0 -> 11.1M, static items 2,034 -> 8,979, serial culling tests 0 -> 8,264,
++7.5k scene objects. The cost is mostly CPU (scene prepare 4.7 -> 16.7 ms, camera recording 8 -> 17 ms), GPU
+10.7 -> 17.5 ms.
+
+Shell cells now merge into blocks (`shellBlockCells`, 4; 2026-12-12): 27.4 -> 19.9 ms on the Midtown loop,
+terrain draws 1,820 -> 648 (shells off: 14.6 ms, same session, RTX 4090). Left of the shells' cost:
+
+- [ ] **Check the shells' triangle count** at range (11M terrain-format triangles a frame): a coarser shell or
+  level past ~3 km, or a lower `shellMaxDistance` as the scene's setting.
+- [ ] Meanwhile `shellLevel` off in the scene is the quick way back (distant buildings past 1.5 km return to
+  stand-in boxes): the user's call.
+
+CPU per-frame work cut (2026-12-12, Midtown loop, DX12 1080p, RTX 4090): the far-building distant pass scans
+every cell in reach only when the loaded cells, the camera's 25 m square or the distances change (else only
+cells still loading or leaving), far_buildings 4.36 -> 0.93 ms; bridge piers waiting for unloaded ground stop
+rebuilding every frame until the loaded cells change (53 of 55 did), content geometry 2.25 -> 0.27 ms. Scene
+prepare 12.9 -> 7.8 ms, frame 19.1 -> 16.6-16.9 ms (p95 24-25.5). Now bound by camera recording (~13 ms) and the
+GPU (~15 ms). frames.jsonl carries `prepare_content_geometry_ms`, `prepare_building_interiors_ms`,
+`prepare_far_buildings_ms`, `prepare_road_kits_ms`, `prepare_scene_commit_ms`. Left, by measured size:
+
+- [ ] **Streaming hitches at speed** (Upper West Side walk, `ROUTE=uws ab80.sh`, 2026-12-12, DX12 1080p, RTX
+  4090): inside the Brownstone 12.5 ms median, p95 15.5; the avenues at up to 30 m/s 24-28 ms median, p95 48-63,
+  208 frames over 50 ms (max 231 ms, scene prepare 54-140 ms in them) on Columbus, W 72 St and Amsterdam.
+- [ ] Bridge and tunnel meshes have no detail levels (1.27M triangles in view on the loop).
+- [ ] Foliage LOD0 share, terrain-hidden checks (10x since Dec 7) and VRAM (4.2 -> 10 GB since Dec 7): look
+  at why each grew.
+
 ### Later: the setting (destruction and post-apocalyptic theming)
 
 Not now: these come after the base city above is in good shape (user, 2026-12-01). Collected here so base work

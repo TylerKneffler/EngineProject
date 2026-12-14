@@ -143,16 +143,26 @@ BridgePier::BridgePier()
 TerrainManager* BridgePier::ResolveManager() const
 {
     if (!Owner) return nullptr;
+    auto* scene = Owner->GetScene();
+    // The last one found, while its object stands and terrainObjectName is the same: searching the
+    // scene each frame (it runs before the signature check) was 2 ms a frame over a city's 55 piers
+    // (2026-12-12).
+    if (scene && m_managerObject && m_managerName == terrainObjectName)
+        if (auto* object = scene->FindObjectById(m_managerObject))
+            if (auto* manager = object->GetComponent<TerrainManager>()) return manager;
+    TerrainManager* found = nullptr;
     if (!terrainObjectName.empty())
     {
         auto* object = Owner->FindObjectInSceneByName(terrainObjectName);
-        return object ? object->GetComponent<TerrainManager>() : nullptr;
+        found = object ? object->GetComponent<TerrainManager>() : nullptr;
     }
-    if (auto* scene = Owner->GetScene())
+    else if (scene)
         for (const auto& object : scene->GetObjects())
             if (object)
-                if (auto* manager = object->GetComponentInChildren<TerrainManager>(true)) return manager;
-    return nullptr;
+                if ((found = object->GetComponentInChildren<TerrainManager>(true))) break;
+    m_managerObject = found && found->Owner && scene ? scene->GetObjectId(found->Owner) : 0;
+    m_managerName = terrainObjectName;
+    return found;
 }
 
 void BridgePier::Clear()
@@ -232,6 +242,10 @@ void BridgePier::PrepareGeometry(IGraphicsProvider* provider)
     const uint64_t networkSignature = network ? network->Signature() : 0;
     Mix(signature, &networkSignature, sizeof(networkSignature));
     if (signature == m_signature) return;
+    // Waiting for its ground: tried again once the loaded cells change, not every frame (a city's
+    // piers off the loaded cells searched the decks each frame: 1.6 ms a frame, 2026-12-12).
+    if (signature == m_groundWaitSignature && manager && manager->GetLoadedCellsRevision() == m_groundWaitRevision) return;
+    m_groundWaitSignature = 0;
     Clear();
     if (!manager || !network || !Owner->IsEnabledInHierarchy())
     {
@@ -274,7 +288,9 @@ void BridgePier::PrepareGeometry(IGraphicsProvider* provider)
     if (!manager->TryGetHeightAtWorldPosition(position, groundWorld))
     {
         m_status = "ground not loaded";
-        return;   // retried next frame
+        m_groundWaitSignature = signature;   // retried when a cell loads
+        m_groundWaitRevision = manager->GetLoadedCellsRevision();
+        return;
     }
     m_signature = signature;
     const float ground = float((toManager * glm::dvec4(position.x, groundWorld, position.z, 1.0)).y);

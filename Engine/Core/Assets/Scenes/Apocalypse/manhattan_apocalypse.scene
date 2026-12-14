@@ -1744,6 +1744,1519 @@
         </item>
       </children>
     </item>
+    <item name="Tour 1 Palisades" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-2965.000 46.763 -2960.000</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="67" Camera.near="0.059999998658895493" Camera.far="30000" Camera.orthographic="false" Camera.orthographicSize="5">
+          <Camera.target _arrayEncoding="spaceSeparatedNumbers">-2957.007 46.735 -2960.340</Camera.target>
+          <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+        </components:Camera>
+        <components:PathCamera PathCamera.pathObjectName="Tour 1 Palisades path" PathCamera.speed="1.5" PathCamera.lookAhead="12" PathCamera.lookDown="0.05000000074505806" PathCamera.startDistance="0" PathCamera.loop="false" PathCamera.takeOverOnPlay="false" PathCamera.groundHeight="0" PathCamera.fixedFrameStep="true" PathCamera.tourOrder="1" PathCamera.tourFrames="3900" />
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers" />
+    </item>
+    <item name="Tour 1 Palisades path" enabled="true" static="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
+      </components>
+      <children>
+        <item name="Point 1" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-2965.000 46.763 -2960.000</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="1.5" PathCameraPoint.lookAhead="20" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 2" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-2957.007 46.735 -2960.340</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="1.5" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 3" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-2945.018 48.939 -2960.850</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="5.5" PathCameraPoint.lookAhead="40" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 4" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-2769.492 55.073 -2968.319</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="5.5" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 5" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-2751.508 54.495 -2969.085</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="1.5" PathCameraPoint.lookAhead="120" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 6" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-2730.000 53.961 -2970.000</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 7" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-2726.000 53.938 -2972.000</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+      </children>
+    </item>
+    <item name="Tour 2 Inwood" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-1209.155 8.620 9776.279</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="67" Camera.near="0.059999998658895493" Camera.far="30000" Camera.orthographic="false" Camera.orthographicSize="5">
+          <Camera.target _arrayEncoding="spaceSeparatedNumbers">-1216.777 8.459 9778.709</Camera.target>
+          <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+        </components:Camera>
+        <components:PathCamera PathCamera.pathObjectName="Tour 2 Inwood path" PathCamera.speed="1.5" PathCamera.lookAhead="12" PathCamera.lookDown="0.05000000074505806" PathCamera.startDistance="0" PathCamera.loop="false" PathCamera.takeOverOnPlay="false" PathCamera.groundHeight="0" PathCamera.fixedFrameStep="true" PathCamera.tourOrder="2" PathCamera.tourFrames="4500" />
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers" />
+    </item>
+    <item name="Tour 2 Inwood path" enabled="true" static="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
+      </components>
+      <children>
+        <item name="Point 1" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-1209.155 8.620 9776.279</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="1.5" PathCameraPoint.lookAhead="12" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 2" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-1216.777 8.459 9778.709</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="1.5" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 3" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-1228.210 8.282 9782.354</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="3.5" PathCameraPoint.lookAhead="20" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 4" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-1243.655 7.998 9787.279</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 5" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-1251.155 7.713 9790.779</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 6" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-1252.920 7.616 9796.001</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="5.5" PathCameraPoint.lookAhead="30" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 7" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-1259.771 7.483 9816.269</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 8" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-1261.771 7.612 9818.769</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 9" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-1243.271 12.878 9883.148</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 10" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-1242.771 12.912 9883.648</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 11" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-1226.771 15.723 9925.148</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 12" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-1223.731 15.864 9930.868</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 13" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-1221.231 15.890 9933.368</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 14" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-1221.231 16.126 9942.368</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 15" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-1220.731 16.158 9943.368</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 16" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-1213.943 17.810 9971.861</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 17" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-1208.976 18.137 9982.290</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="5.5" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 18" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-1206.183 18.340 9992.661</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 19" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-1205.101 18.564 9996.780</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="1.5" PathCameraPoint.lookAhead="12" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 20" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-1198.751 19.173 10020.960</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+      </children>
+    </item>
+    <item name="Tour 3 Brownstone" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-403.575 25.683 -190.622</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="67" Camera.near="0.059999998658895493" Camera.far="30000" Camera.orthographic="false" Camera.orthographicSize="5">
+          <Camera.target _arrayEncoding="spaceSeparatedNumbers">-397.575 25.683 -190.634</Camera.target>
+          <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+        </components:Camera>
+        <components:PathCamera PathCamera.pathObjectName="Tour 3 Brownstone path" PathCamera.speed="1.5" PathCamera.lookAhead="12" PathCamera.lookDown="0.05000000074505806" PathCamera.startDistance="0" PathCamera.loop="false" PathCamera.takeOverOnPlay="false" PathCamera.groundHeight="0" PathCamera.fixedFrameStep="true" PathCamera.tourOrder="3" PathCamera.tourFrames="4800" />
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers" />
+    </item>
+    <item name="Tour 3 Brownstone path" enabled="true" static="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
+      </components>
+      <children>
+        <item name="Point 1" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-403.575 25.683 -190.622</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="1.5" PathCameraPoint.lookAhead="8" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 2" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-397.575 25.683 -190.634</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="1.5" PathCameraPoint.lookAhead="6" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 3" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-395.623 25.683 -189.438</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="1.4" PathCameraPoint.lookAhead="3" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 4" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-395.620 26.873 -188.388</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="2.5" PathCameraPoint.groundHeight="0" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 5" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-395.617 26.873 -186.788</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 6" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-395.613 25.453 -184.588</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 7" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-395.762 25.273 -183.938</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 8" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-397.653 25.273 -182.534</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 9" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-397.651 25.273 -181.784</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="1.2" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="-1" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 10" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-397.650 25.273 -181.034</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 11" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-397.048 25.273 -180.385</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 12" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-397.044 26.471 -177.935</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 13" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-397.092 26.623 -177.285</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 14" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-398.192 26.623 -177.283</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 15" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-398.243 26.623 -177.783</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 16" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-398.248 27.974 -180.033</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 17" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-397.649 27.974 -180.584</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 18" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-397.048 27.973 -180.385</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 19" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-397.044 29.171 -177.935</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 20" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-397.092 29.323 -177.285</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 21" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-398.192 29.323 -177.283</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 22" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-398.243 29.323 -177.783</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 23" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-398.248 30.674 -180.033</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 24" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-397.649 30.674 -180.584</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 25" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-397.048 30.673 -180.385</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 26" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-397.044 32.093 -177.935</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 27" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-397.092 32.273 -177.285</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 28" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-398.192 32.273 -177.283</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 29" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-398.243 32.273 -177.783</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 30" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-398.248 33.873 -180.033</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 31" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-397.649 33.873 -180.584</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 32" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-397.048 33.873 -180.385</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 33" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-397.044 35.293 -177.935</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 34" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-397.092 35.473 -177.285</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 35" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-398.192 35.473 -177.283</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 36" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-398.243 35.473 -177.783</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 37" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-398.248 37.073 -180.033</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 38" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-397.649 37.073 -180.584</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 39" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-397.651 37.073 -181.784</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="1.4" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="-1" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 40" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-397.652 37.073 -182.234</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 41" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-399.309 37.073 -182.630</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 42" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-399.318 37.073 -187.130</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 43" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-398.168 37.073 -187.333</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="2" PathCameraPoint.groundHeight="-1" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 44" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-397.668 37.073 -186.934</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="1.2" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="-1" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 45" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-397.667 37.023 -186.534</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 46" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-397.659 40.173 -182.384</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="1.4" PathCameraPoint.lookAhead="2.5" PathCameraPoint.groundHeight="-1" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 47" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-398.158 40.273 -182.133</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 48" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-399.258 40.273 -182.131</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 49" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-399.707 40.273 -181.780</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 50" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-399.697 40.273 -176.680</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 51" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-398.943 40.273 -174.531</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 52" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-396.939 40.273 -172.835</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 53" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-395.942 40.273 -173.937</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 54" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-398.745 40.273 -175.532</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 55" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-399.697 40.273 -176.680</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 56" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-399.707 40.273 -181.780</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 57" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-399.258 40.273 -182.131</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 58" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-398.158 40.273 -182.133</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 59" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-397.659 40.173 -182.384</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="1.2" PathCameraPoint.lookAhead="2" PathCameraPoint.groundHeight="-1" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 60" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-397.667 37.023 -186.534</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 61" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-397.668 37.073 -187.134</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="1.4" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="-1" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 62" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-398.569 37.073 -187.532</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="12" PathCameraPoint.groundHeight="-1" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 63" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-399.170 37.073 -187.931</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+      </children>
+    </item>
+    <item name="Tour 4 Times Square" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">250.000 16.220 -2872.000</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="67" Camera.near="0.059999998658895493" Camera.far="30000" Camera.orthographic="false" Camera.orthographicSize="5">
+          <Camera.target _arrayEncoding="spaceSeparatedNumbers">252.418 16.536 -2879.626</Camera.target>
+          <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+        </components:Camera>
+        <components:PathCamera PathCamera.pathObjectName="Tour 4 Times Square path" PathCamera.speed="1.5" PathCamera.lookAhead="12" PathCamera.lookDown="0.05000000074505806" PathCamera.startDistance="0" PathCamera.loop="false" PathCamera.takeOverOnPlay="false" PathCamera.groundHeight="0" PathCamera.fixedFrameStep="true" PathCamera.tourOrder="4" PathCamera.tourFrames="4100" />
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers" />
+    </item>
+    <item name="Tour 4 Times Square path" enabled="true" static="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
+      </components>
+      <children>
+        <item name="Point 1" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">250.000 16.220 -2872.000</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="1.5" PathCameraPoint.lookAhead="15" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 2" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">252.418 16.536 -2879.626</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="1.5" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 3" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">256.045 16.537 -2891.065</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="5.5" PathCameraPoint.lookAhead="30" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 4" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">256.500 16.587 -2892.500</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 5" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">258.000 16.481 -2900.000</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 6" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">263.500 16.305 -2934.000</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 7" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">265.500 16.606 -3005.000</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 8" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">270.500 16.549 -3010.000</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 9" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">274.500 16.981 -3103.000</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 10" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">277.000 17.019 -3107.000</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 11" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">279.500 17.249 -3124.000</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 12" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">280.261 17.269 -3124.951</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="5.5" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 13" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">287.757 17.459 -3134.321</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="1.5" PathCameraPoint.lookAhead="12" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 14" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">289.500 17.481 -3136.500</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 15" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">289.500 17.496 -3138.000</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 16" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">296.000 17.918 -3149.500</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 17" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">296.000 17.932 -3150.000</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+      </children>
+    </item>
+    <item name="Tour 5 Midrise" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">360.862 18.057 -3169.634</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="67" Camera.near="0.059999998658895493" Camera.far="30000" Camera.orthographic="false" Camera.orthographicSize="5">
+          <Camera.target _arrayEncoding="spaceSeparatedNumbers">364.362 18.150 -3169.634</Camera.target>
+          <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+        </components:Camera>
+        <components:PathCamera PathCamera.pathObjectName="Tour 5 Midrise path" PathCamera.speed="1.5" PathCamera.lookAhead="12" PathCamera.lookDown="0.05000000074505806" PathCamera.startDistance="0" PathCamera.loop="false" PathCamera.takeOverOnPlay="false" PathCamera.groundHeight="0" PathCamera.fixedFrameStep="true" PathCamera.tourOrder="5" PathCamera.tourFrames="4500" />
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers" />
+    </item>
+    <item name="Tour 5 Midrise path" enabled="true" static="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:SplinePath SplinePath.interpolation="0" SplinePath.closed="false" SplinePath.tension="0" SplinePath.arcLengthSamplesPerSegment="16" SplinePath.includeDisabledPoints="false" />
+      </components>
+      <children>
+        <item name="Point 1" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">360.862 18.057 -3169.634</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="1.5" PathCameraPoint.lookAhead="10" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 2" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">364.362 18.150 -3169.634</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 3" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">365.862 18.241 -3168.134</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 4" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">366.240 18.249 -3168.150</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="1.5" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 5" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">374.233 18.325 -3168.490</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="3.5" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 6" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">380.488 18.341 -3168.756</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="1.5" PathCameraPoint.lookAhead="6" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 7" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">389.362 18.507 -3169.134</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="1.4" PathCameraPoint.lookAhead="3" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 8" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">390.362 18.547 -3168.634</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="0" PathCameraPoint.groundHeight="1.7" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 9" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">390.231 18.284 -3166.721</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="0" PathCameraPoint.lookAhead="4" PathCameraPoint.groundHeight="0" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 10" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">390.345 18.284 -3165.070</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 11" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">391.011 18.284 -3143.318</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 12" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">390.758 18.284 -3142.569</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 13" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">390.870 18.284 -3141.868</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="1.2" PathCameraPoint.lookAhead="2.5" PathCameraPoint.groundHeight="-1" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 14" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">390.866 18.284 -3140.818</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 15" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">392.539 18.284 -3140.212</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 16" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">392.516 20.645 -3134.262</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 17" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">392.512 20.784 -3133.312</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 18" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">389.162 20.784 -3133.325</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 19" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">389.166 20.923 -3134.275</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 20" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">389.189 23.284 -3140.225</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 21" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">390.866 23.284 -3140.818</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 22" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">392.539 23.284 -3140.212</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 23" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">392.516 25.012 -3134.262</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 24" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">392.512 25.114 -3133.312</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 25" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">389.162 25.114 -3133.325</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 26" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">389.166 25.216 -3134.275</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 27" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">389.189 26.944 -3140.225</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 28" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">390.866 26.944 -3140.818</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 29" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">390.870 26.944 -3141.868</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="1.4" PathCameraPoint.lookAhead="3" PathCameraPoint.groundHeight="-1" />
+          </components>
+          <children />
+        </item>
+        <item name="Point 30" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">390.758 26.944 -3142.569</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components />
+          <children />
+        </item>
+        <item name="Point 31" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">387.508 26.944 -3142.581</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:PathCameraPoint PathCameraPoint.speed="1.5" PathCameraPoint.lookAhead="6" PathCameraPoint.groundHeight="-1" />
+          </components>
+          <children />
+        </item>
+      </children>
+    </item>
     <item name="Path camera Midtown high loop" enabled="true">
       <transform>
         <Transform.position _arrayEncoding="spaceSeparatedNumbers">283.580244 200 -3260.69647</Transform.position>

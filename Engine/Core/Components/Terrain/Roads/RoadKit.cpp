@@ -1,3 +1,4 @@
+#include <cstdlib>
 #include "Core/Components/Terrain/Roads/RoadKit.h"
 #include "Core/Components/Terrain/Roads/RoadTunnels.h"
 
@@ -1265,6 +1266,19 @@ void RoadKit::LayOut(Build& build) const
 {
     try { build.placements = Layout(build.frame); }
     catch (const std::exception& failure) { build.error = failure.what(); }
+    // TEMP-DIAG: ENGINE_DUMP_ROADKIT=file appends every placement: item, manager-space foot, local x axis.
+    if (static const char* dump = std::getenv("ENGINE_DUMP_ROADKIT"); dump)
+    {
+        static std::mutex mutex;
+        std::lock_guard<std::mutex> lock(mutex);
+        if (std::FILE* file = std::fopen(dump, "ab"))
+        {
+            for (const auto& p : build.placements)
+                std::fprintf(file, "%s|%.2f|%.2f|%.2f|%.3f|%.3f\n", p.item.c_str(), p.manager.x, p.manager.y, p.manager.z,
+                    p.local[0].x, p.local[0].z);
+            std::fclose(file);
+        }
+    }
 }
 
 void RoadKit::FinishBuild(IGraphicsProvider* provider, Build& build)

@@ -37,6 +37,7 @@
 namespace Engine::Components
 {
 using Engine::Serialization::JsonValue;
+static void TempDumpBuilding(const Engine::Core::Object* owner, const std::vector<BuildingModulePlacement>& placements); // TEMP-DIAG
 
 namespace
 {
@@ -359,6 +360,7 @@ const std::vector<BuildingModulePlacement>& BuildingAssembly::AllPlacements()
         const auto kit = Kit();
         m_placements = kit ? AssembleBuilding(*kit, Spec()) : std::vector<BuildingModulePlacement>{};
         m_placementsKey = kit ? key : 0;
+        TempDumpBuilding(Owner, m_placements);
     }
     return m_placements;
 }
@@ -397,6 +399,36 @@ uint64_t BuildingAssembly::ShellPartsKey(uint64_t placementsKey) const
     return hash | 1;
 }
 
+// TEMP-DIAG: ENGINE_DUMP_BUILDINGS="x,z,radius,file" appends each assembled building near (x, z):
+// its world matrix and every placement (role, mesh, building-frame position, yaw, face, column, floor, size).
+static void TempDumpBuilding(const Engine::Core::Object* owner, const std::vector<BuildingModulePlacement>& placements)
+{
+    static const char* spec = std::getenv("ENGINE_DUMP_BUILDINGS");
+    if (!spec || !owner) return;
+    static float px = 0, pz = 0, radius = 0; static char path[512] = {}; static bool parsed = false;
+    if (!parsed) { parsed = true; std::sscanf(spec, "%f,%f,%f,%511s", &px, &pz, &radius, path); }
+    const glm::dmat4 world = owner->transform.GetWorldMatrixD();
+    const double dx = world[3].x - px, dz = world[3].z - pz;
+    if (dx * dx + dz * dz > double(radius) * radius) return;
+    static std::mutex mutex; static std::set<std::string> done;
+    std::lock_guard<std::mutex> lock(mutex);
+    if (!done.insert(owner->name).second) return;
+    std::FILE* file = std::fopen(path, "ab");
+    if (!file) return;
+    std::fprintf(file, "{\"name\":\"%s\",\"world\":[", owner->name.c_str());
+    for (int c = 0; c < 4; ++c) for (int r = 0; r < 4; ++r) std::fprintf(file, "%s%.4f", c || r ? "," : "", world[c][r]);
+    std::fprintf(file, "],\"placements\":[");
+    for (size_t i = 0; i < placements.size(); ++i)
+    {
+        const auto& p = placements[i];
+        const glm::vec3 at = p.hasMatrix ? glm::vec3(p.matrix[3]) : p.position;
+        std::fprintf(file, "%s{\"role\":\"%s\",\"mesh\":\"%s\",\"p\":[%.3f,%.3f,%.3f],\"yaw\":%.4f,\"face\":%d,\"col\":%d,\"floor\":%d,\"size\":[%.3f,%.3f],\"scale\":[%.3f,%.3f,%.3f]}",
+            i ? "," : "", p.role.c_str(), p.mesh.c_str(), at.x, at.y, at.z, p.yaw, p.face, p.column, p.floor, p.size.x, p.size.y, p.scale.x, p.scale.y, p.scale.z);
+    }
+    std::fprintf(file, "]}\n");
+    std::fclose(file);
+}
+
 void BuildingAssembly::CollectAssembly()
 {
     if (!m_assembling.valid() || m_assembling.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
@@ -407,6 +439,7 @@ void BuildingAssembly::CollectAssembly()
         if (m_farDrawn) return;
         m_placements = std::move(assembled.placements);
         m_placementsKey = m_assemblingKey;
+        TempDumpBuilding(Owner, m_placements);
         m_shellParts = std::move(assembled.shellParts);
         m_shellPartsKey = m_assemblingShellKey;
     }

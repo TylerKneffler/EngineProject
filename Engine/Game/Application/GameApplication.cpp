@@ -371,6 +371,8 @@ public:
         uint64_t benchmarkFrame = UINT64_MAX;
         bool flagged = false; // the flicker flag was pressed this frame
         int renderMode = -1;  // the view mode this frame was recorded with (runs)
+        int tourStop = -1;    // the benchmark tour's stop (runs with a tour)
+        std::string tourStopStarted; // its name on the stop's first counted frame
         // False: nothing recorded to show (the pipelined frame's first tick).
         bool hasFrame = true;
     };
@@ -430,6 +432,14 @@ public:
     // thread, between frames (the worker is idle until BeginUpdate).
     // Window thread, before the first frame.
     void SetPerformanceOverlay(PerformanceOverlay* overlay) { m_performanceOverlay = overlay; }
+
+    // Runs `edit` on the worker (the scene's owner) at the start of the next
+    // update, before the scripts. Window thread.
+    void QueueSceneEdit(std::function<void(::Engine::Scene::Scene&)> edit)
+    {
+        std::lock_guard lock(m_mutex);
+        m_sceneEdits.push_back(std::move(edit));
+    }
 
     void SetFlagOverlay(bool enabled, std::string label)
     {
@@ -519,6 +529,8 @@ private:
             { return m_work != Work::None || m_stopping; });
             if (m_stopping) break;
             const Work work = std::exchange(m_work, Work::None);
+            auto sceneEdits = work == Work::Update ? std::exchange(m_sceneEdits, {})
+                : std::vector<std::function<void(::Engine::Scene::Scene&)>>{};
             lock.unlock();
             const auto workStart = std::chrono::steady_clock::now();
             std::exception_ptr failure;
@@ -548,6 +560,7 @@ private:
                                 body->StopMotion();
                             }
                         }
+                    for (auto& edit : sceneEdits) edit(m_scene);
                     if (auto* game = m_scene.GetGame())
                         game->Update(m_deltaTime);
                     if (m_flagOverlay) UpdateFlagOverlay();
@@ -1009,6 +1022,7 @@ private:
 
     ::Engine::Scene::Scene& m_scene;
     const std::thread::id m_windowThread;
+    std::vector<std::function<void(::Engine::Scene::Scene&)>> m_sceneEdits;
     const bool m_collectBenchmark;
     const bool m_pipelined;
     const std::function<void()> m_beginRecordingSlot;
@@ -1196,6 +1210,8 @@ public:
         packet.benchmarkFrame = tick.benchmarkFrame;
         packet.flagged = tick.flagged;
         packet.renderMode = tick.renderMode;
+        packet.tourStop = tick.tourStop;
+        packet.tourStopStarted = std::move(tick.tourStopStarted);
         packet.width = width;
         packet.height = height;
         SubmitAsync(Work::Frame, std::move(packet));
@@ -1264,6 +1280,8 @@ private:
         uint64_t benchmarkFrame = UINT64_MAX;
         bool flagged = false;
         int renderMode = -1;
+        int tourStop = -1;
+        std::string tourStopStarted;
         uint32_t width = 0, height = 0;
         float renderScale = 1.f; // Work::RenderScale
     };
@@ -1516,12 +1534,15 @@ private:
                 sample.height = m_renderer.GetHeight();
                 sample.renderScale = m_renderer.GetRenderScale();
                 sample.renderMode = packet.renderMode;
+                sample.tourStop = packet.tourStop;
                 sample.gpu = telemetry;
                 sample.scene = std::move(packet.benchmarkScene);
                 if (packet.benchmarkFrame == warmup && m_benchmarkOptions->onMeasurementStart)
                     m_benchmarkOptions->onMeasurementStart();
                 m_gameBenchmark->Record(packet.benchmarkFrame - warmup, sample);
                 if (packet.flagged) m_gameBenchmark->Flag(packet.benchmarkFrame - warmup);
+                if (!packet.tourStopStarted.empty())
+                    m_gameBenchmark->TourStop(packet.benchmarkFrame - warmup, packet.tourStop, packet.tourStopStarted);
                 if (const auto name = MovingCaptureName(packet.benchmarkFrame); !name.empty())
                 {
                     if (m_asyncCaptureFrame == packet.benchmarkFrame)
@@ -1817,8 +1838,12 @@ LONG WINAPI WriteCrashDump(EXCEPTION_POINTERS* exception)
 }
 }
 
-int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchmark)
+int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchmarkArgument)
 {
+    // A copy the run may complete from the scene (a tour's frame count).
+    std::optional<GameBenchmarkOptions> benchmarkOptions;
+    if (benchmarkArgument) benchmarkOptions = *benchmarkArgument;
+    const GameBenchmarkOptions* benchmark = benchmarkOptions ? &*benchmarkOptions : nullptr;
     const auto startupStart = std::chrono::steady_clock::now();
     SetUnhandledExceptionFilter(WriteCrashDump);
     // ENGINE_CRASH_FIRST_CHANCE=1 (debugging): also dump the first access
@@ -2058,6 +2083,63 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
     if (!prefabArgument.empty())
         SetUpPrefabReview(scene, std::filesystem::absolute(prefabArgument), prefabYaw, prefabPitch,
             loadedScenePath == GetFallbackScenePath());
+    // --path-camera: that object's PathCamera takes the view on Play, no other.
+    if (benchmark && !benchmark->pathCamera.empty())
+    {
+        bool found = false;
+        for (const auto& object : scene.GetObjects())
+            if (auto* pathCamera = object ? object->GetComponent<PathCamera>() : nullptr)
+            {
+                const bool chosen = object->name == benchmark->pathCamera;
+                pathCamera->takeOverOnPlay = chosen;
+                if (!chosen)
+                    if (auto* camera = object->GetComponent<Engine::Components::Camera>()) camera->active = false;
+                found |= chosen;
+            }
+        if (!found) throw std::runtime_error("--path-camera: no object '" + benchmark->pathCamera + "' with a PathCamera");
+        std::printf("[Benchmark] path camera '%s' flies the run\n", benchmark->pathCamera.c_str());
+    }
+    // --tour: the path cameras with a tourOrder are the stops, flown in that
+    // order for their tourFrames each; the frame loop switches between them
+    // and waits for the world around each start, as at the first.
+    struct TourStop { std::string name; uint64_t firstFrame = 0, frames = 0; };
+    std::vector<TourStop> tour;
+    if (benchmark && benchmark->tour)
+    {
+        if (!benchmark->pathCamera.empty())
+            throw std::runtime_error("--tour and --path-camera exclude each other");
+        std::vector<std::pair<uint32_t, PathCamera*>> stops;
+        for (const auto& object : scene.GetObjects())
+            if (auto* pathCamera = object ? object->GetComponent<PathCamera>() : nullptr)
+            {
+                pathCamera->takeOverOnPlay = false;
+                if (auto* camera = object->GetComponent<Engine::Components::Camera>()) camera->active = false;
+                if (pathCamera->tourOrder > 0) stops.emplace_back(pathCamera->tourOrder, pathCamera);
+            }
+        if (stops.empty()) throw std::runtime_error("--tour: no PathCamera in the scene has a tourOrder");
+        std::stable_sort(stops.begin(), stops.end(),
+            [](const auto& a, const auto& b) { return a.first < b.first; });
+        stops.front().second->takeOverOnPlay = true;
+        stops.front().second->held = true;
+        uint64_t total = 0;
+        for (const auto& [order, pathCamera] : stops)
+        {
+            const uint64_t frames = std::max<uint32_t>(1u, pathCamera->tourFrames);
+            tour.push_back({pathCamera->Owner->name, total, frames});
+            std::printf("[Benchmark] tour stop %zu: '%s', frames %llu-%llu\n", tour.size() - 1,
+                pathCamera->Owner->name.c_str(), static_cast<unsigned long long>(total),
+                static_cast<unsigned long long>(total + frames - 1));
+            total += frames;
+        }
+        benchmarkOptions->frames = uint32_t(std::min<uint64_t>(total, UINT32_MAX));
+    }
+    const auto tourStopAt = [&tour, benchmark](uint64_t frame) -> size_t {
+        if (tour.empty() || frame < benchmark->warmup) return 0;
+        const uint64_t measured = frame - benchmark->warmup;
+        for (size_t i = 0; i < tour.size(); ++i)
+            if (measured < tour[i].firstFrame + tour[i].frames) return i;
+        return tour.size() - 1;
+    };
     // A pose on the command line wins over a scene's path camera too
     // (PathCamera with takeOverOnPlay became the game camera once scripts
     // started, so --camera-position captured the route's start instead,
@@ -2236,6 +2318,10 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
     // readiness of the frames still in flight from the old pose is not trusted).
     size_t shotShown = 0;
     uint64_t shotSwitchFrame = 0;
+    // Tour: the stop shown and whether its camera still holds at its start
+    // (until the world around it has loaded and warmup is over).
+    size_t tourShown = 0;
+    bool tourHeld = !tour.empty();
     constexpr uint64_t ShotSwitchFrames = 10;
     std::chrono::steady_clock::time_point renderModeCycleStart = std::chrono::steady_clock::now();
     // Flicker flag button state (window thread).
@@ -2424,6 +2510,37 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
             }
             routePose = shotPose(shotShown);
         }
+        if (!tour.empty() && benchmarkReady)
+        {
+            if (const size_t stop = tourStopAt(benchmarkFrame); stop != tourShown)
+            {
+                // The next stop: its camera takes the view, held at its start
+                // while the world around it loads (as at the first stop).
+                simulation.QueueSceneEdit([from = tour[tourShown].name, to = tour[stop].name](Engine::Scene::Scene& scene) {
+                    const auto pathCameraOf = [&scene](const std::string& name) {
+                        auto* object = scene.FindObjectByName(name);
+                        return object ? object->GetComponent<PathCamera>() : nullptr;
+                    };
+                    if (auto* pathCamera = pathCameraOf(from)) { pathCamera->held = false; pathCamera->ReleaseView(); }
+                    if (auto* pathCamera = pathCameraOf(to)) { pathCamera->held = true; pathCamera->TakeView(); }
+                });
+                tourShown = stop;
+                tourHeld = true;
+                shotSwitchFrame = gameFrameCounter;
+                benchmarkReady = false;
+                benchmarkWaitStart = std::chrono::steady_clock::now();
+                std::cout << "[tour] stop " << stop + 1 << "/" << tour.size() << " " << tour[stop].name << std::endl;
+            }
+            else if (tourHeld && benchmarkFrame >= benchmark->warmup)
+            {
+                // Loaded and warmed up: the camera moves on from its start.
+                simulation.QueueSceneEdit([name = tour[tourShown].name](Engine::Scene::Scene& scene) {
+                    if (auto* object = scene.FindObjectByName(name))
+                        if (auto* pathCamera = object->GetComponent<PathCamera>()) pathCamera->held = false;
+                });
+                tourHeld = false;
+            }
+        }
         if (benchmark && !benchmarkRoute && benchmarkStarted && benchmarkReady &&
             (benchmark->driveForwardFrames || benchmark->lookYawPixels))
         {
@@ -2508,6 +2625,12 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
                         std::memory_order_relaxed);
                 }
                 tick.renderMode = g_benchmarkRenderMode.load(std::memory_order_relaxed);
+                if (!tour.empty())
+                {
+                    tick.tourStop = int(tourShown);
+                    if (benchmarkFrame == benchmark->warmup + tour[tourShown].firstFrame)
+                        tick.tourStopStarted = tour[tourShown].name;
+                }
                 tick.benchmarkFrame = benchmarkFrame++;
                 tick.residencyWaitMs = residencyWaitMs;
             }
