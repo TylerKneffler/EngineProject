@@ -1,14 +1,17 @@
 #define GLM_ENABLE_EXPERIMENTAL
 #include "Scripts/Controllers/FirstPersonController.h"
 #include "Core/Components/Camera/Camera.h"
+#include "Core/Components/Physics/PrimitiveObjectCollider.h"
 #include "Core/Components/Physics/RigidBody.h"
 #include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Input/NativeInputSnapshot.h"
+#include "Core/Physics/Physics.h"
 #include "Core/Serialization/SceneSerializer.h"
 #include <algorithm>
 #include <cstdio>
+#include <optional>
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/quaternion.hpp>
 #include <glm/gtx/norm.hpp>
@@ -89,19 +92,44 @@ void FirstPersonController::ApplyMode(bool flying)
     }
     else if (body && !flying && wasFlying)
     {
-        // Landing out of a no-collision flight inside the ground: back on top of it.
+        // Landing out of a no-collision flight inside the ground or a floor: the
+        // collider's foot back on top of it. (The eye 1 m above the terrain left
+        // the 1.65 m capsule sunk in the street, and it was pushed out downwards.)
         if (body->IsCollisionSuspended())
         {
             if (auto* scene = Owner->GetScene())
-                for (auto* manager : scene->GetComponents<Engine::Components::TerrainManager>())
+            {
+                // Eye to the bottom of the collider (gravity is -Y in flight).
+                double footOffset = -1.0;
+                if (const auto* collider = Owner->GetComponent<Engine::Components::PrimitiveObjectCollider>())
                 {
-                    const glm::dvec3 position = Owner->transform.GetWorldPositionD();
-                    double ground = 0.0;
-                    if (!manager->TryGetHeightAtWorldPosition(position, ground)) continue;
-                    if (position.y < ground + 1.0)
-                        Owner->transform.position.y += ground + 1.0 - position.y;
-                    break;
+                    const std::string& shape = collider->shape;
+                    const float halfHeight = shape == "Capsule" || shape == "Cylinder"
+                        ? .5f * std::max(collider->height, shape == "Capsule" ? 2.f * collider->radius : 0.f)
+                        : shape == "Sphere" || shape == "Circle" ? collider->radius : .5f * collider->size.y;
+                    footOffset = (collider->center.y - halfHeight) *
+                        glm::length(glm::vec3(Owner->transform.GetWorldMatrix()[1]));
                 }
+                const glm::dvec3 position = Owner->transform.GetWorldPositionD();
+                const double foot = position.y + footOffset;
+                // The first surface facing up from the eye down past the foot (street,
+                // curb, building floor, bridge deck; not the floor above); else the terrain.
+                std::optional<double> ground;
+                const auto hits = scene->GetPhysics().RaycastAll(glm::vec3(position),
+                    glm::vec3(0.f, -1.f, 0.f), .5f - static_cast<float>(footOffset));
+                for (const auto& hit : hits)
+                    if (hit.object != Owner && hit.rigidBody != body && hit.normal.y > .45f)
+                    { ground = hit.point.y; break; }
+                if (!ground)
+                    for (auto* manager : scene->GetComponents<Engine::Components::TerrainManager>())
+                    {
+                        double height = 0.0;
+                        if (manager->TryGetHeightAtWorldPosition(position, height)) { ground = height; break; }
+                    }
+                constexpr double kLandingGap = .05;
+                if (ground && foot < *ground + kLandingGap)
+                    Owner->transform.position.y += *ground + kLandingGap - foot;
+            }
             body->SetCollisionSuspended(false);
         }
         body->useGravity = m_gravityBeforeFlight;
@@ -143,6 +171,11 @@ void FirstPersonController::Update()
 
     const float dt = Owner->GetScene()
         ? Owner->GetScene()->GetDeltaTime() : 0.f;
+    // The body's gravity and collision follow the mode whether or not input is
+    // ours yet: a benchmark never gives it, and the player fell under gravity
+    // from an airborne start while the scene was in flight mode.
+    if (!m_modeApplied || m_appliedFlying != flightMode)
+        ApplyMode(flightMode);
 
     const bool focused = IsApplicationFocused();
     // Read both bits in one call. The transition bit preserves a quick
@@ -450,8 +483,6 @@ void FirstPersonController::UpdateMovement(float deltaTime)
 {
     if (!Owner)
         return;
-    if (!m_modeApplied || m_appliedFlying != flightMode)
-        ApplyMode(flightMode);
     if (flightMode)
     {
         UpdateFlight(deltaTime);
