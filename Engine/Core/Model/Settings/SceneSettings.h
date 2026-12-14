@@ -416,7 +416,8 @@ struct SceneSettings
     // On Play (editor and game), the player and cameras (components that
     // opt in: WaitsForWorld) wait until the world has loaded: every component ready for play
     // (terrain cells, their meshes and trees, far objects) and no texture
-    // uploads for half a second. Streaming and rendering run meanwhile. Once
+    // uploads for half a second. Streaming and rendering run meanwhile; physics
+    // does not step (bodies would fall through ground not yet loaded). Once
     // released it holds no more until the next Play; 30 s at most.
     bool waitForWorldBeforePlay = true;
 
