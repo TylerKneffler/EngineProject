@@ -7,6 +7,7 @@
 
 #include <cstdint>
 #include <future>
+#include <array>
 #include <map>
 #include <set>
 #include <memory>
@@ -72,6 +73,11 @@ public:
     bool shellLevel = false;
     float shellDistance = 1500.f;     // m
     float shellMaxDistance = 6000.f;  // m
+    // Cells not loaded that draw their shells are merged into blocks of this many cells a side
+    // (one mesh per material for the block, not per cell): out to shellMaxDistance that is most
+    // of a city, ~1,800 cell objects a frame at 1 (the Midtown loop 9.7 -> 25-29 ms, RTX 4090,
+    // 2026-12-11). 1: a block per cell.
+    int shellBlockCells = 4;
     bool shellCardsOpaque = true;     // window cards opaque in the shells (alpha-tested ones flickered)
     float shellPartsSample = 1500.f;  // m: the shell draws past shellDistance
     float shellCluster = 2.f;         // m
@@ -91,7 +97,7 @@ public:
 
     // pending: cells still loading or baking (queued ones too).
     struct Statistics { size_t cells = 0, ready = 0, baking = 0, pending = 0, merged = 0, farBuildings = 0, nearBuildings = 0, objects = 0;
-        size_t distantCells = 0, distantMissing = 0, distantShells = 0; };
+        size_t distantCells = 0, distantMissing = 0, distantShells = 0, distantBlocks = 0; };
     const Statistics& GetStatistics() const { return m_statistics; }
 
 private:
@@ -139,12 +145,39 @@ private:
         bool jobShell = false;                   // the job loads the shells
         bool shellMissing = false;               // no shell file: level 2 instead
         int releaseFrames = -1;                  // counting down to removal once its boxes return
+        // The shells (cell frame, not yet on the GPU), drawn by the cell's block (ShellBlock);
+        // objects above then only hold level 2 while the block takes it over or gives it back.
+        std::shared_ptr<const Merge> shellData;
+        bool wantShell = false;                  // this frame: past shellDistance (with shells)
+        bool inBlock = false;                    // its block's objects draw it
     };
     using GridCell = std::pair<int, int>;
+    // shellBlockCells x shellBlockCells cells' shells merged into one mesh per material.
+    struct ShellBlock
+    {
+        std::future<std::shared_ptr<Merge>> job;
+        std::vector<uint64_t> objects;
+        std::vector<GridCell> shown;             // cells the objects draw (sorted)
+        std::vector<GridCell> jobCells;          // cells the job merges (sorted)
+    };
     static TerrainManager* FindDistantManager(Engine::Scene::Scene& scene, uint64_t objectId);
     void RunDistant(Engine::Scene::Scene& scene, const glm::vec3& eye);
+    void RunShellBlocks(Engine::Scene::Scene& scene, TerrainManager& manager, Engine::Core::Object& parent,
+        double spanX, double spanZ);
     void RemoveDistant(Engine::Scene::Scene& scene, GridCell cell, DistantCell& distant);
+    void RemoveBlocks(Engine::Scene::Scene& scene);
     std::map<GridCell, DistantCell> m_distant;
+    std::map<GridCell, ShellBlock> m_blocks;
+    // RunDistant's full pass (every cell in reach) runs when this changes: the loaded cells that
+    // draw, the camera's 25 m square, the distances. Between passes only these cells are visited:
+    // those still loading (with their distance at the last pass) and those being released.
+    uint64_t m_distantKey = 0;
+    std::vector<std::pair<float, GridCell>> m_distantActive;
+    std::vector<GridCell> m_distantReleasing;
+    std::array<size_t, 3> m_distantCounts{};   // distantCells, distantShells, distantMissing at the last pass
+    bool m_blocksBusy = false;                   // a block merging or not matching its cells (RunShellBlocks runs again)
+    size_t m_blockCount = 0;                     // blocks drawing at the last RunShellBlocks
+    int m_blockCells = 0;                        // shellBlockCells the blocks were made with
     uint64_t m_distantManager = 0;               // the TerrainManager's object id
     uint64_t m_distantRoot = 0;                  // runtime object holding the distant meshes
     void Run(Engine::Scene::Scene& scene);

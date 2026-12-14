@@ -84,6 +84,7 @@ struct GameBenchmarkFrameSample
     uint32_t width = 0, height = 0;
     float renderScale = 1.f;
     int renderMode = -1;   // the game camera's view mode (GameBenchmarkOptions::renderModeCycle)
+    int tourStop = -1;     // the benchmark tour's stop (GameBenchmarkOptions::tour; -1: no tour)
     Engine::Graphics::FrameTimingTelemetry gpu;
     GameBenchmarkSceneSample scene;
 };
@@ -98,6 +99,8 @@ public:
     void Record(uint64_t frame, const GameBenchmarkFrameSample& sample);
     // The user flagged a flicker on this measured frame (flag button, F8).
     void Flag(uint64_t frame);
+    // A benchmark tour stop begins on this measured frame.
+    void TourStop(uint64_t frame, int index, const std::string& name);
     void Capture(Engine::Renderers::IGameRenderer& renderer, const char* fileName = "capture.ppm");
     bool Finish();
     const std::filesystem::path& Directory() const { return m_directory; }

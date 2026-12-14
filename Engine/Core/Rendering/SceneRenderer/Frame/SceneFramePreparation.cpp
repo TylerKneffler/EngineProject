@@ -520,6 +520,7 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     // frames publish on their simulation commit instead of scanning twice.
     m_scene.CommitPendingObjectChanges();
     const auto afterInitialCommit=PrepareClock::now();
+    m_lastPrepareTimings.sceneCommitMs=std::chrono::duration<double,std::milli>(afterInitialCommit-afterAssetPublication).count();
     const auto prefabBudgetStart = afterInitialCommit;
     // 3 ms while any layer is still building (streaming, edits); once every
     // layer is complete only the once-a-second re-checks remain, and those
@@ -591,6 +592,7 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     const auto afterPrefabInstances=PrepareClock::now();
     m_lastPrepareTimings.prefabBudgetOverrunMs=std::max(0.0,
         std::chrono::duration<double,std::milli>(afterPrefabInstances-prefabDeadline).count());
+    const auto contentStart=PrepareClock::now();
     const auto splineGeometry=m_scene.GetComponents<SplineGeometry>();
     for (auto* geometry:splineGeometry) geometry->PrepareGeometry(m_graphicsProvider);
     // Decals (Decal): the surfaces in each box, clipped into its runtime mesh.
@@ -628,11 +630,17 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     for (auto* water:m_scene.GetComponents<Engine::Components::WaterBody>()) water->PrepareGeometry(m_graphicsProvider);
     // Building versions (BuildingKit): the chosen options on each building's parts.
     for (auto* kit:m_scene.GetComponents<Engine::Components::BuildingKit>()) kit->PrepareGeometry(m_graphicsProvider);
+    const auto afterContent=PrepareClock::now();
     // Assembled buildings' interiors: built where the game camera could look in, dropped elsewhere.
     Engine::Components::BuildingAssembly::UpdateInteriors(m_scene);
     // Their ground pads (stampGround) into the terrain's stitched cuts.
     Engine::Components::BuildingAssembly::UpdateGroundStamps(m_scene);
+    const auto afterInteriors=PrepareClock::now();
     Engine::Components::BuildingFarMeshes::Update(m_scene);
+    const auto afterFarBuildings=PrepareClock::now();
+    m_lastPrepareTimings.contentGeometryMs=std::chrono::duration<double,std::milli>(afterContent-contentStart).count();
+    m_lastPrepareTimings.buildingInteriorsMs=std::chrono::duration<double,std::milli>(afterInteriors-afterContent).count();
+    m_lastPrepareTimings.farBuildingsMs=std::chrono::duration<double,std::milli>(afterFarBuildings-afterInteriors).count();
     // Road kits (street furniture along roads): rebuilt when their road or its
     // junctions change, within ~2 ms a frame (a city has thousands; the rest
     // wait for the next frame).
@@ -737,8 +745,11 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     }
     const auto splineInstanceProviders=m_scene.GetComponents<SplineInstancePlacementProvider>();
     for (auto* provider:splineInstanceProviders) provider->PreparePlacements();
+    const auto beforeFinalCommit=PrepareClock::now();
+    m_lastPrepareTimings.roadKitsMs=std::chrono::duration<double,std::milli>(beforeFinalCommit-afterFarBuildings).count();
     m_scene.CommitPendingObjectChanges();
     const auto afterPrefabCommit=PrepareClock::now();
+    m_lastPrepareTimings.sceneCommitMs+=std::chrono::duration<double,std::milli>(afterPrefabCommit-beforeFinalCommit).count();
     m_scene.ProcessGraphicsPreparation(m_graphicsProvider);
     const auto afterGraphicsPreparation=PrepareClock::now();
     SelectNativeFrameBuffers();

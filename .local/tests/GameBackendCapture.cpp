@@ -180,6 +180,8 @@ Engine::Game::GameBenchmarkOptions Parse(int argc, char** argv)
         else if (key == "--shots") ReadShots(value(), options.shots);
         else if (key == "--shot-frames") options.shotFrames = Number(value(), "shot frames", 100000);
         else if (key == "--route") options.route = value();
+        else if (key == "--path-camera") options.pathCamera = value();
+        else if (key == "--tour") options.tour = true;
         else if (key == "--route-speed") options.routeSpeed = Metres(value(), "route speed");
         else if (key == "--route-look-ahead") options.routeLookAhead = Metres(value(), "route look-ahead");
         else if (key == "--capture-async") options.captureAsync = true;
@@ -197,7 +199,7 @@ Engine::Game::GameBenchmarkOptions Parse(int argc, char** argv)
                 "[--warmup 120 --frames 300 --out .local/performance-logs] "
                 "[--require-terrain] [--require-streamed-cells] [--wait-for-residency <seconds>] "
                 "[--drive-forward <frames>] [--look-yaw <pixels/frame>] [--require-movement] [--max-fps <fps>] [--profile <video profile>] "
-                "[--disable-clustered-lighting] [--debug-roads] [--viewpoint <camera object>] [--camera-position x,y,z] [--camera-target x,y,z] "
+                "[--disable-clustered-lighting] [--debug-roads] [--viewpoint <camera object>] [--path-camera <object with a PathCamera>] [--tour (the scene's PathCameras with a tour stop, in order)] [--camera-position x,y,z] [--camera-target x,y,z] "
                 "[--shots <file: name x,y,z x,y,z per line> [--shot-frames <frames held per shot, default 60>]] "
                 "[--route <SplinePath object> [--route-speed <m/s, default 6>] [--route-look-ahead <m, default 12>]] "
                 "[--cpu-sample] [--foreground]\n"

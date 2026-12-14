@@ -269,6 +269,10 @@ public:
     {
         double assetPublicationMs=0,texturePublicationMs=0,shaderSourcePollMs=0,shaderPipelinePublicationMs=0;
         double objectCommitMs=0,prefabInstancesMs=0,prefabSignatureMs=0,prefabSourceProbeMs=0;
+        // objectCommitMs' parts: the content components' PrepareGeometry (splines, decals, curbs,
+        // bridges, tunnels, water, building kits), building interiors and ground stamps, the far
+        // buildings (BuildingFarMeshes::Update), road kits, and the two scene commits.
+        double contentGeometryMs=0,buildingInteriorsMs=0,farBuildingsMs=0,roadKitsMs=0,sceneCommitMs=0;
         double prefabPlacementAssetsMs=0,prefabLodProfilesMs=0,prefabSourceSetMs=0;
         double prefabRegistryMs=0,prefabValidationMs=0,prefabSourceLookupMs=0;
         double prefabBuildMs=0,prefabMainBufferCreateMs=0;

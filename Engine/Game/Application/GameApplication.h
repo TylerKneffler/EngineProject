@@ -79,6 +79,16 @@ struct GameBenchmarkOptions
     // whose pose the game camera takes before the scene starts; applied
     // before cameraPosition/cameraTarget, which can still refine it.
     std::string viewpoint;
+    // Name of the object whose PathCamera flies the run (it takes the view on
+    // Play; every other PathCamera stays off). Empty: the scene's own choice
+    // (its PathCameras with takeOverOnPlay).
+    std::string pathCamera;
+    // Benchmark tour: the scene's PathCameras with a tourOrder above 0 fly
+    // the run one after another, in that order, each for its tourFrames
+    // measured frames (frames becomes their sum). At each stop the run waits
+    // for residency again with the camera held at the path's start, as at the
+    // first; frame records carry the stop as tour_stop.
+    bool tour = false;
     // Name of a scene object with a SplinePath (e.g. "ForestTrailWalk") the
     // game camera walks instead of holding W: it starts at the route's first
     // point (warm-up included) and, for driveForwardFrames measured frames

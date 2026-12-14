@@ -520,6 +520,7 @@ public:
     std::vector<Cell> GetCells() const;
     size_t GetCellCount() const { return m_cells.size() + m_proceduralCells.size(); }
     size_t GetLoadedCellCount() const { return m_loaded.size(); }
+    const std::map<Cell, Terrain*>& GetLoadedCells() const { return m_loaded; }
     size_t GetRenderBatchCount() const { return m_renderBatches.size(); }
     uint64_t GetRenderBatchUploadCount() const { return m_renderBatchUploadCount; }
     double GetRenderBatchRefreshMilliseconds() const

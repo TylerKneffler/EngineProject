@@ -6744,3 +6744,15 @@ open items below were folded into it). Kept here as written.
   water. `WaterBody` now keeps water to what joins the open water past the map's edge (a flood over the
   heights at its sample step, each sample the lowest height round it so narrow channels join): inland
   hollows below the waterline stay dry (the tunnels' open cuts), 376k triangles (was 426k).
+- [x] **Distant shell cells merged into blocks** (2026-12-12): `BuildingFarMeshes.shellBlockCells` (4) cells a
+  side share one mesh per material in the shell band (1.5-6 km): each cell's job keeps its shells on the CPU,
+  `RunShellBlocks` merges a block on a worker whenever its cells change; level-2 cells keep their own objects,
+  and a cell's old meshes draw until its new ones show. Midtown loop (DX12 1080p, RTX 4090): 27.4 ms (a block
+  per cell) -> 19.9 ms, terrain draws 1,820 -> 648, serial culling tests 8,234 -> 0; shells off 14.6 ms.
+  Skyline from above Queensboro unchanged (mean difference 0.25/255, clouds only), that view 15.2 -> 9.2 ms.
+- [x] City per-frame CPU work cut (2026-12-12): `BuildingFarMeshes::RunDistant` does a full scan only when the
+  loaded cells, the camera's 25 m square or the distance settings change, otherwise visits only cells still
+  loading or leaving, and re-merges shell blocks only then (far_buildings 4.36 -> 0.93 ms); `BridgePier`
+  caches its manager and, waiting for unloaded ground, skips rebuilding until the loaded-cells revision changes
+  (content geometry 2.25 -> 0.27 ms). Midtown loop (DX12 1080p, RTX 4090): scene prepare 12.9 -> 7.8 ms, frame
+  19.1 -> 16.6-16.9 ms.
