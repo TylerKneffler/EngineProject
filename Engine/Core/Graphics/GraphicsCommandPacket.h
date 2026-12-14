@@ -59,6 +59,7 @@ public:
     {
         m_depthRectangleClearSupported = parent.m_depthRectangleClearSupported;
         m_sceneDepthCopySupported = parent.m_sceneDepthCopySupported;
+        m_sceneColorCopySupported = parent.m_sceneColorCopySupported;
         m_sceneIdPassSupported = parent.m_sceneIdPassSupported;
     }
     void Replay(IGraphicsContext& target) const
@@ -183,6 +184,11 @@ private:
             case Op::CopySceneDepth:
                 if (target.SupportsSceneDepthCopy())
                     target.CopySceneDepth(static_cast<IGraphicsBuffer*>(command.mutablePointer),
+                        static_cast<uint32_t>(command.n[0]), static_cast<uint32_t>(command.n[1]));
+                break;
+            case Op::CopySceneColor:
+                if (target.SupportsSceneColorCopy())
+                    target.CopySceneColor(static_cast<IGraphicsBuffer*>(command.mutablePointer),
                         static_cast<uint32_t>(command.n[0]), static_cast<uint32_t>(command.n[1]));
                 break;
             case Op::InstanceDraw: target.SubmitInstanceDraw(m_instanceDraws[command.n[0]]); break;
@@ -317,6 +323,15 @@ public:
         if (!destination) return;
         TrackBuffer(destination);
         auto& c = Add(Op::CopySceneDepth); c.mutablePointer = destination;
+        c.n[0] = width; c.n[1] = height;
+    }
+    void SetSceneColorCopySupported(bool supported) { m_sceneColorCopySupported = supported; }
+    bool SupportsSceneColorCopy() const override { return m_sceneColorCopySupported; }
+    void CopySceneColor(IGraphicsBuffer* destination, uint32_t width, uint32_t height) override
+    {
+        if (!destination) return;
+        TrackBuffer(destination);
+        auto& c = Add(Op::CopySceneColor); c.mutablePointer = destination;
         c.n[0] = width; c.n[1] = height;
     }
     bool SupportsIndirectDraws() const override { return true; }
@@ -470,7 +485,7 @@ private:
     {
         NativePhase, Pipeline, Stencil, PrepareConstants, ConstantBuffer,
         StructuredBuffer, ComputePipeline, ComputeConstants, ComputeRead,
-        ComputeWrite, ComputeWrite1, ComputeWriteArena, Dispatch, StorageBarrier, BeginCompute, EndCompute, CopySceneDepth,
+        ComputeWrite, ComputeWrite1, ComputeWriteArena, Dispatch, StorageBarrier, BeginCompute, EndCompute, CopySceneDepth, CopySceneColor,
         DrawIndirect, CopyBuffer, CopyBufferRegion, VertexBuffer, IndexBuffer, Texture,
         BeginDepthOnlyPass, EndDepthOnlyPass, BeginSceneIdPass, EndSceneIdPass,
         ClearDepthRectangle, Viewport, Scissor, Clear,
@@ -542,6 +557,7 @@ private:
     NativePhase m_phase = NativePhase::Other;
     bool m_depthRectangleClearSupported=false;
     bool m_sceneDepthCopySupported = false;
+    bool m_sceneColorCopySupported = false;
     bool m_sceneIdPassSupported = false;
     mutable std::atomic<uint32_t> m_replayOcclusionCulled{0};
 };

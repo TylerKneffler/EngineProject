@@ -6766,3 +6766,10 @@ open items below were folded into it). Kept here as written.
   (`VulkanUiTextures`: keeps drawn textures alive until their frame completes, frees descriptors on the frame
   thread). ImGui's own font-atlas uploads and floating-window submits now hold `VulkanQueueMutex`.
   Verified: default scene edit -> Play -> Stop exits 0 on Vulkan; the apocalypse scene runs in Play without a crash.
+
+- [x] **2026-12-14: Contact shadows and depth of field on DX11/DX12, GPU cost.** DX12 and DX11 render both
+  correctly (DX11 on the NVIDIA GPU: "Auto" picks the Intel iGPU, whose shader compiler crashed). grass_test
+  1080p, RTX A2000 Laptop: DX12 contact +0.55 ms, DOF +2.5 ms; Vulkan contact +0.9 ms, DOF +0.45 ms; DX11 has no
+  GPU timings in the capture tool. Details: engine_notes.md "Screen-space ray-traced contact shadows".
+- [x] **2026-12-14: Screen-space reflections, first version** (all three backends, scene + project settings,
+  inspector, round-trip test). Checked on Vulkan only; follow-ups in todo.md.

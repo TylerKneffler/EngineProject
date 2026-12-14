@@ -86,6 +86,11 @@ float EvaluateDirectionalShadow(ObjectData objectData, SceneLightData light,
     float farFade = saturate((viewDistance -
         (objectData.shadowCascadeData.w - farFadeWidth)) / farFadeWidth);
     filtered = lerp(filtered, 1.0, farFade);
+    // Ray-traced contact shadows add the detail finer than the shadow map's
+    // texels (within the shadow range; beyond it the rays are sub-pixel).
+    // Skipped where the shadow map already shades fully.
+    [branch] if (filtered > 0.001)
+        filtered *= ScreenContactShadow(worldPosition, lightDirection);
     return lerp(1.0, filtered,
         saturate(light.params.w * objectData.shadowParams.z));
 }

@@ -160,6 +160,8 @@ public:
         glm::mat4 view2D{1.f};             // the 2D editor view; valid when hasOwner and 2D
         glm::dvec3 poseEye{0.0};           // GetWorldPose().eye
         Engine::Components::Camera::Projection projection;
+        bool overrideSceneEffects = false;  // Camera::overrideSceneEffects
+        Engine::Model::CameraEffectsSettings effects;   // Camera::effects
     };
     struct FrameConstants
     {
@@ -739,6 +741,13 @@ private:
     // there is none.
     std::unique_ptr<IPipelineState> m_ambientOcclusionPipeline;
     std::unique_ptr<IGraphicsBuffer> m_ambientOcclusionDepth;
+    // Screen-space reflections (SceneSettings::screenSpaceReflections,
+    // Shaders/ReflectionColor): in the same pass the scene colour is copied
+    // into m_sceneColorCopy and packed at half resolution into the AO buffer,
+    // whose depth Object.hlsl traces reflection rays through next frame.
+    std::unique_ptr<IPipelineState> m_reflectionColorPipeline;
+    std::unique_ptr<IGraphicsBuffer> m_sceneColorCopy;
+    uint64_t m_sceneColorCopyBytes = 0;
     // GPU occlusion pyramid built from the main view's depth copy after the
     // AO pass (Shaders/InstanceCull/DepthPyramid.hlsl); the next frame's
     // camera culling tests against it when the camera has barely moved

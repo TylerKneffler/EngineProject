@@ -1602,9 +1602,13 @@ float4 ObjectSurfacePS(
         objectData.environmentParams.z > 0.0;
     // environmentParams.w: the reflection strength, negative for glass (Material::glassFresnel).
     const float reflectionStrength = abs(objectData.environmentParams.w);
-    bool useEnvironmentReflection = reflectionStrength > 0.0 &&
+    const bool environmentReflection = reflectionStrength > 0.0 &&
         (objectData.environmentParams.x > 0.0 ||
             objectData.reflectionEnvironmentParams.z > 0.5);
+    // Screen-space reflections also reflect in scenes without an environment
+    // (black where the ray misses).
+    bool useEnvironmentReflection = environmentReflection ||
+        (reflectionStrength > 0.0 && ScreenReflectionsActive());
     if (useEnvironmentDiffuse || useEnvironmentReflection)
     {
         float3 diffuseEnvironment = 0.0;
@@ -1620,8 +1624,10 @@ float4 ObjectSurfacePS(
         if (useEnvironmentReflection)
         {
             float3 reflectionDirection = reflect(-v, n);
-            float3 reflectedRadiance;
-            if (objectData.reflectionEnvironmentParams.w > 0.5)
+            float3 reflectedRadiance = 0.0;
+            if (!environmentReflection)
+                reflectedRadiance = 0.0;
+            else if (objectData.reflectionEnvironmentParams.w > 0.5)
                 reflectedRadiance = EvaluateDirectReflectionRadiance(
                     objectData, reflectionDirection, roughness);
             else
@@ -1636,6 +1642,12 @@ float4 ObjectSurfacePS(
                             objectData, roughReflectionDirection) *
                             objectData.environmentParams.x;
             }
+            // Screen-space reflections: where the reflection ray hits something
+            // on screen, its colour replaces the environment's (both are the
+            // light arriving along the ray; the BRDF below applies to either).
+            const float4 screenReflection = ScreenSpaceReflection(worldPos, n, v, roughness,
+                ScreenDitherThreshold(pos.xy, objectData.skinParams.z));
+            reflectedRadiance = lerp(reflectedRadiance, screenReflection.rgb, screenReflection.a);
             float2 integratedBrdf = brdfIntegrationLut.SampleLevel(
                 materialSampler,
                 float2(saturate(dot(n, v)), roughness), 0.0).rg;

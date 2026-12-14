@@ -253,6 +253,214 @@ float ScreenAmbientOcclusion(float3 worldPos)
     return weight > 0.05 ? saturate(occlusion / weight) : 1.0;
 }
 
+// Screen-space ray-traced contact shadows (AmbientOcclusion.hlsl, the plane
+// after the AO): the previous frame's sun visibility at half resolution,
+// looked up like ScreenAmbientOcclusion. 1 (lit) for any light other than
+// the sun they were traced toward, off screen, on disocclusion, or when
+// contact shadows are off (contact intensity 0, or the AO buffer invalid).
+float ScreenContactShadow(float3 worldPos, float3 lightDirection)
+{
+    [branch] if (asfloat(screenOcclusion[11]) < 0.5)
+        return 1.0;
+    const uint packedExtent = screenOcclusion[15];
+    const int2 extent = int2(packedExtent & 0xFFFFu, packedExtent >> 16);
+    const uint contactBase = 16u + uint(extent.x * extent.y);
+    const float intensity = asfloat(screenOcclusion[contactBase + 3u]);
+    [branch] if (!(intensity > 0.0))
+        return 1.0;
+    const float3 sun = asfloat(uint3(screenOcclusion[contactBase], screenOcclusion[contactBase + 1u],
+        screenOcclusion[contactBase + 2u]));
+    if (dot(sun, lightDirection) < 0.999)
+        return 1.0;
+    const float3 offset = worldPos - asfloat(uint3(screenOcclusion[0], screenOcclusion[1],
+        screenOcclusion[2]));
+    const float w = dot(offset, asfloat(uint3(screenOcclusion[12], screenOcclusion[13],
+        screenOcclusion[14])));
+    if (w <= 0.05)
+        return 1.0;
+    const float2 ndc = float2(
+        asfloat(screenOcclusion[3]) * dot(offset, asfloat(uint3(screenOcclusion[4],
+            screenOcclusion[5], screenOcclusion[6]))),
+        asfloat(screenOcclusion[7]) * dot(offset, asfloat(uint3(screenOcclusion[8],
+            screenOcclusion[9], screenOcclusion[10])))) / w;
+    const float2 uv = ndc * float2(0.5, -0.5) + 0.5;
+    if (any(uv < 0.0) || any(uv > 1.0))
+        return 1.0;
+    // Depth-matched bilinear 2x2 (the trace is accumulated over frames, so
+    // it needs no wider tent against noise as the AO does).
+    const float2 texel = uv * float2(extent) - 0.5;
+    const int2 base = int2(floor(texel));
+    const float2 f = texel - float2(base);
+    float visibility = 0.0, weight = 0.0;
+    [unroll] for (uint tap = 0u; tap < 4u; ++tap)
+    {
+        const int2 corner = int2(tap & 1u, tap >> 1);
+        const int2 coordinate = clamp(base + corner, int2(0, 0), extent - 1);
+        const uint index = uint(coordinate.y * extent.x + coordinate.x);
+        const float storedDepth = f16tof32(screenOcclusion[16u + index] >> 16);
+        const float bilinear = (corner.x ? f.x : 1.0 - f.x) * (corner.y ? f.y : 1.0 - f.y);
+        const float match = abs(storedDepth - w) <= 0.04 * w + 0.1 ? bilinear : 0.0;
+        visibility += match * f16tof32(screenOcclusion[contactBase + 4u + index] & 0xFFFFu);
+        weight += match;
+    }
+    const float lit = weight > 0.01 ? saturate(visibility / weight) : 1.0;
+    return lerp(1.0, lit, saturate(intensity));
+}
+
+// Screen-space reflections (ReflectionColor.hlsl writes the colour plane and
+// its header after the contact plane). The reflection ray from worldPos is
+// projected through the camera stored in the header and marched in screen
+// space over the previous frame's half-resolution view depth: passing behind
+// a stored surface by less than the thickness (plus the step's own depth
+// span) is a hit, refined by bisection, and the colour there is the reflected
+// radiance. Returns the colour and its weight (0 = no hit: keep the
+// environment reflection), faded toward the screen edges, the ray's end, the
+// roughness limit and rays turned toward the camera (their hits lie behind it).
+float3 DecodeRgb9e5(uint packed)
+{
+    const float scale = exp2((float)(packed >> 27) - 24.0);
+    return float3((float)(packed & 511u), (float)((packed >> 9) & 511u),
+        (float)((packed >> 18) & 511u)) * scale;
+}
+
+float StoredViewDepth(int2 coordinate, int2 extent)
+{
+    coordinate = clamp(coordinate, int2(0, 0), extent - 1);
+    return f16tof32(screenOcclusion[16u + uint(coordinate.y * extent.x + coordinate.x)] >> 16);
+}
+
+// Whether the bound buffer carries screen-space reflections this frame.
+bool ScreenReflectionsActive()
+{
+    [branch] if (asfloat(screenOcclusion[11]) < 0.5)
+        return false;
+    const uint packedExtent = screenOcclusion[15];
+    const uint count = (packedExtent & 0xFFFFu) * (packedExtent >> 16);
+    return asfloat(screenOcclusion[20u + 2u * count]) > 0.0;
+}
+
+float4 ScreenSpaceReflection(float3 worldPos, float3 n, float3 v, float roughness, float noise)
+{
+    [branch] if (asfloat(screenOcclusion[11]) < 0.5)
+        return 0.0;
+    const uint packedExtent = screenOcclusion[15];
+    const int2 extent = int2(packedExtent & 0xFFFFu, packedExtent >> 16);
+    const uint count = uint(extent.x * extent.y);
+    const uint headerBase = 20u + 2u * count;
+    const float intensity = asfloat(screenOcclusion[headerBase]);
+    const float maxRoughness = asfloat(screenOcclusion[headerBase + 1u]);
+    [branch] if (!(intensity > 0.0) || roughness >= maxRoughness)
+        return 0.0;
+    const float maxDistance = asfloat(screenOcclusion[headerBase + 2u]);
+    const float thickness = asfloat(screenOcclusion[headerBase + 3u]);
+    const float steps = asfloat(screenOcclusion[headerBase + 4u]);
+    const float edgeFade = asfloat(screenOcclusion[headerBase + 5u]);
+
+    const float3 cameraPosition = asfloat(uint3(screenOcclusion[0], screenOcclusion[1], screenOcclusion[2]));
+    const float scaleX = asfloat(screenOcclusion[3]);
+    const float3 right = asfloat(uint3(screenOcclusion[4], screenOcclusion[5], screenOcclusion[6]));
+    const float scaleY = asfloat(screenOcclusion[7]);
+    const float3 up = asfloat(uint3(screenOcclusion[8], screenOcclusion[9], screenOcclusion[10]));
+    const float3 forward = asfloat(uint3(screenOcclusion[12], screenOcclusion[13], screenOcclusion[14]));
+
+    const float3 direction = reflect(-v, n);
+    const float towardForward = dot(direction, forward);
+    // Rays turned back toward the camera reflect what lies behind it.
+    const float facing = smoothstep(-0.6, -0.2, towardForward);
+    [branch] if (facing <= 0.0)
+        return 0.0;
+    const float3 offset0 = worldPos - cameraPosition;
+    const float w0 = dot(offset0, forward);
+    if (w0 <= 0.1)
+        return 0.0;
+    // Keep the ray's end in front of the camera.
+    float rayLength = maxDistance;
+    if (towardForward < 0.0)
+        rayLength = min(rayLength, (w0 - 0.1) / -towardForward);
+    if (rayLength < 0.05)
+        return 0.0;
+    const float3 offset1 = offset0 + direction * rayLength;
+    const float w1 = dot(offset1, forward);
+    const float2 ndc0 = float2(scaleX * dot(offset0, right), scaleY * dot(offset0, up)) / w0;
+    const float2 ndc1 = float2(scaleX * dot(offset1, right), scaleY * dot(offset1, up)) / w1;
+    const float2 uv0 = ndc0 * float2(0.5, -0.5) + 0.5;
+    const float2 uv1 = ndc1 * float2(0.5, -0.5) + 0.5;
+    if (any(uv0 < 0.0) || any(uv0 > 1.0))
+        return 0.0;
+    const float2 texelSpan = (uv1 - uv0) * float2(extent);
+    const float pixelLength = length(texelSpan);
+    if (pixelLength < 2.0)
+        return 0.0;
+    // At most one sample per half-resolution texel; the first sample 1.5
+    // texels out, clear of the surface's own depth.
+    const float sampleCount = clamp(min(steps, pixelLength), 1.0, 192.0);
+    const float startT = min(1.5 / pixelLength, 0.5);
+    const float stepT = (1.0 - startT) / sampleCount;
+    const float invW0 = 1.0 / w0;
+    const float invW1 = 1.0 / w1;
+
+    // A hit is where the ray crosses from in front of the stored surface to
+    // behind it between two samples: the crossing is bisected to the surface
+    // and kept when the ray there lies within the thickness behind it (a long
+    // stride often lands deep behind a face it just entered; a ray passing
+    // behind a thin object's silhouette stays deep and is not a hit).
+    float previousT = startT;
+    float hitT = -1.0;
+    [loop] for (float i = 0.0; i < sampleCount; i += 1.0)
+    {
+        const float t = startT + (i + noise) * stepT;
+        const float2 uv = lerp(uv0, uv1, t);
+        if (any(uv < 0.0) || any(uv > 1.0))
+            break;
+        const float rayW = 1.0 / lerp(invW0, invW1, t);
+        const float stored = StoredViewDepth(int2(uv * float2(extent)), extent);
+        if (stored > 0.0 && rayW - stored > 0.005 * rayW)
+        {
+            hitT = t;
+            break;
+        }
+        previousT = t;
+    }
+    [branch] if (hitT < 0.0)
+        return 0.0;
+    float low = previousT, high = hitT;
+    [unroll] for (int refine = 0; refine < 6; ++refine)
+    {
+        const float middle = 0.5 * (low + high);
+        const float rayW = 1.0 / lerp(invW0, invW1, middle);
+        const float stored = StoredViewDepth(int2(lerp(uv0, uv1, middle) * float2(extent)), extent);
+        if (stored > 0.0 && rayW - stored > 0.005 * rayW)
+            high = middle;
+        else
+            low = middle;
+    }
+    {
+        const float rayW = 1.0 / lerp(invW0, invW1, high);
+        const float stored = StoredViewDepth(int2(lerp(uv0, uv1, high) * float2(extent)), extent);
+        if (!(stored > 0.0) || rayW - stored > thickness + 0.02 * rayW)
+            return 0.0;
+    }
+    const float2 hitUv = lerp(uv0, uv1, high);
+    // Bilinear colour from the half-resolution plane.
+    const float2 texel = hitUv * float2(extent) - 0.5;
+    const int2 base = int2(floor(texel));
+    const float2 f = texel - float2(base);
+    float3 color = 0.0;
+    [unroll] for (uint tap = 0u; tap < 4u; ++tap)
+    {
+        const int2 corner = int2(tap & 1u, tap >> 1);
+        const int2 coordinate = clamp(base + corner, int2(0, 0), extent - 1);
+        const float bilinear = (corner.x ? f.x : 1.0 - f.x) * (corner.y ? f.y : 1.0 - f.y);
+        color += bilinear * DecodeRgb9e5(
+            screenOcclusion[headerBase + 8u + uint(coordinate.y * extent.x + coordinate.x)]);
+    }
+    const float2 edgeDistance = min(hitUv, 1.0 - hitUv);
+    const float edge = smoothstep(0.0, edgeFade, min(edgeDistance.x, edgeDistance.y));
+    const float rayEnd = 1.0 - smoothstep(0.8, 1.0, high);
+    const float roughFade = 1.0 - smoothstep(maxRoughness * 0.6, maxRoughness, roughness);
+    return float4(color, saturate(intensity * edge * rayEnd * roughFade * facing));
+}
+
 float SampleCookie(uint index, float2 uv)
 {
     if (index == 1u) return cookie0.Sample(materialSampler, uv).r;

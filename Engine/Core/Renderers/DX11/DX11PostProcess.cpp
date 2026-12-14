@@ -107,6 +107,8 @@ void DX11PostProcess::Create(ID3D11Device* device, uint32_t width, uint32_t heig
         ThrowIfFailed(device->CreatePixelShader(up->GetBufferPointer(), up->GetBufferSize(), nullptr, &m_bloomUpsampleShader));
         const auto temporal = Compile(source, "TemporalResolvePS", "ps_5_0");
         ThrowIfFailed(device->CreatePixelShader(temporal->GetBufferPointer(), temporal->GetBufferSize(), nullptr, &m_temporalShader));
+        const auto depthOfField = Compile(source, "DepthOfFieldPS", "ps_5_0");
+        ThrowIfFailed(device->CreatePixelShader(depthOfField->GetBufferPointer(), depthOfField->GetBufferSize(), nullptr, &m_depthOfFieldShader));
         const auto luminance = Compile(source, "ExposureLuminancePS", "ps_5_0");
         const auto histogram = Compile(source, "ExposureHistogramPS", "ps_5_0");
         const auto adapt = Compile(source, "ExposureAdaptPS", "ps_5_0");
@@ -330,8 +332,7 @@ void DX11PostProcess::RenderBloom(ID3D11DeviceContext* context,
         context->RSSetViewports(savedViewportCount, savedViewports);
 }
 
-void DX11PostProcess::RenderTemporal(ID3D11DeviceContext* context,
-    const Engine::Graphics::PostProcessSettings& settings)
+void DX11PostProcess::EnsureHistory(ID3D11DeviceContext* context)
 {
     if (!m_history[0])
     {
@@ -349,6 +350,45 @@ void DX11PostProcess::RenderTemporal(ID3D11DeviceContext* context,
         }
         m_historyValid = false;
     }
+}
+
+void DX11PostProcess::RenderDepthOfField(ID3D11DeviceContext* context,
+    const Engine::Graphics::PostProcessSettings& settings)
+{
+    EnsureHistory(context);
+    UINT savedViewportCount = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
+    D3D11_VIEWPORT savedViewports[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE]{};
+    context->RSGetViewports(&savedViewportCount, savedViewports);
+    // The history TAA reads next frame is m_historyIndex; the other is free.
+    const uint32_t scratch = 1u - m_historyIndex;
+    ID3D11ShaderResourceView* nullViews[3] = {};
+    context->PSSetShaderResources(0, 3, nullViews);
+    ID3D11RenderTargetView* rtv = m_historyRtv[scratch].Get();
+    context->OMSetRenderTargets(1, &rtv, nullptr);
+    const D3D11_VIEWPORT viewport{ 0.f, 0.f, float(m_width), float(m_height), 0.f, 1.f };
+    context->RSSetViewports(1, &viewport);
+    context->OMSetBlendState(nullptr, nullptr, 0xffffffffu);
+    context->PSSetShader(m_depthOfFieldShader.Get(), nullptr, 0);
+    const auto values = Engine::Graphics::MakeDepthOfFieldConstants(settings);
+    UploadConstants(context, &values);
+    ID3D11Buffer* cb = m_constants.Get();
+    ID3D11SamplerState* sampler = m_sampler.Get();
+    ID3D11ShaderResourceView* views[3] = { m_sceneSrv.Get(), nullptr, m_sceneDepth.Get() };
+    context->PSSetConstantBuffers(0, 1, &cb);
+    context->PSSetSamplers(0, 1, &sampler);
+    context->PSSetShaderResources(0, 3, views);
+    context->Draw(3, 0);
+    context->PSSetShaderResources(0, 3, nullViews);
+    context->OMSetRenderTargets(0, nullptr, nullptr);
+    context->CopyResource(m_sceneColor.Get(), m_history[scratch].Get());
+    if (savedViewportCount > 0)
+        context->RSSetViewports(savedViewportCount, savedViewports);
+}
+
+void DX11PostProcess::RenderTemporal(ID3D11DeviceContext* context,
+    const Engine::Graphics::PostProcessSettings& settings)
+{
+    EnsureHistory(context);
     UINT savedViewportCount = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
     D3D11_VIEWPORT savedViewports[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE]{};
     context->RSGetViewports(&savedViewportCount, savedViewports);
@@ -403,6 +443,9 @@ void DX11PostProcess::Compose(ID3D11DeviceContext* context,
         RenderTemporal(context, settings);
     else
         m_historyValid = false;
+    if (Engine::Graphics::DepthOfFieldActive(settings) && m_sampleCount == 1u && m_sceneDepth &&
+        m_depthOfFieldShader && !useAccumulation)
+        RenderDepthOfField(context, settings);
     const bool bloom = settings.bloomIntensity > 0.f && !m_bloomRtvs.empty();
     if (bloom)
     {

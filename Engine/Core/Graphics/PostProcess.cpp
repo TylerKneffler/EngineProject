@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -52,6 +53,31 @@ PostProcessConstants MakeComposeConstants(const PostProcessSettings& settings,
     constants.grade[3] = settings.autoExposure ? 1.f : 0.f;
     constants.temporal[2] = settings.taa && settings.toneMapping != 4u
         ? std::clamp(settings.taaSharpen, 0.f, 1.f) : 0.f;
+    if (settings.toneMapping != 4u)
+    {
+        constants.lens[0] = std::clamp(settings.vignetteIntensity, 0.f, 1.f);
+        constants.lens[1] = std::clamp(settings.vignetteFalloff, 0.5f, 8.f);
+        constants.lens[2] = std::clamp(settings.grainIntensity, 0.f, 1.f);
+        constants.lens[3] = std::clamp(settings.chromaticAberration, 0.f, 1.f);
+        constants.lensExtra[0] = std::clamp(settings.grainSize, 1.f, 8.f);
+        // A new grain pattern each composed frame.
+        static std::atomic<uint32_t> grainFrame{ 0 };
+        constants.lensExtra[1] = static_cast<float>(grainFrame.fetch_add(1u, std::memory_order_relaxed) % 4096u);
+    }
+    return constants;
+}
+
+PostProcessConstants MakeDepthOfFieldConstants(const PostProcessSettings& settings)
+{
+    PostProcessConstants constants{};
+    constants.params0[0] = settings.dofFocusDistance;
+    constants.params0[1] = std::max(settings.dofFocalLength, 1e-4f);
+    constants.params0[2] = std::max(settings.dofFNumber, 0.5f);
+    constants.params0[3] = std::clamp(settings.dofMaxRadius, 0.f, 0.05f);
+    constants.shadowTint[0] = settings.depthReconstruct[0];
+    constants.shadowTint[1] = settings.depthReconstruct[1];
+    constants.shadowTint[2] = std::max(settings.dofSensorHeight, 1e-3f);
+    constants.shadowTint[3] = static_cast<float>(std::clamp(settings.dofSamples, 8u, 128u));
     return constants;
 }
 

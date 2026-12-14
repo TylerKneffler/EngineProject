@@ -371,6 +371,14 @@ void ProjectLoader::ParseRendering(const pugi::xml_node& projectNode, ProjectSet
             post.colorGrading = effects.attribute("ColorGrading").as_bool(post.colorGrading);
             post.gradingStrength = effects.attribute("GradingStrength").as_float(post.gradingStrength);
             post.ambientOcclusion = effects.attribute("AmbientOcclusion").as_bool(post.ambientOcclusion);
+            post.contactShadows = effects.attribute("ContactShadows").as_bool(post.contactShadows);
+            post.contactShadowStepScale = effects.attribute("ContactShadowStepScale").as_float(post.contactShadowStepScale);
+            post.screenSpaceReflections = effects.attribute("ScreenSpaceReflections").as_bool(post.screenSpaceReflections);
+            post.reflectionStepScale = effects.attribute("ReflectionStepScale").as_float(post.reflectionStepScale);
+            post.depthOfField = effects.attribute("DepthOfField").as_bool(post.depthOfField);
+            post.depthOfFieldSamples = effects.attribute("DepthOfFieldSamples").as_int(post.depthOfFieldSamples);
+            post.lensEffects = effects.attribute("LensEffects").as_bool(post.lensEffects);
+            post.physicalExposure = effects.attribute("PhysicalExposure").as_bool(post.physicalExposure);
             settings.renderingEffects.Clamp();
         }
 

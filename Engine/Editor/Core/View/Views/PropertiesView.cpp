@@ -18,6 +18,7 @@
 #include "Engine/Editor/Core/View/Templates/Properties/PropertiesViewTemplateHelpers.h"
 #include <filesystem>
 #include <algorithm>
+#include <cstdio>
 #include <shellapi.h>
 
 namespace Engine::Editor
@@ -91,6 +92,68 @@ void RevealFileInExplorer(const std::string& path)
         L"/select,\"" + selectedPath.wstring() + L"\"";
     ShellExecuteW(nullptr, L"open", L"explorer.exe", parameters.c_str(),
         nullptr, SW_SHOWNORMAL);
+}
+
+// The scene's camera effects (SceneSettings::cameraEffects). Returns true
+// when a value changed (already clamped).
+bool DrawCameraEffectsSettings(Engine::Editor::IEditorUi& ui,
+    Engine::Model::CameraEffectsSettings& effects)
+{
+    bool changed = ui.Checkbox("Physical Exposure", &effects.physicalExposure);
+    ui.Tooltip("Aperture, shutter speed and ISO set the exposure like a real camera: each "
+        "stop of difference from the Reference EV100 brightens or darkens the output "
+        "exposure by one stop (with Auto Exposure, as compensation). Camera components "
+        "can override every camera effect.");
+    changed |= ui.DragFloat("Aperture (f-number)", &effects.aperture, 0.05f, 0.7f, 64.f);
+    ui.Tooltip("f/1.4 lets in much light and blurs the background strongly; f/16 little "
+        "light and keeps everything sharp. Used by Depth of Field even without Physical Exposure.");
+    if (effects.physicalExposure)
+    {
+        changed |= ui.DragFloat("Shutter Speed (1/s)", &effects.shutterSpeed, 1.f, 1.f / 60.f, 32000.f);
+        ui.Tooltip("Exposure time as 1/value seconds: 125 is 1/125 s, 0.5 is two seconds.");
+        changed |= ui.DragFloat("ISO", &effects.iso, 10.f, 25.f, 409600.f);
+        ui.Tooltip("Sensor sensitivity: doubling it brightens the image by one stop.");
+        changed |= ui.DragFloat("Reference EV100", &effects.referenceEv100, 0.05f, -10.f, 24.f);
+        ui.Tooltip("The camera exposure that leaves the scene as authored. 13 is f/8, "
+            "1/125 s, ISO 100.");
+        char summary[96];
+        std::snprintf(summary, sizeof(summary), "Camera EV100 %.2f, exposure %+.2f EV",
+            effects.Ev100(), effects.ExposureOffsetEv());
+        ui.DisabledLabel(summary);
+    }
+    changed |= ui.Checkbox("Depth of Field", &effects.depthOfField);
+    ui.Tooltip("Thin-lens blur of what is nearer or farther than the focus distance, sized "
+        "by the aperture, the camera's field of view and the sensor size. Needs "
+        "single-sample depth (not with MSAA). Lit views only.");
+    if (effects.depthOfField)
+    {
+        changed |= ui.Checkbox("Auto Focus", &effects.autoFocus);
+        ui.Tooltip("Focus on whatever is at the centre of the screen.");
+        if (!effects.autoFocus)
+        {
+            changed |= ui.DragFloat("Focus Distance (m)", &effects.focusDistance, 0.05f, 0.05f, 100000.f);
+            ui.Tooltip("Distance from the camera that is perfectly sharp.");
+        }
+        changed |= ui.DragFloat("Sensor Height (mm)", &effects.sensorHeight, 0.1f, 1.f, 100.f);
+        ui.Tooltip("24 is full frame, 15.6 APS-C. With the field of view it sets the focal "
+            "length: a larger sensor blurs more at the same framing.");
+        changed |= ui.DragFloat("Max Blur (% height)", &effects.maxBlur, 0.01f, 0.f, 5.f);
+        ui.Tooltip("Largest blur radius as a share of the image height; caps the cost and "
+            "keeps extreme out-of-focus areas readable.");
+    }
+    ui.Label("Lens");
+    changed |= ui.DragFloat("Vignette Intensity", &effects.vignetteIntensity, 0.01f, 0.f, 1.f);
+    ui.Tooltip("Darkens the image toward the corners. 0 off, 1 black corners.");
+    changed |= ui.DragFloat("Vignette Falloff", &effects.vignetteFalloff, 0.05f, 0.5f, 8.f);
+    ui.Tooltip("Higher keeps the darkening at the very edges; lower spreads it inward.");
+    changed |= ui.DragFloat("Film Grain", &effects.grainIntensity, 0.01f, 0.f, 1.f);
+    ui.Tooltip("Animated noise over the final image, strongest in the mid tones.");
+    changed |= ui.DragFloat("Grain Size (px)", &effects.grainSize, 0.05f, 1.f, 8.f);
+    changed |= ui.DragFloat("Chromatic Aberration", &effects.chromaticAberration, 0.01f, 0.f, 1.f);
+    ui.Tooltip("Red and blue fringes that grow toward the image edges, as from a simple lens.");
+    if (changed)
+        effects.Clamp();
+    return changed;
 }
 
 }
@@ -696,6 +759,87 @@ void PropertiesView::DrawPanel(IEditorUi& ui)
                     if (OnComponentsChanged) OnComponentsChanged();
                 }
             }
+
+            ui.Separator();
+            ui.Label("Contact Shadows");
+            {
+                auto& contact = m_scene->settings.contactShadows;
+                bool contactChanged = ui.Checkbox("Ray-Traced Contact Shadows", &contact.enabled);
+                ui.Tooltip("Screen-space ray tracing: from every visible surface a short ray is "
+                    "marched toward the sun through the depth buffer, and a hit shades it. Adds "
+                    "the fine shadows the sun's shadow map is too coarse for (objects meeting the "
+                    "ground, wall detail, grass clumps, feet). Needs a shadow-casting sun; Lit views only.");
+                if (contact.enabled)
+                {
+                    contactChanged |= ui.DragFloat("Ray Length (m)", &contact.length, 0.01f, 0.02f, 10.f);
+                    ui.Tooltip("How far toward the sun each ray reaches. Longer catches taller "
+                        "occluders but misses more where the occluder is off screen.");
+                    contactChanged |= ui.DragFloat("Occluder Thickness (m)", &contact.thickness,
+                        0.01f, 0.01f, 5.f);
+                    ui.Tooltip("How far behind its visible face an occluder is assumed to extend. "
+                        "Too thin lets light leak through solid objects; too thick casts "
+                        "shadows from objects floating in front.");
+                    contactChanged |= ui.SliderInt("Ray Steps", &contact.steps, 2,
+                        Engine::Model::ContactShadowSettings::MaximumSteps);
+                    ui.Tooltip("Samples along each ray (scaled by the project's Contact Shadow Step "
+                        "Scale). More find thinner occluders and cost more.");
+                    contactChanged |= ui.DragFloat("Shadow Intensity", &contact.intensity, 0.01f, 0.f, 1.f);
+                    ui.Tooltip("How dark a contact shadow is: 1 removes the sunlight, 0 has no effect.");
+                }
+                if (contactChanged)
+                {
+                    contact.Normalize();
+                    if (OnComponentsChanged) OnComponentsChanged();
+                }
+            }
+
+            ui.Separator();
+            ui.Label("Screen-Space Reflections");
+            {
+                auto& reflections = m_scene->settings.screenSpaceReflections;
+                bool reflectionsChanged = ui.Checkbox("Screen-Space Reflections", &reflections.enabled);
+                ui.Tooltip("Screen-space ray tracing: smooth surfaces march their reflection ray "
+                    "through the previous frame's depth and show the scene where it hits (buildings "
+                    "in glass and wet roads, objects on polished floors). Where the ray misses or "
+                    "leaves the screen the environment reflection remains, so objects need a sky or "
+                    "reflection environment. Lit views only; off with MSAA.");
+                if (reflections.enabled)
+                {
+                    reflectionsChanged |= ui.DragFloat("Reflection Intensity", &reflections.intensity,
+                        0.01f, 0.f, 1.f);
+                    ui.Tooltip("How much of a hit replaces the environment reflection: 1 all, 0 none.");
+                    reflectionsChanged |= ui.DragFloat("Max Roughness", &reflections.maxRoughness,
+                        0.01f, 0.05f, 1.f);
+                    ui.Tooltip("Surfaces rougher than this keep the environment reflection only "
+                        "(the trace gives a sharp mirror image). Lower is faster.");
+                    reflectionsChanged |= ui.DragFloat("Max Distance (m)", &reflections.maxDistance,
+                        0.5f, 1.f, 500.f);
+                    ui.Tooltip("How far each reflection ray travels.");
+                    reflectionsChanged |= ui.DragFloat("Surface Thickness (m)", &reflections.thickness,
+                        0.01f, 0.02f, 10.f);
+                    ui.Tooltip("How far behind its visible face a surface is assumed to extend. "
+                        "Too thin lets rays slip through objects; too thick reflects objects "
+                        "the ray passed behind.");
+                    reflectionsChanged |= ui.SliderInt("Reflection Steps", &reflections.steps, 4,
+                        Engine::Model::ScreenSpaceReflectionSettings::MaximumSteps);
+                    ui.Tooltip("Samples along each ray before the hit is refined (scaled by the "
+                        "project's Reflection Step Scale). More find thinner objects and cost more.");
+                    reflectionsChanged |= ui.DragFloat("Edge Fade", &reflections.edgeFade,
+                        0.005f, 0.01f, 0.5f);
+                    ui.Tooltip("Share of the screen over which reflections fade out toward its "
+                        "edges, hiding where the screen's information ends.");
+                }
+                if (reflectionsChanged)
+                {
+                    reflections.Normalize();
+                    if (OnComponentsChanged) OnComponentsChanged();
+                }
+            }
+
+            ui.Separator();
+            ui.Label("Camera Effects");
+            if (DrawCameraEffectsSettings(ui, m_scene->settings.cameraEffects) && OnComponentsChanged)
+                OnComponentsChanged();
 
             ui.Separator();
             ui.Label("Atmosphere");

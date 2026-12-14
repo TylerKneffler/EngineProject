@@ -144,6 +144,12 @@ public:
     bool SupportsSceneDepthCopy() const override { return m_sceneDepth != nullptr; }
     void CopySceneDepth(Engine::Graphics::IGraphicsBuffer* destination,
         uint32_t width, uint32_t height) override;
+    // The host's single-sample scene colour (RGBA16F, resting in RENDER_TARGET
+    // while the scene draws) for CopySceneColor; null with MSAA.
+    void SetSceneColor(ID3D12Resource* color) { m_sceneColor = color; }
+    bool SupportsSceneColorCopy() const override { return m_sceneColor != nullptr; }
+    void CopySceneColor(Engine::Graphics::IGraphicsBuffer* destination,
+        uint32_t width, uint32_t height) override;
     // The scene depth's DSV, for passes that bind their own colour target
     // against it (BeginSceneIdPass). Without it those passes are unsupported.
     void SetSceneDepthView(D3D12_CPU_DESCRIPTOR_HANDLE dsv) { m_sceneDsv = dsv; }
@@ -256,6 +262,7 @@ private:
     D3D12GraphicsTexture* m_activeColorDepth = nullptr;
     std::function<void()> m_restoreDepthOnlyPass;
     ID3D12Resource* m_sceneDepth = nullptr;
+    ID3D12Resource* m_sceneColor = nullptr;
     D3D12_CPU_DESCRIPTOR_HANDLE m_sceneDsv{};
     ID3D12Resource* m_sceneIdTexture = nullptr;   // while a scene ID pass is open
 
@@ -303,6 +310,9 @@ public:
         m_sceneDepth.store(depth);
     }
     bool SupportsSceneDepthCopy() const override { return m_sceneDepth.load() != nullptr; }
+    // Set with the scene depth: the single-sample scene colour, null with MSAA.
+    void SetSceneColor(ID3D12Resource* color) { m_sceneColor.store(color); }
+    bool SupportsSceneColorCopy() const override { return m_sceneColor.load() != nullptr; }
     // Single-sample scene depth only (BeginSceneIdPass binds one R32_UINT target).
     bool SupportsSceneIdPass() const override { return m_sceneDepthSingleSample.load(); }
     bool SupportsTemporalAntiAliasing() const override { return true; }
@@ -328,6 +338,7 @@ private:
     std::shared_ptr<Engine::Graphics::IGraphicsTexture> m_nullTexture;
     std::shared_ptr<Engine::Graphics::IGraphicsTexture> m_nullArrayTexture;
     std::atomic<ID3D12Resource*> m_sceneDepth{nullptr};
+    std::atomic<ID3D12Resource*> m_sceneColor{nullptr};
     std::atomic<bool> m_sceneDepthSingleSample{false};
 };
 }

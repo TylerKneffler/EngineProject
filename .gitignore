@@ -33,6 +33,7 @@ build/
 !.local/tests/GraphicsProfileTests.cpp
 !.local/tests/TerrainEditingToolsTests.cpp
 !.local/tests/AtmosphereFogSettingsTests.cpp
+!.local/tests/CameraEffectsSettingsTests.cpp
 !.local/tests/DetailBudgetTests.cpp
 !.local/tests/D3DShaderCacheTests.cpp
 !.local/tests/CpuSampler.h
