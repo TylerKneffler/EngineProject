@@ -466,6 +466,8 @@ void ProjectLoader::ParseRendering(const pugi::xml_node& projectNode, ProjectSet
                 budgetNode.attribute("TextureBudgetMiB").as_float(1024.f), 64.f, 65536.f);
             budget.extendedTextureBudget = std::clamp(
                 budgetNode.attribute("ExtendedTextureBudget").as_float(.5f), 0.f, 1.f);
+            budget.geometryBudgetEnabled =
+                budgetNode.attribute("GeometryMemoryBudgetEnabled").as_bool(true);
         }
         if (auto profilesNode = prop.child("VideoProfiles"))
         {

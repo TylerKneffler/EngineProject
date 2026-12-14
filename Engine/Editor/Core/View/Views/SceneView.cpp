@@ -753,6 +753,11 @@ void SceneView::DrawPanel(IEditorUi& ui)
                 input.mousePosInViewport, input.available, false);
         OnObjectSelected(pickedObject);
     }
+    // Viewport overlays that put the cursor back after the viewport with SetCursorScreenPos
+    // need an item after that before the window ends, else ImGui reports an error each frame
+    // (a red outline and an error box at the mouse). An empty one grows the window to the
+    // cursor exactly as ImGui's own fallback did.
+    ImGui::Dummy({ 0.f, 0.f });
     if (OnDrawBottomPanel)
     {
         if (OnDocumentDrop) OnDocumentDrop(ui);

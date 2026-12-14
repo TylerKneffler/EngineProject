@@ -2,6 +2,7 @@
 #if defined(ENGINE_VULKAN_ENABLED)
 #include "VulkanEditorRenderer.h"
 #include "VulkanView.h"
+#include "VulkanGraphicsTexture.h"
 
 
 namespace Engine::Renderers
@@ -9,6 +10,8 @@ namespace Engine::Renderers
 VulkanEditorRenderer::~VulkanEditorRenderer()
 {
     m_core.WaitIdle();
+    // Textures kept alive for UI frames die while their device still lives.
+    VulkanUiTextures::SetHooks({}, {});
 }
 
 bool VulkanEditorRenderer::Init(void* hwnd, uint32_t width, uint32_t height)
@@ -54,6 +57,8 @@ void VulkanEditorRenderer::RenderIfNeeded(std::function<void()> drawFn)
         factory->SetCommandBuffer(reinterpret_cast<void*>(m_commandBuffer));
         factory->PrepareFrame(m_core.GetFrameIndex());
     }
+    // Frees UI images of textures released since (VulkanUiTextures), once no frame uses them.
+    VulkanUiTextures::Collect([this](uint64_t token) { return m_core.IsFrameComplete(token); });
     if (m_uiHooks.beginFrame) m_uiHooks.beginFrame();
     if (drawFn) drawFn();
     VkClearValue clear{}; clear.color = { { m_clearColor[0], m_clearColor[1], m_clearColor[2], m_clearColor[3] } };
@@ -65,6 +70,7 @@ void VulkanEditorRenderer::RenderIfNeeded(std::function<void()> drawFn)
     vkCmdEndRenderPass(m_commandBuffer);
     if (m_uiHooks.endFrame) m_uiHooks.endFrame();
     m_core.EndFrame(); m_commandBuffer = VK_NULL_HANDLE;
+    VulkanUiTextures::FrameSubmitted(m_core.GetSubmittedFrameToken());
     m_lastPresentationMilliseconds = m_core.GetLastPresentationMilliseconds();
     m_lastQueueSubmissionMilliseconds = m_core.GetLastQueueSubmissionMilliseconds();
     }
@@ -91,6 +97,7 @@ std::unique_ptr<IView> VulkanEditorRenderer::CreateViewBackend() { return std::m
 
 void VulkanEditorRenderer::SetUiTextureHooks(EditorUiTextureHooks hooks)
 {
+    const bool active = hooks.registerTexture && hooks.unregisterTexture;
     m_viewContext.registerUiTexture = [registerTexture = std::move(hooks.registerTexture)](
         VkSampler sampler, VkImageView view, VkImageLayout layout) -> void*
     {
@@ -99,7 +106,12 @@ void VulkanEditorRenderer::SetUiTextureHooks(EditorUiTextureHooks hooks)
                               static_cast<uint32_t>(layout))
             : nullptr;
     };
-    m_viewContext.unregisterUiTexture = std::move(hooks.unregisterTexture);
+    m_viewContext.unregisterUiTexture = hooks.unregisterTexture;
+    // Engine textures shown as UI images (IGraphicsTexture::GetUiHandle).
+    if (active)
+        VulkanUiTextures::SetHooks(m_viewContext.registerUiTexture, std::move(hooks.unregisterTexture));
+    else
+        VulkanUiTextures::SetHooks({}, {});
 }
 }
 #endif
