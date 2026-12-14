@@ -55,6 +55,51 @@ namespace
         }
         return nullptr;
     }
+
+    // Field names match the Camera component's override fields.
+    Engine::Serialization::JsonValue CameraEffectsToJson(const Engine::Model::CameraEffectsSettings& effects)
+    {
+        using Engine::Serialization::JsonValue;
+        auto value = JsonValue::MakeObject();
+        value.Set("physicalExposure", JsonValue(effects.physicalExposure));
+        value.Set("aperture", JsonValue(effects.aperture));
+        value.Set("shutterSpeed", JsonValue(effects.shutterSpeed));
+        value.Set("iso", JsonValue(effects.iso));
+        value.Set("referenceEv100", JsonValue(effects.referenceEv100));
+        value.Set("depthOfField", JsonValue(effects.depthOfField));
+        value.Set("autoFocus", JsonValue(effects.autoFocus));
+        value.Set("focusDistance", JsonValue(effects.focusDistance));
+        value.Set("sensorHeight", JsonValue(effects.sensorHeight));
+        value.Set("maxBlur", JsonValue(effects.maxBlur));
+        value.Set("vignetteIntensity", JsonValue(effects.vignetteIntensity));
+        value.Set("vignetteFalloff", JsonValue(effects.vignetteFalloff));
+        value.Set("grainIntensity", JsonValue(effects.grainIntensity));
+        value.Set("grainSize", JsonValue(effects.grainSize));
+        value.Set("chromaticAberration", JsonValue(effects.chromaticAberration));
+        return value;
+    }
+
+    void CameraEffectsFromJson(const Engine::Serialization::JsonValue& value,
+        Engine::Model::CameraEffectsSettings& effects)
+    {
+        const std::pair<const char*, bool*> bools[] = {
+            { "physicalExposure", &effects.physicalExposure },
+            { "depthOfField", &effects.depthOfField }, { "autoFocus", &effects.autoFocus } };
+        for (const auto& [key, target] : bools)
+            if (const auto* field = FindField(value, key))
+                *target = field->AsBool();
+        const std::pair<const char*, float*> floats[] = {
+            { "aperture", &effects.aperture }, { "shutterSpeed", &effects.shutterSpeed },
+            { "iso", &effects.iso }, { "referenceEv100", &effects.referenceEv100 },
+            { "focusDistance", &effects.focusDistance }, { "sensorHeight", &effects.sensorHeight },
+            { "maxBlur", &effects.maxBlur }, { "vignetteIntensity", &effects.vignetteIntensity },
+            { "vignetteFalloff", &effects.vignetteFalloff }, { "grainIntensity", &effects.grainIntensity },
+            { "grainSize", &effects.grainSize }, { "chromaticAberration", &effects.chromaticAberration } };
+        for (const auto& [key, target] : floats)
+            if (const auto* field = FindField(value, key))
+                *target = field->AsFloat();
+        effects.Clamp();
+    }
 }
 
 Engine::Serialization::JsonValue SerializeSceneSettings(const Engine::Model::SceneSettings& settings)
@@ -170,6 +215,29 @@ Engine::Serialization::JsonValue SerializeSceneSettings(const Engine::Model::Sce
         occlusionValue.Set("temporalBlend", Engine::Serialization::JsonValue(occlusion.temporalBlend));
         value.Set("ambientOcclusion", occlusionValue);
     }
+    {
+        const auto& contact = settings.contactShadows;
+        auto contactValue = Engine::Serialization::JsonValue::MakeObject();
+        contactValue.Set("enabled", Engine::Serialization::JsonValue(contact.enabled));
+        contactValue.Set("length", Engine::Serialization::JsonValue(contact.length));
+        contactValue.Set("thickness", Engine::Serialization::JsonValue(contact.thickness));
+        contactValue.Set("steps", Engine::Serialization::JsonValue(contact.steps));
+        contactValue.Set("intensity", Engine::Serialization::JsonValue(contact.intensity));
+        value.Set("contactShadows", contactValue);
+    }
+    {
+        const auto& reflections = settings.screenSpaceReflections;
+        auto reflectionValue = Engine::Serialization::JsonValue::MakeObject();
+        reflectionValue.Set("enabled", Engine::Serialization::JsonValue(reflections.enabled));
+        reflectionValue.Set("intensity", Engine::Serialization::JsonValue(reflections.intensity));
+        reflectionValue.Set("maxRoughness", Engine::Serialization::JsonValue(reflections.maxRoughness));
+        reflectionValue.Set("maxDistance", Engine::Serialization::JsonValue(reflections.maxDistance));
+        reflectionValue.Set("thickness", Engine::Serialization::JsonValue(reflections.thickness));
+        reflectionValue.Set("steps", Engine::Serialization::JsonValue(reflections.steps));
+        reflectionValue.Set("edgeFade", Engine::Serialization::JsonValue(reflections.edgeFade));
+        value.Set("screenSpaceReflections", reflectionValue);
+    }
+    value.Set("cameraEffects", CameraEffectsToJson(settings.cameraEffects));
     value.Set("bloomEnabled", Engine::Serialization::JsonValue(settings.bloomEnabled));
     value.Set("bloomIntensity", Engine::Serialization::JsonValue(settings.bloomIntensity));
     value.Set("colorGradingEnabled", Engine::Serialization::JsonValue(settings.colorGradingEnabled));
@@ -414,6 +482,42 @@ void DeserializeSceneSettings(Engine::Model::SceneSettings& settings, const Engi
                 *target = field->AsFloat();
         occlusion.Normalize();
     }
+    settings.contactShadows = {};
+    if (const auto* contactValue = FindField(value, "contactShadows"))
+    {
+        auto& contact = settings.contactShadows;
+        if (const auto* field = FindField(*contactValue, "enabled"))
+            contact.enabled = field->AsBool();
+        if (const auto* field = FindField(*contactValue, "steps"))
+            contact.steps = field->AsInt();
+        const std::pair<const char*, float*> floats[] = {
+            { "length", &contact.length }, { "thickness", &contact.thickness },
+            { "intensity", &contact.intensity } };
+        for (const auto& [key, target] : floats)
+            if (const auto* field = FindField(*contactValue, key))
+                *target = field->AsFloat();
+        contact.Normalize();
+    }
+    settings.screenSpaceReflections = {};
+    if (const auto* reflectionValue = FindField(value, "screenSpaceReflections"))
+    {
+        auto& reflections = settings.screenSpaceReflections;
+        if (const auto* field = FindField(*reflectionValue, "enabled"))
+            reflections.enabled = field->AsBool();
+        if (const auto* field = FindField(*reflectionValue, "steps"))
+            reflections.steps = field->AsInt();
+        const std::pair<const char*, float*> floats[] = {
+            { "intensity", &reflections.intensity }, { "maxRoughness", &reflections.maxRoughness },
+            { "maxDistance", &reflections.maxDistance }, { "thickness", &reflections.thickness },
+            { "edgeFade", &reflections.edgeFade } };
+        for (const auto& [key, target] : floats)
+            if (const auto* field = FindField(*reflectionValue, key))
+                *target = field->AsFloat();
+        reflections.Normalize();
+    }
+    settings.cameraEffects = {};
+    if (const auto* effectsValue = FindField(value, "cameraEffects"))
+        CameraEffectsFromJson(*effectsValue, settings.cameraEffects);
     settings.physicalSky = {};
     if (const auto* skyValue = FindField(value, "physicalSky"))
     {

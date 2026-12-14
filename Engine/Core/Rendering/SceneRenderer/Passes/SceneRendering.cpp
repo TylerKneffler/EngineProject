@@ -1033,6 +1033,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         const auto* factory=m_graphicsProvider->GetContextFactory();
         packet->SetDepthRectangleClearSupported(factory && factory->SupportsDepthRectangleClear());
         packet->SetSceneDepthCopySupported(factory && factory->SupportsSceneDepthCopy());
+        packet->SetSceneColorCopySupported(factory && factory->SupportsSceneColorCopy());
         packet->SetSceneIdPassSupported(factory && factory->SupportsSceneIdPass());
     }
 
@@ -1385,6 +1386,46 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             state.valid = true;
             ++state.frame;
         }
+    }
+    // Camera effects (SceneSettings::cameraEffects or the camera's override):
+    // physical exposure, depth of field and lens imperfections, under the
+    // project's switches. Lit views only, like the other look effects.
+    if (!shadowOnly && !mode2D && FrameSettings().renderMode == Engine::Model::SceneRenderMode::Lit)
+    {
+        const auto effects = Engine::Components::Camera::ResolveEffects(
+            cameraSnapshot ? cameraSnapshot->overrideSceneEffects : cam->overrideSceneEffects,
+            cameraSnapshot ? cameraSnapshot->effects : cam->effects,
+            FrameSettings().cameraEffects);
+        const auto& projectPost = Engine::Rendering::RenderingEffects::Get().Settings().postEffects;
+        auto post = Engine::Graphics::GetPostProcessSettings();
+        if (projectPost.physicalExposure && effects.physicalExposure)
+            post.exposure *= std::exp2(std::clamp(effects.ExposureOffsetEv(), -16.f, 16.f));
+        if (projectPost.lensEffects)
+        {
+            post.vignetteIntensity = effects.vignetteIntensity;
+            post.vignetteFalloff = effects.vignetteFalloff;
+            post.grainIntensity = effects.grainIntensity;
+            post.grainSize = effects.grainSize;
+            post.chromaticAberration = effects.chromaticAberration;
+        }
+        // Thin lens: focal length from the vertical field of view on the sensor.
+        const bool perspective = !cameraProjection.orthographic && std::abs(proj[2][3]) > 1e-6f;
+        post.depthOfField = projectPost.depthOfField && effects.depthOfField && perspective;
+        if (post.depthOfField)
+        {
+            const float sensorHeight = effects.sensorHeight * 0.001f;
+            const float halfFov = glm::radians(std::clamp(cameraProjection.fov, 1.f, 179.f)) * 0.5f;
+            post.dofFocalLength = 0.5f * sensorHeight / std::tan(halfFov);
+            post.dofSensorHeight = sensorHeight;
+            post.dofFNumber = effects.aperture;
+            post.dofFocusDistance = effects.autoFocus ? 0.f : effects.focusDistance;
+            post.dofMaxRadius = effects.maxBlur * 0.01f;
+            post.dofSamples = static_cast<uint32_t>(projectPost.depthOfFieldSamples);
+            // View depth from reverse-Z device depth: w = B / (d - A).
+            post.depthReconstruct[0] = proj[2][2] / proj[2][3];
+            post.depthReconstruct[1] = proj[3][2] / proj[2][3];
+        }
+        Engine::Graphics::SetPostProcessSettings(post);
     }
     const glm::mat4 viewProjection = jitteredProjection * view;
     // Detail choices measure the output, which is larger than the viewport

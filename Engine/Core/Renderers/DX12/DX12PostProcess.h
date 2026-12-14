@@ -42,6 +42,10 @@ public:
     void Compose(ID3D12GraphicsCommandList* commandList,
         D3D12_CPU_DESCRIPTOR_HANDLE output);
     ID3D12Resource* GetSceneColor() const { return m_sceneColor.Get(); }
+    // The target the scene draws into, for IGraphicsContext::CopySceneColor;
+    // null with MSAA (a multisampled target cannot be copied to a buffer).
+    ID3D12Resource* GetSceneCopySource() const
+    { return m_samples > 1u ? nullptr : SceneTarget(); }
     // Scene depth (typeless D32_FLOAT_S8X24, resting in DEPTH_WRITE) for
     // temporal anti-aliasing; null leaves TAA off. Set before Compose.
     void SetSceneDepth(ID3D12Resource* depth);
@@ -63,6 +67,11 @@ private:
     // Creates the history targets on first use; (re)writes the temporal
     // tables' history and depth views.
     void PrepareTemporalResources();
+    // Depth of field (DepthOfFieldPS) from the scene colour and depth into
+    // the history target TAA no longer needs this frame, copied back over
+    // the scene colour. Needs single-sample depth.
+    void RenderDepthOfField(ID3D12GraphicsCommandList* commandList,
+        const Engine::Graphics::PostProcessSettings& settings);
     // Stretches the render-size scene into m_sceneColor (UpscalePS).
     void RenderUpscale(ID3D12GraphicsCommandList* commandList);
     // The single-sample target the scene renders into (or MSAA resolves
@@ -106,6 +115,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> m_exposureHistogramPipeline;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> m_exposureAdaptPipeline;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> m_temporalPipeline;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> m_depthOfFieldPipeline;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> m_upscalePipeline;
     // TAA history, two targets alternating frames (pixel-shader resource
     // state between passes); created on first use.

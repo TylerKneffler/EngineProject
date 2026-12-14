@@ -60,6 +60,24 @@ struct PostProcessSettings
     // Temporal upscaling (render size below the output) places each sample
     // by it.
     float taaJitter[2] = {};
+    // Lens imperfections in the compose pass (Model::CameraEffectsSettings);
+    // all zero is off, which offline paths (video export) keep.
+    float vignetteIntensity = 0.f;
+    float vignetteFalloff = 2.f;
+    float grainIntensity = 0.f;
+    float grainSize = 1.f;
+    float chromaticAberration = 0.f;
+    // Depth of field (DepthOfFieldPS), after TAA and before bloom, filled per
+    // view by the scene renderer. Needs single-sample scene depth.
+    bool depthOfField = false;
+    float dofFocusDistance = 10.f; // metres; <= 0 focuses on the screen centre
+    float dofFocalLength = 0.05f;  // metres
+    float dofFNumber = 8.f;
+    float dofSensorHeight = 0.024f; // metres
+    float dofMaxRadius = 0.01f;     // share of the image height
+    uint32_t dofSamples = 48;
+    // View depth from reverse-Z device depth d: w = B / (d - A), (A, B).
+    float depthReconstruct[2] = {};
 };
 
 void SetPostProcessSettings(const PostProcessSettings& settings);
@@ -82,12 +100,28 @@ struct PostProcessConstants
     // from the four vectors above.
     // Compose: z = sharpening amount after TAA (0 off).
     float temporal[4] = {};
+    // Compose: vignette intensity, vignette falloff, grain intensity,
+    // chromatic aberration.
+    float lens[4] = {};
+    // Compose: grain size (pixels), grain frame seed.
+    float lensExtra[4] = {};
 };
-static_assert(sizeof(PostProcessConstants) == 80);
+static_assert(sizeof(PostProcessConstants) == 112);
 
 PostProcessConstants MakeComposeConstants(const PostProcessSettings& settings,
     uint32_t bloomLevels, float sampleWeight = 1.f);
 PostProcessConstants MakeBloomPassConstants(uint32_t sourceWidth, uint32_t sourceHeight);
+// DepthOfFieldPS (scene t0, scene depth t2 / Vulkan binding 3): params0 =
+// (focus distance, focal length, f-number, max radius share of height),
+// shadowTint = (depth A, depth B, sensor height, sample count).
+PostProcessConstants MakeDepthOfFieldConstants(const PostProcessSettings& settings);
+// Depth of field can run: enabled, perspective depth reconstruction, a blur
+// of at least a pixel possible.
+inline bool DepthOfFieldActive(const PostProcessSettings& settings)
+{
+    return settings.depthOfField && settings.toneMapping != 4u &&
+        settings.depthReconstruct[1] != 0.f && settings.dofMaxRadius > 0.f;
+}
 // TemporalResolvePS: reprojection rows in params0/shadowTint/highlightTint/
 // grade, temporal = (history weight, history valid, jitter x, jitter y).
 // historyValid is false when the renderer's own history is new (first frame,

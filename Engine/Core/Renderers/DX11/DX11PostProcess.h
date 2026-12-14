@@ -38,6 +38,13 @@ private:
     // so bloom, exposure and compose read it unchanged.
     void RenderTemporal(ID3D11DeviceContext* context,
         const Engine::Graphics::PostProcessSettings& settings);
+    // Depth of field (DepthOfFieldPS) from the scene and its depth into the
+    // history target TAA no longer needs this frame, copied back over the
+    // scene colour. Needs single-sample depth.
+    void RenderDepthOfField(ID3D11DeviceContext* context,
+        const Engine::Graphics::PostProcessSettings& settings);
+    // Creates the two history targets on first use (TAA, depth of field).
+    void EnsureHistory(ID3D11DeviceContext* context);
 
     Microsoft::WRL::ComPtr<ID3D11Texture2D> m_sceneColor;
     Microsoft::WRL::ComPtr<ID3D11Texture2D> m_resolvedColor;
@@ -76,6 +83,7 @@ private:
     Microsoft::WRL::ComPtr<ID3D11RenderTargetView> m_historyRtv[2];
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_historySrv[2];
     Microsoft::WRL::ComPtr<ID3D11PixelShader> m_temporalShader;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> m_depthOfFieldShader;
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_sceneDepth;
     uint32_t m_historyIndex = 0;
     bool m_historyValid = false;

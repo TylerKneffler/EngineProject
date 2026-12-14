@@ -2,6 +2,19 @@
 
 Open work only, as checkboxes. Finished items go to todo_history.md; notes, research and plans are in landscape_notes.md, foliage_notes.md, grass_notes.md and engine_notes.md. Code comments that cite "todo.md Foliage Phase N" (the Grass phases were replaced by "Grass to the horizon" on 2026-11-25) or a todo.md section: the open items are here under the same heading, the description in the matching notes file.
 
+### Screen-space ray tracing and camera effects (started 2026-12-14, engine_notes.md)
+
+- [ ] Screen-space reflections, continue (first version in, engine_notes.md): check DX11/DX12 on screen and
+  1080p cost on road_test; rough surfaces (blur the hit by roughness instead of fading at max roughness);
+  banding just below an object's base where the mirror image needs what is not on screen (fade by hit
+  confidence); glass; temporal accumulation of the jittered trace.
+- [ ] DX12 depth of field costs 2.5 ms against Vulkan's 0.45 ms on grass_test 1080p (RTX A2000 Laptop):
+  find why (same shader).
+- [ ] Motion blur from the camera's shutter speed (CameraEffectsSettings::shutterSpeed), using the TAA
+  reprojection for per-pixel motion.
+- [ ] Depth of field: smooth auto focus over time (it follows the centre depth each frame), and a bokeh
+  shape (aperture blades) option.
+
 ### City frame time regression: distant building shells (found 2026-12-11)
 
 Midtown-loop bench (`.local/apocalypse/bench/ab80.sh`, DX12 1080p, RTX 4090) went from 9.7 ms (Dec 7,

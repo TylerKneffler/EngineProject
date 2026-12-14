@@ -40,6 +40,17 @@ private:
     // its reprojected history into the other history image, then copies the
     // result over the scene, which bloom, exposure and compose then read.
     void RenderTemporal(VkCommandBuffer command, const Engine::Graphics::PostProcessSettings& settings);
+    // Depth of field (DepthOfFieldPS): scene and depth into the history image
+    // TAA no longer needs this frame, then copied over the scene.
+    void RenderDepthOfField(VkCommandBuffer command, const Engine::Graphics::PostProcessSettings& settings);
+    // The shared shape of both: a full-screen pass reading the scene (and
+    // its depth, moved to the read-only layout and back) into history
+    // image `target`, copied over the scene colour.
+    void RenderSceneToHistory(VkCommandBuffer command, VkPipeline pipeline, VkDescriptorSet set,
+        uint32_t target, const Engine::Graphics::PostProcessConstants& constants);
+    // History images start undefined: clears them into the shader-read
+    // layout once.
+    void PrepareHistoryImages(VkCommandBuffer command);
     VkPhysicalDevice m_physicalDevice = VK_NULL_HANDLE;
     VkDevice m_device = VK_NULL_HANDLE;
     VkRenderPass m_sceneRenderPass = VK_NULL_HANDLE;
@@ -98,6 +109,9 @@ private:
     std::array<VkDescriptorSet, 2> m_temporalSets{};
     VkImageView m_depthSampleView = VK_NULL_HANDLE;
     VkPipeline m_temporalPipeline = VK_NULL_HANDLE;
+    // Binding 0 = scene, binding 3 = scene depth; writes the free history.
+    VkDescriptorSet m_depthOfFieldSet = VK_NULL_HANDLE;
+    VkPipeline m_depthOfFieldPipeline = VK_NULL_HANDLE;
     uint32_t m_historyIndex = 0;
     bool m_historyValid = false;
     // History images start undefined; cleared into the shader-read layout

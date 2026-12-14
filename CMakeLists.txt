@@ -589,7 +589,8 @@ if(ENGINE_VULKAN_ENABLED)
     endforeach()
     foreach(SHADER_SPEC "BloomDown:BloomDownsamplePS" "BloomUp:BloomUpsamplePS"
         "ExposureLuminance:ExposureLuminancePS" "ExposureHistogram:ExposureHistogramPS"
-        "ExposureAdapt:ExposureAdaptPS" "Temporal:TemporalResolvePS")
+        "ExposureAdapt:ExposureAdaptPS" "Temporal:TemporalResolvePS"
+        "DepthOfField:DepthOfFieldPS")
         string(REPLACE ":" ";" SHADER_PARTS "${SHADER_SPEC}")
         list(GET SHADER_PARTS 0 SHADER_PASS)
         list(GET SHADER_PARTS 1 SHADER_ENTRY)
@@ -637,6 +638,16 @@ if(ENGINE_VULKAN_ENABLED)
     # Screen-space ambient occlusion (GTAO compute).
     set(SHADER_SOURCE "${ENGINE_ROOT}/Engine/Core/Shaders/AmbientOcclusion/AmbientOcclusion.hlsl")
     set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/AmbientOcclusion.CS.spv")
+    add_custom_command(OUTPUT "${SHADER_OUTPUT}"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
+        COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
+            -fvk-use-dx-layout -fspv-entrypoint-name=main -D VULKAN=1 -T cs_6_0 -E CSMain
+            -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
+        DEPENDS "${SHADER_SOURCE}" VERBATIM)
+    list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
+    # Screen-space reflections' half-resolution colour plane.
+    set(SHADER_SOURCE "${ENGINE_ROOT}/Engine/Core/Shaders/ReflectionColor/ReflectionColor.hlsl")
+    set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/ReflectionColor.CS.spv")
     add_custom_command(OUTPUT "${SHADER_OUTPUT}"
         COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
         COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
@@ -2804,6 +2815,20 @@ if(NOT ENGINE_PROJECT_DIR AND
     target_compile_definitions(AtmosphereFogSettingsTests PRIVATE NOMINMAX)
     add_test(NAME AtmosphereFogSettings COMMAND AtmosphereFogSettingsTests)
     set_tests_properties(AtmosphereFogSettings PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 60)
+endif()
+
+if(WIN32 AND ENGINE_LOCAL_TEST_ROOT AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/CameraEffectsSettingsTests.cpp")
+    enable_testing()
+    add_executable(CameraEffectsSettingsTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/CameraEffectsSettingsTests.cpp")
+    target_link_libraries(CameraEffectsSettingsTests PRIVATE Engine pugixml)
+    target_include_directories(CameraEffectsSettingsTests PRIVATE
+        "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(CameraEffectsSettingsTests PRIVATE NOMINMAX)
+    add_test(NAME CameraEffectsSettings COMMAND CameraEffectsSettingsTests)
+    set_tests_properties(CameraEffectsSettings PROPERTIES
         WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 60)
 endif()
 

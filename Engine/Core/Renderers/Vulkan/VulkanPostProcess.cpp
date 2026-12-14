@@ -67,6 +67,7 @@ VulkanPostProcess::~VulkanPostProcess()
     if (m_bloomLoadPass) vkDestroyRenderPass(m_device, m_bloomLoadPass, nullptr);
     if (m_pipeline) vkDestroyPipeline(m_device, m_pipeline, nullptr);
     if (m_temporalPipeline) vkDestroyPipeline(m_device, m_temporalPipeline, nullptr);
+    if (m_depthOfFieldPipeline) vkDestroyPipeline(m_device, m_depthOfFieldPipeline, nullptr);
     if (m_bloomDownsamplePipeline) vkDestroyPipeline(m_device, m_bloomDownsamplePipeline, nullptr);
     if (m_bloomUpsamplePipeline) vkDestroyPipeline(m_device, m_bloomUpsamplePipeline, nullptr);
     if (m_pipelineLayout) vkDestroyPipelineLayout(m_device, m_pipelineLayout, nullptr);
@@ -140,8 +141,8 @@ void VulkanPostProcess::Init(VkPhysicalDevice physicalDevice, VkDevice device,
     layout.bindingCount = 4; layout.pBindings = bindings;
     VkCheck(vkCreateDescriptorSetLayout(device, &layout, nullptr, &m_descriptorLayout), "vkCreateDescriptorSetLayout(post process)");
     // Compose 0, bloom levels, compose 1, exposure map, adapt 0 and 1,
-    // temporal 0 and 1.
-    constexpr uint32_t setCount = 1u + MaxBloomLevels + 6u;
+    // temporal 0 and 1, depth of field.
+    constexpr uint32_t setCount = 1u + MaxBloomLevels + 7u;
     VkDescriptorPoolSize sizes[2] = { { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 3u * setCount }, { VK_DESCRIPTOR_TYPE_SAMPLER, setCount } };
     VkDescriptorPoolCreateInfo pool{ VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
     pool.maxSets = setCount; pool.poolSizeCount = 2; pool.pPoolSizes = sizes;
@@ -161,6 +162,7 @@ void VulkanPostProcess::Init(VkPhysicalDevice physicalDevice, VkDevice device,
     m_adaptSets[1] = sets[4 + MaxBloomLevels];
     m_temporalSets[0] = sets[5 + MaxBloomLevels];
     m_temporalSets[1] = sets[6 + MaxBloomLevels];
+    m_depthOfFieldSet = sets[7 + MaxBloomLevels];
     VkPushConstantRange push{}; push.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
     push.size = sizeof(Engine::Graphics::PostProcessConstants);
     VkPipelineLayoutCreateInfo pipelineLayout{ VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
@@ -182,7 +184,9 @@ void VulkanPostProcess::Init(VkPhysicalDevice physicalDevice, VkDevice device,
     m_exposureAdaptPipeline = CreatePipeline(vs, adapt, m_exposurePass, false);
     VkShaderModule temporal = CreateModule(device, "PostProcess.Temporal.PS.spv");
     m_temporalPipeline = CreatePipeline(vs, temporal, m_bloomClearPass, false);
-    for (VkShaderModule module : { vs, ps, down, up, luminance, histogram, adapt, temporal })
+    VkShaderModule depthOfField = CreateModule(device, "PostProcess.DepthOfField.PS.spv");
+    m_depthOfFieldPipeline = CreatePipeline(vs, depthOfField, m_bloomClearPass, false);
+    for (VkShaderModule module : { vs, ps, down, up, luminance, histogram, adapt, temporal, depthOfField })
         vkDestroyShaderModule(device, module, nullptr);
     CreateExposureImages();
     CreateImages(width, height);
@@ -315,7 +319,7 @@ void VulkanPostProcess::CreateImages(uint32_t width, uint32_t height)
     // shader-readable while post-processing renders.
     std::vector<VkDescriptorImageInfo> images;
     std::vector<VkWriteDescriptorSet> writes;
-    images.reserve(4u * (7u + m_bloomLevels));
+    images.reserve(4u * (8u + m_bloomLevels));
     const auto writeSet = [&](VkDescriptorSet set, VkImageView source, VkImageView secondary,
         VkImageView tertiary, bool tertiaryDepth = false)
     {
@@ -348,6 +352,7 @@ void VulkanPostProcess::CreateImages(uint32_t width, uint32_t height)
     writeSet(m_adaptSets[1], m_exposureHistogram.view, m_exposure[0].view, scene);
     for (uint32_t index = 0; index < 2; ++index)
         writeSet(m_temporalSets[index], scene, m_history[index].view, m_depthSampleView, true);
+    writeSet(m_depthOfFieldSet, scene, scene, m_depthSampleView, true);
     vkUpdateDescriptorSets(m_device, static_cast<uint32_t>(writes.size()), writes.data(), 0, nullptr);
 }
 
@@ -360,7 +365,7 @@ void VulkanPostProcess::BeginScene(VkCommandBuffer command, const float clearCol
     VkRenderPassBeginInfo begin{ VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO }; begin.renderPass = m_sceneRenderPass; begin.framebuffer = m_sceneFramebuffer;
     begin.renderArea.extent = { m_width, m_height }; begin.clearValueCount = 2; begin.pClearValues = clears;
     vkCmdBeginRenderPass(command, &begin, VK_SUBPASS_CONTENTS_INLINE);
-    RegisterVulkanScenePass(command,m_sceneLoadPass,m_sceneFramebuffer,m_width,m_height,m_depth.image);
+    RegisterVulkanScenePass(command,m_sceneLoadPass,m_sceneFramebuffer,m_width,m_height,m_depth.image,m_sceneColor.image);
     SetFlippedViewport(command, m_width, m_height);
 }
 void VulkanPostProcess::EndScene(VkCommandBuffer command)
@@ -433,40 +438,45 @@ VkDescriptorSet VulkanPostProcess::RenderExposure(VkCommandBuffer command,
     return frame.target ? m_composeSet1 : m_descriptorSet;
 }
 
-void VulkanPostProcess::RenderTemporal(VkCommandBuffer command,
-    const Engine::Graphics::PostProcessSettings& settings)
+namespace
 {
-    const auto imageBarrier = [](VkImage image, VkImageAspectFlags aspect, VkImageLayout from, VkImageLayout to,
-        VkAccessFlags srcAccess, VkAccessFlags dstAccess)
+VkImageMemoryBarrier PostImageBarrier(VkImage image, VkImageAspectFlags aspect, VkImageLayout from,
+    VkImageLayout to, VkAccessFlags srcAccess, VkAccessFlags dstAccess)
+{
+    VkImageMemoryBarrier barrier{ VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
+    barrier.oldLayout = from; barrier.newLayout = to;
+    barrier.srcAccessMask = srcAccess; barrier.dstAccessMask = dstAccess;
+    barrier.srcQueueFamilyIndex = barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.image = image;
+    barrier.subresourceRange = { aspect, 0, 1, 0, 1 };
+    return barrier;
+}
+}
+
+void VulkanPostProcess::PrepareHistoryImages(VkCommandBuffer command)
+{
+    if (m_historyImagesReady) return;
+    // Clear passes move both history images into the shader-read layout.
+    VkClearValue clear{};
+    for (uint32_t index = 0; index < 2; ++index)
     {
-        VkImageMemoryBarrier barrier{ VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
-        barrier.oldLayout = from; barrier.newLayout = to;
-        barrier.srcAccessMask = srcAccess; barrier.dstAccessMask = dstAccess;
-        barrier.srcQueueFamilyIndex = barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        barrier.image = image;
-        barrier.subresourceRange = { aspect, 0, 1, 0, 1 };
-        return barrier;
-    };
-    constexpr VkImageAspectFlags depthAspects = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
-    if (!m_historyImagesReady)
-    {
-        // Clear passes move both history images into the shader-read layout.
-        VkClearValue clear{};
-        for (uint32_t index = 0; index < 2; ++index)
-        {
-            VkRenderPassBeginInfo begin{ VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO };
-            begin.renderPass = m_bloomClearPass; begin.framebuffer = m_historyFramebuffers[index];
-            begin.renderArea.extent = { m_width, m_height };
-            begin.clearValueCount = 1; begin.pClearValues = &clear;
-            vkCmdBeginRenderPass(command, &begin, VK_SUBPASS_CONTENTS_INLINE);
-            vkCmdEndRenderPass(command);
-        }
-        m_historyImagesReady = true;
-        m_historyValid = false;
+        VkRenderPassBeginInfo begin{ VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO };
+        begin.renderPass = m_bloomClearPass; begin.framebuffer = m_historyFramebuffers[index];
+        begin.renderArea.extent = { m_width, m_height };
+        begin.clearValueCount = 1; begin.pClearValues = &clear;
+        vkCmdBeginRenderPass(command, &begin, VK_SUBPASS_CONTENTS_INLINE);
+        vkCmdEndRenderPass(command);
     }
-    const uint32_t target = 1u - m_historyIndex;
-    // Scene depth: attachment -> sampled for the resolve.
-    const VkImageMemoryBarrier toRead = imageBarrier(m_depth.image, depthAspects,
+    m_historyImagesReady = true;
+    m_historyValid = false;
+}
+
+void VulkanPostProcess::RenderSceneToHistory(VkCommandBuffer command, VkPipeline pipeline,
+    VkDescriptorSet set, uint32_t target, const Engine::Graphics::PostProcessConstants& constants)
+{
+    constexpr VkImageAspectFlags depthAspects = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
+    // Scene depth: attachment -> sampled for the pass.
+    const VkImageMemoryBarrier toRead = PostImageBarrier(m_depth.image, depthAspects,
         VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL,
         VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT);
     vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
@@ -478,20 +488,19 @@ void VulkanPostProcess::RenderTemporal(VkCommandBuffer command,
     begin.clearValueCount = 1; begin.pClearValues = &clear;
     vkCmdBeginRenderPass(command, &begin, VK_SUBPASS_CONTENTS_INLINE);
     SetFlippedViewport(command, m_width, m_height);
-    vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, m_temporalPipeline);
+    vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
     VulkanTextureSystem::ForgetBoundSet();
     vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, m_pipelineLayout, 0, 1,
-        &m_temporalSets[m_historyIndex], 0, nullptr);
-    const auto constants = Engine::Graphics::MakeTemporalConstants(settings, m_historyValid);
+        &set, 0, nullptr);
     vkCmdPushConstants(command, m_pipelineLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
     vkCmdDraw(command, 3, 1, 0, 0);
     vkCmdEndRenderPass(command);
-    // Resolved history -> scene colour (what bloom, exposure and compose read).
+    // Result -> scene colour (what bloom, exposure and compose read).
     const VkImageMemoryBarrier toCopy[2] = {
-        imageBarrier(m_history[target].image, VK_IMAGE_ASPECT_COLOR_BIT,
+        PostImageBarrier(m_history[target].image, VK_IMAGE_ASPECT_COLOR_BIT,
             VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
             VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT, VK_ACCESS_TRANSFER_READ_BIT),
-        imageBarrier(m_sceneColor.image, VK_IMAGE_ASPECT_COLOR_BIT,
+        PostImageBarrier(m_sceneColor.image, VK_IMAGE_ASPECT_COLOR_BIT,
             VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL,
             VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_TRANSFER_WRITE_BIT) };
     vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
@@ -502,13 +511,13 @@ void VulkanPostProcess::RenderTemporal(VkCommandBuffer command,
     vkCmdCopyImage(command, m_history[target].image, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
         m_sceneColor.image, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
     const VkImageMemoryBarrier after[3] = {
-        imageBarrier(m_history[target].image, VK_IMAGE_ASPECT_COLOR_BIT,
+        PostImageBarrier(m_history[target].image, VK_IMAGE_ASPECT_COLOR_BIT,
             VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
             VK_ACCESS_TRANSFER_READ_BIT, VK_ACCESS_SHADER_READ_BIT),
-        imageBarrier(m_sceneColor.image, VK_IMAGE_ASPECT_COLOR_BIT,
+        PostImageBarrier(m_sceneColor.image, VK_IMAGE_ASPECT_COLOR_BIT,
             VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
             VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT),
-        imageBarrier(m_depth.image, depthAspects,
+        PostImageBarrier(m_depth.image, depthAspects,
             VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
             VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
                 VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_TRANSFER_READ_BIT) };
@@ -516,8 +525,26 @@ void VulkanPostProcess::RenderTemporal(VkCommandBuffer command,
         VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
             VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_TRANSFER_BIT,
         0, 0, nullptr, 0, nullptr, 3, after);
+}
+
+void VulkanPostProcess::RenderTemporal(VkCommandBuffer command,
+    const Engine::Graphics::PostProcessSettings& settings)
+{
+    PrepareHistoryImages(command);
+    const uint32_t target = 1u - m_historyIndex;
+    RenderSceneToHistory(command, m_temporalPipeline, m_temporalSets[m_historyIndex], target,
+        Engine::Graphics::MakeTemporalConstants(settings, m_historyValid));
     m_historyIndex = target;
     m_historyValid = true;
+}
+
+void VulkanPostProcess::RenderDepthOfField(VkCommandBuffer command,
+    const Engine::Graphics::PostProcessSettings& settings)
+{
+    PrepareHistoryImages(command);
+    // The history TAA reads next frame is m_historyIndex; the other is free.
+    RenderSceneToHistory(command, m_depthOfFieldPipeline, m_depthOfFieldSet, 1u - m_historyIndex,
+        Engine::Graphics::MakeDepthOfFieldConstants(settings));
 }
 
 void VulkanPostProcess::BeginComposition(VkCommandBuffer command, VkFramebuffer output,
@@ -551,6 +578,9 @@ void VulkanPostProcess::BeginComposition(VkCommandBuffer command, VkFramebuffer 
         RenderTemporal(command, settings);
     else
         m_historyValid = false;
+    if (Engine::Graphics::DepthOfFieldActive(settings) && m_depthOfFieldPipeline &&
+        m_history[0].image && m_depthSampleView)
+        RenderDepthOfField(command, settings);
     if (settings.bloomIntensity > 0.f && m_bloom.image)
         RenderBloom(command);
     else

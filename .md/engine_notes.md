@@ -1025,6 +1025,59 @@ Target after 1-3: render thread 4.7 → ~2 ms, recording smaller by the per-draw
   Turning (look-yaw 6): no visible ghosting or trailing compared with the old TAA.
 - What remains is lines thinner than the jitter pattern itself; those need min-width geometry or cards.
 
+## Screen-space ray-traced contact shadows and camera effects (2026-12-14)
+
+User asked for ray tracing and realistic lighting with camera and scene controls; chose screen-space ray
+tracing (all three backends) over hardware RT (BLAS/TLAS for every mesh, Vulkan/DX12 only).
+
+- **Contact shadows** (`SceneSettings::contactShadows`, inspector "Contact Shadows"; project switch and step
+  scale in Preferences > Rendering Effects). Traced in the AO compute pass (`AmbientOcclusion.hlsl`
+  `TraceContactShadow`) from the same depth copy: per half-res texel a ray toward the shadow-casting sun
+  (`m_directionalShadowCachedDirection`) is marched through full-res depth; a hit is the ray passing behind
+  a surface by less than the occluder thickness. Accumulated over frames with the AO history. The AO buffer
+  gained a plane after the AO plane: 4-word contact header (sun direction, intensity; 0 = off) then one f16
+  per texel. `ObjectResources.hlsli` `ScreenContactShadow` reads it like `ScreenAmbientOcclusion` and
+  `EvaluateDirectionalShadow` multiplies it into the sun's shadow, for the light whose direction matches.
+  The pass now runs when AO or contact shadows are on (AO plane holds 1 with AO off). Needs a shadowed sun.
+  Ray tolerance is about one pixel's footprint (min 2 cm): three pixels missed window recesses at 30 m.
+- **Camera effects** (`Model/Settings/CameraEffectsSettings.h`): per scene (`SceneSettings::cameraEffects`),
+  overridable per `Camera` (`overrideSceneEffects` + `effects`, carried in `CameraSnapshot`). Physical
+  exposure: EV100 = log2(N^2 / t) - log2(ISO/100) against `referenceEv100` shifts the output exposure.
+  Depth of field: thin lens, focal length from the camera FOV on `sensorHeight`; `DepthOfFieldPS` gathers a
+  golden-angle spiral (scatter-as-gather) after TAA into the history image TAA is done with, copied back
+  over the scene (DX11/DX12/Vulkan; not with MSAA). Lens: vignette, chromatic aberration, film grain (PCG
+  hash; a sin hash showed a grid) in compose. `PostProcessConstants` grew 80 -> 112 bytes (`lens`,
+  `lensExtra`).
+- Checked on Vulkan (RTX A2000 Laptop, 1280x720): grass_test with contact shadows (1 m rays) 16 % of pixels
+  changed, bushes and grass shade themselves; road_test "City street view" no visible change (foreground in
+  building shadow, facades 30 m off); grass_test DOF focus 3 m, f/1.4, 70 mm sensor blurs the horizon and
+  keeps the near ground sharp; vignette, grain, CA and +0.34 EV physical exposure visible on road_test.
+  Round trip: `.local/tests/CameraEffectsSettingsTests.cpp`. Not checked: editor undo of the new fields.
+- GPU cost, grass_test 1920x1080, 300 frames, median GPU frame (RTX A2000 Laptop): DX12 base 21.3 ms,
+  contact shadows +0.55 ms (AO stage 0.30 -> 0.34 ms, the rest the lookup in surface shaders), DOF 48 samples
+  +2.5 ms; Vulkan base 17.1 ms, contact +0.9 ms (AO stage 0.59 -> 0.65 ms), DOF +0.45 ms. DX12 DOF is 5x
+  Vulkan's: not looked into. DX11 renders both correctly (DOF visible, matches Vulkan) but the capture tool
+  records no GPU timings on DX11. On this laptop DX11 "Auto" picks the Intel iGPU, whose shader compiler
+  (`igc64.dll`) crashed after the 511 s fxc warm-up; pass `--device "NVIDIA RTX A2000 Laptop GPU"`.
+- **Screen-space reflections** (`SceneSettings::screenSpaceReflections`, inspector "Screen-Space
+  Reflections"; project switch and `reflectionStepScale` in Preferences). No new binding for Object.hlsl: in
+  the AO pass `IGraphicsContext::CopySceneColor` (new; Vulkan and DX12 copy the RGBA16F scene target into a
+  buffer, DX11 a compute copy of render target 0; not with MSAA on DX12/Vulkan) takes the colour drawn so far,
+  and `Shaders/ReflectionColor/ReflectionColor.hlsl` packs it at half resolution (RGB9E5) into the AO
+  buffer behind an 8-word header (intensity, max roughness, distance, thickness, steps, edge fade).
+  `ScreenSpaceReflection` (ObjectResources.hlsli) marches the reflection ray in screen space over the
+  buffer's half-res view depth next frame, detects the in-front -> behind crossing, bisects it (6 steps)
+  and accepts it within the thickness; the colour replaces the environment reflection radiance in
+  `ObjectSurface.hlsli` (also in scenes without an environment: black on a miss). Off, one group writes a
+  zero header. Accepting only samples within the thickness (first version) missed faces a long stride landed
+  deep behind: per-column hit/miss banding.
+- Checked on Vulkan (RTX A2000 Laptop, 1280x720): lighting_showcase floor (roughness 0.3) reflects the cubes;
+  1.22 -> 1.46 ms GPU frame (AO pass off before, so this includes the depth copy and AO pass itself).
+  hdri_showcase renders its objects black in captures even with SSR off (environment not ready), not usable.
+  Not checked: DX11/DX12 on screen (compiles with dxc and fxc), road_test/1080p cost, glass.
+- A wide FOV gives physically shallow blur (67 deg on full frame is an 18 mm lens: a road 5 m off blurs
+  ~0.5 px focused far); a larger sensor or a narrower FOV gives the telephoto look.
+
 ## Did not work / reverted
 
 - Foliage depth pre-pass off (2026-11-21, to free GPU time): leaves went 1.0 → 4.8 ms on the field walk and

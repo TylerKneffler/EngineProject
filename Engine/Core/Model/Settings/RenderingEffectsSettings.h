@@ -103,12 +103,32 @@ struct PostEffectsSettings
     // Scales grading contrast and saturation toward neutral (0) or beyond (>1).
     float gradingStrength = 1.f;
     bool ambientOcclusion = true;
+    // Screen-space ray-traced contact shadows (SceneSettings::contactShadows).
+    bool contactShadows = true;
+    // Scales each scene's contact shadow ray steps (0.5 faster, 2 finer).
+    float contactShadowStepScale = 1.f;
+    // Screen-space reflections (SceneSettings::screenSpaceReflections).
+    bool screenSpaceReflections = true;
+    // Scales each scene's reflection ray steps (0.5 faster, 2 finer).
+    float reflectionStepScale = 1.f;
+    // Camera effects (SceneSettings::cameraEffects and Camera overrides).
+    bool depthOfField = true;
+    // Samples each pixel's depth of field blur gathers: 24 fast, 48 balanced,
+    // 96 smooth large blurs.
+    int depthOfFieldSamples = 48;
+    // Vignette, film grain and chromatic aberration.
+    bool lensEffects = true;
+    // Aperture, shutter and ISO shift exposure.
+    bool physicalExposure = true;
 
     void Clamp()
     {
         bloomScale = std::clamp(bloomScale, 0.f, 4.f);
         exposureBias = std::clamp(exposureBias, -6.f, 6.f);
         gradingStrength = std::clamp(gradingStrength, 0.f, 2.f);
+        contactShadowStepScale = std::clamp(contactShadowStepScale, 0.25f, 4.f);
+        reflectionStepScale = std::clamp(reflectionStepScale, 0.25f, 4.f);
+        depthOfFieldSamples = std::clamp(depthOfFieldSamples, 8, 128);
     }
 };
 

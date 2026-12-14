@@ -1,6 +1,7 @@
 #pragma once
 #include "Core/Components/Component.h"
 #include "Core/Components/PropertyMacros.h"
+#include "Core/Model/Settings/CameraEffectsSettings.h"
 #include <glm/glm.hpp>
 
 namespace Engine::Components
@@ -44,6 +45,26 @@ public:
     
     PROPERTY(Inspector, EditAnywhere, Category = "Camera | View")
     glm::vec3 up     { 0.f, 1.f, 0.f };
+
+    // Physical camera and lens. Off, the camera uses the scene's
+    // (SceneSettings::cameraEffects); on, these values replace them while
+    // this camera renders (Game view, play, captures).
+    PROPERTY(Inspector, EditAnywhere, Category = "Camera | Effects")
+    bool overrideSceneEffects = false;
+
+    PROPERTY(Inspector, EditAnywhere, Category = "Camera | Effects")
+    Engine::Model::CameraEffectsSettings effects;
+
+    // The effects this camera renders with: its own when it overrides the
+    // scene's, else the scene's. Clamped.
+    static Engine::Model::CameraEffectsSettings ResolveEffects(bool overrides,
+        const Engine::Model::CameraEffectsSettings& own,
+        const Engine::Model::CameraEffectsSettings& scene)
+    {
+        Engine::Model::CameraEffectsSettings result = overrides ? own : scene;
+        result.Clamp();
+        return result;
+    }
 
     // Returns the view matrix using the owner Transform's world position as the eye.
     // Asserts that Owner and its Transform are valid.
