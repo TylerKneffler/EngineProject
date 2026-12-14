@@ -2418,6 +2418,12 @@ void SceneView::DrawPanel(IEditorUi& ui)
         OnObjectSelected(pickedObject);
     }
     SynchronizePlacementProxy();
+    // The viewport tools (road kit, building, interior, decal, spline) draw their buttons at set
+    // places and put the cursor back after the viewport with SetCursorScreenPos; ImGui wants an
+    // item after that before the window ends, else it reports an error each frame (the red
+    // outline and box at the mouse with the city scene open). An empty one grows the window to
+    // the cursor exactly as ImGui's own fallback did.
+    ImGui::Dummy({ 0.f, 0.f });
     if (OnDrawBottomPanel)
     {
         if (OnDocumentDrop) OnDocumentDrop(ui);

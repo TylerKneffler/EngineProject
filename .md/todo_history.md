@@ -6756,3 +6756,13 @@ open items below were folded into it). Kept here as written.
   caches its manager and, waiting for unloaded ground, skips rebuilding until the loaded-cells revision changes
   (content geometry 2.25 -> 0.27 ms). Midtown loop (DX12 1080p, RTX 4090): scene prepare 12.9 -> 7.8 ms, frame
   19.1 -> 16.6-16.9 ms.
+
+## 2026-12-14: Vulkan editor crash
+
+- [x] Editor on Vulkan crashed in the NVIDIA driver (`nvoglv64.dll` +0xf46c5a) right after the window took its
+  full size. Cause: `IGraphicsTexture::GetUiHandle` fell back to the raw `VkImage` on Vulkan, and ImGui bound it
+  as a descriptor set (first hit: the scene's skybox preview in Properties; asset previews and inspectors use
+  the same call). `VulkanGraphicsTexture::GetUiHandle` now registers an ImGui descriptor on first use
+  (`VulkanUiTextures`: keeps drawn textures alive until their frame completes, frees descriptors on the frame
+  thread). ImGui's own font-atlas uploads and floating-window submits now hold `VulkanQueueMutex`.
+  Verified: default scene edit -> Play -> Stop exits 0 on Vulkan; the apocalypse scene runs in Play without a crash.

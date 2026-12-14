@@ -107,6 +107,20 @@ public:
         uint64_t vramBudgetBytes = 0, vramUsageBytes = 0;
     };
     TextureBudgetStatus GetTextureBudgetStatus() const;
+    // Geometry memory budget (DetailBudgetSettings::geometryBudgetEnabled): video
+    // memory left, the OS grant minus what is in use and the texture budget's
+    // reserve, in bytes; negative when short. Content streamed by distance
+    // gives up reach while it is negative. Sampled about once a second; 0 with
+    // the budget off or video memory not queryable.
+    bool GeometryBudgetEnabled() const;
+    int64_t VideoMemoryHeadroom();
+    struct VideoMemoryHeadroomStatus
+    {
+        bool sampled = false;
+        int64_t headroomBytes = 0;
+        uint64_t vramBudgetBytes = 0, vramUsageBytes = 0, reserveBytes = 0;
+    };
+    VideoMemoryHeadroomStatus GetVideoMemoryHeadroomStatus() const;
     // Local video memory the OS grants this process and what it uses now
     // (DXGI, high-performance adapter; every backend). Queried on each call,
     // independent of the texture budget (performance overlay).
@@ -143,5 +157,7 @@ private:
     float m_modelTarget = 1.f;
     TextureBudgetStatus m_texture;
     std::chrono::steady_clock::time_point m_lastTextureSample{};
+    VideoMemoryHeadroomStatus m_headroom;
+    std::chrono::steady_clock::time_point m_lastHeadroomSample{};
 };
 }

@@ -531,6 +531,7 @@ std::shared_ptr<VulkanGraphicsTexture> VulkanTextureSystem::CreateTexture(
     auto result = std::make_shared<VulkanGraphicsTexture>(
         shared_from_this(), Upload(width, height, rgbaPixels, mipLevels, format, srgb,
             layers, arrayView));
+    result->m_arrayView = arrayView;
     // Its upload record keeps the texture alive until the copy completes.
     std::lock_guard lock(m_uploadMutex);
     for (auto it = m_uploads.rbegin(); it != m_uploads.rend(); ++it)
@@ -763,8 +764,113 @@ void VulkanGraphicsTexture::SetDepthTargetResources(VulkanImageResource color,
     m_height = height;
 }
 
+namespace
+{
+struct UiTextureState
+{
+    std::mutex mutex;
+    VulkanUiTextures::RegisterHook registerTexture;
+    VulkanUiTextures::UnregisterHook unregisterTexture;
+    uint64_t generation = 1;
+    std::unordered_set<const Engine::Graphics::IGraphicsTexture*> drawnNow;
+    std::vector<std::shared_ptr<const Engine::Graphics::IGraphicsTexture>> drawn;
+    std::vector<std::pair<uint64_t, std::vector<std::shared_ptr<const Engine::Graphics::IGraphicsTexture>>>> inFlight;
+    std::vector<void*> released;
+};
+UiTextureState& UiTextures()
+{
+    static UiTextureState state;
+    return state;
+}
+}
+
+void VulkanUiTextures::SetHooks(RegisterHook registerTexture, UnregisterHook unregisterTexture)
+{
+    auto& state = UiTextures();
+    std::vector<std::shared_ptr<const Engine::Graphics::IGraphicsTexture>> drawn;
+    decltype(state.inFlight) inFlight;
+    {
+        std::lock_guard lock(state.mutex);
+        state.registerTexture = std::move(registerTexture);
+        state.unregisterTexture = std::move(unregisterTexture);
+        ++state.generation;
+        drawn.swap(state.drawn); state.drawnNow.clear();
+        inFlight.swap(state.inFlight);
+        // Registrations belonged to the outgoing UI's pool, which its shutdown freed.
+        state.released.clear();
+    }
+}
+
+void* VulkanUiTextures::Acquire(const VulkanGraphicsTexture& texture, VkSampler sampler,
+    void*& handle, uint64_t& generation)
+{
+    auto& state = UiTextures();
+    std::lock_guard lock(state.mutex);
+    if (!state.registerTexture) return nullptr;
+    if (!handle || generation != state.generation)
+    {
+        handle = state.registerTexture(sampler, texture.GetView(), VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
+        generation = state.generation;
+    }
+    if (handle && state.drawnNow.insert(&texture).second)
+        if (auto owner = texture.weak_from_this().lock())
+            state.drawn.push_back(std::move(owner));
+    return handle;
+}
+
+void VulkanUiTextures::Release(void* handle, uint64_t generation)
+{
+    auto& state = UiTextures();
+    std::lock_guard lock(state.mutex);
+    if (handle && generation == state.generation && state.unregisterTexture)
+        state.released.push_back(handle);
+}
+
+void VulkanUiTextures::FrameSubmitted(uint64_t token)
+{
+    auto& state = UiTextures();
+    std::lock_guard lock(state.mutex);
+    if (state.drawn.empty()) return;
+    state.inFlight.emplace_back(token, std::move(state.drawn));
+    state.drawn.clear(); state.drawnNow.clear();
+}
+
+void VulkanUiTextures::Collect(const std::function<bool(uint64_t)>& complete)
+{
+    auto& state = UiTextures();
+    std::vector<std::shared_ptr<const Engine::Graphics::IGraphicsTexture>> finished;
+    {
+        std::lock_guard lock(state.mutex);
+        auto it = state.inFlight.begin();
+        for (; it != state.inFlight.end() && complete(it->first); ++it)
+            for (auto& owner : it->second) finished.push_back(std::move(owner));
+        state.inFlight.erase(state.inFlight.begin(), it);
+    }
+    // Last owners destroy their textures here, which queue their descriptors (Release).
+    finished.clear();
+    std::vector<void*> released;
+    UnregisterHook unregisterTexture;
+    {
+        std::lock_guard lock(state.mutex);
+        released.swap(state.released);
+        unregisterTexture = state.unregisterTexture;
+    }
+    if (unregisterTexture)
+        for (void* handle : released) unregisterTexture(handle);
+}
+
+void* VulkanGraphicsTexture::GetUiHandle() const
+{
+    // ImGui samples a 2D colour view in shader-read layout: not depth targets, arrays, or
+    // images still uploading.
+    if (!m_system || !m_image.view || IsDepthTarget() || m_arrayView || !IsUploadComplete())
+        return nullptr;
+    return VulkanUiTextures::Acquire(*this, m_system->GetSampler(), m_uiHandle, m_uiGeneration);
+}
+
 VulkanGraphicsTexture::~VulkanGraphicsTexture()
 {
+    if (m_uiHandle) VulkanUiTextures::Release(m_uiHandle, m_uiGeneration);
     if (m_system)
     {
         const VkDevice device = m_system->GetDevice();

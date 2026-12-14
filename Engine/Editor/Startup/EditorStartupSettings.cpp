@@ -1,4 +1,5 @@
 #include "Engine/Editor/Startup/EditorStartupSettings.h"
+#include "Core/Model/Settings/VideoProfiles.h"
 
 #include <filesystem>
 
@@ -60,5 +61,21 @@ namespace Engine::Editor
         settings.targetFramerate = 60;
         settings.aspectRatioMode = Model::ProjectSettings::AspectRatioMode::Free;
         return settings;
+    }
+
+    Model::GraphicsProfileSettings EffectiveGraphicsProfile(const Model::ProjectSettings& settings)
+    {
+        auto profile = settings.graphicsProfile;
+        if (const auto* video = Model::FindVideoProfile(settings.videoProfiles, settings.activeVideoProfile))
+            if (video->qualityPreset >= 0) profile.profile = video->qualityPreset;
+        return profile;
+    }
+
+    Model::DetailBudgetSettings EffectiveDetailBudget(const Model::ProjectSettings& settings)
+    {
+        auto budget = settings.detailBudget;
+        if (const auto* video = Model::FindVideoProfile(settings.videoProfiles, settings.activeVideoProfile))
+            if (video->textureBudgetMiB > 0.f) budget.textureBudgetMiB = video->textureBudgetMiB;
+        return budget;
     }
 }

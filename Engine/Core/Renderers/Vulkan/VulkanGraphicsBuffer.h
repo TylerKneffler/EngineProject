@@ -227,10 +227,15 @@ private:
     // The upload batcher, made with the first buffer that needs one; finished batches reaped.
     std::shared_ptr<VulkanUploadBatcher> Batcher();
     // A buffer in device-local memory (an arena range or its own), `initialData` copied in
-    // through the batcher. Not mappable.
+    // through the batcher. Not mappable. Video memory full: system memory instead (slower to
+    // draw from, but the frame goes on; DX12 pages to system memory the same way).
     std::unique_ptr<Engine::Graphics::IGraphicsBuffer> CreateDeviceLocalBuffer(VkBufferUsageFlags vkUsage,
         Engine::Graphics::IGraphicsBuffer::Usage usage, uint64_t sizeBytes, const void* initialData,
         uint32_t elementStride);
+    // A memory type for a buffer whose video memory ran out: host-visible, not device-local
+    // (UINT32_MAX: none in `typeBits`).
+    uint32_t SystemMemoryType(uint32_t typeBits) const;
+    std::atomic<uint64_t> m_systemFallbackBytes{0};
     VkQueue m_queue;
     uint32_t m_queueFamily;
     VkPhysicalDevice m_physicalDevice;
