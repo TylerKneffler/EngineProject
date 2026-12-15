@@ -2,7 +2,7 @@
 #include <unordered_map>
 #include <algorithm>
 #include <string>
-#include "PersistentInstancePool.h"
+#include "Core/Rendering/Instancing/PersistentInstancePool.h"
 #include "Core/Graphics/IGraphicsContext.h"
 #include <array>
 #include <mutex>

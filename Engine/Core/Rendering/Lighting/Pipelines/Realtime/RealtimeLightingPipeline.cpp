@@ -1,4 +1,4 @@
-#include "RealtimeLightingPipeline.h"
+#include "Core/Rendering/Lighting/Pipelines/Realtime/RealtimeLightingPipeline.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Components/Lighting/Light.h"
 #include <algorithm>

@@ -1,10 +1,10 @@
 #include "Core/Rendering/Lod/DetailBudget.h"
 #include "Core/Rendering/Textures/MaterialCachePolicy.h"
-#include "Engine/Editor/Core/View/Views/PreferencesView.h"
-#include "Engine/Editor/CodeEditorLink.h"
-#include "Engine/Editor/UI/IEditorUi.h"
-#include "Engine/Editor/Input/EditorKeyBindings.h"
-#include "Engine/Editor/UI/ImGui/Themes/ImGuiThemeManager.h"
+#include "Editor/Core/View/Views/PreferencesView.h"
+#include "Editor/CodeEditorLink.h"
+#include "Editor/UI/IEditorUi.h"
+#include "Editor/Input/EditorKeyBindings.h"
+#include "Editor/UI/ImGui/Themes/ImGuiThemeManager.h"
 #include "Core/Renderers/RendererFactory.h"
 #include <pugixml.hpp>
 #include <algorithm>
@@ -1518,6 +1518,8 @@ void PreferencesView::DrawEffectsSection(IEditorUi& ui)
             aa.msaaSamples = 1u;
             aa.fxaaSubpixel = .5f; aa.fxaaEdgeThreshold = .25f; aa.grassMinimumPixels = 1.25f;
             post.bloom = false; post.bloomScale = 1.f; post.ambientOcclusion = false;
+            post.contactShadows = false; post.contactShadowStepScale = .5f; post.depthOfFieldSamples = 24; post.motionBlurSamples = 8;
+            post.screenSpaceReflections = false; post.reflectionStepScale = .5f;
         }
         else if (preset == 2)
         {
@@ -1526,6 +1528,8 @@ void PreferencesView::DrawEffectsSection(IEditorUi& ui)
             aa.msaaSamples = 1u;
             aa.fxaaSubpixel = .5f; aa.fxaaEdgeThreshold = .166f; aa.grassMinimumPixels = 1.f;
             post.bloom = true; post.bloomScale = 1.f; post.ambientOcclusion = true;
+            post.contactShadows = true; post.contactShadowStepScale = 1.f; post.depthOfFieldSamples = 48; post.motionBlurSamples = 12;
+            post.screenSpaceReflections = true; post.reflectionStepScale = 1.f;
         }
         else
         {
@@ -1533,10 +1537,12 @@ void PreferencesView::DrawEffectsSection(IEditorUi& ui)
             aa.msaaSamples = 4u;
             aa.fxaaSubpixel = .5f; aa.fxaaEdgeThreshold = .125f; aa.grassMinimumPixels = .75f;
             post.bloom = true; post.bloomScale = 1.f; post.ambientOcclusion = true;
+            post.contactShadows = true; post.contactShadowStepScale = 2.f; post.depthOfFieldSamples = 96; post.motionBlurSamples = 24;
+            post.screenSpaceReflections = true; post.reflectionStepScale = 2.f;
         }
         changed();
     }
-    ui.Tooltip("Performance drops bloom and ambient occlusion and uses a fast FXAA; Quality catches fainter edges.");
+    ui.Tooltip("Performance drops bloom, ambient occlusion, contact shadows and screen-space reflections and uses a fast FXAA; Quality catches fainter edges and traces finer contact shadows, reflections and depth of field.");
 
     ui.Separator();
     ui.Label("Anti-Aliasing");
@@ -1619,6 +1625,40 @@ void PreferencesView::DrawEffectsSection(IEditorUi& ui)
 
     if (ui.Checkbox("Ambient Occlusion", &post.ambientOcclusion)) changed();
     ui.Tooltip("Off disables screen-space ambient occlusion in every scene.");
+
+    ui.Separator();
+    ui.Label("Screen-Space Ray Tracing");
+    if (ui.Checkbox("Contact Shadows", &post.contactShadows)) changed();
+    ui.Tooltip("Off disables ray-traced contact shadows in every scene. On uses each scene's Contact Shadows settings.");
+    if (!post.contactShadows) ui.BeginDisabled();
+    if (ui.SliderFloat("Contact Shadow Step Scale", &post.contactShadowStepScale, .25f, 4.f)) changed();
+    ui.Tooltip("Multiplies each scene's ray steps: below 1 is faster with coarser shadows, above 1 finer and slower.");
+    if (!post.contactShadows) ui.EndDisabled();
+    if (ui.Checkbox("Screen-Space Reflections", &post.screenSpaceReflections)) changed();
+    ui.Tooltip("Off disables screen-space reflections in every scene. On uses each scene's Screen-Space Reflections settings.");
+    if (!post.screenSpaceReflections) ui.BeginDisabled();
+    if (ui.SliderFloat("Reflection Step Scale", &post.reflectionStepScale, .25f, 4.f)) changed();
+    ui.Tooltip("Multiplies each scene's reflection ray steps: below 1 is faster with more missed hits, above 1 finer and slower.");
+    if (!post.screenSpaceReflections) ui.EndDisabled();
+
+    ui.Separator();
+    ui.Label("Camera Effects");
+    if (ui.Checkbox("Physical Exposure", &post.physicalExposure)) changed();
+    ui.Tooltip("Off ignores the cameras' aperture, shutter and ISO for exposure (depth of field still uses the aperture).");
+    if (ui.Checkbox("Depth of Field", &post.depthOfField)) changed();
+    ui.Tooltip("Off disables depth of field in every scene. Needs single-sample depth: not drawn with MSAA.");
+    if (!post.depthOfField) ui.BeginDisabled();
+    if (ui.SliderInt("Depth of Field Samples", &post.depthOfFieldSamples, 8, 128)) changed();
+    ui.Tooltip("Taps each pixel gathers: 24 fast, 48 balanced, 96 smooth large blurs.");
+    if (!post.depthOfField) ui.EndDisabled();
+    if (ui.Checkbox("Motion Blur", &post.motionBlur)) changed();
+    ui.Tooltip("Off disables camera motion blur in every scene.");
+    if (!post.motionBlur) ui.BeginDisabled();
+    if (ui.SliderInt("Motion Blur Samples", &post.motionBlurSamples, 4, 32)) changed();
+    ui.Tooltip("Taps each pixel gathers along its motion: 8 fast, 12 balanced, 24 smooth long blurs.");
+    if (!post.motionBlur) ui.EndDisabled();
+    if (ui.Checkbox("Lens Effects", &post.lensEffects)) changed();
+    ui.Tooltip("Off disables vignette, film grain and chromatic aberration in every scene.");
 }
 
 // ---------------------------------------------------------------------------
@@ -2099,6 +2139,16 @@ bool PreferencesView::SaveSettings()
                     effectsNode.append_attribute("ColorGrading").set_value(post.colorGrading);
                     effectsNode.append_attribute("GradingStrength").set_value(post.gradingStrength);
                     effectsNode.append_attribute("AmbientOcclusion").set_value(post.ambientOcclusion);
+                    effectsNode.append_attribute("ContactShadows").set_value(post.contactShadows);
+                    effectsNode.append_attribute("ContactShadowStepScale").set_value(post.contactShadowStepScale);
+                    effectsNode.append_attribute("ScreenSpaceReflections").set_value(post.screenSpaceReflections);
+                    effectsNode.append_attribute("ReflectionStepScale").set_value(post.reflectionStepScale);
+                    effectsNode.append_attribute("DepthOfField").set_value(post.depthOfField);
+                    effectsNode.append_attribute("DepthOfFieldSamples").set_value(post.depthOfFieldSamples);
+                    effectsNode.append_attribute("MotionBlur").set_value(post.motionBlur);
+                    effectsNode.append_attribute("MotionBlurSamples").set_value(post.motionBlurSamples);
+                    effectsNode.append_attribute("LensEffects").set_value(post.lensEffects);
+                    effectsNode.append_attribute("PhysicalExposure").set_value(post.physicalExposure);
                 }
 
                 auto shadowNode = prop.child("RealtimeShadows");

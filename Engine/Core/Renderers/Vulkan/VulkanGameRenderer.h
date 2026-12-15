@@ -1,9 +1,9 @@
 #pragma once
 #if defined(ENGINE_VULKAN_ENABLED)
-#include "../IGameRenderer.h"
-#include "VulkanRenderCore.h"
-#include "VulkanGraphicsProvider.h"
-#include "VulkanPostProcess.h"
+#include "Core/Renderers/IGameRenderer.h"
+#include "Core/Renderers/Vulkan/VulkanRenderCore.h"
+#include "Core/Renderers/Vulkan/VulkanGraphicsProvider.h"
+#include "Core/Renderers/Vulkan/VulkanPostProcess.h"
 #include <atomic>
 #include <deque>
 #include <mutex>

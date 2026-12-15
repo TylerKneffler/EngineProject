@@ -1,5 +1,5 @@
-#include "Engine/Editor/State/EditorViewState.h"
-#include "EditorViewportSettings.h"
+#include "Editor/State/EditorViewState.h"
+#include "Editor/Core/View/EditorViewportSettings.h"
 #include "Core/Scene/Scene.h"
 #include "imgui.h"
 #include "imgui_internal.h"

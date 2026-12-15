@@ -1,7 +1,7 @@
 #pragma once
 
-#include "Engine/Editor/Core/Gizmos/EditorGizmoSystem.h"
-#include "Engine/Editor/UI/IEditorUi.h"
+#include "Editor/Core/Gizmos/EditorGizmoSystem.h"
+#include "Editor/UI/IEditorUi.h"
 
 namespace Engine::Scene { class Scene; }
 namespace Engine::Core { class Object; }

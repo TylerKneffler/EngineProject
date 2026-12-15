@@ -1,4 +1,4 @@
-#include "Object.h"
+#include "Core/Scene/Object.h"
 
 #include "Core/Scene/Scene.h"
 #include "Core/Components/Script.h"

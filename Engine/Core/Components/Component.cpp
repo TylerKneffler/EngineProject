@@ -1,5 +1,5 @@
 #include "pch.h"
-#include "Component.h"
+#include "Core/Components/Component.h"
 #include "Core/Inspection/ComponentInspector.h"
 #include "Core/Serialization/Json.h"
 #include "Core/Graphics/IGraphicsProvider.h"

@@ -1,4 +1,4 @@
-#include "Material.h"
+#include "Core/Components/Materials/Material.h"
 #include "Core/Components/Mesh/Lod/LodPathListEditor.h"
 #include "Core/Serialization/PrefabLod.h"
 #include "Core/Components/Materials/Texture.h"

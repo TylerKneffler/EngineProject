@@ -1,4 +1,4 @@
-#include "EditorGizmoSystem.h"
+#include "Editor/Core/Gizmos/EditorGizmoSystem.h"
 #include "Editor/Core/View/EditorViewportSettings.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Scene/Object.h"
@@ -30,7 +30,7 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 
-#include "EditorGizmoGeometry.h"
+#include "Editor/Core/Gizmos/EditorGizmoGeometry.h"
 
 namespace Engine::Editor::GizmoGeometry
 {

@@ -1,11 +1,11 @@
 #pragma once
 #if defined(ENGINE_VULKAN_ENABLED)
 #include "Core/Graphics/IGraphicsProvider.h"
-#include "VulkanShaderCompiler.h"
-#include "VulkanGraphicsBuffer.h"
-#include "VulkanPipelineStateBuilder.h"
-#include "VulkanGraphicsContext.h"
-#include "VulkanGraphicsTexture.h"
+#include "Core/Renderers/Vulkan/VulkanShaderCompiler.h"
+#include "Core/Renderers/Vulkan/VulkanGraphicsBuffer.h"
+#include "Core/Renderers/Vulkan/VulkanPipelineStateBuilder.h"
+#include "Core/Renderers/Vulkan/VulkanGraphicsContext.h"
+#include "Core/Renderers/Vulkan/VulkanGraphicsTexture.h"
 
 namespace Engine::Renderers
 {

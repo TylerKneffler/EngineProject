@@ -1,4 +1,4 @@
-#include "Scripts/Controllers/PathCamera.h"
+#include "Core/Components/Controllers/PathCamera.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Path/SplinePath.h"
 #include "Core/Inspection/IInspectorUi.h"
@@ -25,12 +25,6 @@ PathCamera::PathCamera()
 
 namespace
 {
-struct PathCameraRegistration
-{
-    PathCameraRegistration() { Engine::Serialization::RegisterComponentType<PathCamera>("PathCamera"); }
-};
-PathCameraRegistration g_pathCameraRegistration;
-
 const SplinePath* FindPath(const Engine::Core::Object* owner, const std::string& name)
 {
     if (!owner || name.empty()) return nullptr;

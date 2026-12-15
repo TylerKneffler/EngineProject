@@ -1,5 +1,5 @@
-#include "PortableAssetCopy.h"
-#include "AssetJobControl.h"
+#include "Editor/Core/Importers/PortableAssetCopy.h"
+#include "Editor/Core/Importers/AssetJobControl.h"
 #include "Core/Serialization/Json.h"
 #include <pugixml.hpp>
 #include <algorithm>

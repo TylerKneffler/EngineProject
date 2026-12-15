@@ -1,7 +1,7 @@
 #pragma once
 #if defined(ENGINE_VULKAN_ENABLED)
 
-#include "VulkanCommon.h"
+#include "Core/Renderers/Vulkan/VulkanCommon.h"
 #include "Core/Graphics/PostProcess.h"
 #include <array>
 
@@ -40,6 +40,22 @@ private:
     // its reprojected history into the other history image, then copies the
     // result over the scene, which bloom, exposure and compose then read.
     void RenderTemporal(VkCommandBuffer command, const Engine::Graphics::PostProcessSettings& settings);
+    // Depth of field (DepthOfFieldPS): scene and depth into the history image
+    // TAA no longer needs this frame, then copied over the scene.
+    void RenderDepthOfField(VkCommandBuffer command, const Engine::Graphics::PostProcessSettings& settings);
+    // Auto focus easing (DofFocusPS) into the 1x1 focus target the depth of
+    // field set then reads; returns that set.
+    VkDescriptorSet RenderDofFocus(VkCommandBuffer command, const Engine::Graphics::PostProcessSettings& settings);
+    // Camera motion blur (MotionBlurPS), the same shape as depth of field.
+    void RenderMotionBlur(VkCommandBuffer command, const Engine::Graphics::PostProcessSettings& settings);
+    // The shared shape of both: a full-screen pass reading the scene (and
+    // its depth, moved to the read-only layout and back) into history
+    // image `target`, copied over the scene colour.
+    void RenderSceneToHistory(VkCommandBuffer command, VkPipeline pipeline, VkDescriptorSet set,
+        uint32_t target, const Engine::Graphics::PostProcessConstants& constants);
+    // History images start undefined: clears them into the shader-read
+    // layout once.
+    void PrepareHistoryImages(VkCommandBuffer command);
     VkPhysicalDevice m_physicalDevice = VK_NULL_HANDLE;
     VkDevice m_device = VK_NULL_HANDLE;
     VkRenderPass m_sceneRenderPass = VK_NULL_HANDLE;
@@ -98,6 +114,21 @@ private:
     std::array<VkDescriptorSet, 2> m_temporalSets{};
     VkImageView m_depthSampleView = VK_NULL_HANDLE;
     VkPipeline m_temporalPipeline = VK_NULL_HANDLE;
+    // Depth of field set i: binding 0 = scene, binding 2 = focus i, binding
+    // 3 = scene depth; writes the free history. Set 0 also serves motion
+    // blur (which ignores binding 2).
+    std::array<VkDescriptorSet, 2> m_depthOfFieldSets{};
+    VkPipeline m_depthOfFieldPipeline = VK_NULL_HANDLE;
+    VkPipeline m_motionBlurPipeline = VK_NULL_HANDLE;
+    // Auto focus: two 1x1 RGBA32F targets alternating frames (r = eased
+    // focus distance). Focus set i: binding 2 = focus 1 - i (history),
+    // binding 3 = scene depth; writes focus i.
+    std::array<VulkanImageResource, 2> m_focus{};
+    std::array<VkFramebuffer, 2> m_focusFramebuffers{};
+    std::array<VkDescriptorSet, 2> m_focusSets{};
+    VkPipeline m_dofFocusPipeline = VK_NULL_HANDLE;
+    uint32_t m_focusIndex = 0;
+    bool m_focusValid = false;
     uint32_t m_historyIndex = 0;
     bool m_historyValid = false;
     // History images start undefined; cleared into the shader-read layout

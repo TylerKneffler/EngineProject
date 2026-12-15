@@ -1,5 +1,5 @@
 #pragma once
-#include "RenderSpatialIndex.h"
+#include "Core/Rendering/Visibility/RenderSpatialIndex.h"
 #include "Core/Threading/JobScheduler.h"
 #include <stdexcept>
 

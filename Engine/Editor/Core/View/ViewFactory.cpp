@@ -1,6 +1,6 @@
 #include "Core/Inspection/ComponentInspector.h"
-#include "ViewFactory.h"
-#include "Views/PerformanceRecording.h"
+#include "Editor/Core/View/ViewFactory.h"
+#include "Editor/Core/View/Views/PerformanceRecording.h"
 #include <stdexcept>
 #include <cstdlib>
 

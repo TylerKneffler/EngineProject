@@ -1,5 +1,5 @@
 #include "pch.h"
-#include "Engine/Editor/Runtime/EditorPreviews.h"
+#include "Editor/Runtime/EditorPreviews.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Scene/Object.h"
 #include "Core/Components/Animation/AnimationManager.h"
@@ -39,6 +39,10 @@ bool AdvanceEditorPreviews(Engine::Scene::Scene& scene, float deltaTime)
                     animation->Tick(seconds);
                     advanced = true;
                 }
+        }, {phases.back()}));
+        phases.push_back(jobs.ScheduleOnOwner([&]
+        {
+            advanced = scene.UpdateSpatialScripts(true) || advanced;
         }, {phases.back()}));
         phases.push_back(jobs.ScheduleOnOwner([&]
         {

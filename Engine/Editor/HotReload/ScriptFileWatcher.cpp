@@ -1,4 +1,4 @@
-#include "ScriptFileWatcher.h"
+#include "Editor/HotReload/ScriptFileWatcher.h"
 #include "pch.h"
 #include <cwctype>
 

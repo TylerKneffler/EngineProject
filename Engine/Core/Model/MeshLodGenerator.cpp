@@ -1,6 +1,6 @@
 #define GLM_ENABLE_EXPERIMENTAL
 #include "pch.h"
-#include "MeshLodGenerator.h"
+#include "Core/Model/MeshLodGenerator.h"
 #include <algorithm>
 #include <cmath>
 #include <filesystem>

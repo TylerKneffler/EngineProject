@@ -1,5 +1,5 @@
-#include "ScenePlacementAndPicking.h"
-#include "SurfacePlacement.h"
+#include "Editor/Core/View/Views/Scene/ScenePlacementAndPicking.h"
+#include "Editor/Core/View/Views/Scene/SurfacePlacement.h"
 
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Animation/SkinnedMesh.h"

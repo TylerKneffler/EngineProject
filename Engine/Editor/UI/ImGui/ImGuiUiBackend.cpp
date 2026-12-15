@@ -1,7 +1,7 @@
 #include <cstdlib>
 #include <cstdio>
 #include "pch.h"
-#include "ImGuiUiBackend.h"
+#include "Editor/UI/ImGui/ImGuiUiBackend.h"
 #include "Editor/Core/View/EditorViewportSettings.h"
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -15,11 +15,11 @@
 #include "Core/Renderers/IEditorRenderer.h"
 #include "Core/Renderers/DX11/DX11EditorRenderer.h"
 #include "Core/Renderers/DX12/DX12EditorRenderer.h"
-#include "Engine/Editor/UI/ImGui/EditorUI.h"
-#include "Engine/Editor/Input/EditorKeyBindings.h"
-#include "Engine/Editor/State/EditorState.h"
-#include "Engine/Editor/Core/Paint/PaintInput.h"
-#include "Engine/Editor/GameBuildManager.h"
+#include "Editor/UI/ImGui/EditorUI.h"
+#include "Editor/Input/EditorKeyBindings.h"
+#include "Editor/State/EditorState.h"
+#include "Editor/Core/Paint/PaintInput.h"
+#include "Editor/GameBuildManager.h"
 #if defined(ENGINE_VULKAN_ENABLED)
 #include "Core/Renderers/Vulkan/VulkanEditorRenderer.h"
 #include "Core/Renderers/Vulkan/VulkanQueueMutex.h"

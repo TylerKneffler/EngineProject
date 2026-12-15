@@ -1,7 +1,7 @@
 #include "pch.h"
 #include "Core/Rendering/RenderSystem.h"
 #include "Core/Rendering/SceneRenderer.h"
-#include "Engine/Editor/State/EditorViewState.h"
+#include "Editor/State/EditorViewState.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Components/Camera/Camera.h"

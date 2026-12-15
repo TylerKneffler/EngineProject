@@ -3,9 +3,9 @@
 #include <memory>
 #include <string>
 
-#include "Engine/Editor/Tools/AssetGeneratorRunner.h"
-#include "Engine/Editor/Tools/MeshCombineWindow.h"
-#include "Engine/Editor/Tools/MeshBooleanWindow.h"
+#include "Editor/Tools/AssetGeneratorRunner.h"
+#include "Editor/Tools/MeshCombineWindow.h"
+#include "Editor/Tools/MeshBooleanWindow.h"
 
 namespace Engine::Editor
 {

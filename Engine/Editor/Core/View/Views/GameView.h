@@ -1,5 +1,5 @@
 #pragma once
-#include "View/View.h"
+#include "Editor/Core/View/View.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Rendering/SceneRenderer.h"
 #include "Core/ProjectLoader.h"

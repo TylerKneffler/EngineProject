@@ -1,10 +1,10 @@
 #pragma once
 #include <memory>
-#include "IShader.h"
-#include "IGraphicsBuffer.h"
-#include "IPipelineState.h"
-#include "IGraphicsContext.h"
-#include "IGraphicsTexture.h"
+#include "Core/Graphics/IShader.h"
+#include "Core/Graphics/IGraphicsBuffer.h"
+#include "Core/Graphics/IPipelineState.h"
+#include "Core/Graphics/IGraphicsContext.h"
+#include "Core/Graphics/IGraphicsTexture.h"
 
 namespace Engine::Graphics
 {

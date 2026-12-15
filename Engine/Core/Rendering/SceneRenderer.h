@@ -148,6 +148,8 @@ public:
         glm::mat4 view2D{1.f};             // the 2D editor view; valid when hasOwner and 2D
         glm::dvec3 poseEye{0.0};           // GetWorldPose().eye
         Engine::Components::Camera::Projection projection;
+        bool overrideSceneEffects = false;  // Camera::overrideSceneEffects
+        Engine::Model::CameraEffectsSettings effects;   // Camera::effects
     };
     struct FrameConstants
     {
@@ -697,6 +699,13 @@ private:
     // there is none.
     std::unique_ptr<IPipelineState> m_ambientOcclusionPipeline;
     std::unique_ptr<IGraphicsBuffer> m_ambientOcclusionDepth;
+    // Screen-space reflections (SceneSettings::screenSpaceReflections,
+    // Shaders/ReflectionColor): in the same pass the scene colour is copied
+    // into m_sceneColorCopy and packed at half resolution into the AO buffer,
+    // whose depth Object.hlsl traces reflection rays through next frame.
+    std::unique_ptr<IPipelineState> m_reflectionColorPipeline;
+    std::unique_ptr<IGraphicsBuffer> m_sceneColorCopy;
+    uint64_t m_sceneColorCopyBytes = 0;
     // GPU occlusion pyramid built from the main view's depth copy after the
     // AO pass (Shaders/InstanceCull/DepthPyramid.hlsl); the next frame's
     // camera culling tests against it when the camera has barely moved
@@ -1406,6 +1415,16 @@ private:
         bool valid = false;
     };
     std::unordered_map<const void*, TemporalViewState> m_temporalViews;
+    // Per camera: last frame's unjittered view-projection and time, for
+    // motion blur (with or without TAA) and the auto focus easing step.
+    struct CameraEffectsViewState
+    {
+        glm::dmat4 previousViewProjection{ 1.0 };
+        std::chrono::steady_clock::time_point time{};
+        uint32_t width = 0, height = 0;
+        bool valid = false;
+    };
+    std::unordered_map<const void*, CameraEffectsViewState> m_cameraEffectsViews;
     // Per camera: its smoothed speed, for the speed-scaled instanced LOD
     // fade band (SceneSettings::lodTransitionSeconds).
     struct LodFadeViewState

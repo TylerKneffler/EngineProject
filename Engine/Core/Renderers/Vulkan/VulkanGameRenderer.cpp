@@ -1,6 +1,6 @@
 #include "pch.h"
 #if defined(ENGINE_VULKAN_ENABLED)
-#include "VulkanGameRenderer.h"
+#include "Core/Renderers/Vulkan/VulkanGameRenderer.h"
 #include "Core/Graphics/GraphicsCommandPacket.h"
 #include "Core/Rendering/Lod/DetailBudget.h"
 

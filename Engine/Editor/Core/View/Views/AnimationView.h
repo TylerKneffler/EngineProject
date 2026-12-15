@@ -1,5 +1,5 @@
 #pragma once
-#include "SceneView.h"
+#include "Editor/Core/View/Views/SceneView.h"
 
 namespace Engine::Editor
 {

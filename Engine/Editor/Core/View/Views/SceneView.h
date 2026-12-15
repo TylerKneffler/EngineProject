@@ -2,16 +2,16 @@
 #include <algorithm>
 #include <set>
 #include <string>
-#include "View/View.h"
-#include "Engine/Editor/UI/IEditorUi.h"
+#include "Editor/Core/View/View.h"
+#include "Editor/UI/IEditorUi.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Rendering/SceneRenderer.h"
 #include "Core/ProjectLoader.h"
-#include "Engine/Editor/Core/Gizmos/EditorGizmoSystem.h"
-#include "Scene/SceneViewportToolbar.h"
-#include "Scene/SceneSplineTool.h"
+#include "Editor/Core/Gizmos/EditorGizmoSystem.h"
+#include "Editor/Core/View/Views/Scene/SceneViewportToolbar.h"
+#include "Editor/Core/View/Views/Scene/SceneSplineTool.h"
 #include "Core/Serialization/PreparedPrefab.h"
-#include "Engine/Editor/Core/View/Templates/EditModes/ViewportModeTemplate.h"
+#include "Editor/Core/View/Templates/EditModes/ViewportModeTemplate.h"
 
 namespace Engine::Editor
 {

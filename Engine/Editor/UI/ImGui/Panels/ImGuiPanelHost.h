@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Engine/Editor/UI/ImGui/ImGuiEditorUi.h"
+#include "Editor/UI/ImGui/ImGuiEditorUi.h"
 
 namespace Engine::Editor
 {

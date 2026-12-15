@@ -1,9 +1,9 @@
 #include "pch.h"
 #if defined(ENGINE_VULKAN_ENABLED)
-#include "VulkanGraphicsContext.h"
-#include "VulkanRenderPassScope.h"
-#include "VulkanGraphicsBuffer.h"
-#include "VulkanPipelineStateBuilder.h"
+#include "Core/Renderers/Vulkan/VulkanGraphicsContext.h"
+#include "Core/Renderers/Vulkan/VulkanRenderPassScope.h"
+#include "Core/Renderers/Vulkan/VulkanGraphicsBuffer.h"
+#include "Core/Renderers/Vulkan/VulkanPipelineStateBuilder.h"
 
 
 namespace Engine::Renderers
@@ -737,6 +737,63 @@ void VulkanGraphicsContext::CopySceneDepth(Engine::Graphics::IGraphicsBuffer* de
     vkCmdPipelineBarrier(m_commandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
         VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT |
             VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+        0, 0, nullptr, 1, &buffer, 1, &image);
+}
+
+bool VulkanGraphicsContext::SupportsSceneColorCopy() const
+{
+    const auto* scope = FindVulkanScenePass(m_commandBuffer);
+    return scope && scope->colorImage;
+}
+
+void VulkanGraphicsContext::CopySceneColor(Engine::Graphics::IGraphicsBuffer* destination,
+    uint32_t width, uint32_t height)
+{
+    // As CopySceneDepth: only while the scene pass is paused, when the colour
+    // rests in SHADER_READ_ONLY_OPTIMAL (the scene load pass's final layout).
+    const auto* scope = FindVulkanScenePass(m_commandBuffer);
+    const auto* native = dynamic_cast<const VulkanGraphicsBuffer*>(destination);
+    if (!m_commandBuffer || !scope || !scope->paused || !scope->colorImage || !native ||
+        !width || !height)
+        return;
+    width = std::min(width, scope->resume.renderArea.extent.width);
+    height = std::min(height, scope->resume.renderArea.extent.height);
+    const uint32_t pitch = Engine::Graphics::SceneColorRowPitch(width);
+    if (destination->GetSize() < uint64_t(pitch) * height * 8u) return;
+    VkImageMemoryBarrier image{ VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER };
+    image.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+    image.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    image.oldLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    image.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    image.srcQueueFamilyIndex = image.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    image.image = scope->colorImage;
+    image.subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+    VkBufferMemoryBarrier buffer{ VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER };
+    buffer.srcAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    buffer.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    buffer.srcQueueFamilyIndex = buffer.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    buffer.buffer = native->GetBuffer();
+    buffer.size = VK_WHOLE_SIZE;
+    vkCmdPipelineBarrier(m_commandBuffer,
+        VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+        VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 1, &buffer, 1, &image);
+    VkBufferImageCopy region{};
+    region.bufferRowLength = pitch;
+    region.bufferImageHeight = height;
+    region.imageSubresource = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 };
+    region.imageExtent = { width, height, 1 };
+    vkCmdCopyImageToBuffer(m_commandBuffer, scope->colorImage,
+        VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, native->GetBuffer(), 1, &region);
+    image.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    image.dstAccessMask = VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT |
+        VK_ACCESS_SHADER_READ_BIT;
+    image.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+    image.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    buffer.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    buffer.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    vkCmdPipelineBarrier(m_commandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
+        VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT |
+            VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
         0, 0, nullptr, 1, &buffer, 1, &image);
 }
 

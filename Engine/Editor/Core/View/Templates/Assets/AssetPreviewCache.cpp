@@ -1,5 +1,5 @@
-#include "AssetPreviewCache.h"
-#include "Engine/Editor/Core/Paint/BrushPreset.h"
+#include "Editor/Core/View/Templates/Assets/AssetPreviewCache.h"
+#include "Editor/Core/Paint/BrushPreset.h"
 
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Materials/Texture.h"

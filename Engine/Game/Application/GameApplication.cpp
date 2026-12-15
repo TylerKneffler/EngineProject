@@ -58,18 +58,16 @@
 #include <thread>
 #include <utility>
 #include <vector>
-#ifdef ENGINE_BUILTIN_ASSET_SCRIPTS
-#include "Core/Assets/Scripts/Utilities/Rotate.h"
-#include "Core/Assets/Scripts/Controllers/FirstPersonController.h"
-#include "Core/Assets/Scripts/Controllers/PathCamera.h"
-#include "Core/Assets/Scripts/Utilities/PerformanceOverlayView.h"
-#include "Core/Assets/Scripts/Gameplay/MainMenuGameManager.h"
-#include "Core/Assets/Scripts/Physics/FoxRagdollBlend.h"
 #include "Core/Serialization/SceneSerializer.h"
 #include "Game/Application/PerformanceOverlay.h"
 #include <DbgHelp.h>
 #include <shellapi.h>
 #pragma comment(lib, "Dbghelp.lib")
+#include "Core/Components/Controllers/PathCamera.h"
+#include "Core/Components/Utilities/PerformanceOverlayView.h"
+#ifdef ENGINE_BUILTIN_ASSET_SCRIPTS
+#include "Core/Assets/Scripts/Gameplay/MainMenuGameManager.h"
+#include "Core/Assets/Scripts/Physics/FoxRagdollBlend.h"
 #endif
 
 // Benchmark-only scene view render mode for the game camera (-1 = normal).
@@ -272,8 +270,6 @@ std::optional<BenchmarkRoute> LoadBenchmarkRoute(const ::Engine::Scene::Scene& s
 void RegisterGameComponents()
 {
 #ifdef ENGINE_BUILTIN_ASSET_SCRIPTS
-    ::Engine::Serialization::RegisterComponentType<Rotate>("Rotate");
-    ::Engine::Serialization::RegisterComponentType<FirstPersonController>("FirstPersonController");
     ::Engine::Serialization::RegisterComponentType<MainMenuGameManager>("MainMenuGameManager");
     ::Engine::Serialization::RegisterComponentType<FoxRagdollBlend>(
         "FoxRagdollBlend");

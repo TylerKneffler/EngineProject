@@ -1,4 +1,4 @@
-#include "Mesh.h"
+#include "Core/Components/Mesh/Mesh.h"
 #include <algorithm>
 #include <array>
 #include <cmath>

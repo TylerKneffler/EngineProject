@@ -1,11 +1,11 @@
-#include "SceneSplineTool.h"
+#include "Editor/Core/View/Views/Scene/SceneSplineTool.h"
 
-#include "ScenePlacementAndPicking.h"
+#include "Editor/Core/View/Views/Scene/ScenePlacementAndPicking.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Path/SplineGround.h"
 #include "Core/Components/Path/SplinePath.h"
 #include "Core/Scene/Object.h"
-#include "Engine/Editor/UI/IEditorUi.h"
+#include "Editor/UI/IEditorUi.h"
 #include "imgui.h"
 #include <algorithm>
 #include <cmath>

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Engine/Editor/Core/View/Views/Scene/SceneViewportToolbar.h"
+#include "Editor/Core/View/Views/Scene/SceneViewportToolbar.h"
 
 namespace Engine::Editor
 {

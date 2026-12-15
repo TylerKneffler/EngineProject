@@ -1,6 +1,6 @@
 #pragma once
-#include "../../../Core/Renderers/IView.h"
-#include "IEditorPanel.h"
+#include "Core/Renderers/IView.h"
+#include "Editor/Core/View/IEditorPanel.h"
 #include <memory>
 #include <functional>
 

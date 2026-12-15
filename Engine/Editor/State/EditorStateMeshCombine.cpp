@@ -1,6 +1,6 @@
 #include "pch.h"
-#include "Engine/Editor/State/EditorState.h"
-#include "Engine/Editor/Core/View/Views/ConsoleView.h"
+#include "Editor/State/EditorState.h"
+#include "Editor/Core/View/Views/ConsoleView.h"
 #include "Core/Scene/Scene.h"
 
 #include <filesystem>

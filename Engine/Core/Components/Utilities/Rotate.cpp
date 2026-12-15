@@ -1,4 +1,4 @@
-#include "Scripts/Utilities/Rotate.h"
+#include "Core/Components/Utilities/Rotate.h"
 #include "Core/Scene/Object.h"
 #include "Core/Serialization/SceneSerializer.h"
 #include "Core/Inspection/IInspectorUi.h"
@@ -9,19 +9,6 @@ Rotate::Rotate()
     SetTypeName(COMPONENT_TYPE_NAME(Rotate));
     RegisterField("axis", axis);
     RegisterField("speed", speed);
-}
-
-namespace
-{
-struct RotateRegistration
-{
-    RotateRegistration()
-    {
-        Engine::Serialization::RegisterComponentType<Rotate>("Rotate");
-    }
-};
-
-RotateRegistration g_rotateRegistration;
 }
 
 void Rotate::Start()

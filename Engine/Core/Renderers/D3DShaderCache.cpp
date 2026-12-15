@@ -172,6 +172,12 @@ HRESULT CompileWithDxc(const std::wstring& widePath, const char* entryPoint, con
     const std::wstring directory = fs::path(widePath).parent_path().wstring();
     std::vector<LPCWSTR> arguments = {widePath.c_str(), L"-E", entry.c_str(), L"-T", profile.c_str(),
         L"-I", directory.c_str(), L"-Qstrip_debug", L"-Qstrip_reflect"};
+#ifdef ENGINE_SHADERS_PATH
+    // Engine shader root as a fallback include directory (project material shaders).
+    const std::wstring shaderRoot = fs::absolute(fs::path(ENGINE_SHADERS_PATH)).wstring();
+    arguments.push_back(L"-I");
+    arguments.push_back(shaderRoot.c_str());
+#endif
     arguments.push_back((flags & D3DCOMPILE_SKIP_OPTIMIZATION) ? L"-Od" : L"-O3");
     DxcBuffer buffer{source->GetBufferPointer(), source->GetBufferSize(), DXC_CP_ACP};
     Microsoft::WRL::ComPtr<IDxcResult> result;

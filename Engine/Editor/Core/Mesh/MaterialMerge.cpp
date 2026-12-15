@@ -1,6 +1,6 @@
 #include "pch.h"
-#include "Engine/Editor/Core/Mesh/MaterialMerge.h"
-#include "Engine/Editor/Core/Paint/PngPaintWriter.h"
+#include "Editor/Core/Mesh/MaterialMerge.h"
+#include "Editor/Core/Paint/PngPaintWriter.h"
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Materials/Texture.h"
 #include "Core/Serialization/Json.h"

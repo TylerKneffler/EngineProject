@@ -1,11 +1,11 @@
 #include "pch.h"
-#include "DX11GraphicsContext.h"
+#include "Core/Renderers/DX11/DX11GraphicsContext.h"
 #include "Core/Model/Settings/GraphicsQualitySettings.h"
 #include <d3dcompiler.h>
 #include <d3d11_2.h>
-#include "DX11GraphicsBuffer.h"
-#include "DX11PipelineStateBuilder.h"
-#include "DX11GraphicsTexture.h"
+#include "Core/Renderers/DX11/DX11GraphicsBuffer.h"
+#include "Core/Renderers/DX11/DX11PipelineStateBuilder.h"
+#include "Core/Renderers/DX11/DX11GraphicsTexture.h"
 
 namespace Engine::Renderers
 {
@@ -706,6 +706,94 @@ void D3D11GraphicsContext::CopySceneDepth(Engine::Graphics::IGraphicsBuffer* des
     m_context->OMSetRenderTargets(targetCount, targets, depthTarget);
     for (UINT index = 0; index < targetCount; ++index) targets[index]->Release();
     if (depthTarget) depthTarget->Release();
+}
+
+void D3D11GraphicsContext::CopySceneColor(Engine::Graphics::IGraphicsBuffer* destination,
+    uint32_t width, uint32_t height)
+{
+    const auto* native = dynamic_cast<const D3D11GraphicsBuffer*>(destination);
+    if (!m_context || !m_device || !m_sceneDepth || !native || !native->GetUnorderedAccessView() ||
+        !width || !height)
+        return;
+    ID3D11RenderTargetView* targets[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT]{};
+    ID3D11DepthStencilView* depthTarget = nullptr;
+    m_context->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, targets, &depthTarget);
+    UINT targetCount = 0;
+    while (targetCount < D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT && targets[targetCount]) ++targetCount;
+    const auto release = [&] {
+        for (UINT index = 0; index < targetCount; ++index) targets[index]->Release();
+        if (depthTarget) depthTarget->Release();
+    };
+    Microsoft::WRL::ComPtr<ID3D11Resource> resource;
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
+    D3D11_TEXTURE2D_DESC desc{};
+    if (targetCount) targets[0]->GetResource(&resource);
+    if (!resource || FAILED(resource.As(&texture)))
+    { release(); return; }
+    texture->GetDesc(&desc);
+    if (desc.Format != DXGI_FORMAT_R16G16B16A16_FLOAT || !(desc.BindFlags & D3D11_BIND_SHADER_RESOURCE))
+    { release(); return; }
+    width = std::min(width, desc.Width);
+    height = std::min(height, desc.Height);
+    const uint32_t pitch = Engine::Graphics::SceneColorRowPitch(width);
+    if (destination->GetSize() < uint64_t(pitch) * height * 8u)
+    { release(); return; }
+    auto& state = *m_sceneDepth;
+    const bool multisampled = desc.SampleDesc.Count > 1u;
+    if (state.colorSource.Get() != resource.Get())
+    {
+        state.colorView.Reset();
+        state.colorSource = resource;
+        D3D11_SHADER_RESOURCE_VIEW_DESC view{};
+        view.Format = desc.Format;
+        view.ViewDimension = multisampled ? D3D11_SRV_DIMENSION_TEXTURE2DMS : D3D11_SRV_DIMENSION_TEXTURE2D;
+        view.Texture2D.MipLevels = 1;
+        m_device->CreateShaderResourceView(resource.Get(), &view, &state.colorView);
+    }
+    auto& shader = multisampled ? state.colorCopyMulti : state.colorCopySingle;
+    if (!shader)
+    {
+        const std::string source = std::string(multisampled
+            ? "Texture2DMS<float4> sceneColor : register(t0);\n"
+              "#define LOAD_COLOR(p) sceneColor.Load(p, 0)\n"
+            : "Texture2D<float4> sceneColor : register(t0);\n"
+              "#define LOAD_COLOR(p) sceneColor.Load(int3(p, 0))\n") +
+            "RWStructuredBuffer<uint> colorOutput : register(u0);\n"
+            "cbuffer CopyConstants : register(b0) { uint4 extent; };\n"
+            "[numthreads(8, 8, 1)] void main(uint3 id : SV_DispatchThreadID)\n"
+            "{\n"
+            "    if (id.x >= extent.x || id.y >= extent.y) return;\n"
+            "    const float4 c = LOAD_COLOR(int2(id.xy));\n"
+            "    const uint index = (id.y * extent.z + id.x) * 2u;\n"
+            "    colorOutput[index] = f32tof16(c.r) | (f32tof16(c.g) << 16);\n"
+            "    colorOutput[index + 1u] = f32tof16(c.b) | (f32tof16(c.a) << 16);\n"
+            "}\n";
+        Microsoft::WRL::ComPtr<ID3DBlob> blob, errors;
+        if (SUCCEEDED(D3DCompile(source.data(), source.size(), "SceneColorCopy", nullptr, nullptr,
+                "main", "cs_5_0", D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &blob, &errors)))
+            m_device->CreateComputeShader(blob->GetBufferPointer(), blob->GetBufferSize(),
+                nullptr, &shader);
+    }
+    if (!shader || !state.colorView)
+    { release(); return; }
+    // The colour cannot be read while bound for output: detach the targets
+    // (keeping the depth) and restore them afterwards.
+    m_context->OMSetRenderTargets(0, nullptr, depthTarget);
+    const uint32_t extent[4] = { width, height, pitch, 0 };
+    SetComputeConstants(extent, sizeof(extent));
+    m_context->CSSetShader(shader.Get(), nullptr, 0);
+    ID3D11ShaderResourceView* view = state.colorView.Get();
+    m_context->CSSetShaderResources(0, 1, &view);
+    ID3D11UnorderedAccessView* output = native->GetUnorderedAccessView();
+    m_context->CSSetUnorderedAccessViews(0, 1, &output, nullptr);
+    m_context->Dispatch((width + 7u) / 8u, (height + 7u) / 8u, 1);
+    ID3D11ShaderResourceView* nullView = nullptr;
+    ID3D11UnorderedAccessView* nullOutput = nullptr;
+    m_context->CSSetShaderResources(0, 1, &nullView);
+    m_context->CSSetUnorderedAccessViews(0, 1, &nullOutput, nullptr);
+    m_context->CSSetShader(nullptr, nullptr, 0);
+    m_context->OMSetRenderTargets(targetCount, targets, depthTarget);
+    release();
 }
 
 void D3D11GraphicsContext::StorageBarrier(const Engine::Graphics::IGraphicsBuffer*)

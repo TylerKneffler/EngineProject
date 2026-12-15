@@ -1,6 +1,6 @@
-#include "AbrImporter.h"
-#include "BrushPreset.h"
-#include "PngPaintWriter.h"
+#include "Editor/Core/Paint/AbrImporter.h"
+#include "Editor/Core/Paint/BrushPreset.h"
+#include "Editor/Core/Paint/PngPaintWriter.h"
 #include <algorithm>
 #include <fstream>
 #include <iterator>

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "ParticleState.h"
+#include "Core/Components/Particles/ParticleState.h"
 #include <cstddef>
 #include <cstdint>
 #include <limits>

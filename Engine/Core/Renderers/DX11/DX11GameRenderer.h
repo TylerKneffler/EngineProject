@@ -1,7 +1,7 @@
 #pragma once
-#include "../IGameRenderer.h"
-#include "DX11GraphicsProvider.h"
-#include "DX11PostProcess.h"
+#include "Core/Renderers/IGameRenderer.h"
+#include "Core/Renderers/DX11/DX11GraphicsProvider.h"
+#include "Core/Renderers/DX11/DX11PostProcess.h"
 #include <wrl/client.h>
 #include <d3d11.h>
 #include <dxgi.h>

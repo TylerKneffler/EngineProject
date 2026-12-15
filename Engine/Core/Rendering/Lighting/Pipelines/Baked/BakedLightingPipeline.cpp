@@ -1,4 +1,4 @@
-#include "BakedLightingPipeline.h"
+#include "Core/Rendering/Lighting/Pipelines/Baked/BakedLightingPipeline.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Components/Lighting/Light.h"
 #include "Core/Components/Lighting/LightProbe.h"

@@ -1,4 +1,4 @@
-#include "PrimitiveObjectFactory.h"
+#include "Editor/Core/PrimitiveObjectFactory.h"
 
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Mesh/Mesh.h"

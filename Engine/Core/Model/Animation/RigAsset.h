@@ -6,7 +6,7 @@
 #include <optional>
 #include <string>
 #include <vector>
-#include "AnimationClipAsset.h"
+#include "Core/Model/Animation/AnimationClipAsset.h"
 
 namespace Engine::Scene { class Scene; }
 namespace Engine::Components { class Skeleton; }

@@ -1,7 +1,7 @@
 #pragma once
 #include "pch.h"
 #include "Core/ProjectLoader.h"
-#include "Engine/Editor/CodeEditorLink.h"
+#include "Editor/CodeEditorLink.h"
 #include <atomic>
 #include <cstdint>
 #include <functional>

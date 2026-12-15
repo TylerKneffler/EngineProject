@@ -2,7 +2,7 @@
 #include <memory>
 #include <vector>
 #include <cstdint>
-#include "IShader.h"
+#include "Core/Graphics/IShader.h"
 
 namespace Engine::Graphics
 {

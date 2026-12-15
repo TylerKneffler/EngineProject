@@ -105,6 +105,11 @@ void SceneRendererPipelines::BuildSkyboxPipeline(SceneRenderer& renderer)
         if (auto occlusion = shaderCompiler->CompileFromFile(occlusionPath.c_str(), "CSMain",
                 Engine::Graphics::IShaderCompiler::CompileProfile::CS_5_0))
             renderer.m_ambientOcclusionPipeline = pipelineFactory->CreateComputePipeline(occlusion.get());
+        // Screen-space reflections' colour plane, written after the AO.
+        const std::string reflectionPath = EngineShaderPath("ReflectionColor.hlsl");
+        if (auto reflection = shaderCompiler->CompileFromFile(reflectionPath.c_str(), "CSMain",
+                Engine::Graphics::IShaderCompiler::CompileProfile::CS_5_0))
+            renderer.m_reflectionColorPipeline = pipelineFactory->CreateComputePipeline(reflection.get());
         const std::string pyramidPath = EngineShaderPath("DepthPyramid.hlsl");
         if (auto pyramid = shaderCompiler->CompileFromFile(pyramidPath.c_str(), "CSMain",
                 Engine::Graphics::IShaderCompiler::CompileProfile::CS_5_0))

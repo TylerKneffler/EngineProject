@@ -1,8 +1,8 @@
 #include "pch.h"
 #if defined(ENGINE_VULKAN_ENABLED)
-#include "VulkanEditorRenderer.h"
-#include "VulkanView.h"
-#include "VulkanGraphicsTexture.h"
+#include "Core/Renderers/Vulkan/VulkanEditorRenderer.h"
+#include "Core/Renderers/Vulkan/VulkanView.h"
+#include "Core/Renderers/Vulkan/VulkanGraphicsTexture.h"
 
 
 namespace Engine::Renderers

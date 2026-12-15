@@ -1,10 +1,10 @@
 #pragma once
 #include "Core/Graphics/IGraphicsProvider.h"
-#include "DX12ShaderCompiler.h"
-#include "DX12GraphicsBuffer.h"
-#include "DX12PipelineStateBuilder.h"
-#include "DX12GraphicsContext.h"
-#include "DX12GraphicsTexture.h"
+#include "Core/Renderers/DX12/DX12ShaderCompiler.h"
+#include "Core/Renderers/DX12/DX12GraphicsBuffer.h"
+#include "Core/Renderers/DX12/DX12PipelineStateBuilder.h"
+#include "Core/Renderers/DX12/DX12GraphicsContext.h"
+#include "Core/Renderers/DX12/DX12GraphicsTexture.h"
 #include <memory>
 #include <d3d12.h>
 

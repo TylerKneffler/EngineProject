@@ -1,6 +1,22 @@
 ﻿# Todo
 
-Open work only, as checkboxes. Finished items go to todo_history.md; notes, research and plans are in engine_notes.md and the research files. Terrain, landscape, grass/foliage and city work is tracked on the terrain branch.
+Open work only, as checkboxes. Finished items go to todo_history.md; notes, research and plans are in engine_notes.md and the research files. Project work (LandscapeCity, NonEuclidean, MMD) is tracked in each project repository's own `.md/todo.md`.
+
+## Screen-space ray tracing and camera effects (started 2026-12-14, engine_notes.md)
+
+- [ ] Screen-space reflections, continue (first version in, engine_notes.md). Done 2026-12-14: hit
+  confidence fade (behind-surface tolerance plus depth-edge factor) against banding below an object's base,
+  roughness cone blur (5 taps), rough fade from 0.8 x max roughness. Open: check DX11/DX12 on screen;
+  measure the 1080p cost on road_test with the GPU idle (the 2026-12-14 runs, +1.5 to +2.7 ms on RTX 4090,
+  ran beside a game and do not count); glass; temporal accumulation of the jittered trace.
+- [ ] DX12 depth of field costs 2.5 ms against Vulkan's 0.45 ms on grass_test 1080p (RTX A2000 Laptop).
+  Suspected cause: depth went to SRV and back per pass; Compose now transitions it once for TAA, DOF and
+  motion blur (2026-12-14). Measure DX12 against Vulkan to confirm.
+- [ ] Motion blur from the camera's shutter speed: implemented 2026-12-14 on all three backends (camera
+  Motion Blur / Strength, project MotionBlur / MotionBlurSamples, reprojection prevVP x inverse(VP)).
+  Not captured yet: check on grass_test while turning (--look-yaw), and on DX11/DX12.
+- [ ] Depth of field auto focus easing (Focus Speed, 1x1 ping-pong focus target) and bokeh shape (Aperture
+  Blades, Blade Rotation): implemented 2026-12-14 on all three backends, not captured yet.
 
 ## Performance: the frame as a pipeline (full CPU and GPU use)
 

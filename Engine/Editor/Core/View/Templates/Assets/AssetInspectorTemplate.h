@@ -3,7 +3,7 @@
 #include <functional>
 #include <memory>
 #include <string>
-#include "AssetPreviewCache.h"
+#include "Editor/Core/View/Templates/Assets/AssetPreviewCache.h"
 #include "Core/Model/Animation/AnimationClipAsset.h"
 #include <optional>
 

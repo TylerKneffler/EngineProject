@@ -1,8 +1,8 @@
 #pragma once
 #if defined(ENGINE_VULKAN_ENABLED)
 #include "Core/Graphics/IGraphicsContext.h"
-#include "VulkanCommon.h"
-#include "VulkanGraphicsTexture.h"
+#include "Core/Renderers/Vulkan/VulkanCommon.h"
+#include "Core/Renderers/Vulkan/VulkanGraphicsTexture.h"
 #include <atomic>
 #include <memory>
 
@@ -43,6 +43,9 @@ public:
     void EndComputePass() override;
     bool SupportsSceneDepthCopy() const override;
     void CopySceneDepth(Engine::Graphics::IGraphicsBuffer* destination,
+        uint32_t width, uint32_t height) override;
+    bool SupportsSceneColorCopy() const override;
+    void CopySceneColor(Engine::Graphics::IGraphicsBuffer* destination,
         uint32_t width, uint32_t height) override;
     bool SupportsIndirectDraws() const override { return true; }
     bool DrawInstancesIndirect(const Engine::Graphics::IGraphicsBuffer*, uint64_t, bool) override;
@@ -127,6 +130,8 @@ public:
     // The host's scene pass registers its depth image (VulkanPostProcess).
     void SetSceneDepthCopySupported(bool supported) { m_sceneDepthCopySupported = supported; }
     bool SupportsSceneDepthCopy() const override { return m_sceneDepthCopySupported; }
+    // The same scene pass registers its colour image.
+    bool SupportsSceneColorCopy() const override { return m_sceneDepthCopySupported; }
     // Set by hosts whose post-process resolves TAA (VulkanGameRenderer).
     void SetTemporalAntiAliasingSupported(bool supported) { m_temporalAntiAliasingSupported = supported; }
     bool SupportsTemporalAntiAliasing() const override { return m_temporalAntiAliasingSupported; }
