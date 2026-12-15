@@ -1,5 +1,6 @@
 build/
 editor-startup.log
+.assetlocations.json
 imgui.ini
 .vs/
 .vscode/settings.json

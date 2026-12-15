@@ -1,4 +1,7 @@
-# Project split: engine repository plus one repository per project (started 2026-12-14)
+# Project split: engine repository plus one repository per project (2026-12-14, complete)
+
+Complete (user, 2026-12-14): all three project editors build and open from the new layout. Leftovers are in
+`todo.md`, "Project split leftovers".
 
 The theme branches (`terrain`, `non-euclidean`, `mmd`, and `main` holding all of them) are replaced by
 separate project repositories built on the engine. Decisions (user, 2026-12-14):
@@ -66,7 +69,7 @@ shape. Candidates are listed per project below as they come up.
 - [x] A1. Normalize engine includes to root-relative; configure check for sibling includes. Build.
 - [x] A2. Project `Engine/` overlay in CMake: add/replace sources, include order, merged shaders,
       `overrides.json` staleness warnings, configure summary.
-- [ ] A3. Engine content: `base` plus the generic work main gained after the 2026-12-09 sync (lighting,
+- [x] A3. Engine content: `base` plus the generic work main gained after the 2026-12-09 sync (lighting,
       core fixes, editor performance, controller, glass; changes identical in every theme branch).
 - [x] A4. MMD importers out of the engine: an importer registration hook so the MMD project only adds
       files.
@@ -143,10 +146,3 @@ hooks run through physics, scene, renderer and shaders. That is the largest main
 Submodule contents (2026-12-14): configuring a project hides every engine file it does not use from its
 submodule (`cmake/TrimSubmodule.cmake`, list in `cmake/submodule-files.txt`). The capture tool moved from
 `.local/tests` to `tools/GameBackendCapture/`. The project checkouts now sit beside this repository.
-
-## Open points
-
-- LFS: LandscapeCity's 8.6 GB of LFS objects are pushed again into a new repository; GitHub counts LFS
-  storage per repository, so the account holds them twice until the old branches' objects are gone.
-- The lighting work (SSR, motion blur, focus, bokeh) is in the engine (65b1f546e); its captures are still
-  to run. A3 stays open only for glass (Material, ObjectSurface), which is still in LandscapeCity's overlay.

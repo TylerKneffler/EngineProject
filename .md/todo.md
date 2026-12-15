@@ -334,3 +334,9 @@ filtering, vsync), vsync in all three game renderers, anisotropic filtering from
 - [ ] **Check by hand in the editor:** Preferences > Rendering > Graphics Profile (pick each, edit a slider
   -> Custom, Custom from Low, save and reopen the project); the scene inspector's "replaces this preset" note;
   vsync in the standalone game on each backend (frame rate holds at the refresh rate).
+
+## Project split leftovers (2026-12-14, project_split.md)
+
+- [ ] Glass (Material, ObjectSurface) is still in LandscapeCity's overlay; move it into the engine.
+- [ ] GitHub stores LandscapeCity's 8.6 GB of LFS objects twice, in its own repository and in the engine's
+  history. Freeing the engine's copy means removing the old branches and archive tags (user decision).
