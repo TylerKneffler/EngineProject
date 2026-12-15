@@ -21,6 +21,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 
 ENGINE_REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 ENGINE_ROOT = os.path.join(ENGINE_REPO, "Engine")
@@ -131,16 +132,24 @@ def command_diff(overlay, manifest, paths):
 def command_merge(overlay, manifest, paths):
     conflicts = 0
     for rel in map(normalize, paths):
+        target = os.path.join(overlay, rel)
+        with open(target, "rb") as file:
+            project = file.read()
+        with open(os.path.join(ENGINE_ROOT, rel), "rb") as file:
+            current = file.read()
         base = git("show", f"{recorded_commit(manifest, rel)}:Engine/{rel}")
-        base_path = os.path.join(overlay, rel + ".engine-base")
-        with open(base_path, "wb") as file:
-            file.write(base)
-        try:
+        # git stores LF, a Windows checkout has CRLF: merge all three as LF, or every line conflicts.
+        with tempfile.TemporaryDirectory() as folder:
+            names = [os.path.join(folder, name) for name in ("project", "base", "engine")]
+            for name, content in zip(names, (project, base, current)):
+                with open(name, "wb") as file:
+                    file.write(content.replace(b"\r\n", b"\n"))
             result = subprocess.run(["git", "merge-file", "-L", "project", "-L", "engine (old)", "-L",
-                                     "engine (new)", os.path.join(overlay, rel), base_path,
-                                     os.path.join(ENGINE_ROOT, rel)], check=False)
-        finally:
-            os.remove(base_path)
+                                     "engine (new)", *names], check=False)
+            with open(names[0], "rb") as file:
+                merged = file.read()
+        with open(target, "wb") as file:
+            file.write(merged.replace(b"\n", b"\r\n") if b"\r\n" in project else merged)
         if result.returncode == 0:
             manifest.record(rel)
             print(f"merged     {rel}")
