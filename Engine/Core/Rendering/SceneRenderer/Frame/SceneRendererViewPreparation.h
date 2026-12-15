@@ -24,18 +24,6 @@ public:
         uint32_t solidOcclusionCulled = 0u;
     };
 
-    static bool ResolveCameraUsesSourceWarpChart(
-        const SceneRenderer& renderer,
-        const Engine::Components::Camera* camera,
-        const glm::mat4& authoredCameraWorld,
-        bool cameraInsideInteriorOnlyWarp,
-        bool cameraOverride,
-        bool editorMode2D,
-        const glm::mat4& proj,
-        const glm::mat4& view,
-        const std::vector<Engine::Components::SpatialManipulator*>& spatialManipulators,
-        bool sceneCameraWarpLookThrough);
-
     static void PrepareVisibleItems(
         const SceneRenderer& renderer,
         const std::vector<SceneRenderer::FrameRenderItem>& frameRenderItems,
@@ -44,15 +32,10 @@ public:
         const glm::vec3& cameraPosition,
         bool shadowOnly,
         bool includeEditorVisuals,
-        bool hasPortalViews,
-        bool editorMode2D,
-        bool cameraUsesSourceWarpChart,
         const std::function<bool(const SceneRenderer::FrameRenderItem&)>& hiddenByTerrain,
         const std::function<bool(const SceneRenderer::FrameRenderItem&)>& hiddenBySolid,
         const std::function<bool(const SceneRenderer::FrameRenderItem&, const glm::mat4&)>& outsideViewFrustum,
         const std::function<float(const SceneRenderer::FrameRenderItem&, const glm::mat4&)>& nearestLightingDistanceSquared,
-        const std::function<bool(const SceneRenderer::FrameRenderItem&)>& useSourceChartMesh,
-        const std::function<glm::mat4(const SceneRenderer::FrameRenderItem&)>& sourceChartWorld,
         std::vector<SceneRenderer::ViewRenderItem>& renderObjects,
         std::vector<uint8_t>* terrainRejected = nullptr,
         std::vector<uint8_t>* solidRejected = nullptr,
@@ -66,15 +49,11 @@ public:
         const glm::vec3& cameraPosition,
         bool shadowOnly,
         bool includeEditorVisuals,
-        bool hasPortalViews,
         bool editorMode2D,
-        bool cameraUsesSourceWarpChart,
         const std::function<bool(const SceneRenderer::FrameRenderItem&)>& hiddenByTerrain,
         const std::function<bool(const SceneRenderer::FrameRenderItem&)>& hiddenBySolid,
         const std::function<bool(const SceneRenderer::FrameRenderItem&, const glm::mat4&)>& outsideViewFrustum,
-        const std::function<float(const SceneRenderer::FrameRenderItem&, const glm::mat4&)>& nearestLightingDistanceSquared,
-        const std::function<bool(const SceneRenderer::FrameRenderItem&)>& useSourceChartMesh,
-        const std::function<glm::mat4(const SceneRenderer::FrameRenderItem&)>& sourceChartWorld);
+        const std::function<float(const SceneRenderer::FrameRenderItem&, const glm::mat4&)>& nearestLightingDistanceSquared);
 
     static float ComputeNearestLightingDistanceSquared(
         const SceneRenderer::FrameRenderItem& item,
@@ -92,8 +71,6 @@ public:
 
     static uint64_t BuildOcclusionSignature(
         const std::vector<SceneRenderer::ViewRenderItem>& renderObjects,
-        const glm::mat4& viewProjection,
-        const std::function<bool(const SceneRenderer::FrameRenderItem&)>& useSourceChartMesh,
-        const std::function<glm::mat4(const SceneRenderer::FrameRenderItem&)>& sourceChartWorld);
+        const glm::mat4& viewProjection);
 };
 }

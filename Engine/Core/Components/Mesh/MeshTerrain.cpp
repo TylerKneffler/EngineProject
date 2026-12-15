@@ -1,4 +1,4 @@
-#include "Mesh.h"
+#include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Terrain/Data/TerrainSurfaceWinding.h"
 #include "Core/Rendering/Instancing/SharedMeshBuffers.h"
 #include "Core/Threading/JobScheduler.h"

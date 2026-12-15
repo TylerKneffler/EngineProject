@@ -1,5 +1,5 @@
 #include "pch.h"
-#include "Engine/Editor/Runtime/EditorPreviews.h"
+#include "Editor/Runtime/EditorPreviews.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Scene/Object.h"
 #include "Core/Components/Animation/AnimationManager.h"

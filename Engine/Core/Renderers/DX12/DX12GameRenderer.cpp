@@ -1,15 +1,15 @@
 #include "Core/Graphics/DepthConvention.h"
-#include "DX12GameRenderer.h"
+#include "Core/Renderers/DX12/DX12GameRenderer.h"
 #include "Core/Rendering/RenderingEffects.h"
 #include "Core/Renderers/GraphicsDeviceName.h"
-#include "DX12QueueMutex.h"
-#include "DX12DredDiagnostics.h"
+#include "Core/Renderers/DX12/DX12QueueMutex.h"
+#include "Core/Renderers/DX12/DX12DredDiagnostics.h"
 #include <chrono>
 #include <cstdio>
 #include <d3d12sdklayers.h>
 #include <algorithm>
 #include <cmath>
-#include "DX12GraphicsContext.h"
+#include "Core/Renderers/DX12/DX12GraphicsContext.h"
 #include "Core/Graphics/GraphicsCommandPacket.h"
 
 
@@ -353,7 +353,7 @@ void DX12GameRenderer::BeginFrame()
     //   &rtv         — pointer to CPU descriptor handle(s).
     //   FALSE        — handles are NOT contiguous in the heap
     //                  (we pass individual handles, not a range).
-    //   &dsv         — depth-stencil view used for scene depth and portal masks.
+    //   &dsv         — depth-stencil view used for scene depth and stencil masks.
     m_commandList->RSSetViewports(1, &m_viewport);
     m_commandList->RSSetScissorRects(1, &m_scissorRect);
 

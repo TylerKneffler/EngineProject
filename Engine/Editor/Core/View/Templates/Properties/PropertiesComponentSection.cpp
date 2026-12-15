@@ -1,6 +1,6 @@
-#include "Engine/Editor/Core/View/Views/PropertiesView.h"
-#include "Engine/Editor/Core/View/Templates/Properties/PropertiesViewTemplateHelpers.h"
-#include "Engine/Editor/UI/IEditorUi.h"
+#include "Editor/Core/View/Views/PropertiesView.h"
+#include "Editor/Core/View/Templates/Properties/PropertiesViewTemplateHelpers.h"
+#include "Editor/UI/IEditorUi.h"
 #include "Core/Component.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Serialization/SceneSerializer.h"
@@ -20,7 +20,7 @@ size_t ComponentCategory(const std::string& type,
     if (type == "Mesh" || type == "Terrain" || type == "TerrainManager" || type == "Material" ||
         type == "MaterialPropertyMorph" || type == "Camera" ||
         type == "Light" || type == "LightProbe" || type == "LightProbeGroup" ||
-        type == "Sprite" || type == "ParticleEmitter" || type == "Decal" ||
+        type == "Sprite" || type == "ParticleEmitter" ||
         type == "BakedLightingData") return 0;
     if (type == "RigidBody" || type == "PrimitiveObjectCollider" ||
         type == "MeshObjectCollider" || type == "Cloth" ||
@@ -39,7 +39,7 @@ size_t ComponentCategory(const std::string& type,
     if (type == "Canvas" || type == "UIButton" || type == "UIImage" ||
         type == "UIObject" || type == "UIText" || type == "UILineGraph") return 3;
     if (type == "AudioSource") return 4;
-    if (type == "SpatialManipulator" || type == "SplinePath" ||
+    if (type == "SplinePath" ||
         type == "SplineFollower" || type == "SplineGeometry") return 5;
     return 7;
 }

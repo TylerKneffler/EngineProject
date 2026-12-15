@@ -129,21 +129,6 @@ its trails (`tools/add_landscape_viewpoints.py`): `ForestTrailWalk` (forest,
 forest edge, meadow, forest) and `MeadowTrailWalk` (open meadow, sun behind),
 400 m each; `--route-speed 23` matches the W drive's pace.
 
-`--path-camera <object>` flies the run with that object's `PathCamera` (it takes the view on Play; every
-other `PathCamera` stays off) instead of the scene's own choice. PathCameras move by elapsed time, so the
-poses depend on the frame rate; `PathCameraPoint` components on the path's points vary the speed, look-ahead
-and ground riding along it.
-
-`--tour` flies the scene's benchmark tour instead: every `PathCamera` with a `tourOrder` above 0 (inspector:
-"Benchmark tour stop") is a stop, flown in that order for its `tourFrames` measured frames (`--frames` is
-replaced by their sum). At each stop the run waits for residency again with the camera held at its path's
-start, and warmup is not repeated; frame records carry `tour_stop` and a `{"type":"tour_stop"}` record names
-each stop as it begins. manhattan_apocalypse's tour (`tools/apocalypse_bench_tour.py`, on foot at 1.2-5.5 m/s):
-the Palisades cliff top across the Hudson (outside the city), Inwood along Inwood Hill Park (outskirts), up a
-Brownstone's stairs and collapsed slab (interior), Broadway through Times Square (main street) and a damaged
-midrise by Broadway and W 43 St (interior). Its own path camera, `Path camera Midtown loop`, still flies runs
-without `--tour`.
-
 DX12 and Vulkan Debug captures have been exercised with rendered geometry and
 synthetic first-person input on the NVIDIA RTX A2000 Laptop GPU. Physical input
 and focus handling still require an interactive desktop check.

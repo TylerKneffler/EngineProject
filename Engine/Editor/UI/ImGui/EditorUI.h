@@ -1,9 +1,9 @@
 #pragma once
 
-#include "Engine/Editor/UI/ImGui/Layout/ImGuiDockspace.h"
-#include "Engine/Editor/UI/ImGui/Menus/ImGuiMainMenu.h"
-#include "Engine/Editor/UI/ImGui/Panels/ImGuiPanelHost.h"
-#include "Engine/Editor/UI/ImGui/Popups/SceneLoadWarningPopup.h"
+#include "Editor/UI/ImGui/Layout/ImGuiDockspace.h"
+#include "Editor/UI/ImGui/Menus/ImGuiMainMenu.h"
+#include "Editor/UI/ImGui/Panels/ImGuiPanelHost.h"
+#include "Editor/UI/ImGui/Popups/SceneLoadWarningPopup.h"
 
 namespace Engine::Editor
 {

@@ -1,6 +1,0 @@
-<?xml version='1.0' encoding='utf-8'?>
-<BrushPreset version="2" name="Lush valley floor (paint)" tip="" shape="0" falloff="2" size="40" hardness="0.3" strength="0.3" opacity="1" flow="1" spacing="0.15" rotation="0" scatter="0" pressureSize="0.5" pressureStrength="0.5">
-  <Terrain tool="paint" target="lushness">
-    <Rules maxHeight="60" heightFade="20" minSlope="0" maxSlope="15" slopeFade="5" onLayers="Assets/Materials/Terrain/PBR/grass.material;Assets/Materials/Terrain/PBR/forest_soil.material" avoidLayers="" layerThreshold="0.5" />
-  </Terrain>
-</BrushPreset>

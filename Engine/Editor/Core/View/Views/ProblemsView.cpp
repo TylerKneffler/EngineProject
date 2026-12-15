@@ -1,5 +1,5 @@
-#include "ProblemsView.h"
-#include "Engine/Editor/UI/IEditorUi.h"
+#include "Editor/Core/View/Views/ProblemsView.h"
+#include "Editor/UI/IEditorUi.h"
 
 namespace Engine::Editor
 {

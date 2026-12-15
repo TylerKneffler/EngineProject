@@ -2,11 +2,11 @@
 #include "Core/Rendering/RenderSystem.h"
 #include "Core/Rendering/SceneRenderer.h"
 #include "Core/Rendering/Lod/DetailBudget.h"
-#include "PropertiesView.h"
-#include "Engine/Editor/UI/IEditorUi.h"
+#include "Editor/Core/View/Views/PropertiesView.h"
+#include "Editor/UI/IEditorUi.h"
 #include "Core/Components/Materials/Texture.h"
-#include "Engine/Editor/UI/EditorComponentIcons.h"
-#include "Engine/Editor/UI/EditorIcons.h"
+#include "Editor/UI/EditorComponentIcons.h"
+#include "Editor/UI/EditorIcons.h"
 #include "Core/Components/Physics/RigidBody.h"
 #include "Core/Components/Animation/AnimationManager.h"
 #include "Core/Component.h"
@@ -14,8 +14,8 @@
 #include "Core/Scene/Scene.h"
 #include "Core/Scene/StaticObjects.h"
 #include "Core/Serialization/SceneSerializer.h"
-#include "../Focus/WindowFocusHandler.h"
-#include "Engine/Editor/Core/View/Templates/Properties/PropertiesViewTemplateHelpers.h"
+#include "Editor/Core/View/Focus/WindowFocusHandler.h"
+#include "Editor/Core/View/Templates/Properties/PropertiesViewTemplateHelpers.h"
 #include <filesystem>
 #include <algorithm>
 #include <cstdio>
@@ -676,9 +676,6 @@ void PropertiesView::DrawPanel(IEditorUi& ui)
             if (ui.DragFloat("Door Spawn Budget (ms)", &m_scene->settings.doorSpawnBudgetMs, .1f, .1f, 50.f) && OnComponentsChanged)
                 OnComponentsChanged();
             ui.Tooltip("Main-thread time per frame for spawning assembled buildings' door objects (colliders and door state; the building draws the leaves, so a later door is not seen). Lower spreads them over more frames.");
-            if (ui.Checkbox("Shared Road Kits In Editor", &m_scene->settings.editorSharedRoadKits) && OnComponentsChanged)
-                OnComponentsChanged();
-            ui.Tooltip("Road kits (street furniture along roads) draw as shared parts in Edit mode too, as while playing: one object per distinct part instead of one per part per kit. Off: each kit keeps its own objects (clicking a lamp selects that kit's part); slow with thousands of kits.");
             if (ui.DragFloat("LOD Transition (s)", &m_scene->settings.lodTransitionSeconds, .01f, 0.f, 2.f) && OnComponentsChanged)
                 OnComponentsChanged();
             ui.Tooltip("Every detail transition's band is at least as wide as the camera covers in this time, so a fast camera still sees a dissolve (the band is in metres: a still camera holds it). Also how long the near/far cell handover takes.");
@@ -1082,64 +1079,6 @@ void PropertiesView::DrawPanel(IEditorUi& ui)
             if (sunChanged && OnComponentsChanged)
                 OnComponentsChanged();
 
-            ui.Separator();
-            ui.Label("Spatial Debug");
-            bool portalDebugChanged = false;
-            portalDebugChanged |= ui.Checkbox("Enable Spatial Debug Visuals",
-                &m_scene->settings.portalDebugVisuals);
-            if (m_scene->settings.portalDebugVisuals)
-                ui.Label("Portal/warp: yellow points, aperture edges, mappings, normals, and volume frames");
-            portalDebugChanged |= ui.Checkbox("Scene Camera Warp Look-Through",
-                &m_scene->settings.sceneCameraWarpLookThrough);
-            ui.Tooltip("Use game-style source-chart rendering when the Scene camera looks into a warp volume. Disable to inspect the authored bent space.");
-            portalDebugChanged |= ui.Checkbox("Spatial Wireframe Overlay",
-                &m_scene->settings.portalDebugWireframe);
-            portalDebugChanged |= ui.Checkbox("Tint Remote Portal View",
-                &m_scene->settings.portalDebugTintRemoteView);
-            portalDebugChanged |= ui.DragFloat("Spatial Overlay Alpha",
-                &m_scene->settings.portalDebugOverlayAlpha, 0.02f, 0.f, 1.f);
-            float portalRecursionDepth = static_cast<float>(
-                m_scene->settings.portalRecursionDepth);
-            if (ui.DragFloat("Portal Recursion Depth",
-                &portalRecursionDepth, 1.f, 1.f, 8.f))
-            {
-                m_scene->settings.portalRecursionDepth = static_cast<int>(
-                    std::round(portalRecursionDepth));
-                portalDebugChanged = true;
-            }
-            ui.Tooltip("Maximum total portal hops in one view path.");
-            float portalConnectionRepeatLimit = static_cast<float>(
-                m_scene->settings.portalConnectionRepeatLimit);
-            if (ui.DragFloat("Portal Link Repeat Limit",
-                &portalConnectionRepeatLimit, 1.f, 1.f, 8.f))
-            {
-                m_scene->settings.portalConnectionRepeatLimit =
-                    static_cast<int>(std::round(portalConnectionRepeatLimit));
-                portalDebugChanged = true;
-            }
-            ui.Tooltip("1 shows only the connected side; 2 shows the source once through its target. Increase with recursion depth to extend the loop.");
-            float portalViewBudget = static_cast<float>(
-                m_scene->settings.portalMaxViewsPerFrame);
-            if (ui.DragFloat("Portal View Budget",
-                &portalViewBudget, 1.f, 1.f, 64.f))
-            {
-                m_scene->settings.portalMaxViewsPerFrame = static_cast<int>(
-                    std::round(portalViewBudget));
-                portalDebugChanged = true;
-            }
-            if (portalDebugChanged)
-            {
-                m_scene->settings.portalDebugOverlayAlpha = std::clamp(
-                    m_scene->settings.portalDebugOverlayAlpha, 0.f, 1.f);
-                m_scene->settings.portalRecursionDepth = std::clamp(
-                    m_scene->settings.portalRecursionDepth, 1, 8);
-                m_scene->settings.portalConnectionRepeatLimit = std::clamp(
-                    m_scene->settings.portalConnectionRepeatLimit, 1, 8);
-                m_scene->settings.portalMaxViewsPerFrame = std::clamp(
-                    m_scene->settings.portalMaxViewsPerFrame, 1, 64);
-                if (OnComponentsChanged)
-                    OnComponentsChanged();
-            }
         }
         ui.EndTextWrap();
         ui.EndWindow();

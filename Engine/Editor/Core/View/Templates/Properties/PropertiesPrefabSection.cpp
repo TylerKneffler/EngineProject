@@ -1,5 +1,5 @@
-#include "Engine/Editor/Core/View/Views/PropertiesView.h"
-#include "Engine/Editor/UI/IEditorUi.h"
+#include "Editor/Core/View/Views/PropertiesView.h"
+#include "Editor/UI/IEditorUi.h"
 #include "Core/Prefab/PrefabAsset.h"
 #include "Core/Serialization/SceneSerializer.h"
 #include "Core/Scene/Scene.h"

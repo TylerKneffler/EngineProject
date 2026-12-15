@@ -1,14 +1,14 @@
 #include "pch.h"
 #include "Core/Rendering/RenderSystem.h"
 #include "Core/Rendering/SceneRenderer.h"
-#include "Engine/Editor/State/EditorState.h"
-#include "Engine/Editor/Diagnostics/FrameActivity.h"
+#include "Editor/State/EditorState.h"
+#include "Editor/Diagnostics/FrameActivity.h"
 #include "Core/Rendering/RenderJobs.h"
-#include "Core/View/ViewFactory.h"
-#include "Core/View/IEditorPanel.h"
-#include "Core/View/View.h"
-#include "Core/View/Views/PreferencesView.h"
-#include "Core/View/Views/ConsoleView.h"
+#include "Editor/Core/View/ViewFactory.h"
+#include "Editor/Core/View/IEditorPanel.h"
+#include "Editor/Core/View/View.h"
+#include "Editor/Core/View/Views/PreferencesView.h"
+#include "Editor/Core/View/Views/ConsoleView.h"
 #include "Core/Window.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Serialization/SceneSerializer.h"
@@ -20,7 +20,7 @@
 #include "Core/Components/Transform.h"
 #include "Core/Threading/JobScheduler.h"
 
-#include "EditorStateSupport.h"
+#include "Editor/State/EditorStateSupport.h"
 
 namespace Engine::Editor
 {

@@ -1,4 +1,4 @@
-#include "FluidParticleSolver.h"
+#include "Core/Components/Particles/FluidParticleSolver.h"
 #include "Core/Threading/JobScheduler.h"
 #include <algorithm>
 #include <cmath>

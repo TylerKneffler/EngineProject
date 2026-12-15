@@ -1,8 +1,8 @@
-#include "Engine/Editor/Startup/EditorCommandLine.h"
+#include "Editor/Startup/EditorCommandLine.h"
 
-#include "Engine/Editor/Core/Importers/ModelImporter.h"
-#include "Engine/Editor/Core/Importers/MmdDanceAssetBinder.h"
-#include "Engine/Editor/ProjectLauncher.h"
+#include "Editor/Core/Importers/ModelImporter.h"
+#include "Editor/Core/Importers/ImportExtensions.h"
+#include "Editor/ProjectLauncher.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -37,58 +37,31 @@ namespace Engine::Editor
     {
         if (arguments_.size() < 4) return std::nullopt;
 
-        if (arguments_[1] == L"--bind-vmd")
+        // --bind-motion <prefab> <motion> (--bind-vmd kept for older scripts): bind a motion
+        // file through its registered format.
+        if (arguments_[1] == L"--bind-motion" || arguments_[1] == L"--bind-vmd")
         {
-            std::string error;
-            const bool bound = MmdDanceAssetBinder::BindFromPrefab(
-                std::filesystem::path(arguments_[2]).string(),
-                std::filesystem::path(arguments_[3]).string(), error);
-            LogImportResult(bound ? "VMD bound to imported prefab" :
-                "VMD binding failed: " + error);
+            const std::string motion = std::filesystem::path(arguments_[3]).string();
+            const auto* format = ImportExtensions::FindFormat(std::filesystem::path(motion).extension().string());
+            std::string error = "no registered motion format for " + motion;
+            const bool bound = format && format->bindToPrefab &&
+                format->bindToPrefab(std::filesystem::path(arguments_[2]).string(), motion, error, {});
+            LogImportResult(bound ? "Motion bound to imported prefab" :
+                "Motion binding failed: " + error);
             return bound ? 0 : 1;
         }
         if (arguments_[1] != L"--import-model" && arguments_[1] != L"--import-gltf")
             return std::nullopt;
 
-        PmxImportOptions options;
+        // Format options (e.g. --pmx-physics-high) go to the source format's parser.
+        const std::string source = std::filesystem::path(arguments_[2]).string();
+        const auto* format = ImportExtensions::FindFormat(std::filesystem::path(source).extension().string());
+        Engine::Model::AssetImportSettings settings =
+            format && format->defaultSettings ? format->defaultSettings() : Engine::Model::AssetImportSettings{};
         for (size_t index = 4; index < arguments_.size(); ++index)
-        {
-            const auto& argument = arguments_[index];
-            if (argument == L"--pmx-dynamic-physics" || argument == L"--pmx-physics-high")
-            {
-                options.dynamicPhysics = true;
-                options.physicsQuality = PmxPhysicsQuality::High;
-            }
-            else if (argument == L"--pmx-physics-medium")
-            {
-                options.dynamicPhysics = true;
-                options.physicsQuality = PmxPhysicsQuality::Medium;
-            }
-            else if (argument == L"--pmx-physics-low")
-            {
-                options.dynamicPhysics = true;
-                options.physicsQuality = PmxPhysicsQuality::Low;
-            }
-            else if (argument == L"--pmx-weight-fitted-colliders" ||
-                argument == L"--pmx-collider-hull")
-            {
-                options.weightFittedColliders = true;
-                options.colliderMode = PmxColliderMode::Hull;
-            }
-            else if (argument == L"--pmx-collider-primitive")
-            {
-                options.weightFittedColliders = false;
-                options.colliderMode = PmxColliderMode::Primitive;
-            }
-            else if (argument == L"--pmx-collider-none")
-            {
-                options.weightFittedColliders = false;
-                options.colliderMode = PmxColliderMode::None;
-            }
-        }
+            if (format && format->parseArgument) format->parseArgument(arguments_[index], settings);
         const Model::ModelImportResult result = ModelImporter::Import(
-            std::filesystem::path(arguments_[2]).string(),
-            std::filesystem::path(arguments_[3]).string(), 1.f, options);
+            source, std::filesystem::path(arguments_[3]).string(), settings);
         LogImportResult(result.success
             ? "Asset imported: " + (result.primaryAssetPath.empty()
                 ? result.prefabPath : result.primaryAssetPath)

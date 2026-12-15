@@ -3,8 +3,8 @@
 
 #include "Core/Scene/Scene.h"
 #include "Core/Scene/Object.h"
-#include "View/IEditorPanel.h"
-#include "Engine/Editor/UI/IEditorUi.h"
+#include "Editor/Core/View/IEditorPanel.h"
+#include "Editor/UI/IEditorUi.h"
 
 namespace Engine::Editor
 {
@@ -78,7 +78,7 @@ public:
 
 private:
     enum class PendingAddType { Empty, Primitive3D, Sprite, ParticleEmitter, LightProbe,
-        LightProbeGroup, Road };
+        LightProbeGroup };
     enum class PendingPrefabAction { None, Apply, ApplyAll, Revert, Unpack };
     void DrawObjectNode(IEditorUi& ui, Engine::Core::Object* obj, int depth,
         bool lastSibling, uint64_t ancestorGuideMask = 0);

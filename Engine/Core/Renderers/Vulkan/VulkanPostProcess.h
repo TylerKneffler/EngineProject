@@ -1,7 +1,7 @@
 #pragma once
 #if defined(ENGINE_VULKAN_ENABLED)
 
-#include "VulkanCommon.h"
+#include "Core/Renderers/Vulkan/VulkanCommon.h"
 #include "Core/Graphics/PostProcess.h"
 #include <array>
 

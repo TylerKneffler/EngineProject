@@ -12,7 +12,6 @@
 #include "Core/Components/Animation/SoftTissueSurface.h"
 #include "Core/Components/Physics/RigPhysicsBinding.h"
 #include "Core/Components/Physics/RigidBody.h"
-#include "Core/Components/Physics/SpatialManipulator.h"
 #include "Core/Renderers/UIRenderer.h"
 #include "Core/Input/NativeInputSnapshot.h"
 #include "Core/Threading/ComponentUpdateScheduler.h"
@@ -25,7 +24,6 @@
 #include <cstdlib>
 #include <stdexcept>
 #include <typeinfo>
-#include <unordered_set>
 #include <vector>
 
 namespace Engine::Runtime
@@ -198,9 +196,7 @@ void Game::Update(float deltaTime)
         Scene& scene;
         ~UpdatingGuard() { scene.EndUpdatePass(); }
     } updatingGuard{m_scene};
-    // While the world loads (Scene::UpdateWorldReadyGate) physics holds still: the ground's
-    // collision streams in meanwhile, and a falling body (the player's) went through it.
-    const double physicsDelta = m_scene.ScriptsHeld() ? 0.0 : m_clock.IsFixedStep()
+    const double physicsDelta = m_clock.IsFixedStep()
         ? m_clock.GetFixedStep() : static_cast<double>(m_deltaTime);
     Clock::time_point afterObjects{}, afterConstraints{}, afterPose{}, afterPhysics{};
     const auto componentUpdates = [&]
@@ -314,44 +310,10 @@ void Game::Update(float deltaTime)
     for (auto* morphs : m_scene.GetComponents<Engine::Components::RigMorphControls>())
         if (morphs->Owner->IsEnabledInHierarchy() && !morphs->Owner->GetComponent<Engine::Components::RigConstraints>())
             morphs->RefreshPoseOutputs();
-    // Bullet has now published current-frame poses and overlap pairs. Portal
-    // traversal deliberately runs here rather than in Component::Update so a
-    // crossing is evaluated against the motion that just occurred.
-    struct OrderedPortal
-    {
-        Engine::Components::SpatialManipulator* manipulator = nullptr;
-        Scene::ObjectPath path;
-    };
-    std::vector<OrderedPortal> portals;
-    for (auto* manipulator : m_scene.GetComponents<Engine::Components::SpatialManipulator>())
-        if (manipulator->Owner->IsEnabledInHierarchy())
-        {
-            Scene::ObjectPath path;
-            m_scene.TryGetObjectPath(manipulator->Owner, path);
-            portals.push_back({manipulator, std::move(path)});
-        }
-    std::sort(portals.begin(), portals.end(),
-        [](const OrderedPortal& first, const OrderedPortal& second)
-        {
-            if (first.manipulator->portalTraversalPriority !=
-                second.manipulator->portalTraversalPriority)
-            {
-                return first.manipulator->portalTraversalPriority >
-                    second.manipulator->portalTraversalPriority;
-            }
-            return first.path < second.path;
-        });
-    std::unordered_set<const Engine::Components::RigidBody*> claimedBodies;
-    for (const OrderedPortal& portal : portals)
-        portal.manipulator->PostPhysicsUpdate(&claimedBodies);
-    // Contacts and final bone/portal poses are available only after physics.
+    // Contacts and final bone poses are available only after physics.
     for (auto* tissue : m_scene.GetComponents<Engine::Components::SoftTissueSurface>())
         if (tissue->Owner->IsEnabledInHierarchy())
-        {
-            for (const auto* body : claimedBodies)
-                if (body && tissue->IsBoundUnder(body->Owner)) { tissue->Reset(); break; }
             tissue->PostPhysicsUpdate(static_cast<float>(physicsDelta));
-        }
     if (const auto* input = Engine::Core::CurrentNativeInputSnapshot())
     {
         if (input->clientWidth && input->clientHeight)

@@ -28,18 +28,10 @@ enum class RigidBodyVector : uint8_t
 class Physics
 {
 public:
-    enum class RaycastHitKind : uint8_t
-    {
-        RigidBody,
-        PortalSplitPiece,
-        PortalApertureRim
-    };
     struct RaycastHit
     {
-        RaycastHitKind kind = RaycastHitKind::RigidBody;
         Engine::Core::Object* object = nullptr;
         Engine::Components::RigidBody* rigidBody = nullptr;
-        const void* instanceKey = nullptr;
         glm::vec3 point { 0.f };
         glm::vec3 normal { 0.f, 1.f, 0.f };
         float distance = 0.f;
@@ -70,29 +62,7 @@ public:
     uint32_t GetSolverIterations() const;
     uint32_t GetLastSubstepCount() const;
 
-    // Runtime-only portal collision instances. They represent the remote
-    // portion of a mesh while an object is split across a connection. The
-    // remote piece participates in contact and ray queries; its owning
-    // local rigid body is explicitly filtered out. Callers that traverse a
-    // portal ray map the ray through the connection before querying this
-    // target-space geometry.
-    void SetPortalMeshCollider(const void* instanceKey,
-        const Engine::Components::RigidBody& owner,
-        const std::vector<glm::vec3>& worldVertices);
-    void RemovePortalMeshCollider(const void* instanceKey);
-    size_t GetPortalMeshColliderCount(
-        const Engine::Components::RigidBody& owner) const;
-
-    // Static, solid aperture rim. It has no centre face: bodies may pass
-    // through the opening but collide with its polygon edges.
-    void SetPortalApertureCollider(const void* instanceKey,
-        const std::vector<glm::vec3>& worldPoints,
-        const glm::vec3& worldNormal, float edgeHalfWidth,
-        float edgeHalfDepth);
-    void RemovePortalApertureCollider(const void* instanceKey);
-
-    // Returns every adapter hit in ascending distance order. Portal-aware
-    // callers use this primitive for each straight chart segment.
+    // Returns every adapter hit in ascending distance order.
     std::vector<RaycastHit> RaycastAll(const glm::vec3& origin,
         const glm::vec3& direction, float maxDistance,
         uint32_t collisionMask = ~0u) const;
@@ -125,12 +95,6 @@ public:
     uint64_t GetRigidBodyGeneration(
         const Engine::Components::RigidBody& body) const;
     void NotifyRigidBodyTransformChanged(Engine::Components::RigidBody& body);
-    void SetPortalLocalMeshCollider(Engine::Components::RigidBody& body,
-        const void* key, const std::vector<glm::vec3>& vertices);
-    void ClearPortalLocalMeshCollider(Engine::Components::RigidBody& body,
-        const void* key);
-    bool HasPortalLocalMeshCollider(
-        const Engine::Components::RigidBody& body) const;
     void DestroyRigidBody(Engine::Components::RigidBody& body);
     bool IsClothSimulating(const Engine::Components::Cloth& cloth) const;
     void ResetCloth(Engine::Components::Cloth& cloth);

@@ -1,7 +1,7 @@
-#include "ConsoleView.h"
-#include "PerformanceRecording.h"
-#include "Engine/Editor/UI/IEditorUi.h"
-#include "../Focus/WindowFocusHandler.h"
+#include "Editor/Core/View/Views/ConsoleView.h"
+#include "Editor/Core/View/Views/PerformanceRecording.h"
+#include "Editor/UI/IEditorUi.h"
+#include "Editor/Core/View/Focus/WindowFocusHandler.h"
 #include <algorithm>
 #include <cctype>
 

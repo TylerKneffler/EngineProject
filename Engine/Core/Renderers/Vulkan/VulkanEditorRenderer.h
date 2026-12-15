@@ -1,8 +1,8 @@
 #pragma once
 #if defined(ENGINE_VULKAN_ENABLED)
-#include "../IEditorRenderer.h"
-#include "VulkanRenderCore.h"
-#include "VulkanGraphicsProvider.h"
+#include "Core/Renderers/IEditorRenderer.h"
+#include "Core/Renderers/Vulkan/VulkanRenderCore.h"
+#include "Core/Renderers/Vulkan/VulkanGraphicsProvider.h"
 #include <vector>
 
 

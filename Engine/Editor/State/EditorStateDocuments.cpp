@@ -1,22 +1,22 @@
 #include "pch.h"
 #include "Core/Rendering/RenderSystem.h"
 #include "Core/Rendering/SceneRenderer.h"
-#include "Engine/Editor/State/EditorViewState.h"
+#include "Editor/State/EditorViewState.h"
 #include "Core/Inspection/ComponentInspector.h"
-#include "Engine/Editor/State/EditorState.h"
-#include "Engine/Editor/Diagnostics/FrameActivity.h"
+#include "Editor/State/EditorState.h"
+#include "Editor/Diagnostics/FrameActivity.h"
 #include "Core/Rendering/RenderJobs.h"
-#include "Core/View/ViewFactory.h"
-#include "Core/View/IEditorPanel.h"
-#include "Core/View/View.h"
-#include "Core/View/Views/ConsoleView.h"
-#include "Core/View/Views/PropertiesView.h"
-#include "Core/View/Views/HierarchyView.h"
-#include "Core/View/Views/SceneView.h"
-#include "Core/View/Views/GameView.h"
-#include "Core/View/Templates/EditModes/ViewportModeTemplate.h"
-#include "Core/View/Views/AssetDocumentView.h"
-#include "Core/View/Views/AssetsExplorerView.h"
+#include "Editor/Core/View/ViewFactory.h"
+#include "Editor/Core/View/IEditorPanel.h"
+#include "Editor/Core/View/View.h"
+#include "Editor/Core/View/Views/ConsoleView.h"
+#include "Editor/Core/View/Views/PropertiesView.h"
+#include "Editor/Core/View/Views/HierarchyView.h"
+#include "Editor/Core/View/Views/SceneView.h"
+#include "Editor/Core/View/Views/GameView.h"
+#include "Editor/Core/View/Templates/EditModes/ViewportModeTemplate.h"
+#include "Editor/Core/View/Views/AssetDocumentView.h"
+#include "Editor/Core/View/Views/AssetsExplorerView.h"
 #include "Core/Window.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Serialization/SceneSerializer.h"
@@ -34,11 +34,11 @@
 #include "Core/Components/Transform.h"
 #include "Core/Components/Sprite/Sprite.h"
 #include "Core/Components/Sprite/SpriteAnimationManager.h"
-#include "Core/Importers/ModelImporter.h"
+#include "Editor/Core/Importers/ModelImporter.h"
 #include "Core/Threading/JobScheduler.h"
-#include "Engine/Editor/Core/View/Templates/Assets/AssetPreviewCache.h"
+#include "Editor/Core/View/Templates/Assets/AssetPreviewCache.h"
 
-#include "EditorStateSupport.h"
+#include "Editor/State/EditorStateSupport.h"
 
 namespace Engine::Editor
 {
@@ -161,8 +161,7 @@ void EditorState::OpenPrefabStageWithDocument(const std::string& path,
     {
         if (!ui.BeginViewportHeader("##PrefabEditMode", 230.f)) return false;
         int mode = m_prefabSkeletonEdit.enabled ? 2
-            : m_prefabMeshEdit.enabled ? 1
-            : m_prefabSceneView->GetEditMode() == SceneEditMode::Terrain ? 3 : 0;
+            : m_prefabMeshEdit.enabled ? 1 : 0;
         const ViewportModeControl controls = DrawViewportModeControl(ui, mode);
         if (controls.changed)
         {
@@ -173,8 +172,6 @@ void EditorState::OpenPrefabStageWithDocument(const std::string& path,
             if (mode == 2)
                 SetSkeletonEditMode(m_prefabScene.get(), m_prefabSkeletonEdit,
                     m_prefabMeshEdit, true);
-            if (mode == 3)
-                m_prefabSceneView->SetEditMode(SceneEditMode::Terrain);
         }
         if (m_prefabMeshEdit.enabled)
             SyncMeshEditSelection(m_prefabScene.get(), m_prefabMeshEdit);
@@ -795,8 +792,7 @@ void EditorState::ProcessPendingSceneAssetDocumentOpens()
                     return false;
                 }
                 int mode = raw->skeletonEdit.enabled ? 2
-                    : raw->meshEdit.enabled ? 1
-                    : raw->view->GetEditMode() == SceneEditMode::Terrain ? 3 : 0;
+                    : raw->meshEdit.enabled ? 1 : 0;
                 const ViewportModeControl controls = DrawViewportModeControl(ui, mode);
                 if (controls.changed)
                 {
@@ -807,8 +803,6 @@ void EditorState::ProcessPendingSceneAssetDocumentOpens()
                         SetSkeletonEditMode(raw->scene.get(), raw->skeletonEdit,
                             raw->meshEdit, true);
                     SetActiveSceneAssetDocument(raw, true);
-                    if (mode == 3)
-                        raw->view->SetEditMode(SceneEditMode::Terrain);
                 }
                 if (raw->meshEdit.enabled)
                     SyncMeshEditSelection(raw->scene.get(), raw->meshEdit);
@@ -834,8 +828,7 @@ void EditorState::ProcessPendingSceneAssetDocumentOpens()
                     return false;
                 }
                 int mode = raw->skeletonEdit.enabled ? 2
-                    : raw->meshEdit.enabled ? 1
-                    : raw->view->GetEditMode() == SceneEditMode::Terrain ? 3 : 0;
+                    : raw->meshEdit.enabled ? 1 : 0;
                 const ViewportModeControl controls = DrawViewportModeControl(ui, mode);
                 if (controls.changed)
                 {
@@ -846,8 +839,6 @@ void EditorState::ProcessPendingSceneAssetDocumentOpens()
                         SetSkeletonEditMode(raw->scene.get(), raw->skeletonEdit,
                             raw->meshEdit, true);
                     SetActiveSceneAssetDocument(raw, true);
-                    if (mode == 3)
-                        raw->view->SetEditMode(SceneEditMode::Terrain);
                 }
                 if (raw->meshEdit.enabled)
                     SyncMeshEditSelection(raw->scene.get(), raw->meshEdit);

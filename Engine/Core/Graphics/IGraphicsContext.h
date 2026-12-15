@@ -7,11 +7,11 @@
 #include <cstdlib>
 #include <mutex>
 #include <vector>
-#include "DepthConvention.h"
-#include "IPipelineState.h"
-#include "IGraphicsBuffer.h"
-#include "IGraphicsTexture.h"
-#include "NativeSubmissionTimings.h"
+#include "Core/Graphics/DepthConvention.h"
+#include "Core/Graphics/IPipelineState.h"
+#include "Core/Graphics/IGraphicsBuffer.h"
+#include "Core/Graphics/IGraphicsTexture.h"
+#include "Core/Graphics/NativeSubmissionTimings.h"
 
 namespace Engine::Graphics
 {
@@ -20,7 +20,6 @@ enum class GpuTimingStage : uint32_t
     Shadow,
     Terrain,
     Grass,
-    Portal,
     Opaque,
     Transparent,
     TreeBark,
@@ -201,8 +200,8 @@ public:
 
     // Pipeline state
     virtual void SetPipeline(const IPipelineState* pipeline) = 0;
-    // Dynamic stencil reference used to isolate independent portal apertures.
-    // Pipelines still define compare/write operations and masks.
+    // Dynamic stencil reference; pipelines still define compare/write
+    // operations and masks.
     virtual void SetStencilReference(uint32_t) {}
 
     // Optional batched snapshot of immutable draw constants. Explicit APIs

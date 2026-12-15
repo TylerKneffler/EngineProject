@@ -1,5 +1,5 @@
-#include "MeshEditSnapshot.h"
-#include "SnapshotHistory.h"
+#include "Editor/Core/Mesh/MeshEditSnapshot.h"
+#include "Editor/Core/SnapshotHistory.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include <cstdint>
 #include <cstring>

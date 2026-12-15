@@ -5,7 +5,7 @@
 #include <iterator>
 #include "Core/Graphics/IGraphicsContext.h"
 #include "Core/Graphics/IGraphicsTexture.h"
-#include "DX12GraphicsBuffer.h"
+#include "Core/Renderers/DX12/DX12GraphicsBuffer.h"
 #include <wrl/client.h>
 #include <d3d12.h>
 #include <vector>

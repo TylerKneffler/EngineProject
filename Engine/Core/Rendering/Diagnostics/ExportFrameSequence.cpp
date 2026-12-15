@@ -1,4 +1,4 @@
-#include "ExportFrameSequence.h"
+#include "Core/Rendering/Diagnostics/ExportFrameSequence.h"
 #include "Core/Rendering/RenderSystem.h"
 #include "Core/Rendering/SceneRenderer.h"
 #include "Core/Runtime/Game.h"

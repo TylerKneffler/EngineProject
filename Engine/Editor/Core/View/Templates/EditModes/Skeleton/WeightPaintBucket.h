@@ -1,6 +1,6 @@
 #pragma once
 
-#include "WeightPaintSurface.h"
+#include "Editor/Core/View/Templates/EditModes/Skeleton/WeightPaintSurface.h"
 #include <algorithm>
 #include <cmath>
 #include <queue>

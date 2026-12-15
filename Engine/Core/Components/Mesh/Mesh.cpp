@@ -1,5 +1,5 @@
 #include "Core/Rendering/RenderJobs.h"
-#include "Mesh.h"
+#include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Terrain/Data/TerrainSurfaceWinding.h"
 #include "Core/Rendering/Instancing/SharedMeshBuffers.h"
 #include "Core/Threading/JobScheduler.h"
@@ -183,8 +183,7 @@ std::string Mesh::ResolveFilePath(const std::string& path)
 {
     struct Entry { std::string resolved; bool found = false; std::chrono::steady_clock::time_point checked{}; };
     static std::mutex mutex;
-    // Never destroyed, as NativeMeshCache: background mesh reads may still resolve at exit.
-    static auto& cache = *new std::unordered_map<std::string, Entry>;
+    static std::unordered_map<std::string, Entry> cache;
     const auto now = std::chrono::steady_clock::now();
     {
         std::lock_guard lock(mutex);
@@ -231,9 +230,7 @@ struct NativeMeshGeometry
 class NativeMeshCache
 {
 public:
-    // Never destroyed: the part mesh reader thread (InstancedPartDraws.cpp) may still be
-    // storing a read while static destructors run at exit.
-    static NativeMeshCache& Get() { static NativeMeshCache* cache = new NativeMeshCache; return *cache; }
+    static NativeMeshCache& Get() { static NativeMeshCache cache; return cache; }
 
     std::shared_ptr<const NativeMeshGeometry> Find(const std::filesystem::path& path)
     {        const std::string key = path.generic_string();

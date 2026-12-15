@@ -1,4 +1,4 @@
-#include "GpuParticleNeighborGrid.h"
+#include "Core/Components/Particles/GpuParticleNeighborGrid.h"
 #include "Core/Graphics/IGraphicsContext.h"
 #include "Core/Graphics/IGraphicsProvider.h"
 #include <algorithm>

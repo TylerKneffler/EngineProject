@@ -1,4 +1,4 @@
-#include "RigAsset.h"
+#include "Core/Model/Animation/RigAsset.h"
 #include "Core/Components/Animation/Skeleton.h"
 #include "Core/Components/Animation/SkinnedMesh.h"
 #include "Core/Components/Animation/Model.h"

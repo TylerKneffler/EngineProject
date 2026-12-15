@@ -1,4 +1,4 @@
-#include "Engine/Editor/Core/Mesh/MeshCombine.h"
+#include "Editor/Core/Mesh/MeshCombine.h"
 
 #include <algorithm>
 #include <array>

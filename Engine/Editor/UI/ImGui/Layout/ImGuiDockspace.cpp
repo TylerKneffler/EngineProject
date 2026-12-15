@@ -1,6 +1,6 @@
 #include "pch.h"
-#include "Engine/Editor/UI/ImGui/Layout/ImGuiDockspace.h"
-#include "Engine/Editor/Core/View/IEditorPanel.h"
+#include "Editor/UI/ImGui/Layout/ImGuiDockspace.h"
+#include "Editor/Core/View/IEditorPanel.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 

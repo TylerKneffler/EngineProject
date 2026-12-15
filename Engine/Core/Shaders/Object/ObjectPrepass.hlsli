@@ -32,14 +32,6 @@ void ShadowCoverage(
     const float2 baseUvDx = ddx(baseUv), baseUvDy = ddy(baseUv);
     ApplyGeometryFade(objectData, worldPos, pos.xy);
     ApplyAlphaLod(objectData, worldPos);
-    if (dot(objectData.traversalClipPlane.xyz,
-        objectData.traversalClipPlane.xyz) > 0.0 &&
-        dot(float4(worldPos, 1.0), objectData.traversalClipPlane) < 0.0)
-        clip(-1.0);
-    if (dot(objectData.portalClipPlane.xyz,
-        objectData.portalClipPlane.xyz) > 0.0 &&
-        dot(float4(worldPos, 1.0), objectData.portalClipPlane) < 0.0)
-        clip(-1.0);
     float textureBias = TextureLodBias(objectData, worldPos);
     uint flags = (uint)objectData.materialParams.w;
     if (flags & 32u)

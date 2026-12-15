@@ -1,8 +1,8 @@
 #pragma once
 #include "pch.h"
-#include "../IGameRenderer.h"
-#include "DX12GraphicsProvider.h"
-#include "DX12PostProcess.h"
+#include "Core/Renderers/IGameRenderer.h"
+#include "Core/Renderers/DX12/DX12GraphicsProvider.h"
+#include "Core/Renderers/DX12/DX12PostProcess.h"
 #include <array>
 #include <atomic>
 #include <deque>

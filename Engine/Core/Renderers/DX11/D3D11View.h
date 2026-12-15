@@ -1,8 +1,8 @@
 #pragma once
-#include "../IView.h"
+#include "Core/Renderers/IView.h"
 #include <wrl/client.h>
 #include <d3d11.h>
-#include "DX11PostProcess.h"
+#include "Core/Renderers/DX11/DX11PostProcess.h"
 
 namespace Engine::Renderers
 {

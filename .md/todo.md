@@ -1,8 +1,8 @@
 ﻿# Todo
 
-Open work only, as checkboxes. Finished items go to todo_history.md; notes, research and plans are in landscape_notes.md, foliage_notes.md, grass_notes.md and engine_notes.md. Code comments that cite "todo.md Foliage Phase N" (the Grass phases were replaced by "Grass to the horizon" on 2026-11-25) or a todo.md section: the open items are here under the same heading, the description in the matching notes file.
+Open work only, as checkboxes. Finished items go to todo_history.md; notes, research and plans are in engine_notes.md and the research files. Project work (LandscapeCity, NonEuclidean, MMD) is tracked in each project repository's own `.md/todo.md`.
 
-### Screen-space ray tracing and camera effects (started 2026-12-14, engine_notes.md)
+## Screen-space ray tracing and camera effects (started 2026-12-14, engine_notes.md)
 
 - [ ] Screen-space reflections, continue (first version in, engine_notes.md). Done 2026-12-14: hit
   confidence fade (behind-surface tolerance plus depth-edge factor) against banding below an object's base,
@@ -18,235 +18,273 @@ Open work only, as checkboxes. Finished items go to todo_history.md; notes, rese
 - [ ] Depth of field auto focus easing (Focus Speed, 1x1 ping-pong focus target) and bokeh shape (Aperture
   Blades, Blade Rotation): implemented 2026-12-14 on all three backends, not captured yet.
 
-### City frame time regression: distant building shells (found 2026-12-11)
+## Performance: the frame as a pipeline (full CPU and GPU use)
 
-Midtown-loop bench (`.local/apocalypse/bench/ab80.sh`, DX12 1080p, RTX 4090) went from 9.7 ms (Dec 7,
-`6de138c0b`) to 25-29 ms. Bisected to `e98fd063e` (Impostor component, building far shells): commit 28 before it
-11.6 ms, it 22.7 ms. On main, `ENGINE_BUILDING_SHELLS=0` gives 14.3 ms against 33.7 ms with shells (same session;
-the 14.3 vs 9.7 rest is the content added since). The scene sets `BuildingFarMeshes.shellLevel="true"`, so
-archive cells not loaded draw facade shells out to `shellMaxDistance` (6 km, was `distantDistance` 1.5 km): about
-the whole city as per-cell objects (one per material per cell, terrain-format meshes). Per frame: terrain draws
-292 -> 1,862, terrain triangles 4.0 -> 11.1M, static items 2,034 -> 8,979, serial culling tests 0 -> 8,264,
-+7.5k scene objects. The cost is mostly CPU (scene prepare 4.7 -> 16.7 ms, camera recording 8 -> 17 ms), GPU
-10.7 -> 17.5 ms.
+User, 2026-12-06: "I want to make use of my full cpu/gpu and right now we arn't. whatever base engine changes
+are required should be in the plan". Target: 80+ fps (12.5 ms) in the apocalypse city on this dev PC, judged
+on the DX12 Midtown loop. Earlier steps (60 fps and 80 fps plans, 2026-12-05/06: DX12 gap, arenas, cull job
+tables, retained batches, parallel draw preparation, update cuts, job loops) are in todo_history.md
+"2026-12-06"; measurements in engine_notes.md from "80 fps plan, step 1" to "Recording read audit".
 
-Shell cells now merge into blocks (`shellBlockCells`, 4; 2026-12-12): 27.4 -> 19.9 ms on the Midtown loop,
-terrain draws 1,820 -> 648 (shells off: 14.6 ms, same session, RTX 4090). Left of the shells' cost:
+**Where the frame goes today** (DX12 Midtown, 600-frame pairs, 2026-12-06): 16.1 ms median, ~17.5 ms mean.
+The simulation thread runs update 3.3 + scene prepare 4.9 + recording 9.0 ms one after the other, while the
+render thread (4.7 ms), the GPU (8.3 ms) and 30 of 32 hardware threads mostly wait. Culling is not the
+problem (0.15 % of loaded triangles are drawn); the frame is a serial chain. Goal: frame time = the longest
+stage, not the sum: ~9.5 ms after A+B, less after C and D (estimates until measured).
 
-- [ ] **Check the shells' triangle count** at range (11M terrain-format triangles a frame): a coarser shell or
-  level past ~3 km, or a lower `shellMaxDistance` as the scene's setting.
-- [ ] Meanwhile `shellLevel` off in the scene is the quick way back (distant buildings past 1.5 km return to
-  stand-in boxes): the user's call.
+**Tools.** Bench: `sh .local/apocalypse/bench/ab80.sh tag:dx12[:ENV=..] ...` in interleaved pairs (runs minutes
+apart drift ~3 %), then `python .local/apocalypse/bench/stages.py tag ...`. Since 2026-12-07 a run is 1800 frames and the view
+cycles normal / triangles / cost heat map, 2 s each (`GameBackendCapture --render-mode-cycle -1,5,3
+--render-mode-seconds 2`, `render_mode` per frame); stages.py's table uses the normal view's frames and
+adds a frame/GPU line per view (`CYCLE=` keeps the normal view throughout). Read inventory:
+`ENGINE_RECORDING_READ_AUDIT=<file>` (run-time scene reads during recording, with call sites) and
+`python tools/recording_reads.py [--stage back|front] [--type T] [--lines] [--audit file]` (source scan). Both
+counts must reach zero for a half before that half may overlap anything. Images: capture A/B, unchanged but
+wind.
 
-CPU per-frame work cut (2026-12-12, Midtown loop, DX12 1080p, RTX 4090): the far-building distant pass scans
-every cell in reach only when the loaded cells, the camera's 25 m square or the distances change (else only
-cells still loading or leaving), far_buildings 4.36 -> 0.93 ms; bridge piers waiting for unloaded ground stop
-rebuilding every frame until the loaded cells change (53 of 55 did), content geometry 2.25 -> 0.27 ms. Scene
-prepare 12.9 -> 7.8 ms, frame 19.1 -> 16.6-16.9 ms (p95 24-25.5). Now bound by camera recording (~13 ms) and the
-GPU (~15 ms). frames.jsonl carries `prepare_content_geometry_ms`, `prepare_building_interiors_ms`,
-`prepare_far_buildings_ms`, `prepare_road_kits_ms`, `prepare_scene_commit_ms`. Left, by measured size:
+**A. Recording reads only its packet.** Base-engine changes; each lands alone, keeps the image, and lowers the
+two tool counts.
+- [ ] A1 Frame constants in the packet, filled at the end of prepare: `Scene::settings` (60 sites), mode2D,
+  elapsed time, frame index, profiling flag; the camera (pose, projection, near/far, orthographic: 33 sites;
+  `Camera::GetViewMatrix` writes the transform's lazy world cache during recording); the terrain manager's
+  render parameters (27 members, ~420 lookups a frame from the terrain material path and the virtual texture).
+  - [ ] Frame index, profiling flag, structure revision (few reads; with B1).
+- [ ] A2 Lists collected in prepare, not in `Render`: lights (`RealtimeLightingPipeline::CollectLights`), light
+  probes and groups, particle emitters' draw data (32 sites;
+  `PrepareTexture` writes), far building meshes.
+  - [ ] Left: particle GPU simulation (`RecordGpuSimulation` writes emitters while recording), far building
+    meshes.
+- [ ] A3 UI: `UIRenderer::Render` and `UILayout::Resolve` walk Canvas/UIObject/UIText while recording (~540
+  lookups a frame). Resolve the layout in prepare into a UI draw list that the overlay pass replays.
+  - [ ] Left: in-scene UI (editor Scene view with `sceneViewUiOverlay`, Game view without the overlay
+    pipelines, immediate `Render3D`) still builds and replays inside the camera pass on the owner thread
+    (`UIRenderer::Render`); nothing records it off the owner today. Text layout (wrap, glyph quads) is
+    rebuilt every frame as before; a per-text cache keyed on text, font, size and rect if it shows up.
+- [ ] A4 Mesh render state, the largest piece: the back half reads 27 Mesh members (instance ranges, blocks,
+  data and buffer, LOD band, bounds, flags), the front half 58. `Mesh` publishes an immutable
+  `MeshRenderState`, replaced when its configuration or geometry revision changes; frame items hold it and
+  the packet keeps it alive. Instance arrays copy-on-write (a streaming edit makes a new array; the packet
+  keeps the old one). Back-half members first (they gate B1).
+  - Design (2026-12-06, back half): (1) `ENGINE_MESH_STATE_VERIFY=1` comparing state with the live mesh, and
+    recording_reads.py also counting `objectMesh->`, `policy->`, `GetRuntimeLodMesh(`. (2) Instance blocks
+    copy-on-write: `m_instanceBlocks` as `shared_ptr<const vector>`, `SetInstanceBlocks` publishes a new
+    `InstanceData` stub instead of `MarkDirty()` in place (check `lodIdentity`-keyed maps). (3)
+    `MeshDrawConfig` (~96 B POD on `FrameRenderItem`/`PreparedDraw`, filled every frame on the cache-hit
+    and publish paths): `instanceLodBand`, `handoverRole`, grass shadow budget, shadow bounds, transition
+    width, padded bounds, policy fields (cullAfterLastLod, finalLodCullDistance, screen LOD pixels,
+    aggregate bounds). Scalars need this, not revisions: grass, LOD profiles and part draws write them
+    without `MarkConfigurationDirty`, and prepare writes `usesGrassShadowBudget` on LOD meshes
+    (SceneRendererFramePreparation.cpp ~599, ~618). (4) `MeshRenderState` (immutable, `shared_ptr<const>`,
+    rebuilt on configuration/geometry/CPU-geometry/instance revision): per level vertex/index buffer owners,
+    counts, stride, ranges, bounds; instanced/blocks/morph flags; instance data and blocks; no pointer back
+    to a Mesh (runtime LOD meshes are destroyed on replace). Items carry a raw pointer; the packet holds the
+    states (replaces the per-item `meshBuffers`). (5) Switch the back-half sites, then the tool's back-half
+    Mesh count reaches 0; `SceneReadAudit::Note` in Mesh getters for the run-time check.
+- [ ] A5 Materials and textures: material records (155 reads in the front half) resolved per material
+  revision in prepare (`m_renderMaterialCache` exists), so recording reads records only. `Texture::Prepare` /
+  `GetGraphicsTexture` at record time become texture handles resolved in prepare; the packet keeps the GPU
+  textures alive across the next prepare's streaming swap.
+  - [ ] Left: `PrepareTerrainMaterial`'s material reads and measurement-grid texture (with A6); the per-frame
+    live-field hash in the record key exists because writers skip `MarkConfigurationDirty` (GrassField
+    `castsShadows`/`shader` every frame): make them dirty the material, then key on the revision only.
+    `RequestGraphicsFootprint` calls in recording stay (A7 "texture footprints").
+- [ ] A7 Renderer state with one owner each. Prepare and recording share `SceneRenderer` members: the spatial
+  index and bounds cache (rebuilt in `PrepareSpatialBounds`, queried by `Render`), the static item cache,
+  retained draws, the persistent instance pool and batches, the frame upload buffers
+  (`SelectNativeFrameBuffers`), texture footprints. Each is built in prepare and handed over in the packet
+  (spatial index: two alternating copies or an immutable snapshot) or owned by recording. Written down as a
+  table in `SceneRenderer.h`, asserted by thread in debug builds.
+  - [ ] Next: warped buffers retired and held by the packet; occlusion view snapshot (B2: written by
+    recording, read by the next prepare); early occlusion job in the packet (B2); packet-owned
+    `FrameUploadContext`; double-buffered spatial index; texture swap off the recording path. Old list:
+    material cache prune into recording; warped buffers retired and held by the packet; occlusion
+    view snapshot and LOD-history clear flag; early occlusion job in the packet; packet-owned
+    `FrameUploadContext`; double-buffered spatial index; texture swap off the recording path. Found on the
+    way: recording writes `Material::shaderError` (SceneRendererMaterialShaders.cpp) and the skybox
+    texture members (`ResolveSkyboxTexture`).
+- [ ] A8 Lifetime: after A1-A7 the packet holds no component pointers (object ids for diagnostics only), so a
+  commit in the next prepare may destroy objects; GPU buffers and textures stay alive through the packet
+  (`meshBuffers`) until the render thread releases it.
 
-- [ ] **Streaming hitches at speed** (Upper West Side walk, `ROUTE=uws ab80.sh`, 2026-12-12, DX12 1080p, RTX
-  4090): inside the Brownstone 12.5 ms median, p95 15.5; the avenues at up to 30 m/s 24-28 ms median, p95 48-63,
-  208 frames over 50 ms (max 231 ms, scene prepare 54-140 ms in them) on Columbus, W 72 St and Amsterdam.
-- [ ] Bridge and tunnel meshes have no detail levels (1.27M triangles in view on the loop).
-- [ ] Foliage LOD0 share, terrain-hidden checks (10x since Dec 7) and VRAM (4.2 -> 10 GB since Dec 7): look
-  at why each grew.
-  - VRAM at "Times Square street" (Vulkan 1080p, RTX A2000 Laptop 4 GB, 2026-12-14): device geometry arena
-    2,560 MB with shells, 1,600 MB with `ENGINE_BUILDING_SHELLS=0` (textures 894 / 1,233 MB). Vulkan failed the
-    frame when video memory ran out (DX12 pages out: 119 ms median). Now static buffers and images fall back to
-    system memory, and the project's geometry memory budget (`DetailBudgetSettings::geometryBudgetEnabled`)
-    pulls the shells' reach in (6,000 -> 1,500 m there; 43 ms median). Headroom stays ~-1.2 GB even at 1,500 m:
-    the rest of the near content does not fit 4 GB less the 512 MB reserve.
-- [ ] **Vulkan editor: memory grows to 18 GB in Play on the apocalypse scene** (2026-12-14, RTX A2000 Laptop
-  4 GB): `Editor.exe --editor-renderer Vulkan`, auto profile of `Apocalypse/manhattan_apocalypse.scene`, private
-  bytes 7.2 GB in edit mode -> 19.5 GB after 150 Play frames, frames 2-11 s (scene prepare and simulation, i.e.
-  paging; GPU timing invalid). `Basics/default.scene` peaks at 1.1 GB. No `[Vulkan] video memory full` line was
-  printed, so the system-memory geometry fallback is not the obvious cause. Compare with a DX12 editor run.
+**B. The stages run beside each other.**
+- [ ] B1 Recording on its own thread; the next update starts once the front half is done, beside the back
+  half and the shadow pass (needs A1, A2, A4 back half, A7). About −3 ms. Replaces the shelved experiment in
+  git stash "2.8 pipelined recording experiment" (its fences were needed only because state was shared;
+  findings in todo_history.md "2026-12-06").
+  - Approach (2026-12-06): restore the stash's threading (recording thread, `Scene::FenceRenderReaders`
+    in commits, immediate removals, background fences, `TerrainManager::Update` and
+    `TerrainObjectLayer::Update`; window thread one frame later) and land it with every fence, then
+    remove fences as their mutations become safe. In the experiment the streaming fences made the update
+    wait out the whole recording (no gain). What they protect: cell meshes and runtime LOD meshes
+    replaced in place (`StoreRuntimeLod` destroys the old level: A4 `MeshRenderState` holds buffer
+    owners), instance blocks (A4 copy-on-write), occluder CPU vertices read by the occlusion build (the
+    crash in the experiment: occluder geometry into the state too). A debug mode that logs which fence
+    would have waited, and on what, lists the remaining ones; commits stay fenced (they run in prepare,
+    after recording, in B1).
+  - [ ] Remaining fences: non-retired `Scene::RemoveObjects`, `Scene::FenceBackgroundWork`,
+    `GrassBlades::Update` (dirty branch only: GPU blade field buffer read by camera batching). The commit
+    and retired removals wait only for live-scene recordings since B3 (2026-12-06); the front-half wait
+    is gone since B2a.
+  - [ ] Occluder CPU vertices: not moved into the state; the early occlusion build stays inside the front
+    half (an unadopted job is joined before the signal), which is the fence for them.
+  - [ ] Known gaps: a resize or render-scale change between prepare and record records one frame at the
+    old size; the recording read audit also counts the concurrent update's reads (audit with
+    `ENGINE_PIPELINED_UPDATE=0`).
+- [ ] B2 The front half packet-only too (A3, A5, A6, rest of A4): update + prepare of frame N+1 beside
+  recording of frame N. Frame ≈ max(update + prepare 8.2, recording 9.0).
+  Two parts (2026-12-06 Midtown: update ~5.7, prepare ~6.3, recording ~10.6): B2a prepare N+1 beside
+  recording phases 6-9, B2b the front half (phases 1-5) reads only the packet so the update stops waiting
+  ~4 ms for the front-half signal. Both are needed for the gain.
+  - [ ] B2a shared state, written by prepare and read by phases 6-9 (map 2026-12-06; SR = Passes/
+    SceneRendering.cpp, SFP = Frame/SceneFramePreparation.cpp, SRFP = Frame/SceneRendererFramePreparation.cpp):
+    - `m_activeFrameUploadContext` and statistics (`m_frameLightCount`, ...): stats only, per-pass pointer.
+    - `m_preparedCameraOcclusionView`: written in phase 3, read by the next prepare: fine only while
+      prepare starts after the front-half signal.
+    - Already safe: packet-moved items and records, prepare-only caches (static items, terrain records,
+      slots, lookups), recording-only caches under the recording mutexes. Outside the renderer:
+      `PreparePrefabInstances` edits live `InstanceData` in place (`VerifyPacketInstanceData` detects it).
+- [ ] B3 Hand-over and pacing: a one-deep queue between simulation, recording and the render thread with
+  back-pressure (no stage two frames ahead); per-stage busy and idle time in the bench (`stage_idle_ms`), so
+  the limiting stage is one number per frame.
+  - [ ] One-deep queue/back-pressure between the stages as written above (no stage two frames ahead).
+- [ ] B4 Input latency. Decided (user, 2026-12-06): late-latch the camera (newest mouse/camera input re-read
+  just before recording; other input stays one frame later). Was: one more frame between input and image. The camera in
+  the packet (A1) can be re-read from the newest input just before recording (late latch) for mouse look.
+  - [ ] Not checked: physical mouse feel in Game.exe (user); occlusion adoption after a latch in a scene
+    with a look-controlled camera and occlusion (Midtown's camera is a path camera, never latched).
+- [ ] B5 Editor: Play uses the same stages; edit mode keeps the serial path (UI code mutates the scene at any
+  time).
 
-### Later: the setting (destruction and post-apocalyptic theming)
+**C. Each stage shorter, on more cores.**
+- [ ] C1 Recording in parallel: with no scene access left, no recording mutex to share. The camera pass in
+  parallel sections (draw preparation, batching, hoisted groups with a fast path for unchanged batches,
+  colour draws into per-chunk command packets replayed in order); each shadow cascade its own job.
+  - Profile (2026-12-07, RTX 4090, DX12 Midtown, recording threads' own samples,
+    `.local/routes/fly/c1/render_profile.txt`): camera pass ~7.9 ms: `SceneInstanceBatching::Prepare` 17 %,
+    group gather 14 %, job waits 10 %, `TrackBuffer` 6.6 %, instance tile preparation 5 %, PreparedDraw
+    resize/value-init 4.4 %, submit 4-5 %. Shadow pass ~6.8 ms: `DirectionalShadowSubmission::Submit` 29 %,
+    cascade preparation 16 % (caster signature walks 15 %), batching 17 %, persistent batch `Acquire` 14 %.
+  - [ ] The shadow cost is the hoisted culls' serial replay: 1.2-1.8 ms for ~630-790 groups (~2 us each)
+    after a 0.15 ms parallel gather; deferred culls 0.15 ms. The replay builds batches and calls
+    `PersistentInstanceBatches::Acquire` under the shared recording lock (the camera pass takes it too).
+    Next: per-item results (deferred cull slots, counters) and a lock per batch key, so the replay runs on
+    the jobs; then the same for the camera pass's group loop.
+    - [ ] Shadow replay on the jobs (2026-12-08, written, not yet benched on the RTX 4090): items whose batches all
+      exist (gather lookup) and belong to no other item replay in parallel into their own results (counters via
+      `SceneRenderer::t_passTimingsOverride`, culls, draws on `GroupGather`), merged in item order; `Acquire`
+      takes the recording lock only to create or retire buffers (`createLock`); backends opt in with
+      `SupportsConcurrentMappedWrites` (DX12, Vulkan; not DX11). `ENGINE_PARALLEL_SHADOW_REPLAY=0` serial,
+      `ENGINE_SHADOW_REPLAY_LOG=1` logs items / parallel / ms every 60th pass. RTX A2000 laptop, DX12 Low,
+      Midtown: 96-100 % of items parallel, replay 0.6-2.8 ms for 440-1,500 items vs serial 0.8-5 ms (one 27 ms
+      lock wait); whole-frame A/B unusable there (GPU ~240 ms a frame at render scale 0.5, was 12.7 on
+      2026-12-07: likely video memory since the far-mesh rebake; not checked). Next: interleaved pairs on the
+      RTX 4090 (`shadow_record_ms`, `shadow_submission_ms`), shadow image A/B, then the camera pass's group loop.
+- [ ] C2 Prepare: streaming off the frame's path (scene prepare p95 9-11 ms, mean 1.3 ms over median: commit
+  p95 4.8, graphics preparation 3.4, prefabs 2.0). Building assembly, door spawning, shared-part merges, road
+  kit geometry, far-mesh cells, prefab instancing (`PreparePrefabInstances`) and texture publishing /
+  `StreamFrame` / committed texture creation build on workers into finished results; the frame applies what
+  is ready, O(changes), and never `wait()`s. Written, to verify: unloaded far-mesh cells retire their
+  futures (`BuildingFarMeshes::RetireFinishedJobs`). Frame items updated on change instead of walked (1.3 ms).
+  - Profile after B3 (2026-12-06, Midtown, `.local/routes/profile_sim.py --route "" --frames 1000`): the
+    simulation thread is 63 % `PrepareRenderFrame` (scene_prepare 8.3 ms mean, 7.0 median), 27 % update.
+    Inside prepare: frame items 21 % (`FillMeshDrawConfig` 5.6 % of it memory latency over every mesh,
+    `HoldFrameMeshState` 2.1, vector growth 1.7, `GetObjectId` 1.5), `Texture::PublishQueued` 10 %
+    (`StreamFrame`'s walk over every texture 4.6 % self, mip-tail uploads 3.8, `PollUploads` 1.3),
+    `PreparePrefabInstances` 6.1 (string-keyed map lookups of the periodic full checks),
+    `BuildingFarMeshes::Run` 4.9, material records 4.4 (live-field hash per material), terrain records
+    3.0, UI overlay draw list 3.2, `GameBenchmark::CollectScene` 2.8 (bench only).
+  - Spike frames left (`scene_prepare_ms` > 12, ~8 % of frames, frame p95 ~21 ms): frame items +4 ms
+    (instances updated 84 vs 4), graphics +3 (`SharedPrefabParts::Attach` creating a new shared part loads
+    its material and textures in place, 130 ms over the loop; `DrawParts` 107; colliders), commit +2.4,
+    prefabs +1.5, update +1.8.
+  - Checked, no gain (2026-12-07): new shared parts (`SharedPrefabParts::Attach`, ~500 a loop, 100 ms) are
+    mostly `Material::LoadFromFile` (75 ms: texture lookups 44, parse 29). Memoizing `Texture::Acquire`'s
+    `PathKey` (`std::filesystem::absolute`) and sharing the parsed material tree instead of a deep copy
+    changed nothing measurable: ~0.1 ms a call, the multi-ms maxima are preemption. Reverted.
+  - Spike frames now (frame > 18 ms, ~8 %): simulation busy 20 vs 9 ms, of it graphics +2.9 (`BuildingAssembly`
+    607 ms a loop: furnishing draws, `DrawParts` ~1 ms a build, colliders 7 builds up to 30 ms, shadow
+    proxy), update +2.4, prefabs +1.8, commit +1.7, items +1.1; recording +4 beside it.
+  - [ ] One bench run (of ~25 on 2026-12-07) failed at 9 s, during loading: "Game benchmark failed: Access
+    violation - no RTTI data!" (MSVC `__non_rtti_object`: `typeid`/`dynamic_cast` of a dangling polymorphic
+    object, e.g. a deleted component in an object's list, `ComponentRegistry::Refresh`). Not reproduced in 13 more.
+    `ENGINE_CRASH_FIRST_CHANCE=1` now writes a dump and stack for the first caught access violations; run with it
+    when hunting.
+  - Checked, no gain (2026-12-07): render-slot lookups on the workers first (misses added serially after):
+    `prepare_items_ms` -0.05..0.1 ms, in noise. Reverted.
+  - Simulation-thread profile after these (2026-12-07, Midtown loop, 38k samples): frame items 20.7 %
+    (incl. helping the parallel passes), `Texture::PublishQueued` 8.3 (StreamFrame 6.9, mip tails 3.0),
+    material records 6.3 (now parallel), `TerrainManager::Update` 6.3, terrain records 4.8
+    (`BuildTerrainDrawRecord` 3.8), UI overlay draw list 4.4 (the FPS overlay), `operator new` 4.4 (spread:
+    largest a per-frame material set in `PrepareRenderFrame` 0.7), `GetObjectId` 2.7 (fixed above),
+    `__std_fs_get_stats` 1.7 (once-a-second file stamps: `PrefabLod::LevelCount` 0.5, prefab path resolving
+    for spawned doors 0.9), bench `CollectScene` 3.4.
+  - Checked, no gain (2026-12-07): `PreparePrefabInstances` regroups every placement through string maps on
+    each frame a layer's build resumes (8 % of the simulation thread in a profile, 3.4 of it map lookups).
+    Keeping the grouping across resumes cut it to 3.2 % in the profile, but in two bench pairs only
+    `prepare_prefabs_ms` mean moved (0.55/0.56 vs 0.63/0.65; medians, frame equal). Reverted (it held
+    placement pointers across frames).
+  - [ ] Frame items updated on change instead of walked (now ~1.55 ms). Left: the item copy (~2,300 large
+    records a frame), the render-slot pass (0.44 ms, a hash lookup per item), validation (0.24, parallel).
+    Approach (user, 2026-12-07): a dirty list. Components that change a frame item's inputs (transform,
+    mesh, material, visibility, LOD) put its slot on the list; prepare rewrites only those records and keeps
+    the rest from the last frame (records stay in place, keyed by a stable slot, so the render-slot hash
+    lookup goes too). A/B switch to the full walk; check records are equal in both modes over a loop.
+    - [ ] Stage 2: push-style dirty marking (transform, mesh, material, visibility, LOD) instead of the
+      polled test, and the per-frame refresh only for marked items (the refresh rewrites every record today:
+      fades, material flags, mesh state); then double-buffered records so unchanged ones are not copied.
+- [ ] C3 Update: terrain streaming decisions (`TerrainManager::Update` ~1 ms, far objects 0.75) as a job that
+  publishes add/remove requests; physics `PrepareStep` only for bodies marked changed; worker-safe component
+  updates in larger parallel segments. Building colliders: each near building builds an ~18k-triangle mesh
+  collider (`EnsureBody` + `PrepareStep` ~7 % of the thread); box shapes for walls and floors need a user
+  decision (hybrid, done below).
+  - Where `TerrainManager::Update` goes now (2026-12-07, Midtown loop on Vulkan, temporary section
+    timers, per call during the loop): ~1.9-2.0 ms = distant terrain (`UpdateArchiveMap` → `UpdateFarTerrain`)
+    1.4 (node installs 1.0 at ~2.8 nodes a frame, selection 0.27, build preparation 0.07), `StreamCells` 0.35-0.46
+    (`TrimMemoryBudget` 0.24: `GetMemoryUsage` walks every far node's mesh though the budget subtracts them
+    again), far objects 0.08-0.11, near objects 0.02-0.05. Per distant node install: geometry 0.04, ready
+    (`CreateBuffer`/`OnAfterDeserialize`) 0.14 ms; near leaves and object creation are the rest.
+  - [ ] Left: near leaf installs on Vulkan (~0.3 ms, no worker vertex buffers there); 72 % of collider
+    triangles are walls with window or door openings (would need per-piece box decomposition); A/B timing of
+    C3 on the fast machine.
+- [ ] C4 Allocations: `operator new` is 5.3 % of the simulation thread (per-frame vectors and maps,
+  `PreparedDraw` construction); frame arenas for recording scratch.
+- [ ] C5 Less loaded: hierarchical far city. Far-mesh cells merged again per ring (256 m → 1 km → 4 km),
+  holding the stand-in boxes (63k, always loaded), road kit items and street trees past their near range,
+  baked with the city; ~570k placements a frame are tested only to be rejected. Design and stages:
+  city_notes.md "Hierarchical far city (C5)".
+- [ ] C6 DX12 leftovers: shadow batches kept 720 frames create buffers for each new key while streaming
+  (`PersistentInstanceBatches::Acquire` ~2.7 %); texture creation is committed (`D3D12TextureFactory::Create`
+  2 %, placed like buffers).
+  - Checked on the Midtown loop (2026-12-07, DX12, 600 frames): recording over 18 ms in 6 frames only; the
+    shadow cascades are already staggered (cascade 0 every frame, 1-3 never together: masks 1/9/5/3). The slow
+    frames are simulation-bound: the 30 slowest `scene_prepare_ms` average 18.8 vs 4.9 ms calm, spread over
+    graphics +4.9, update objects +2.5, commit +2.5, prefabs +2.3, assets +1.2, items +1.1 (150-360 instanced
+    items updated vs ~7). Batch buffer creation does not show in them; left until a profile names it.
 
-Not now: these come after the base city above is in good shape (user, 2026-12-01). Collected here so base work
-leaves room for them.
+**D. GPU and render thread** (once A-C bring the CPU stages to ~8-9 ms, the GPU's 8.3 ms is next).
+- [ ] D1 GPU-driven submission: ExecuteIndirect draws (command = draw CBV, visible-list SRV, VBV, IBV, indexed
+  args; one call per pipeline/texture run) and bindless textures (indices with the object data); on Vulkan a
+  bindless table and one per-frame constant ring in place of `VulkanTextureSystem::Bind` /
+  `SetConstantBuffer` hashing (~40 % of its render thread). Render thread 4.7 → ~2 ms, smaller recording.
+  Staged design: engine_notes.md "D1 GPU-driven submission".
+  - [ ] Not checked: editor Game/Scene view on DX12.
+  - [ ] Stage 2 ExecuteIndirect runs, stage 3 bindless textures (DX12), stage 4 Vulkan bindless table and
+    constant ring, stage 5 retained command records.
+- [ ] D2 GPU time: exclusive stage timing (a barrier between stages, A/B only) to split the 8.3 ms;
+  depth-only shadow pipelines for opaque casters; static shadow cascades cached; far-mesh glass (94 of 115
+  far-mesh draws are glass materials; merging them needs a user decision); render scale and upscaling on
+  Vulkan.
+  - RTX A2000 Laptop, Midtown loop, 2026-12-07, frame / GPU medians: Vulkan default 76.1 / 74.4 ms,
+    Vulkan Low 68.5 / 66.7, DX12 default 33.8 / 34.1, DX12 Low (`ENGINE_QUALITY_PRESET=3`, render scale 0.5)
+    12.6 / 12.7 (p95 15.0). Only `DX12GameRenderer` implements `ApplyRenderScale`: Vulkan draws full size
+    whatever the preset says. Vulkan ambient occlusion is 20.6 ms against 0.5 on DX12 (terrain 18.6 vs 12.2):
+    look at the Vulkan AO pass first.
+  - [ ] Vulkan render thread still ~3 ms over DX12: the rest of D1 stage 4 (bindless table, constant ring).
+- [ ] D3 Spare GPU time under the target goes to quality through scene settings (render scale, shadow and
+  view distances, near distance of the far meshes), not left idle.
 
-- [ ] **Ruin and decay (was stage 10):** collapsed or broken-off buildings (cut heights plus rubble), collapsed Da
-  upper floors, damaged facades, rubble and abandoned cars along streets, flooded low ground (sea level rise from
-  the DEM), dust haze (~4-8 km visibility) and ash. The damage state per building record (stage 4) is the
-  cheapest source of visual variety. Rubble piles, craters, sinkholes, collapsed street sections and exposed
-  subway trenches use the terrain detail and mesh stamps (10a, 10c).
-- [ ] **Overgrowth:** the grass and foliage systems seeded from street trees and parks; grass allowed back onto
-  chosen roads and stamps (`growOnStamps`); heavier weeds through the lushness channel.
-- [ ] **Worn streets:** road paint faded and broken (`Road` wear: the base city uses 0.1, `city_streets.py`
-  `ROAD_WEAR`; 0.35 read broken), cracked asphalt; dead trees and stumps from
-  the census (1,802 and 1,194).
-- [ ] **Interiors:** gutted and burned variants of the fake interiors (stage 7).
-- [ ] **Ground:** a rubble layer for collapse zones (the gravel paint layer).
-
-#### Setting: abandoned city (started 2026-12-03)
-
-Plan, decisions and where the assets live: apocalypse_notes.md. Everything of the setting is under
-`Assets/Apocalypse/` and `Scenes/Apocalypse/`.
-
-- [ ] Frame rate in the city: see "Performance: the frame as a pipeline" at the top. Content-side left
-  from the 60 fps plan: far meshes shipped with the building archive (not `.local/cache`) once the
-  format settles.
-- [ ] Phase 1, decals (engine): the `Decal` component and the editor's decal paint tool are done
-  (2026-12-10, apocalypse_notes.md "Phase 1"); next is graffiti content (images with alpha, painted with the
-  tool). Left: the vertex-shader depth pull and distance fade, decals in instance batches, the decal atlas
-  tool, the test scene's decal row; decals on the road test's roads wait on the distant-terrain fault in
-  road.md.
-- [ ] Doors as objects (user, 2026-12-04): kit modules carry their door leaves as prefabs of their own
-  (kit.json `doors`, `BuildingAssembly` makes them runtime objects under the building). Open: a door
-  component (open/close, interact) and, for the city's archive buildings (instances, not objects),
-  promoting the doors near the player to objects.
-- [ ] Building fit faults (user, 2026-12-03), what is left (windows cut at top and bottom, buried bases and
-  mismatched heights were fixed 2026-12-05, todo_history.md "2026-12-06"):
-  - the intact kit city is stale: `Scenes/City/manhattan_kits.scene` and `world_kits.objects` predate the
-    one-bay tower pieces (towers drawn as strips with sky between). The apocalypse scene lays its kit
-    buildings out afresh on every build; for the kit city run `python tools/city_kit_test.py` (it rewrites
-    `manhattan_kits.scene`; user to decide);
-  - one-bay tower pieces are about four times the tower modules: frame cost to measure on a quiet machine.
-- [ ] Modelled kits (user, 2026-12-04: pieces modelled, not generated): the brick tenement first
-  (`tools/blender/kit_tenement.py`, `tools/apocalypse_kit_tenement.py`, `Assets/Apocalypse/Kits/BrickTenement`;
-  in progress), shown assembled in the test scene for a go-ahead, then the other kits.
-- [ ] NYC street models (`tools/apocalypse_street_models.py`, `Assets/Apocalypse/Street`, 56 prefabs) and
-  their placement from open map data (`tools/apocalypse_street_furniture.py`, some 94k items in the city's
-  object archive; seen in the city at a junction on 2026-12-04). Open: the subway entrance is a canopy
-  model, not the classic stair with railings and globe lamps (to model; needs a hole in the sidewalk);
-  sidewalk sheds are dense (37k pieces); water tanks stand at the footprint's roof height (check).
-- [ ] Ruins (`tools/apocalypse_ruins.py`, `tools/blender/ruins.py`, `Assets/Apocalypse/Ruins`): 68 pieces
-  (rubble, chunks, slabs, reinforcing bars, beams, walls with holes, fallen floors) and four examples
-  (`Example_*`), in the test scene west of the pad (views "Ruins ..."). Open: place them in the city (which
-  buildings are ruined is a design decision: by hand in the editor, or a painted rule), and ruined
-  variants of the kit modules so a standing building can have a broken bay.
-- [ ] Ruined buildings (user, 2026-12-04: a seeded noise rule picks ordinary buildings to ruin):
-  `tools/apocalypse_ruin_rule.py`, settings `Assets/Apocalypse/Ruins/ruin_rule.json`, run by the city build.
-  Each building's state is its `BuildingAssembly.ruin` (saved in the setting's `world.buildings`, editable
-  in the inspector: partly collapsed drops crown and roof props, collapsed assembles nothing); rubble,
-  wall ends and blockages are placements in the "Ruins" layer. Bays left out of ruined facades: done
-  2026-12-05 (`BreakOpenings`, `BuildingAssembly.ruinOpenings`: clusters of upper bays, a ragged top on
-  partly collapsed ones). Jagged wall stubs in each kit's own wall material and colour now edge the
-  openings (kit.json "ruin", 2026-12-05). Open: kit-specific broken exterior pieces (user, 2026-12-05:
-  to add later; the stubs reuse the ruin set's brick wall ends), a ruin brush (user: not needed yet), ivy
-  hung across an opening (the ivy tool does not know which bays are gone), and the near prefab layers (ruins, ivy, furniture) not drawing within a normal capture warmup
-  at `nearObjectBlockCells="2"` (some ruin LOD0 meshes were 30 MB; being remade).
-- [ ] Wrecked towers (user, 2026-12-11: toppled buildings must bend, be gutted and lose chunks, not tip
-  rigidly; go-ahead on the style the same day; apocalypse_notes.md "Wrecked towers"): six wrecks
-  (`tools/blender/wreck.py`, `tools/apocalypse_wrecks.py`, `Assets/Apocalypse/Wrecks`, their rubble piles
-  prefabs of their own, `Scenes/Apocalypse/wrecks_test.scene`) and 90 of them placed in the city by the ruin
-  rule's "wrecks" (35 lying on a neighbour); the rigid topple is off. Open: more variants (one model each
-  repeats 9-25 times; 820 of 1,418 candidate lots fit none: wider and narrower footprints, an L), vegetation
-  on wrecks (look targets 11-13), a clean stair core where a tower is torn open, the supporter crushed where
-  a wreck meets its wall (only roof edges are), walking the collision, mesh size (832 MB for the set at 264
-  bytes a vertex: commit or regenerate?).
-- [ ] Front room (2026-12-11, apocalypse_notes.md "Front room": stoops, railings and entrance steps kept out
-  of the roadbed through `BuildingAssembly.frontRoom`): open are a flush entrance for the tenement and loft
-  kits (140 entrances within 1 m of a roadbed) and parked cars checked against what stands on the sidewalk.
-- [ ] Ruin pass look (captures 2026-12-11; apocalypse_notes.md "City-wide ruin pass"): bigger piles in the
-  lot's material on collapsed lots, wall ends by material family, dark interiors (no power), rubble
-  under breaches, fog and haze toward look targets 10 and 11.
-- [ ] Interiors (`tools/apocalypse_interiors.py`, `tools/blender/interiors.py`, `Assets/Apocalypse/Interiors`):
-  221 furniture and fixture prefabs in four sets (Housing, Offices, Grocery, Business) and sample rooms in
-  the test scene (views "Room ..."). 2026-12-04: every kit building furnished on every floor (floor kits,
-  stair core, doors as objects with saved state, clear glass, wrecked ruin floors; the whole city through
-  `tools/apocalypse_interior_rule.py`; apocalypse_notes.md "Interiors in the buildings"). Wall, floor and
-  ceiling materials done 2026-12-11 (`tools/apocalypse_interior_surfaces.py`). Open: door leaf texture
-  (harsh white four-panel leaves), core ground floor (terrain under the stair, stretched), floor holes in
-  ruins, undo for door edits, cost of the city's interiors on the target machine.
-- [ ] Street colliders, content choices for the user (apocalypse_notes.md "Prefab parts and scene objects"; the
-  engine's compound colliders are built): sidewalk sheds collide as a solid 2.9 x 3.7 x 3.5 m box (you cannot walk
-  under them; 39 % of the Midtown loop's colliders): a deck-only box instead; roof units and water tanks (20 %)
-  without colliders if roofs are out of reach; optionally glass baked opaque into the body atlas for vehicles
-  and booths (~95 shared objects city-wide; loses see-through windows).
-- [ ] Remodelling in Blender beyond vehicles (apocalypse_notes.md "Remodelling in Blender", order to
-  confirm): street furniture, facade kit detail pieces, roof props and furniture, landmarks.
-- [ ] Phase 3, the setting's kits: ruined copies of the facade kits under `Assets/Apocalypse/Kits`,
-  overgrowth overlays, the setting's object archive pointed at them.
-- [ ] Phase 4, ground and overgrowth, open: lushness paint, dead trees, rubble.
-- [ ] City on the dev laptop (RTX A2000 Laptop, 4 GB; 2026-12-08): at the default preset the Times Square
-  view runs out of video memory (`vkAllocateMemory(static geometry)` / `(scene capture)`, VkResult -2) in
-  2 of 3 Vulkan captures; the low preset (`ENGINE_QUALITY_PRESET=3`) runs. After such a failed frame the
-  game crashes tearing the scene down (`Scene::~Scene` -> `Component::~Component` erasing from the
-  scene's component snapshot cache, `TerrainBatchAppearance` destructor): the failure is now logged
-  ("[Game] simulation frame failed"), the teardown crash is not fixed.
-- [ ] Building decay follow-ups (first decay tier done 2026-12-03): flat roofs come out almost all moss;
-  broken and boarded windows.
-- [ ] Phase 5, atmosphere tuned against the look targets; performance pass on the Midtown loop.
-- [ ] Check by hand in the editor: the two scenes open; a prop and a vehicle prefab (levels, collider).
-- [ ] Vehicles from found models (`tools/apocalypse_vehicle_models.py`; credits in `.md/ATTRIBUTION.md`), open:
-  replace the generated stand-ins still used (sedan, compact, SUV, van, pickup) from the downloads in
-  `.local/apocalypse/models/` (seven more there, not reviewed; more candidates in `sketchfab_candidates.json`);
-  the taxi's grille badge blanked; abandoned variants (heavier dirt, broken glass, flat tyres); raw scans
-  (1-2.5 M triangles) need a high-to-low bake; textures are 1024 px from the mirror (the originals need a
-  Sketchfab account).
-
-### Bridges and tunnels (plan: `bridges_plan.md`, 2026-12-10)
-
-Phase 1 (flat decks, ramps, girders, pitched kit, Shift-drag heights), the pier kit and the shore-cut water
-are done (todo_history.md "Bridges").
-
-- [ ] Piers: an editor step that places a first set along a deck at a spacing (today `tools/apocalypse_test_scene.py`
-  places the test overpass's piers; by hand: add an object with `BridgePier` under the deck).
-- [ ] Phase 3, markings: done on decks and tunnel roadbeds (`Material::roadMarkings`). Junction stations on a
-  deck or in a tunnel (a crosswalk at its end) are not passed yet (lines only).
-- [ ] Water: rebuild only the chunks whose cells changed (today any height edit rebuilds the whole map, about
-  1.1 s on a worker for Manhattan's 197 x 197 cells); smoother shore edge than `sampleStride` 2 if it shows.
-- [ ] Check by hand in the editor: Road `decks` field, Shift-drag of road points, `BridgePier`, `RoadDecks` and
-  `WaterBody` inspectors (edits apply, undo, save round-trip).
-- [ ] Phase 4, tunnels: profile roads (bridges_plan.md "Profile roads", 2026-12-10) replace the authored
-  stretches and the bore. Done: `Road.profileHeights` classifies a road's stretches from its heights against
-  the seed ground (deck, open cut, covered) at publish; `RoadTunnels` lines several roofs per stretch, walls
-  following the ground, headwalls to the ground, and cuts the open parts' ground exactly (stitched, drawn and
-  collided; `NearCutSource::Tunnels`); placed objects in a cut are hidden (`TerrainObjectLayer::SetHiddenAreas`),
-  kit items of other roads stay out, a tunnel's own kit only has traffic; roads crossing an open cut get a
-  derived slab deck (headroom 4.3 m) or a gap (`TerrainTrailNetwork::DeriveCutCrossings`); `--debug-roads`
-  (GameBackendCapture) / `ENGINE_DEBUG_ROADS=1` draws the paths coloured by stretch; the test tunnel and the
-  city tubes are profile roads with no bore (`tools/apocalypse_tunnels.py`: joined approaches, up to 10 %,
-  deeper under buildings' foundations). RoadSystemTests `TestProfileRoads`, `TestCutCrossings`,
-  `TestHiddenObjects`. Open:
-  - check every city entrance and a drive through each tube (captures, RTX 4090);
-  - Brooklyn-Battery's Manhattan portal: its ventilation building stands too near the street end for the
-    tube to pass under its foundation (5-7 m short; the tool reports it); and the dry basins painted as river
-    bed at both its ends;
-  - detail stamps: roads, portals and walkways asking the terrain for finer ground near the camera (cells with
-    a stamp drawing their own detail chunks instead of the 2 m quadtree leaves; seams with the leaves round);
-  - a terrain height edit under a profile road reclassifies it only on its next edit (the field's revision
-    is not in its signature: it changes as cells stream and rebuilt the whole network while the city loaded);
-  - a round tube visible inside where the setting drops ceiling panels; fixtures (exit signs, fire cabinets,
-    phones, louvres); cross passages and vent-building stairs; dark and blocked entrances as properties;
-  - engine bug: a scene read from disk never restores its `TerrainManager` lists (`cellDataGeneration="0"`
-    reads back as a number); a fix and test exist in `.local/tunnels/session_files` (restores only cells this
-    process wrote), not applied;
-  - check by hand in the editor: `profileHeights` and its settings, dragging a tube point (cut and portal
-    move), the `RoadTunnels` inspector, gaps and derived decks.
-- [ ] Phase 5, Manhattan's bridges one type at a time (landings joined to the city and the outskirts roads,
-  real deck heights, piers, structure; landmark towers in Blender with the user's go-ahead). Each type's kit
-  includes its maintenance access as objects and meshes (cable handropes and stanchions, tower ladders and
-  hatches, saddle platforms, under-deck catwalks and travellers, edge walkways, pier ladders; bridges_plan.md
-  "Decisions", 2026-12-11), with walkable colliders but no climbing mechanic.
-  Started 2026-12-11 with Brooklyn: dimensions from the HAER NY-18 sheet and references in
-  `.local/reference-images/bridges/brooklyn/`; `BridgeCable` (one object per cable and span: parabolic main
-  cable with bands, suspenders, diagonal stays, handropes on stanchions; RoadSystemTests `TestBridgeCable`) in
-  `Scenes/Apocalypse/bridge_cable_test.scene` (`tools/bridge_cable_test_scene.py`, placeholder towers, deck and
-  anchorages). Next: the Brooklyn tower in Blender (check the Sketchfab candidates in its `sources.md` first),
-  the anchorages, the stiffening trusses and promenade, then the city's deck at the real landings.
-  2026-12-11: all eighteen water sections laid shore to shore (`tools/apocalypse_bridges.py`, bridges_plan.md
-  "The crossings laid"): profile roads ending at the water's edge and joined to the network at all 36 ends, generic
-  steel towers, trusses, cables, piers, the Brooklyn tower modelled in Blender. Next: the user's go-ahead on the
-  Brooklyn tower before the other landmark towers; the RFK island hub; Jerome Avenue and E 161st Street for Macombs
-  Dam's Bronx end; real deck heights and sags from sources; Brooklyn's promenade.
-- [ ] Phase 6, the outskirts' crossings, far views, setting state, perf pass.
-- [ ] Outskirts: far canopy for the land beyond the 3 km belt; secondary roads if wanted.
-
-## Foliage and LOD (2026-12-03)
-
-Far impostors, the impostor bake tool and the LOD priority chain are done (todo_history.md).
-
-- [ ] Check far impostors in the landscape demo on the game PC (not the dev PC): trees past 4 km switch to
-  their impostor without a pop, shadows and colour match; the far-block path has not run yet.
-- [ ] Check by hand in the editor: Tools > Bake impostors (list, bake, rescan; Impostor component
-  inspector: presets, layouts, round-trip and undo); a layer's "Far
-  impostors" and "Keep LOD detail"; a prefab mesh's "Own LOD distances" winning over its layer.
+Order: A1, A2, A7 → A4 back half → B1 (first measured overlap) → A3, A5, A6 → B2, B3 (B4 decided) → C1, C2 →
+D1, then C3-C6 and D2 as the profile says.
 
 ## Editor modeling tools (2026-12-01)
 

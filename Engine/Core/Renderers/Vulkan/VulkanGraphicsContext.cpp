@@ -1,9 +1,9 @@
 #include "pch.h"
 #if defined(ENGINE_VULKAN_ENABLED)
-#include "VulkanGraphicsContext.h"
-#include "VulkanRenderPassScope.h"
-#include "VulkanGraphicsBuffer.h"
-#include "VulkanPipelineStateBuilder.h"
+#include "Core/Renderers/Vulkan/VulkanGraphicsContext.h"
+#include "Core/Renderers/Vulkan/VulkanRenderPassScope.h"
+#include "Core/Renderers/Vulkan/VulkanGraphicsBuffer.h"
+#include "Core/Renderers/Vulkan/VulkanPipelineStateBuilder.h"
 
 
 namespace Engine::Renderers

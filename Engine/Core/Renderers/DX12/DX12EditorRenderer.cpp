@@ -1,6 +1,6 @@
-#include "DX12EditorRenderer.h"
-#include "D3D12View.h"
-#include "DX12DredDiagnostics.h"
+#include "Core/Renderers/DX12/DX12EditorRenderer.h"
+#include "Core/Renderers/DX12/D3D12View.h"
+#include "Core/Renderers/DX12/DX12DredDiagnostics.h"
 #include "Core/Renderers/GraphicsDeviceName.h"
 #include <d3d12sdklayers.h>
 #include <fstream>

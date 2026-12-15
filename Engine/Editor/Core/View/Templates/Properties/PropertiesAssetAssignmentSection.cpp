@@ -1,8 +1,9 @@
-#include "Engine/Editor/Core/View/Views/PropertiesView.h"
-#include "Engine/Editor/Core/View/Templates/Common/AssetPathTemplate.h"
-#include "Engine/Editor/Core/View/Templates/Properties/PropertiesViewTemplateHelpers.h"
-#include "Engine/Editor/UI/IEditorUi.h"
-#include "Engine/Editor/Core/Importers/MmdDanceAssetBinder.h"
+#include "Editor/Core/View/Views/PropertiesView.h"
+#include "Editor/Core/View/Templates/Common/AssetPathTemplate.h"
+#include "Editor/Core/View/Templates/Properties/PropertiesViewTemplateHelpers.h"
+#include "Editor/UI/IEditorUi.h"
+#include "Editor/Core/Importers/AnimationPrefabBinder.h"
+#include "Editor/Core/Importers/ImportExtensions.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Sprite/Sprite.h"
@@ -94,8 +95,9 @@ std::string PropertiesView::HandleWindowAssetDrop(IEditorUi& ui)
         return "Sprite Animation Preview";
     if (extension == ".animpack")
         return "Animation Pack for AnimationManager";
-    if (extension == ".vmd")
-        return "Bind VMD motion to character";
+    if (const auto* format = Engine::Editor::ImportExtensions::FindFormat(extension);
+        format && format->motion)
+        return "Bind " + format->description + " to character";
     if (extension == ".anim" || extension == ".animation")
         return "Animation for AnimationManager";
     if (extension == ".skeleton")
@@ -157,7 +159,7 @@ bool PropertiesView::AddComponentFromAsset(const std::string& path, std::string&
                 manager = newManager.get();
             }
             std::string error;
-            if (!MmdDanceAssetBinder::AddClipForPrefab(prefabPath, path, *manager, error))
+            if (!AnimationPrefabBinder::AddClipForPrefab(prefabPath, path, *manager, error))
             { message = "[Properties] " + error; return false; }
             if (newManager)
             {
@@ -169,7 +171,8 @@ bool PropertiesView::AddComponentFromAsset(const std::string& path, std::string&
             message = "[Properties] Added animation to AnimationManager from: " + path;
             return true;
         }
-        if (extension == ".animpack" || extension == ".vmd")
+        const auto* motionFormat = Engine::Editor::ImportExtensions::FindFormat(extension);
+        if (extension == ".animpack" || (motionFormat && motionFormat->motion))
         {
             std::string error;
             auto* model = m_selectedObject->GetComponentInParent<Engine::Components::Model>();
@@ -185,7 +188,7 @@ bool PropertiesView::AddComponentFromAsset(const std::string& path, std::string&
                 newManager->Owner = model->Owner;
                 manager = newManager.get();
             }
-            if (!MmdDanceAssetBinder::ApplyForPrefab(prefabPath, path, *manager, error))
+            if (!AnimationPrefabBinder::ApplyForPrefab(prefabPath, path, *manager, error))
             { message = "[Properties] Could not apply animation pack: " + error; return false; }
             if (newManager)
             {

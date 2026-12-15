@@ -1,6 +1,6 @@
 #include "pch.h"
-#include "Engine/Editor/GameBuildManager.h"
-#include "Core/View/Views/ConsoleView.h"
+#include "Editor/GameBuildManager.h"
+#include "Editor/Core/View/Views/ConsoleView.h"
 #include "Core/ProjectLoader.h"
 #include "Core/Renderers/RendererFactory.h"
 
@@ -84,7 +84,7 @@ void GameBuildManager::StartBuild(PostBuildAction action)
             {".hlsl", ".glsl", ".vert", ".frag", ".comp"});
         const size_t assets = m_developmentSettings.includedAssets.empty()
             ? CountFiles(m_developmentSettings.assetsDirectory,
-                {".png", ".jpg", ".jpeg", ".dds", ".obj", ".fbx", ".pmx", ".gltf", ".glb",
+                {".png", ".jpg", ".jpeg", ".dds", ".obj", ".fbx", ".gltf", ".glb",
                  ".wav", ".ogg", ".mp3", ".ttf", ".otf"})
             : m_developmentSettings.includedAssets.size();
         m_console->AddLog(ConsoleView::Level::Build,

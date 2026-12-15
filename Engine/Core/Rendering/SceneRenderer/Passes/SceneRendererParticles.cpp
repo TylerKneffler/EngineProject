@@ -46,14 +46,13 @@ struct ParticleCBData
     glm::vec4 cameraRight;
     glm::vec4 cameraUp;
     glm::vec4 particleParams;
-    glm::vec4 portalClipPlane;
 };
 
 static_assert(sizeof(ParticleGPUData) == 48, "Particle vertex layout must match Particle.hlsl");
 static_assert(sizeof(ParticleFrame::Record) == sizeof(ParticleGPUData), "Particle frame records are vertices");
 static_assert(sizeof(ParticleFrame::FluidSample) == sizeof(FluidSurfaceParticleData), "Fluid samples are buffer entries");
 static_assert(sizeof(FluidSurfaceParticleData) == 64, "Fluid surface buffer must match Particle.hlsl");
-static_assert(sizeof(ParticleCBData) == 128, "Particle constants must fit Vulkan push constants");
+static_assert(sizeof(ParticleCBData) == 112, "Particle constants must fit Vulkan push constants");
 }
 
 void SceneRendererParticles::RecordGpuSimulation(SceneRenderer& renderer, IGraphicsContext* context)
@@ -184,13 +183,9 @@ void SceneRendererParticles::Snapshot(SceneRenderer& renderer, ParticleFrame& fr
 }
 
 void SceneRendererParticles::Render(SceneRenderer& renderer, IGraphicsContext* context,
-    const glm::mat4& viewProjection, const glm::mat4& view,
-    const Object* contentScopeRoot, const glm::vec4& clipPlane,
-    bool portalView)
+    const glm::mat4& viewProjection, const glm::mat4& view)
 {
-    Scene& scene = renderer.GetScene();
     if (!context || !renderer.m_particlePipeline || !renderer.m_particleAlphaPipeline ||
-        !renderer.m_particlePortalPipeline || !renderer.m_particlePortalAlphaPipeline ||
         !renderer.m_graphicsProvider)
         return;
     auto* contextFactory = renderer.m_graphicsProvider->GetContextFactory();
@@ -273,9 +268,9 @@ void SceneRendererParticles::Render(SceneRenderer& renderer, IGraphicsContext* c
             throw std::runtime_error("Could not map particle constant buffer");
     }
     const glm::mat4 cameraWorld = glm::inverse(view);
-    // Soft particles read the main view's depth (portal views draw hard).
+    // Soft particles read the main view's depth.
     const IGraphicsBuffer* sceneDepth = nullptr;
-    if (!portalView && std::any_of(slot.batches.begin(), slot.batches.end(),
+    if (std::any_of(slot.batches.begin(), slot.batches.end(),
             [](const auto& batch) { return batch.softness > 0.f; }))
         sceneDepth = Engine::Rendering::SceneRendererLighting::SceneDepthForPixelShaders(
             renderer, context);
@@ -312,28 +307,21 @@ void SceneRendererParticles::Render(SceneRenderer& renderer, IGraphicsContext* c
     constants.viewProjection = viewProjection;
     constants.cameraRight = glm::vec4(glm::normalize(glm::vec3(cameraWorld[0])), 0.f);
     constants.cameraUp = glm::vec4(glm::normalize(glm::vec3(cameraWorld[1])), 0.f);
-    constants.portalClipPlane = clipPlane;
-    if (!portalView)
-        context->BeginGpuTiming(Engine::Graphics::GpuTimingStage::Transparent);
+    context->BeginGpuTiming(Engine::Graphics::GpuTimingStage::Transparent);
     for (const auto& batch : slot.batches)
     {
-        if (portalView && !scene.IsObjectInSpatialRegion(batch.owner,
-            contentScopeRoot)) continue;
         const uint64_t offset = static_cast<uint64_t>(slot.constantCursor++) * 256u;
         constants.particleParams.x = batch.textured ? 1.f : 0.f;
         constants.particleParams.z = 0.f;
         constants.particleParams.w = batch.alphaBlend ? 1.f : 0.f;
         // Particle.hlsl SoftParticleFade: w lanes of the camera axes.
         constants.cameraRight.w = sceneDepth ? batch.softness : 0.f;
-        constants.cameraUp.w = portalView ? 0.f : batch.nearFadeDistance;
+        constants.cameraUp.w = batch.nearFadeDistance;
         std::memcpy(static_cast<uint8_t*>(slot.mappedConstants) + offset,
             &constants, sizeof(constants));
         slot.constants->FlushMappedWrites(offset, sizeof(constants));
-        context->SetPipeline(portalView
-            ? (batch.alphaBlend ? renderer.m_particlePortalAlphaPipeline.get()
-                : renderer.m_particlePortalPipeline.get())
-            : (batch.alphaBlend ? renderer.m_particleAlphaPipeline.get()
-                : renderer.m_particlePipeline.get()));
+        context->SetPipeline(batch.alphaBlend ? renderer.m_particleAlphaPipeline.get()
+            : renderer.m_particlePipeline.get());
         context->SetConstantBuffer(0, slot.constants.get(), offset);
         context->SetStructuredBuffer(7, fogBuffer);
         if (sceneDepth) context->SetStructuredBuffer(8, sceneDepth);
@@ -343,35 +331,27 @@ void SceneRendererParticles::Render(SceneRenderer& renderer, IGraphicsContext* c
         context->SetVertexBuffer(0, slot.vertices.get(), sizeof(ParticleGPUData),
             static_cast<uint64_t>(batch.first) * sizeof(ParticleGPUData));
         context->DrawInstanced(6, batch.count);
-        if (portalView)
-            renderer.PassParticlePortalDraws() += batch.count;
     }
     // GPU-simulated and fluid draws are not soft.
     constants.cameraRight.w = 0.f;
     constants.cameraUp.w = 0.f;
     for (const auto& surface : slot.fluidSurfaces)
     {
-        if (portalView && !scene.IsObjectInSpatialRegion(surface.owner,
-            contentScopeRoot)) continue;
         const uint64_t offset = static_cast<uint64_t>(slot.constantCursor++) * 256u;
         constants.particleParams = glm::vec4(0.f, surface.opacity,
             static_cast<float>(renderer.FrameElapsedTime()), 1.f);
         std::memcpy(static_cast<uint8_t*>(slot.mappedConstants) + offset,
             &constants, sizeof(constants));
         slot.constants->FlushMappedWrites(offset, sizeof(constants));
-        context->SetPipeline(portalView ? renderer.m_fluidSurfacePortalPipeline.get()
-            : renderer.m_fluidSurfacePipeline.get());
+        context->SetPipeline(renderer.m_fluidSurfacePipeline.get());
         context->SetConstantBuffer(0, slot.constants.get(), offset);
         context->SetStructuredBuffer(6, surface.particles.get());
         context->SetStructuredBuffer(7, fogBuffer);
         context->DrawInstanced(6, 1);
-        if (portalView) renderer.PassParticlePortalDraws() += surface.count;
     }
     for (const auto& gpu : frame.gpuEmitters)
     {
         const auto* emitter = gpu.emitter;
-        if (portalView && !scene.IsObjectInSpatialRegion(gpu.owner,
-                contentScopeRoot)) continue;
         if (!emitter->GetGpuDrawBuffer()) continue;
         const auto& texture = gpu.texture;
         const uint64_t offset = static_cast<uint64_t>(slot.constantCursor++) * 256u;
@@ -383,22 +363,16 @@ void SceneRendererParticles::Render(SceneRenderer& renderer, IGraphicsContext* c
         std::memcpy(static_cast<uint8_t*>(slot.mappedConstants) + offset,
             &constants, sizeof(constants));
         slot.constants->FlushMappedWrites(offset, sizeof(constants));
-        context->SetPipeline(portalView
-            ? (alpha ? renderer.m_particleGpuPortalAlphaPipeline.get()
-                : renderer.m_particleGpuPortalPipeline.get())
-            : (alpha ? renderer.m_particleGpuAlphaPipeline.get()
-                : renderer.m_particleGpuPipeline.get()));
+        context->SetPipeline(alpha ? renderer.m_particleGpuAlphaPipeline.get()
+            : renderer.m_particleGpuPipeline.get());
         context->SetConstantBuffer(0, slot.constants.get(), offset);
         if(texture) Engine::Components::Texture::RequestGraphicsFootprint(texture.get(),std::numeric_limits<float>::infinity());
         context->SetTexture(0, texture.get());
         context->SetStructuredBuffer(6, emitter->GetGpuDrawBuffer());
         context->SetStructuredBuffer(7, fogBuffer);
         context->DrawInstanced(6, emitter->GetGpuDrawCapacity());
-        if (portalView)
-            renderer.PassParticlePortalDraws() += emitter->GetGpuDrawCapacity();
     }
-    if (!portalView)
-        context->EndGpuTiming(Engine::Graphics::GpuTimingStage::Transparent);
+    context->EndGpuTiming(Engine::Graphics::GpuTimingStage::Transparent);
 }
 
 }

@@ -1,4 +1,4 @@
-#include "Engine/Editor/EditorApplication.h"
+#include "Editor/EditorApplication.h"
 #include "Core/Startup/LaunchActivation.h"
 
 int WINAPI wWinMain(

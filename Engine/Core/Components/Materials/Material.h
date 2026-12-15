@@ -151,15 +151,6 @@ public:
     PROPERTY(Inspector, EditAnywhere, Category = "Material | PBR", Range = "0.0, 2.0")
     float weathering { 0.f };
 
-    // Road markings: draws the markings of a road (lane lines, wear) as the
-    // terrain does on the ground, at the mesh's road-space UVs (u metres
-    // along the road, v metres across it, + right) for the road whose record
-    // the second UV's x holds (TerrainTrailNetwork::RecordTexels). Bridge
-    // decks' roadbeds (RoadDecks). Uses the occlusion texture slot: the
-    // material's occlusion map is not drawn.
-    PROPERTY(Inspector, EditAnywhere, Category = "Material | PBR")
-    bool roadMarkings { false };
-
     // Masked foliage: varies hue (yellow-green to blue-green) and value with
     // world-space noise at crown (~9 m) and stand (~70 m) scales, so forests
     // are not one flat green. Near leaf cards and card crowns
@@ -194,12 +185,6 @@ public:
 
     PROPERTY(Inspector, EditAnywhere, Category = "Material | PBR", Range = "0.0, 4.0")
     float     reflectionStrength { 1.f };
-    // Glass (alphaMode Blend only): the reflection is drawn at full strength over what shows
-    // through, and the share that shows through (1 - baseColorAlpha) falls toward grazing angles
-    // (Fresnel), as real glass: straight on you see in, along a facade it is a mirror. Off, the
-    // reflection is scaled by the opacity like the rest of the colour.
-    PROPERTY(Inspector, EditAnywhere, Category = "Material | Reflections")
-    bool      glassFresnel { false };
 
     // Fake interiors (Assets/Shaders/BuildingInterior.hlsl, city stage 7): a
     // room drawn behind each window pane by parallax, no geometry. The pane's

@@ -1,4 +1,4 @@
-#include "SceneCameraLightTrack.h"
+#include "Core/Components/Cinematics/SceneCameraLightTrack.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Lighting/Light.h"
 #include "Core/Scene/Object.h"

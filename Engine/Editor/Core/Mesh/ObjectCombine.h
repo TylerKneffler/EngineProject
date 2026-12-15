@@ -1,7 +1,7 @@
 #pragma once
-#include "Engine/Editor/Core/Mesh/MeshCombine.h"
-#include "Engine/Editor/Core/Mesh/MaterialMerge.h"
-#include "Engine/Editor/Core/Mesh/MeshBoolean.h"
+#include "Editor/Core/Mesh/MeshCombine.h"
+#include "Editor/Core/Mesh/MaterialMerge.h"
+#include "Editor/Core/Mesh/MeshBoolean.h"
 
 #include <filesystem>
 #include <string>

@@ -1,7 +1,7 @@
 #pragma once
 #if defined(ENGINE_VULKAN_ENABLED)
 #include "Core/Graphics/IGraphicsBuffer.h"
-#include "VulkanCommon.h"
+#include "Core/Renderers/Vulkan/VulkanCommon.h"
 #include <atomic>
 #include <functional>
 #include <map>

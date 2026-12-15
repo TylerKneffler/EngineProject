@@ -1,5 +1,5 @@
 #pragma once
-#include "PersistentInstanceBatches.h"
+#include "Core/Rendering/Instancing/PersistentInstanceBatches.h"
 #include "Core/Rendering/RenderJobs.h"
 #include <memory>
 #include <unordered_map>

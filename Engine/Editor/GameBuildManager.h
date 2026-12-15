@@ -1,7 +1,7 @@
 #pragma once
 #include "pch.h"
 #include "Core/ProjectLoader.h"
-#include "Engine/Editor/BuildTreeLock.h"
+#include "Editor/BuildTreeLock.h"
 #include <functional>
 
 namespace Engine::Editor

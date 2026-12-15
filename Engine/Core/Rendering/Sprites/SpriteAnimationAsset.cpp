@@ -1,4 +1,4 @@
-#include "SpriteAnimationAsset.h"
+#include "Core/Rendering/Sprites/SpriteAnimationAsset.h"
 #include "Core/Serialization/Json.h"
 #include <algorithm>
 #include <filesystem>

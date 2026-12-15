@@ -1,6 +1,6 @@
 #include "pch.h"
 #if defined(ENGINE_VULKAN_ENABLED)
-#include "VulkanGraphicsProvider.h"
+#include "Core/Renderers/Vulkan/VulkanGraphicsProvider.h"
 
 namespace Engine::Renderers
 {

@@ -1,4 +1,4 @@
-#include "Mesh.h"
+#include "Core/Components/Mesh/Mesh.h"
 #include "Core/Rendering/Instancing/SharedMeshBuffers.h"
 #include "Core/Threading/JobScheduler.h"
 #include "Core/Scene/Object.h"
@@ -278,7 +278,7 @@ std::vector<Mesh::Vertex> Mesh::BuildPosedVerticesFromData(
     return deformed;
 }
 
-std::vector<Mesh::Vertex> Mesh::BuildPortalCutTriangleStream(
+std::vector<Mesh::Vertex> Mesh::BuildPosedTriangleStream(
     const std::vector<glm::mat4>* skinPalette) const
 {
     std::vector<Vertex> deformed = BuildPosedVertices(skinPalette);

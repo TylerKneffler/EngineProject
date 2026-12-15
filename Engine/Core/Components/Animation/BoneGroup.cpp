@@ -1,4 +1,4 @@
-#include "BoneGroup.h"
+#include "Core/Components/Animation/BoneGroup.h"
 #include "Core/Scene/Object.h"
 
 namespace Engine::Components

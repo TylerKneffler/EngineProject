@@ -1,7 +1,7 @@
 #pragma once
 
-#include "ParticleSolver.h"
-#include "ParticleNeighborGrid.h"
+#include "Core/Components/Particles/ParticleSolver.h"
+#include "Core/Components/Particles/ParticleNeighborGrid.h"
 #include <vector>
 
 namespace Engine::Components

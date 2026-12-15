@@ -2,7 +2,7 @@
 #include "Core/Model/Settings/ProjectSettings.h"
 #include "Core/Model/Animation/AnimationClip.h"
 #include "Core/Model/ImportedModel.h"
-#include "Core/Animation/AnimationTimelineEditing.h"
+#include "Editor/Core/Animation/AnimationTimelineEditing.h"
 #include "Core/Model/Animation/RigAsset.h"
 #include "pch.h"
 #include "Core/ProjectLoader.h"
@@ -10,13 +10,14 @@
 #include "Core/Serialization/Json.h"
 #include "Core/Serialization/SceneSerializer.h"
 #include "Core/Renderers/IEditorRenderer.h"
-#include "UI/IEditorUi.h"
-#include "Core/Gizmos/EditorGizmoSystem.h"
-#include "Core/View/Templates/EditModes/Skeleton/WeightPaintSurface.h"
-#include "Core/Paint/BrushPreset.h"
-#include "Core/Mesh/ObjectCombine.h"
-#include "Core/Mesh/MeshEditGeometry.h"
-#include "Core/Importers/AssetJobControl.h"
+#include "Editor/UI/IEditorUi.h"
+#include "Editor/Core/Gizmos/EditorGizmoSystem.h"
+#include "Editor/Core/View/Templates/EditModes/Skeleton/WeightPaintSurface.h"
+#include "Editor/Core/Paint/BrushPreset.h"
+#include "Editor/Core/Mesh/ObjectCombine.h"
+#include "Editor/Core/Mesh/MeshEditGeometry.h"
+#include "Editor/Core/Importers/AssetJobControl.h"
+#include "Editor/Core/Importers/ImportExtensions.h"
 #include <memory>
 #include <vector>
 #include <functional>
@@ -224,33 +225,10 @@ public:
     bool HasPendingImportAsset() const { return !m_pendingImportAssetPath.empty(); }
     const std::string& GetPendingImportAssetPath() const { return m_pendingImportAssetPath; }
     const std::string& GetPendingImportDirectory() const { return m_pendingImportDirectory; }
-    bool IsPendingPmxImport() const;
-    float GetPendingPmxUnitScaleToMeters() const { return m_pendingPmxUnitScaleToMeters; }
-    void SetPendingPmxUnitScaleToMeters(float value)
-    { m_pendingPmxUnitScaleToMeters = value; }
-    bool GetPendingPmxImportMorphs() const { return m_pendingPmxImportMorphs; }
-    bool GetPendingPmxImportRigConstraints() const { return m_pendingPmxImportRigConstraints; }
-    bool GetPendingPmxImportFollowBoneColliders() const
-    { return m_pendingPmxImportFollowBoneColliders; }
-    bool GetPendingPmxImportDynamicPhysics() const
-    { return m_pendingPmxImportDynamicPhysics; }
-    int GetPendingPmxPhysicsQuality() const { return m_pendingPmxPhysicsQuality; }
-    bool GetPendingPmxWeightFittedColliders() const
-    { return m_pendingPmxWeightFittedColliders; }
-    int GetPendingPmxColliderMode() const { return m_pendingPmxColliderMode; }
-    void SetPendingPmxImportMorphs(bool value) { m_pendingPmxImportMorphs = value; }
-    void SetPendingPmxImportRigConstraints(bool value)
-    { m_pendingPmxImportRigConstraints = value; }
-    void SetPendingPmxImportFollowBoneColliders(bool value)
-    { m_pendingPmxImportFollowBoneColliders = value; }
-    void SetPendingPmxImportDynamicPhysics(bool value)
-    { m_pendingPmxImportDynamicPhysics = value; }
-    void SetPendingPmxPhysicsQuality(int value)
-    { m_pendingPmxPhysicsQuality = value; }
-    void SetPendingPmxWeightFittedColliders(bool value)
-    { m_pendingPmxWeightFittedColliders = value; }
-    void SetPendingPmxColliderMode(int value)
-    { m_pendingPmxColliderMode = value; }
+    // The pending import's registered format (ImportExtensions), or null for a
+    // built-in format; its settings are edited by the format's import dialog section.
+    const ImportFormat* GetPendingImportFormat() const;
+    Engine::Model::AssetImportSettings& GetPendingImportSettings() { return m_pendingImportSettings; }
     void SetPendingImportDirectory(std::string directory)
     { m_pendingImportDirectory = std::move(directory); }
     bool IsPendingImportIntoScene() const { return m_pendingImportIntoScene; }
@@ -1050,14 +1028,7 @@ private:
     std::string m_pendingImportDirectory;
     bool m_pendingImportIntoScene = false;
     bool m_pendingImportAsPrefab = false;
-    float m_pendingPmxUnitScaleToMeters = 1.f;
-    bool m_pendingPmxImportMorphs = true;
-    bool m_pendingPmxImportRigConstraints = true;
-    bool m_pendingPmxImportFollowBoneColliders = true;
-    bool m_pendingPmxImportDynamicPhysics = false;
-    int m_pendingPmxPhysicsQuality = 1;
-    bool m_pendingPmxWeightFittedColliders = false;
-    int m_pendingPmxColliderMode = 1;
+    Engine::Model::AssetImportSettings m_pendingImportSettings;
     std::string m_pendingImportReferenceLabel;
     std::string m_pendingImportError;
     struct ImportJobResult
