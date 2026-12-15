@@ -4,6 +4,7 @@
 #include <d3d11.h>
 #include <wrl/client.h>
 #include <cstdint>
+#include <initializer_list>
 #include <vector>
 
 namespace Engine::Renderers
@@ -27,7 +28,25 @@ public:
 private:
     void UploadConstants(ID3D11DeviceContext* context, const void* data);
     // Builds the bloom chain from source; leaves level 0 holding the sum.
-    void RenderBloom(ID3D11DeviceContext* context, ID3D11ShaderResourceView* source);
+    // With a lens flare, also that (measured against `exposure`); skips the
+    // upsampling without bloom.
+    void RenderBloom(ID3D11DeviceContext* context, ID3D11ShaderResourceView* source,
+        const Engine::Graphics::PostProcessSettings& settings, ID3D11ShaderResourceView* exposure);
+    struct PassTarget
+    {
+        Microsoft::WRL::ComPtr<ID3D11RenderTargetView> rtv;
+        Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> srv;
+        uint32_t width = 0, height = 0;
+    };
+    void CreatePassTarget(ID3D11Device* device, uint32_t width, uint32_t height, PassTarget& target);
+    // One full-screen pass into its own target, reading up to five views.
+    void DrawPass(ID3D11DeviceContext* context, ID3D11PixelShader* shader, const PassTarget& target,
+        const Engine::Graphics::PostProcessConstants& constants,
+        std::initializer_list<ID3D11ShaderResourceView*> inputs);
+    // Depth of field at half resolution (DofPrefilterPS .. DofGatherPS),
+    // composited over the scene.
+    void RenderHalfDepthOfField(ID3D11DeviceContext* context,
+        const Engine::Graphics::PostProcessSettings& settings, ID3D11ShaderResourceView* focus);
     // Meters source into the exposure target this frame writes; returns it.
     ID3D11ShaderResourceView* RenderExposure(ID3D11DeviceContext* context,
         ID3D11ShaderResourceView* source,
@@ -46,10 +65,11 @@ private:
     // Camera motion blur (MotionBlurPS), the same shape as depth of field.
     void RenderMotionBlur(ID3D11DeviceContext* context,
         const Engine::Graphics::PostProcessSettings& settings);
-    // Full-screen pass (scene t0, `input1` t1, depth t2) into the free history
+    // Full-screen pass (scene t0, depth t2, the inputs) into the free history
     // target, copied back over the scene colour.
     void RenderSceneToScratch(ID3D11DeviceContext* context, ID3D11PixelShader* shader,
-        const Engine::Graphics::PostProcessConstants& constants, ID3D11ShaderResourceView* input1);
+        const Engine::Graphics::PostProcessConstants& constants, ID3D11ShaderResourceView* input1,
+        ID3D11ShaderResourceView* input3 = nullptr, ID3D11ShaderResourceView* input4 = nullptr);
     // Auto focus easing (DofFocusPS) into the next 1x1 focus target; returns
     // its view for depth of field.
     ID3D11ShaderResourceView* RenderDofFocus(ID3D11DeviceContext* context,
@@ -97,6 +117,14 @@ private:
     Microsoft::WRL::ComPtr<ID3D11PixelShader> m_depthOfFieldShader;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> m_motionBlurShader;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> m_dofFocusShader;
+    // Half-resolution depth of field: prefiltered scene, gather (half size),
+    // blur per tile, the same dilated; created on first use.
+    enum DofTarget : uint32_t { DofPrefilter, DofGather, DofTile, DofDilated, DofTargetCount };
+    PassTarget m_dofTargets[DofTargetCount];
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> m_dofShaders[DofTargetCount];
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> m_dofCompositeShader;
+    PassTarget m_flare; // a quarter of the scene, created on first use
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> m_flareShader;
     // Auto focus: two 1x1 targets alternating frames (r = eased focus distance).
     Microsoft::WRL::ComPtr<ID3D11RenderTargetView> m_focusRtvs[2];
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_focusSrvs[2];

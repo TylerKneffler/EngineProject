@@ -68,6 +68,15 @@ Engine::Model::CameraEffectsSettings SampleEffects()
     effects.bladeRotation = 15.f;
     effects.motionBlur = true;
     effects.motionBlurStrength = 0.75f;
+    effects.lensFlareIntensity = 0.45f;
+    effects.lensFlareThreshold = 3.5f;
+    effects.lensFlareGhosts = 7;
+    effects.lensFlareGhostSpacing = 0.2f;
+    effects.lensFlareHalo = 0.6f;
+    effects.lensFlareHaloRadius = 0.3f;
+    effects.lensFlareColorSpread = 0.8f;
+    effects.lensDirtTexture = "Assets/Textures/Lens/lens_dirt.png";
+    effects.lensDirtIntensity = 6.f;
     return effects;
 }
 
@@ -95,6 +104,15 @@ void RequireEffects(const Engine::Model::CameraEffectsSettings& read, const char
     check(Near(read.bladeRotation, expected.bladeRotation), "bladeRotation");
     check(read.motionBlur, "motionBlur");
     check(Near(read.motionBlurStrength, expected.motionBlurStrength), "motionBlurStrength");
+    check(Near(read.lensFlareIntensity, expected.lensFlareIntensity), "lensFlareIntensity");
+    check(Near(read.lensFlareThreshold, expected.lensFlareThreshold), "lensFlareThreshold");
+    check(read.lensFlareGhosts == expected.lensFlareGhosts, "lensFlareGhosts");
+    check(Near(read.lensFlareGhostSpacing, expected.lensFlareGhostSpacing), "lensFlareGhostSpacing");
+    check(Near(read.lensFlareHalo, expected.lensFlareHalo), "lensFlareHalo");
+    check(Near(read.lensFlareHaloRadius, expected.lensFlareHaloRadius), "lensFlareHaloRadius");
+    check(Near(read.lensFlareColorSpread, expected.lensFlareColorSpread), "lensFlareColorSpread");
+    check(read.lensDirtTexture == expected.lensDirtTexture, "lensDirtTexture");
+    check(Near(read.lensDirtIntensity, expected.lensDirtIntensity), "lensDirtIntensity");
 }
 }
 
@@ -164,6 +182,8 @@ int main()
             loaded.cameraEffects.chromaticAberration == 0.f, "lens default off");
         Require(!loaded.cameraEffects.motionBlur && loaded.cameraEffects.apertureBlades == 0,
             "motion blur and bokeh blades default off");
+        Require(loaded.cameraEffects.lensFlareIntensity == 0.f && loaded.cameraEffects.lensDirtTexture.empty(),
+            "lens flare and dirt default off");
     }
     // Blade counts below 3 mean a round aperture.
     {
@@ -255,6 +275,20 @@ int main()
         const Engine::Model::RealtimeShadowSettings defaults;
         Require(old.softBlockerTaps == defaults.softBlockerTaps && old.softFilterTaps == defaults.softFilterTaps &&
             Near(old.softMaximumRadius, defaults.softMaximumRadius), "project soft shadow defaults");
+    }
+    // Half-resolution depth of field from a project file: on unless switched off.
+    {
+        const auto path = std::filesystem::temp_directory_path() / "EngineDepthOfFieldSettings.proj";
+        const auto load = [&](const char* attributes)
+        {
+            std::ofstream(path) << "<Project><PropertyGroup><RenderingEffects " << attributes
+                << "/></PropertyGroup></Project>";
+            auto settings = Engine::Core::ProjectLoader().LoadProject(path.string());
+            std::filesystem::remove(path);
+            return settings.renderingEffects.postEffects.depthOfFieldHalfResolution;
+        };
+        Require(!load("DepthOfFieldHalfResolution=\"false\" "), "project half-resolution depth of field off");
+        Require(load(""), "project half-resolution depth of field default");
     }
     std::printf("CameraEffectsSettingsTests passed\n");
     return 0;

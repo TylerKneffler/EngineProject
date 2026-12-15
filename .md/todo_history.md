@@ -1709,3 +1709,6 @@ open items below were folded into it). Kept here as written.
 - [x] **Shorter DX11 shader compiles:** one loop instead of pasted shadow lookups (cascades, subsurface taps), and no
   terrain code in `PSParallaxDepthMain` and `PSDepthEqualMain` (`g_noTerrain`). fxc side by side: `PSMain` 970 to 528 s,
   the other two to about 77 s. Images unchanged.
+- [x] **Half-resolution depth of field, lens flare, lens dirt** (lighting.md 9): small blurs stay at a large Max Blur,
+  DX12 cost +2.2 to +0.7 ms at 1080p (4 % Max Blur, RTX A2000 Laptop). Flare and dirt off by default.
+- [x] **Default sky fades to near black below the horizon.**

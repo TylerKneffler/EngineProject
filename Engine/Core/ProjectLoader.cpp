@@ -469,6 +469,7 @@ void ProjectLoader::ParseRendering(const pugi::xml_node& projectNode, ProjectSet
             post.giStepScale = effects.attribute("GIStepScale").as_float(post.giStepScale);
             post.depthOfField = effects.attribute("DepthOfField").as_bool(post.depthOfField);
             post.depthOfFieldSamples = effects.attribute("DepthOfFieldSamples").as_int(post.depthOfFieldSamples);
+            post.depthOfFieldHalfResolution = effects.attribute("DepthOfFieldHalfResolution").as_bool(post.depthOfFieldHalfResolution);
             post.motionBlur = effects.attribute("MotionBlur").as_bool(post.motionBlur);
             post.motionBlurSamples = effects.attribute("MotionBlurSamples").as_int(post.motionBlurSamples);
             post.lensEffects = effects.attribute("LensEffects").as_bool(post.lensEffects);

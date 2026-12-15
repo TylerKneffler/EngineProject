@@ -611,7 +611,9 @@ if(ENGINE_VULKAN_ENABLED)
     foreach(SHADER_SPEC "BloomDown:BloomDownsamplePS" "BloomUp:BloomUpsamplePS"
         "ExposureLuminance:ExposureLuminancePS" "ExposureHistogram:ExposureHistogramPS"
         "ExposureAdapt:ExposureAdaptPS" "Temporal:TemporalResolvePS"
-        "DepthOfField:DepthOfFieldPS" "DofFocus:DofFocusPS" "MotionBlur:MotionBlurPS")
+        "DepthOfField:DepthOfFieldPS" "DofFocus:DofFocusPS" "MotionBlur:MotionBlurPS"
+        "DofPrefilter:DofPrefilterPS" "DofTile:DofTilePS" "DofDilate:DofDilatePS"
+        "DofGather:DofGatherPS" "DofComposite:DofCompositePS" "LensFlare:LensFlarePS")
         string(REPLACE ":" ";" SHADER_PARTS "${SHADER_SPEC}")
         list(GET SHADER_PARTS 0 SHADER_PASS)
         list(GET SHADER_PARTS 1 SHADER_ENTRY)

@@ -27,12 +27,15 @@ public:
 private:
     void CreateImages(uint32_t width, uint32_t height);
     void DestroyImages();
-    void RenderBloom(VkCommandBuffer command);
+    // Bloom chain from the scene; with a lens flare, also that (reading
+    // exposure target `exposure`). Skips the upsampling without bloom.
+    void RenderBloom(VkCommandBuffer command, const Engine::Graphics::PostProcessSettings& settings,
+        uint32_t exposure);
     void CreateExposureImages();
     void DestroyExposureImages();
-    // Meters the scene (outside any render pass); returns the compose set
-    // that reads this frame's exposure target.
-    VkDescriptorSet RenderExposure(VkCommandBuffer command,
+    // Meters the scene (outside any render pass); returns the exposure target
+    // it wrote.
+    uint32_t RenderExposure(VkCommandBuffer command,
         const Engine::Graphics::PostProcessSettings& settings);
     VkPipeline CreatePipeline(VkShaderModule vertex, VkShaderModule fragment,
         VkRenderPass renderPass, bool additive);
@@ -43,6 +46,16 @@ private:
     // Depth of field (DepthOfFieldPS): scene and depth into the history image
     // TAA no longer needs this frame, then copied over the scene.
     void RenderDepthOfField(VkCommandBuffer command, const Engine::Graphics::PostProcessSettings& settings);
+    // The same at half resolution (DofPrefilterPS .. DofGatherPS), composited
+    // over the scene; `focus` is the focus target to read.
+    void RenderHalfDepthOfField(VkCommandBuffer command, const Engine::Graphics::PostProcessSettings& settings,
+        uint32_t focus);
+    // One full-screen pass into its own target.
+    void DrawPass(VkCommandBuffer command, VkPipeline pipeline, VkFramebuffer framebuffer,
+        uint32_t width, uint32_t height, VkDescriptorSet set,
+        const Engine::Graphics::PostProcessConstants& constants);
+    // Points the next compose sets at this frame's lens dirt texture.
+    void UpdateLensDirt(const Engine::Graphics::PostProcessSettings& settings);
     // Auto focus easing (DofFocusPS) into the 1x1 focus target the depth of
     // field set then reads; returns that set.
     VkDescriptorSet RenderDofFocus(VkCommandBuffer command, const Engine::Graphics::PostProcessSettings& settings);
@@ -74,11 +87,33 @@ private:
     VkSampler m_sampler = VK_NULL_HANDLE;
     VkDescriptorSetLayout m_descriptorLayout = VK_NULL_HANDLE;
     VkDescriptorPool m_descriptorPool = VK_NULL_HANDLE;
-    // Binding 0 = scene, binding 2 = bloom level 0, binding 3 = exposure 0.
-    // Also the source set for the first downsample and exposure metering.
+    // Binding 0 = scene: the first downsample and exposure metering.
     VkDescriptorSet m_descriptorSet = VK_NULL_HANDLE;
-    // As m_descriptorSet with binding 3 = exposure 1.
-    VkDescriptorSet m_composeSet1 = VK_NULL_HANDLE;
+    // Compose set [exposure][dirt]: binding 0 = scene, 2 = bloom level 0, 3 =
+    // exposure target, 4 = lens dirt, 5 = lens flare. A new dirt texture goes
+    // into the next dirt slot, as frames in flight still read the others.
+    static constexpr uint32_t LensDirtSlots = 4;
+    // PostProcess.hlsl bindings: sampler 1, images the rest.
+    static constexpr uint32_t BindingCount = 6;
+    std::array<std::array<VkDescriptorSet, LensDirtSlots>, 2> m_composeSets{};
+    std::array<std::shared_ptr<Engine::Graphics::IGraphicsTexture>, LensDirtSlots> m_lensDirt{};
+    uint32_t m_lensDirtSlot = 0;
+    // Lens flare target, a quarter of the scene; set i reads the bloom level
+    // it is made from and exposure i.
+    VulkanImageResource m_flare;
+    VkFramebuffer m_flareFramebuffer = VK_NULL_HANDLE;
+    std::array<VkDescriptorSet, 2> m_flareSets{};
+    VkPipeline m_flarePipeline = VK_NULL_HANDLE;
+    // Half-resolution depth of field targets: prefiltered scene, gather (half
+    // size), blur per tile, the same dilated. Composite set i reads focus i.
+    enum DofTarget : uint32_t { DofPrefilter, DofGather, DofTile, DofDilated, DofTargetCount };
+    std::array<VulkanImageResource, DofTargetCount> m_dofImages{};
+    std::array<VkFramebuffer, DofTargetCount> m_dofFramebuffers{};
+    std::array<VkPipeline, DofTargetCount> m_dofPipelines{};
+    VkPipeline m_dofCompositePipeline = VK_NULL_HANDLE;
+    VkDescriptorSet m_dofTileSet = VK_NULL_HANDLE, m_dofDilateSet = VK_NULL_HANDLE,
+        m_dofGatherSet = VK_NULL_HANDLE;
+    std::array<VkDescriptorSet, 2> m_dofCompositeSets{};
     // Binding 0 = bloom level k, for passes that read level k.
     std::array<VkDescriptorSet, Engine::Graphics::MaxBloomLevels> m_bloomSets{};
     // Auto exposure (Graphics/PostProcess.h): log-luminance map and

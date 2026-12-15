@@ -18,10 +18,10 @@
 namespace Engine::Rendering
 {
 using Scene = Engine::Scene::Scene;
-std::shared_ptr<Engine::Graphics::IGraphicsTexture> SceneRendererLighting::ResolvePhotometryTexture(
+std::shared_ptr<Engine::Graphics::IGraphicsTexture> SceneRendererLighting::ResolveLinearTexture(
     SceneRenderer& renderer, const std::string& path)
 {
-    // Cookie and IES paths are portable asset paths ("Assets/Textures/..."),
+    // These paths (cookies, IES profiles, lens dirt) are portable asset paths ("Assets/Textures/..."),
     // resolved like mesh and material paths. Unresolved, they loaded only when
     // the working directory was the asset root; from anywhere else the decode
     // failed, the null texture was bound and it multiplied the light by zero
@@ -32,7 +32,13 @@ std::shared_ptr<Engine::Graphics::IGraphicsTexture> SceneRendererLighting::Resol
         found = resolvedPaths.emplace(path, Engine::Components::Mesh::ResolveFilePath(path)).first;
     auto texture = Engine::Components::Texture::Acquire(found->second, false);
     texture->Prepare(renderer.m_graphicsProvider);
-    if (texture->GetGraphicsTexture()) return texture->GetGraphicsTextureOwner();
+    return texture->GetGraphicsTexture() ? texture->GetGraphicsTextureOwner() : nullptr;
+}
+
+std::shared_ptr<Engine::Graphics::IGraphicsTexture> SceneRendererLighting::ResolvePhotometryTexture(
+    SceneRenderer& renderer, const std::string& path)
+{
+    if (auto texture = ResolveLinearTexture(renderer, path)) return texture;
     // A cookie or profile that is missing or still loading must not black
     // out its light: a white texel stands in until the real one is resident.
     thread_local std::shared_ptr<Engine::Components::Texture> white;

@@ -67,6 +67,7 @@ std::shared_ptr<const SceneRenderer::NativeRenderPacket> SceneRenderer::TakeNati
             owned->occluders.clear();
             owned->constants.sky = {};
             owned->constants.photometry.clear();
+            owned->constants.lensDirt.clear();
             std::lock_guard lock(recycler->mutex);
             if (recycler->free.size() < 4) recycler->free.push_back(std::move(owned));
         });
@@ -131,6 +132,17 @@ std::shared_ptr<const SceneRenderer::NativeRenderPacket> SceneRenderer::TakeNati
                     packet->constants.photometry.end(), [&](const auto& entry) { return entry.first == *path; }))
                 packet->constants.photometry.emplace_back(*path,
                     SceneRendererLighting::ResolvePhotometryTexture(*this, *path));
+    packet->constants.lensDirt.clear();
+    const auto captureLensDirt = [&](const std::string& path)
+    {
+        auto& textures = packet->constants.lensDirt;
+        if (!path.empty() && std::none_of(textures.begin(), textures.end(),
+                [&](const auto& entry) { return entry.first == path; }))
+            textures.emplace_back(path, SceneRendererLighting::ResolveLinearTexture(*this, path));
+    };
+    captureLensDirt(packet->constants.settings.cameraEffects.lensDirtTexture);
+    for (const auto& camera : packet->constants.cameras)
+        if (camera.overrideSceneEffects) captureLensDirt(camera.effects.lensDirtTexture);
     return packet;
 }
 

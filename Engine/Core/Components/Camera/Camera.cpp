@@ -60,6 +60,21 @@ Camera::Camera()
     RegisterField("grainIntensity", effects.grainIntensity, "Effects", false);
     RegisterField("grainSize", effects.grainSize, "Effects", false);
     RegisterField("chromaticAberration", effects.chromaticAberration, "Effects", false);
+    RegisterField("lensFlareIntensity", effects.lensFlareIntensity, "Effects", false);
+    RegisterFieldTooltip("lensFlareIntensity", "Ghosts and a halo from bright lights on screen; 0 off.");
+    RegisterField("lensFlareThreshold", effects.lensFlareThreshold, "Effects", false);
+    RegisterFieldTooltip("lensFlareThreshold", "Exposed brightness that starts to flare (1 = white).");
+    RegisterField("lensFlareGhosts", effects.lensFlareGhosts, "Effects", false);
+    RegisterField("lensFlareGhostSpacing", effects.lensFlareGhostSpacing, "Effects", false);
+    RegisterField("lensFlareHalo", effects.lensFlareHalo, "Effects", false);
+    RegisterFieldTooltip("lensFlareHalo", "Strength of the ring against the ghosts.");
+    RegisterField("lensFlareHaloRadius", effects.lensFlareHaloRadius, "Effects", false);
+    RegisterFieldTooltip("lensFlareHaloRadius", "Share of the image height.");
+    RegisterField("lensFlareColorSpread", effects.lensFlareColorSpread, "Effects", false);
+    RegisterField("lensDirtTexture", effects.lensDirtTexture, "Effects", false);
+    RegisterFieldTooltip("lensDirtTexture", "Dust and smudges (bright where dirty) that bloom and "
+        "lens flare light up.");
+    RegisterField("lensDirtIntensity", effects.lensDirtIntensity, "Effects", false);
 }
 
 glm::mat4 Camera::GetViewMatrix() const

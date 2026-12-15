@@ -13,7 +13,8 @@
 //   temporal      TAA resolve values; compose z = sharpening after TAA
 //   lens          compose: vignette intensity, vignette falloff, grain
 //                 intensity, chromatic aberration (all 0 = off)
-//   lensExtra     compose: grain size (pixels), grain frame seed
+//   lensExtra     compose: grain size (pixels), grain frame seed, lens flare
+//                 intensity (t4), lens dirt intensity (t3)
 //   (auto exposure passes: see MakeExposureConstants)
 //
 // Operators: 0 none, 1 ACES, 2 Reinhard, 3 HDR10 PQ export, 4 accumulate a
@@ -28,6 +29,8 @@
 [[vk::binding(1, 0)]] SamplerState sceneSampler;
 [[vk::binding(2, 0)]] Texture2D<float4> bloomColor;
 [[vk::binding(3, 0)]] Texture2D<float4> exposureColor;
+[[vk::binding(4, 0)]] Texture2D<float4> auxiliaryColor0;
+[[vk::binding(5, 0)]] Texture2D<float4> auxiliaryColor1;
 struct PostProcessParameters
 {
     float4 params0;
@@ -50,6 +53,8 @@ struct PostProcessParameters
 Texture2D<float4> sceneColor : register(t0);
 Texture2D<float4> bloomColor : register(t1);
 Texture2D<float4> exposureColor : register(t2);
+Texture2D<float4> auxiliaryColor0 : register(t3);
+Texture2D<float4> auxiliaryColor1 : register(t4);
 SamplerState sceneSampler : register(s0);
 cbuffer PostProcessCB : register(b0)
 {
@@ -127,6 +132,96 @@ float4 BloomUpsamplePS(VertexOutput input) : SV_Target
 }
 
 static const float3 LuminanceWeights = float3(0.2126, 0.7152, 0.0722);
+
+// Lens flare (Model::CameraEffectsSettings): light bounced between the lens
+// elements, from what is on screen. Bright areas of a small bloom level (t0)
+// come back as a row of soft discs through the image centre (the ghosts),
+// those of a smaller one (t1) as a ring around the light (the halo). The
+// compose pass adds it, sharing the bloom's lens dirt.
+//   params0    threshold (exposed brightness, 1 = white), ghosts, ghost
+//              spacing (share of the light's distance to the centre), halo
+//              radius (share of the height)
+//   shadowTint halo strength, colour spread, exposure, auto exposure (1/0, t2)
+static const float LensFlareLimit = 4.0;
+static const float LensFlareGhostRadius = 0.035; // share of the height
+static const uint LensFlareGhostTaps = 20u;
+static const uint LensFlareHaloTaps = 72u;
+// A light fills only a few of the taps around the halo's circle.
+static const float LensFlareHaloGain = 3.0;
+
+// What of a colour flares, from a light at uv (it fades out at the border).
+float3 LensFlareBright(float3 color, float2 uv)
+{
+    const float2 edge = saturate((0.5 - abs(uv - 0.5)) * 8.0);
+    const float brightness = max(color.r, max(color.g, color.b));
+    const float over = max(brightness - params0.x, 0.0);
+    // Compressed, so the sun does not give a flare thousands of times white.
+    return color * (over / (max(brightness, 1e-4) * (1.0 + over / LensFlareLimit)) * edge.x * edge.y);
+}
+
+float3 LensFlareHaloSource(float2 uv, float exposureScale)
+{
+    return LensFlareBright(min(max(bloomColor.SampleLevel(sceneSampler, uv, 0.0).rgb, 0.0), 32768.0) *
+        exposureScale, uv);
+}
+
+float4 LensFlarePS(VertexOutput input) : SV_Target
+{
+    float width, height;
+    sceneColor.GetDimensions(width, height);
+    const float2 aspect = float2(width / max(height, 1.0), 1.0);
+    const float autoScale = shadowTint.w > 0.5 ? 0.18 * exp2(-exposureColor.Load(int3(0, 0, 0)).r) : 1.0;
+    const float exposureScale = max(shadowTint.z * autoScale, 1e-6);
+    const float2 offset = input.uv - 0.5;
+    const float2 turn = float2(-0.7373688, 0.6754904); // the golden angle
+    float3 color = 0.0;
+    const uint ghosts = uint(params0.y);
+    [loop] for (uint i = 0u; i < ghosts; ++i)
+    {
+        // A ghost at `place` times the light's offset from the centre:
+        // across the image mostly, every third on the light's own side.
+        const float place = params0.z * float(i + 1u) * (i % 3u == 2u ? 0.6 : -1.0);
+        const float2 source = 0.5 + offset / place;
+        const float3 tint = 0.6 + 0.4 * cos(6.2831853 * (float(i) * 0.37 + float3(0.0, 0.33, 0.67)));
+        // Ghosts further out are larger and fainter.
+        const float size = LensFlareGhostRadius * (0.5 + abs(place));
+        const float2 outward = normalize(offset * aspect + 1e-5);
+        float2 direction = float2(1.0, 0.0);
+        float3 ghost = 0.0;
+        [loop] for (uint tap = 0u; tap < LensFlareGhostTaps; ++tap)
+        {
+            direction = float2(direction.x * turn.x - direction.y * turn.y,
+                direction.x * turn.y + direction.y * turn.x);
+            const float2 disc = direction * sqrt((float(tap) + 0.5) / float(LensFlareGhostTaps));
+            const float2 uv = source + disc * size / (place * aspect);
+            // The lens bends red and blue a little less and more than green:
+            // red leans to one side of the disc, blue to the other.
+            const float side = dot(disc, outward) * shadowTint.y;
+            ghost += LensFlareBright(SampleSource(uv) * exposureScale, uv) *
+                float3(1.0 + side, 1.0, 1.0 - side);
+        }
+        color += ghost * tint / (float(LensFlareGhostTaps) * max(place * place, 1.0));
+    }
+    [branch] if (shadowTint.x > 0.0)
+    {
+        // The light on a circle around this pixel: a ring around the light,
+        // blue outside, red inside.
+        const float fringe = shadowTint.y * 0.08;
+        float3 halo = 0.0;
+        [loop] for (uint tap = 0u; tap < LensFlareHaloTaps; ++tap)
+        {
+            float2 direction;
+            sincos((float(tap) + 0.5) * 6.2831853 / float(LensFlareHaloTaps), direction.y, direction.x);
+            direction *= params0.w / aspect;
+            halo += float3(LensFlareHaloSource(input.uv + direction * (1.0 - fringe), exposureScale).r,
+                LensFlareHaloSource(input.uv + direction, exposureScale).g,
+                LensFlareHaloSource(input.uv + direction * (1.0 + fringe), exposureScale).b);
+        }
+        halo *= LensFlareHaloGain / float(LensFlareHaloTaps);
+        color += halo * shadowTint.x / (1.0 + max(halo.r, max(halo.g, halo.b)) / LensFlareLimit);
+    }
+    return float4(color / exposureScale, 1.0);
+}
 
 // Exposure map texel: geometric mean luminance of 4x4 bilinear taps over its
 // footprint (log2 in r) and a centre-weighted metering weight (g).
@@ -721,12 +816,18 @@ float4 PSMain(VertexOutput input) : SV_Target
         color = ApplyFxaa(input.uv, min(color, 32768.0),
             max(params0.x, 0.0) * autoScale, -params0.w);
     }
+    // Dirt and smudges on the front element scatter the bloom and flare.
+    float3 dirt = 0.0;
+    [branch] if (lensExtra.w > 0.0)
+        dirt = auxiliaryColor0.SampleLevel(sceneSampler, input.uv, 0.0).rgb * lensExtra.w;
     [branch] if (params0.z > 0.0)
     {
         const float3 bloom = bloomColor.SampleLevel(sceneSampler, input.uv, 0.0).rgb *
             grade.z;
-        color = lerp(color, bloom, params0.z);
+        color = lerp(color, bloom, params0.z) + bloom * params0.z * dirt;
     }
+    [branch] if (lensExtra.z > 0.0)
+        color += auxiliaryColor1.SampleLevel(sceneSampler, input.uv, 0.0).rgb * lensExtra.z * (1.0 + dirt);
     color *= max(params0.x, 0.0);
     // Auto exposure: the adapted average luminance maps to mid grey.
     [branch] if (grade.w > 0.5)
@@ -819,6 +920,28 @@ float PolygonRadius(float angle, float blades, float rotation)
     return cos(0.5 * sector) / cos(within);
 }
 
+// The thin lens as (cocScale, cocFocus): the circle of confusion of view depth
+// z is cocScale - cocFocus / z, a radius in pixels of an image `height` high,
+// negative in front of the focus and positive behind it (the diameter on the
+// sensor is f^2 / (N (focus - f)) * |1 - focus / z|). `easedFocus` is the auto
+// focus distance DofFocusPS wrote; without one (highlightTint.z 0, or the
+// target still empty) auto focus takes the centre depth itself.
+float2 DofLensCoc(float easedFocus, float height, float2 depthSize)
+{
+    float focus = params0.x;
+    [branch] if (focus <= 0.0)
+    {
+        focus = highlightTint.z > 0.5 ? easedFocus : 0.0;
+        if (!(focus > 0.0))
+            focus = DofCentreFocus(depthSize);
+    }
+    const float focalLength = params0.y;
+    focus = max(focus, focalLength * 1.01);
+    const float cocScale = 0.5 * focalLength * focalLength / (params0.z * (focus - focalLength)) /
+        shadowTint.z * height;
+    return float2(cocScale, cocScale * focus);
+}
+
 float4 DepthOfFieldPS(VertexOutput input) : SV_Target
 {
     float width, height, depthWidth, depthHeight;
@@ -827,22 +950,8 @@ float4 DepthOfFieldPS(VertexOutput input) : SV_Target
     const float2 depthSize = float2(depthWidth, depthHeight);
     const float2 texel = 1.0 / float2(width, height);
     const float4 centre = sceneColor.SampleLevel(sceneSampler, input.uv, 0.0);
-    float focus = params0.x;
-    [branch] if (focus <= 0.0)
-    {
-        // Auto focus: the eased distance DofFocusPS wrote (t1), or the
-        // centre depth itself when no focus target is bound.
-        focus = highlightTint.z > 0.5 ? bloomColor.Load(int3(0, 0, 0)).r : DofCentreFocus(depthSize);
-        if (!(focus > 0.0))
-            focus = DofCentreFocus(depthSize);
-    }
-    const float focalLength = params0.y;
-    focus = max(focus, focalLength * 1.01);
-    // Thin lens: CoC diameter on the sensor = f^2 / (N (focus - f)) * |1 - focus / z|;
-    // as a radius in pixels of this image: |cocScale - cocFocus / z|.
-    const float cocScale = 0.5 * focalLength * focalLength / (params0.z * (focus - focalLength)) /
-        shadowTint.z * height;
-    const float cocFocus = cocScale * focus;
+    const float2 lensCoc = DofLensCoc(bloomColor.Load(int3(0, 0, 0)).r, height, depthSize);
+    const float cocScale = lensCoc.x, cocFocus = lensCoc.y;
     const float maxRadius = params0.w * height;
     [branch] if (maxRadius < 0.5)
         return centre;
@@ -883,6 +992,205 @@ float4 DepthOfFieldPS(VertexOutput input) : SV_Target
         radius += step / radius;
     }
     return float4(color / total, centre.a);
+}
+
+// Depth of field at half resolution (PostProcessSettings::dofHalfResolution),
+// the same lens and constants as DepthOfFieldPS in five passes:
+//   DofPrefilterPS  scene, focus (t1), depth (t2) -> half resolution colour
+//                   and signed circle of confusion (half-resolution pixels)
+//   DofTilePS       -> per 16x16 tile: largest blur, largest foreground blur
+//   DofDilatePS     -> per tile: the blur that reaches it from the tiles
+//                   around it (foreground, any)
+//   DofGatherPS     -> blurred colour, share covered by a blurred foreground
+//   DofCompositePS  -> full resolution, sharp pixels untouched
+static const uint DofTileSize = 16u;
+// Half-resolution pixels of blur from which a surface in front of the focus
+// spills over what is behind it.
+static const float DofForegroundBlur = 0.25;
+
+// Four scene pixels to one: the largest blur of the four, and the colour of
+// those that share it. At a silhouette the other surface's colour would be
+// spread with this one's blur (bright dashes inside a dark foreground).
+float4 DofPrefilterPS(VertexOutput input) : SV_Target
+{
+    float width, height, depthWidth, depthHeight;
+    sceneColor.GetDimensions(width, height);
+    exposureColor.GetDimensions(depthWidth, depthHeight);
+    const float2 size = float2(width, height), depthSize = float2(depthWidth, depthHeight);
+    const float2 lensCoc = DofLensCoc(bloomColor.Load(int3(0, 0, 0)).r, height, depthSize);
+    const float maxRadius = params0.w * height;
+    const int2 base = int2(input.position.xy) * 2;
+    float4 pixels[4];
+    float largest = 0.0;
+    [unroll] for (int i = 0; i < 4; ++i)
+    {
+        const int2 pixel = min(base + int2(i & 1, i >> 1), int2(size) - 1);
+        const float coc = clamp(lensCoc.x - lensCoc.y *
+            DofInverseDepth((float2(pixel) + 0.5) / size, depthSize), -maxRadius, maxRadius);
+        pixels[i] = float4(min(max(sceneColor.Load(int3(pixel, 0)).rgb, 0.0), 32768.0), coc);
+        largest = abs(coc) > abs(largest) ? coc : largest;
+    }
+    float3 color = 0.0;
+    float total = 0.0;
+    [unroll] for (int j = 0; j < 4; ++j)
+    {
+        const float weight = saturate(1.5 - abs(pixels[j].a - largest) / (0.5 + 0.25 * abs(largest))) + 0.0001;
+        color += pixels[j].rgb * weight;
+        total += weight;
+    }
+    return float4(color / total, largest * 0.5);
+}
+
+float4 DofTilePS(VertexOutput input) : SV_Target
+{
+    float width, height;
+    sceneColor.GetDimensions(width, height);
+    const int2 last = int2(width, height) - 1;
+    const uint2 base = uint2(input.position.xy) * DofTileSize;
+    float largest = 0.0, foreground = 0.0;
+    [loop] for (uint i = 0u; i < DofTileSize * DofTileSize; ++i)
+    {
+        const int2 texel = min(int2(base + uint2(i % DofTileSize, i / DofTileSize)), last);
+        const float coc = sceneColor.Load(int3(texel, 0)).a;
+        largest = max(largest, abs(coc));
+        foreground = max(foreground, -coc);
+    }
+    return float4(largest, foreground, 0.0, 1.0);
+}
+
+// highlightTint.w = tiles the largest blur can cross.
+float4 DofDilatePS(VertexOutput input) : SV_Target
+{
+    float width, height;
+    sceneColor.GetDimensions(width, height);
+    const int2 last = int2(width, height) - 1;
+    const int2 centre = int2(input.position.xy);
+    const int reach = int(highlightTint.w);
+    const uint side = uint(reach) * 2u + 1u;
+    float2 result = 0.0;
+    [loop] for (uint i = 0u; i < side * side; ++i)
+    {
+        const int2 offset = int2(i % side, i / side) - reach;
+        const int2 tile = centre + offset;
+        if (any(tile < 0) || any(tile > last))
+            continue;
+        const float2 blur = sceneColor.Load(int3(tile, 0)).rg;
+        // Pixels between the two tiles' nearest edges.
+        const float2 gap = float2(max(abs(offset) - 1, 0)) * float(DofTileSize);
+        const float distance = length(gap);
+        result = max(result, float2(blur.y >= distance ? blur.y : 0.0, blur.x >= distance ? blur.x : 0.0));
+    }
+    return float4(result, 0.0, 1.0);
+}
+
+// The gather of DepthOfFieldPS on the half-resolution image. The spiral
+// covers only the blur that can reach this pixel: its own (up to twice, for a
+// blurrier background) or a foreground's from the tiles around it, so small
+// blurs keep their samples whatever the largest blur allowed.
+float4 DofGatherPS(VertexOutput input) : SV_Target
+{
+    float width, height;
+    sceneColor.GetDimensions(width, height);
+    const int2 last = int2(width, height) - 1;
+    const int2 pixel = int2(input.position.xy);
+    const float4 centre = sceneColor.Load(int3(pixel, 0));
+    const float2 reach = bloomColor.Load(int3(uint2(pixel) / DofTileSize, 0)).rg;
+    const float centreSize = abs(centre.a);
+    const float radiusLimit = max(reach.x, min(centreSize * 2.0, reach.y));
+    [branch] if (radiusLimit < 0.25)
+        return float4(centre.rgb, 0.0);
+    const float gatherRadius = radiusLimit + 0.5;
+    // Small blurs need no more samples than the pixels they cover.
+    const float sampleCount = clamp(ceil(3.1415927 * gatherRadius * gatherRadius), 8.0,
+        clamp(shadowTint.w, 8.0, 128.0));
+    const float2x2 turn = float2x2(-0.7373688, -0.6754904, 0.6754904, -0.7373688);
+    const float blades = highlightTint.x;
+    float2 direction = float2(1.0, 0.0);
+    float angle = 0.0;
+    // Two layers: the blurred foreground, and what is behind it. The share the
+    // foreground covers is measured alike on both sides of its edge: each of
+    // its samples spreads over its own circle of confusion.
+    const bool centreForeground = centre.a < -DofForegroundBlur;
+    float4 foreground = float4(centre.rgb, 1.0) * (centreForeground ? 1.0 : 0.0);
+    float4 background = float4(centre.rgb, 1.0) * (centreForeground ? 0.0 : 1.0);
+    float covered = 0.0;
+    [loop] for (float i = 0.0; i < sampleCount; i += 1.0)
+    {
+        direction = mul(turn, direction);
+        angle += 2.3999632;
+        const float radius = sqrt((i + 0.5) / sampleCount) * gatherRadius;
+        const float shape = blades >= 3.0 ? PolygonRadius(angle, blades, highlightTint.y) : 1.0;
+        const int2 texel = clamp(int2(floor(input.position.xy + direction * (radius * shape))), int2(0, 0), last);
+        const float4 tap = sceneColor.Load(int3(texel, 0));
+        float tapSize = abs(tap.a);
+        const bool tapForeground = tap.a < -DofForegroundBlur;
+        // Behind the centre: limited to twice the centre's blur. Seen through
+        // a blurred foreground: as far as that one is blurred.
+        if (!tapForeground && centreForeground)
+            tapSize = centreSize;
+        else if (tap.a > centre.a)
+            tapSize = min(tapSize, centreSize * 2.0);
+        const float weight = smoothstep(radius - 0.5, radius + 0.5, tapSize);
+        if (tapForeground)
+        {
+            foreground += float4(tap.rgb, 1.0) * weight;
+            // 0.05: what the soft edge of the weight adds to the circle.
+            covered += weight / (tapSize * tapSize + 0.05);
+        }
+        else
+            background += float4(tap.rgb, 1.0) * weight;
+    }
+    // Alpha: the share of the colour that is blurred foreground.
+    const float share = background.a > 0.0 ? saturate(covered * gatherRadius * gatherRadius / sampleCount) : 1.0;
+    return float4(lerp(background.rgb / max(background.a, 0.001), foreground.rgb / max(foreground.a, 0.001), share), share);
+}
+
+// Scene t0, gather t1, depth t2, prefiltered t3, focus t4. A blurred pixel
+// takes the gather, from the texels blurred like it; a sharp one keeps its
+// own colour under the share a blurred foreground covers. Both blend the 3x3
+// texels around the pixel (quadratic B-spline), which hides the gather's
+// half-resolution steps.
+float4 DofCompositePS(VertexOutput input) : SV_Target
+{
+    float width, height, depthWidth, depthHeight, halfWidth, halfHeight;
+    sceneColor.GetDimensions(width, height);
+    exposureColor.GetDimensions(depthWidth, depthHeight);
+    bloomColor.GetDimensions(halfWidth, halfHeight);
+    const float2 depthSize = float2(depthWidth, depthHeight), halfSize = float2(halfWidth, halfHeight);
+    const float4 scene = sceneColor.Load(int3(input.position.xy, 0));
+    const float2 lensCoc = DofLensCoc(auxiliaryColor1.Load(int3(0, 0, 0)).r, height, depthSize);
+    const float maxRadius = params0.w * height;
+    const float coc = clamp(lensCoc.x - lensCoc.y * DofInverseDepth(input.uv, depthSize), -maxRadius, maxRadius);
+    const float own = smoothstep(0.5, 2.0, abs(coc));
+    const float2 halfPosition = input.position.xy * 0.5;
+    [branch] if (own <= 0.0 && bloomColor.SampleLevel(sceneSampler, halfPosition / halfSize, 0.0).a <= 0.0)
+        return scene;
+    const float3 sharp = min(max(scene.rgb, 0.0), 32768.0);
+    const int2 nearest = int2(halfPosition);
+    const float2 d = halfPosition - float2(nearest) - 0.5;
+    const float2 spline[3] = { 0.5 * (0.5 - d) * (0.5 - d), 0.75 - d * d, 0.5 * (0.5 + d) * (0.5 + d) };
+    float3 blurred = 0.0, covered = 0.0;
+    float total = 0.0;
+    [unroll] for (int y = 0; y < 3; ++y)
+    [unroll] for (int x = 0; x < 3; ++x)
+    {
+        const int3 texel = int3(clamp(nearest + int2(x - 1, y - 1), int2(0, 0), int2(halfSize) - 1), 0);
+        const float4 gathered = bloomColor.Load(texel);
+        const float4 unblurred = auxiliaryColor0.Load(texel);
+        const float share = spline[x].x * spline[y].y;
+        const float weight = (share + 0.001) /
+            (0.05 + abs(unblurred.a * 2.0 - coc) / max(abs(coc), 1.0));
+        blurred += gathered.rgb * weight;
+        total += weight;
+        // Over a sharp texel the gather holds that texel's own colour under
+        // the foreground: take it out, and put this pixel's there instead. On
+        // a foreground texel the rest is background already.
+        const float behind = 1.0 - gathered.a;
+        const float3 over = unblurred.a < -DofForegroundBlur ? gathered.rgb
+            : sharp * behind + max(gathered.rgb - unblurred.rgb * behind, 0.0);
+        covered += lerp(sharp, over, saturate(gathered.a * 8.0)) * share;
+    }
+    return float4(lerp(covered, blurred / total, own), scene.a);
 }
 
 // Camera motion blur (after TAA and depth of field). Each pixel's motion
