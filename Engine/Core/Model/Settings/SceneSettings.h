@@ -424,6 +424,12 @@ struct SceneSettings
     // uploads for half a second. Streaming and rendering run meanwhile. Once
     // released it holds no more until the next Play; 30 s at most.
     bool waitForWorldBeforePlay = true;
+    // On Play, static instances of the same prefab are drawn as instanced
+    // batches instead of as scene objects (Core/Scene/StaticObjects.h). A batch
+    // covers a square of this many metres: smaller culls tighter, larger makes
+    // fewer draws.
+    bool batchStaticObjects = true;
+    float staticBatchSize = 64.f;
 };
 }
 

@@ -37,7 +37,7 @@ namespace
 const char* const StaticTooltip =
     "Nothing moves this object while the game runs.\n"
     "Static prefab instances made only of meshes, materials and fixed colliders are\n"
-    "drawn as instanced placements during play (two or more of the same prefab),\n"
+    "drawn as instanced batches during play (two or more of the same prefab),\n"
     "which removes their per-object cost. Lights, cameras, terrain and emitters can\n"
     "be static too; they stay scene objects. Problems are listed below and in the\n"
     "Console when play starts.";
@@ -685,6 +685,15 @@ void PropertiesView::DrawPanel(IEditorUi& ui)
                 OnComponentsChanged();
             ui.Tooltip("On Play (editor and game) scripts such as the player and path cameras wait until the terrain, trees and textures around the viewer have loaded; streaming and rendering run meanwhile.");
             ui.Tooltip("Width of every distance-driven detail transition as a share of its switch distance: a tree's levels dissolve into each other over this share centred on the switch (0.2: 270-330 m at 300 m), a terrain chunk's old and new mesh cross-fade over this share of the level's distance as the camera moves on, the distant terrain's node sets likewise. Both levels are drawn across the band; the fades follow the camera's distance only, so a still camera holds them and turning back runs them back.");
+            if (ui.Checkbox("Batch Static Objects", &m_scene->settings.batchStaticObjects) && OnComponentsChanged)
+                OnComponentsChanged();
+            ui.Tooltip("On Play (editor and game), two or more static instances of the same prefab are drawn as instanced batches instead of as scene objects. An object's Static notes say whether it qualifies.");
+            if (m_scene->settings.batchStaticObjects)
+            {
+                if (ui.DragFloat("Static Batch Size (m)", &m_scene->settings.staticBatchSize, 1.f, 1.f, 4096.f) && OnComponentsChanged)
+                    OnComponentsChanged();
+                ui.Tooltip("A batch covers a square of this size. Smaller batches are culled more tightly; larger ones make fewer draws.");
+            }
             ui.Separator();
             ui.Label("Texture LOD");
             auto& textureLod = m_scene->settings.textureLod;
