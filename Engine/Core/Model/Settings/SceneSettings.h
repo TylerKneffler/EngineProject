@@ -158,12 +158,16 @@ struct AmbientOcclusionSettings
     float radius = 1.5f;       // metres
     float intensity = 1.f;     // exponent on the visibility (1 = as computed)
     float temporalBlend = 0.15f; // weight of each new frame against history
+    // 0: environment reflections darken by the AO itself; 1: by the share of
+    // the reflection lobe the AO leaves open (view angle and roughness).
+    float specularOcclusion = 0.f;
 
     void Normalize()
     {
         radius = std::clamp(radius, 0.1f, 20.f);
         intensity = std::clamp(intensity, 0.f, 4.f);
         temporalBlend = std::clamp(temporalBlend, 0.02f, 1.f);
+        specularOcclusion = std::clamp(specularOcclusion, 0.f, 1.f);
     }
 };
 
@@ -273,6 +277,7 @@ struct SceneSettings
     AmbientOcclusionSettings ambientOcclusion;
     ContactShadowSettings contactShadows;
     ScreenSpaceReflectionSettings screenSpaceReflections;
+    ScreenSpaceGISettings screenSpaceGI;
     // Physical camera and lens for every view (a Camera can override it).
     CameraEffectsSettings cameraEffects;
     AtmosphereFogSettings atmosphereFog;

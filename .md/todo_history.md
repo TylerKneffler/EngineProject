@@ -1673,3 +1673,27 @@ open items below were folded into it). Kept here as written.
   holds still while scripts hold the world loading (`Game.cpp`).
 - [x] Glass moved from LandscapeCity's overlay into the engine (2026-12-14): `Material::glassFresnel`, the
   depth-writing glass pipelines and the Fresnel block in `ObjectSurface.hlsli`.
+
+### Screen-space ray tracing and camera effects (2026-12-15)
+
+- [x] **Screen-space indirect light, first version.** `ScreenSpaceGI.hlsl` (visibility bitmask, two slices) after the
+  colour plane in the AO stage; scene settings `screenSpaceGI`, project switch and step scale. Checked on Vulkan and
+  DX12; +1.2 ms GPU at 1080p on an RTX A2000 Laptop. Limits: on-screen light only; details in engine_notes.md.
+- [x] **Specular occlusion setting on the AO** (`specularOcclusion`, default 0 keeps the old look). Changes pixels
+  through screen-space reflections; not judged with environment reflections.
+- [x] **Motion blur, aperture blades and focus easing captured.** Motion blur and easing on Vulkan and DX12, blades on
+  Vulkan. Not checked on DX11.
+- [x] **Shadows of moving objects no longer step beyond the nearest cascade.** The cached cascades redraw only the
+  part of their tile under casters that moved (`Visibility/MovingShadowCasters`), in the frames the nearest
+  cascade is redrawn. Per object: Mesh > Shadow Updates (Automatic, Every Frame, Cached); per project: Moving
+  Shadow Refresh Frames (2). Cube turning 18 deg/s, 160 frames: before, a burst of up to 744 changed pixels a
+  frame every 120 frames; after, none (Vulkan and DX12). A running Fox matches uncached cascades (Vulkan). A
+  still scene redraws the same cascades (max difference 2/255). Shadow CPU 0.08 -> 0.09 ms (Every Frame 0.13),
+  GPU under 0.02 ms, small box scene, RTX A2000 Laptop. `MovingShadowCastersTests`. Not checked: DX11, a busy
+  city street.
+- [x] **No second shadow while a cascade fades.** Where a moving caster's shadow is, or was in the previous image,
+  the refresh blend shows the new image at once (`FadeExclusion`). Orbiting camera, cube turning 90 deg/s,
+  640x360, against uncached cascades: 250-525 differing pixels a frame during a fade before, mostly 10-80 after
+  (Vulkan and DX12).
+- [x] **Project submodules trimmed further** (`cmake/submodule-files.txt`): no `.md` files, asset tools only where a
+  project asks (`ENGINE_SUBMODULE_EXTRA_FILES`, LandscapeCity). 282 MB checked out before, 166 MB after.

@@ -109,6 +109,14 @@ int main()
         settings.screenSpaceReflections.thickness = 0.3f;
         settings.screenSpaceReflections.steps = 40;
         settings.screenSpaceReflections.edgeFade = 0.15f;
+        settings.ambientOcclusion.specularOcclusion = 0.6f;
+        settings.screenSpaceGI.enabled = true;
+        settings.screenSpaceGI.intensity = 1.3f;
+        settings.screenSpaceGI.radius = 6.f;
+        settings.screenSpaceGI.thickness = 0.7f;
+        settings.screenSpaceGI.steps = 12;
+        settings.screenSpaceGI.temporalBlend = 0.12f;
+        settings.screenSpaceGI.maxBrightness = 25.f;
         settings.cameraEffects = SampleEffects();
         const auto loaded = RoundTripXml(settings);
         const auto& reflections = loaded.screenSpaceReflections;
@@ -119,6 +127,15 @@ int main()
         Require(Near(reflections.thickness, 0.3f), "reflections thickness");
         Require(reflections.steps == 40, "reflections steps");
         Require(Near(reflections.edgeFade, 0.15f), "reflections edgeFade");
+        Require(Near(loaded.ambientOcclusion.specularOcclusion, 0.6f), "specularOcclusion");
+        const auto& indirect = loaded.screenSpaceGI;
+        Require(indirect.enabled, "GI enabled");
+        Require(Near(indirect.intensity, 1.3f), "GI intensity");
+        Require(Near(indirect.radius, 6.f), "GI radius");
+        Require(Near(indirect.thickness, 0.7f), "GI thickness");
+        Require(indirect.steps == 12, "GI steps");
+        Require(Near(indirect.temporalBlend, 0.12f), "GI temporalBlend");
+        Require(Near(indirect.maxBrightness, 25.f), "GI maxBrightness");
         Require(loaded.contactShadows.enabled, "contact enabled");
         Require(Near(loaded.contactShadows.length, 0.9f), "contact length");
         Require(Near(loaded.contactShadows.thickness, 0.4f), "contact thickness");
@@ -133,6 +150,8 @@ int main()
         Require(!loaded.contactShadows.enabled, "contact default off");
         Require(!loaded.screenSpaceReflections.enabled, "reflections default off");
         Require(loaded.screenSpaceReflections.steps == 24, "reflections default steps");
+        Require(!loaded.screenSpaceGI.enabled, "GI default off");
+        Require(loaded.ambientOcclusion.specularOcclusion == 0.f, "specular occlusion default off");
         Require(!loaded.cameraEffects.depthOfField && !loaded.cameraEffects.physicalExposure,
             "camera effects default off");
         Require(loaded.cameraEffects.vignetteIntensity == 0.f && loaded.cameraEffects.grainIntensity == 0.f &&

@@ -4,7 +4,9 @@
 # settings. Inside a project they are only clutter, so configuring a project
 # limits the submodule to the paths in cmake/submodule-files.txt with a git
 # sparse checkout. The hidden files stay in git: no commit or status changes,
-# and files with local edits are left in place.
+# and files with local edits are left in place. A project whose own tools need
+# more engine files lists them in ENGINE_SUBMODULE_EXTRA_FILES (paths from the
+# engine root, "/tools/lod_policy.py") before add_subdirectory().
 #
 # Runs only when this engine is a submodule of another repository, never for a
 # standalone engine checkout passed as ENGINE_SOURCE_DIR. To see every file,
@@ -32,6 +34,10 @@ function(engine_trim_submodule)
     set(_patterns_file "${ENGINE_ROOT}/cmake/submodule-files.txt")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_patterns_file}")
     file(STRINGS "${_patterns_file}" _wanted)
+    list(APPEND _wanted ${ENGINE_SUBMODULE_EXTRA_FILES})
+    string(REPLACE ";" "\n" _wanted_text "${_wanted}")
+    set(_patterns_file "${CMAKE_CURRENT_BINARY_DIR}/submodule-files.txt")
+    file(WRITE "${_patterns_file}" "${_wanted_text}\n")
     execute_process(
         COMMAND "${GIT_EXECUTABLE}" sparse-checkout list
         WORKING_DIRECTORY "${ENGINE_ROOT}"

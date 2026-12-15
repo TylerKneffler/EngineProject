@@ -421,6 +421,8 @@ void ProjectLoader::ParseRendering(const pugi::xml_node& projectNode, ProjectSet
                 realtimeShadows.attribute("ContentRefreshFrames").as_uint(30u), 1u, 600u);
             settings.realtimeShadows.farRegionRefreshFrames = std::clamp<uint32_t>(
                 realtimeShadows.attribute("FarRegionRefreshFrames").as_uint(30u), 1u, 600u);
+            settings.realtimeShadows.movingRefreshFrames = std::min<uint32_t>(
+                realtimeShadows.attribute("MovingRefreshFrames").as_uint(2u), 600u);
             settings.realtimeShadows.pcfRadius = std::min<uint32_t>(
                 realtimeShadows.attribute("PcfRadius").as_uint(1u), 4u);
             settings.realtimeShadows.cascadeSplitLambda = std::clamp(
@@ -457,6 +459,8 @@ void ProjectLoader::ParseRendering(const pugi::xml_node& projectNode, ProjectSet
             post.contactShadowStepScale = effects.attribute("ContactShadowStepScale").as_float(post.contactShadowStepScale);
             post.screenSpaceReflections = effects.attribute("ScreenSpaceReflections").as_bool(post.screenSpaceReflections);
             post.reflectionStepScale = effects.attribute("ReflectionStepScale").as_float(post.reflectionStepScale);
+            post.screenSpaceGI = effects.attribute("ScreenSpaceGI").as_bool(post.screenSpaceGI);
+            post.giStepScale = effects.attribute("GIStepScale").as_float(post.giStepScale);
             post.depthOfField = effects.attribute("DepthOfField").as_bool(post.depthOfField);
             post.depthOfFieldSamples = effects.attribute("DepthOfFieldSamples").as_int(post.depthOfFieldSamples);
             post.motionBlur = effects.attribute("MotionBlur").as_bool(post.motionBlur);

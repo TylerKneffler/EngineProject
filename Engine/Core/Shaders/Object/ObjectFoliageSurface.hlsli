@@ -56,6 +56,7 @@ float4 PSFoliageMain(
     const float leafDirect = lerp(0.45, 1.0, leaf.occlusion);
     float3 lit = objectData.ambientUnlit.rgb * ScreenAmbientOcclusion(worldPos) *
         leaf.occlusion * CanopySkyVisibility(objectData, worldPos);
+    lit += ScreenIndirectLight(worldPos) * leaf.occlusion;
     float3 transmitted = 0.0;
     [loop] for (uint i = 0u; i < draw.lightCount; ++i)
     {
@@ -187,6 +188,7 @@ float4 PSGrassMain(
     float3 lit = objectData.ambientUnlit.rgb * ambientOcclusion *
         ScreenAmbientOcclusion(worldPos) * CanopySkyVisibility(objectData, worldPos) *
         (0.9 + 0.1 * saturate(n.y));
+    lit += ScreenIndirectLight(worldPos) * ambientOcclusion;
     float3 transmitted = 0.0;
     float3 sheen = 0.0;
     [loop] for (uint i = 0u; i < draw.lightCount; ++i)

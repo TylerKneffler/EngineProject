@@ -161,6 +161,23 @@ tracing (all three backends) over hardware RT (BLAS/TLAS for every mesh, Vulkan/
   1.22 -> 1.46 ms GPU frame (AO pass off before, so this includes the depth copy and AO pass itself).
   hdri_showcase renders its objects black in captures even with SSR off (environment not ready), not usable.
   Not checked: DX11/DX12 on screen (compiles with dxc and fxc), road_test/1080p cost, glass.
+- **Screen-space indirect light** (2026-12-15, `SceneSettings::screenSpaceGI`, inspector "Screen-Space Indirect
+  Light"; project switch and `giStepScale` in Preferences). `Shaders/ScreenSpaceGI/ScreenSpaceGI.hlsl`, a compute
+  pass after ReflectionColor in the AO stage: two horizon slices with a 32-sector visibility bitmask gather
+  this frame's half-resolution colour plane (written when reflections or indirect light are on), accumulated
+  with the AO history's camera. Output: a 4-word header (intensity) and an RGB9E5 plane (light / pi) at the end
+  of the AO buffer; no new binding. `ScreenIndirectLight` (ObjectResources.hlsli) adds it x albedo in the
+  surface, terrain, foliage and grass paths, not scaled by the AO. The colour holds last frame's bounce, so
+  further bounces build up. Light beyond the AO radius is added on top of the ambient (not replaced).
+- **Specular occlusion** (2026-12-15, `AmbientOcclusionSettings::specularOcclusion`, 0 = as before): Lagarde's
+  lobe term from AO, view angle and roughness, for reflections only. Strength in word 6 of the reflection header.
+- Checked (RTX A2000 Laptop, 1280x720): lighting_showcase copy with a red cube and an emissive green one; the
+  floor takes green and red light and the cube's shadow lifts, the same on Vulkan and DX12. Off, the image is
+  unchanged (max difference 1/255). Cost at 1920x1080, Vulkan, 300 frames, two runs: AO stage 0.50 -> 1.78 ms,
+  GPU frame 2.25 -> 3.48 ms (8 steps). Round trip in `CameraEffectsSettingsTests`.
+- Motion blur checked 2026-12-15 on Vulkan and DX12 with a camera turning 120 deg/s (a `Rotate` component on the
+  camera: `--look-yaw` does nothing in the showcases, which have no controller). Aperture blades (Vulkan) and
+  focus easing (both) change the image. Easing is a small difference, not judged as a sequence.
 - A wide FOV gives physically shallow blur (67 deg on full frame is an 18 mm lens: a road 5 m off blurs
   ~0.5 px focused far); a larger sensor or a narrower FOV gives the telephoto look.
 
@@ -195,8 +212,8 @@ tracing (all three backends) over hardware RT (BLAS/TLAS for every mesh, Vulkan/
 - **World:** streams and rivers; vines on trees; more than six terrain paint layers (mud, moss, litter, scree);
   sculpted cliffs map-wide (one escarpment so far, "Cliffs as sculpted terrain"); scanned shrubs; water with
   reeds and lily pads; far-terrain silhouettes (128 m polygons).
-- **Light and air:** bounce lighting; contact shadows (blocked by the forward renderer); soft shadow penumbra; froxel
-  fog; depth of field; leaf gloss and wetness; SH sky ambient for grass and meadow plants; cloud shadows matched to
+- **Light and air:** soft shadow penumbra; froxel
+  fog; leaf gloss and wetness; SH sky ambient for grass and meadow plants; cloud shadows matched to
   the volumetric clouds; long-range shadow on non-terrain objects.
 - **Trees:** oak-pack impostors not re-baked with the leaf lighting; octahedral impostors; trimmed leaf cards;
   standalone (non-instanced) prefab trees take 64 ms of shadow submission; more tree models without the per-asset
@@ -249,3 +266,17 @@ geometry)`, VkResult -2), at 1080p more than at 720p.
   reproduced in three more runs.
 
 ---
+
+## Moving shadow casters in the cached cascades (2026-12-15)
+
+- Cascades past the nearest are cached; their content signature covers which casters are there, not where they
+  stand. Movement is `MovingShadowCasters`: one matrix comparison per item, a palette hash for skinned items
+  (bounds: the posed joints plus a quarter of the skeleton's size), then a rectangle per cascade over the old
+  and new shadow. `PrepareResult::regionMask` marks cascades drawn as a rectangle; the far cascade's
+  streaming refresh uses the same path. A region keeps the tile's projection, age and blend.
+- The refresh blend leaves out one rectangle per slot (`FadeExclusion`: nearest movers, up to a quarter of the
+  tile), packed into `shadowRefreshBlend.w`. `ObjectGPUData::reservedLayout` is not free: NonEuclidean's portals
+  use it.
+- Automatic skips the far cascade; Every Frame includes it for objects beyond the near range. Morph targets,
+  instanced blocks and shader animation are not seen as movement: use Every Frame there.
+- Needs `SupportsDepthRectangleClear` and stepped cascades. A/B: `ENGINE_SHADOW_MOVING_FRAMES` (0 = off).

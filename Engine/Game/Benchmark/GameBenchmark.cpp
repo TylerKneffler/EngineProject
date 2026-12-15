@@ -532,6 +532,7 @@ void GameBenchmark::Record(uint64_t frame, const GameBenchmarkFrameSample& s)
         << ",\"shadow_submission_ms\":" << s.scene.shadow.drawSubmissionMs
         << ",\"shadow_cascades_refreshed\":" << s.scene.shadow.refreshedCascadeMask
         << ",\"shadow_far_region_cells\":" << s.scene.shadow.farRegionCells
+        << ",\"shadow_moving_regions\":" << s.scene.shadow.movingRegionMask
         << ",\"render_cluster_prepare_ms\":" << r.clusterPreparationMs
         << ",\"render_cluster_cache_hits\":" << r.clusterCacheHits
         << ",\"render_cluster_upload_bytes\":" << r.clusterUploadBytes

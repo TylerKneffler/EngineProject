@@ -41,13 +41,15 @@ public:
         std::array<uint8_t, 4> dirtyMask{};
         bool renderMainDirectionalShadow = false;
         bool preserveDirectionalShadowAtlas = false;
-        // The far cascade is dirty for a region refresh: only the texels in
-        // farRegionPixels (x0, y0, x1, y1 within its tile) are cleared and
-        // redrawn, through farRegionViewProjection (the cached projection
-        // cropped onto them); cascades.viewProjections keeps the whole tile.
-        bool farRegionRefresh = false;
-        glm::uvec4 farRegionPixels{ 0u };
-        glm::mat4 farRegionViewProjection{ 1.f };
+        // Cascades (bits) that are dirty for a region refresh (far casters
+        // that streamed in, moving casters): only the texels in regionPixels
+        // (x0, y0, x1, y1 within the tile) are cleared and redrawn, through
+        // regionViewProjections (the cached projection cropped onto them);
+        // cascades.viewProjections keeps the whole tile.
+        uint32_t regionMask = 0u;
+        std::array<glm::uvec4, 4> regionPixels{};
+        std::array<glm::mat4, 4> regionViewProjections{
+            glm::mat4(1.f), glm::mat4(1.f), glm::mat4(1.f), glm::mat4(1.f) };
     };
 
     static ShadowCascadeSet BuildCascades(SceneRenderer& renderer,

@@ -160,6 +160,8 @@ float SampleDirectionalShadowCascade(ObjectData objectData,
 // is blended out by the new image's weight. Only the lighting lookup blends
 // (fog shafts and canopy taps do not): every call site is inlined, and
 // blending them all more than doubled Object.hlsl's compile time.
+// Where moving casters' shadows are, or were in the previous image, the new
+// one shows at once: the fade would leave a second, still shadow beside them.
 float SampleDirectionalShadowCascadeBlended(ObjectData objectData,
     uint cascade, float3 biasedPosition, int pcfRadius)
 {
@@ -179,9 +181,14 @@ float SampleDirectionalShadowCascadeBlended(ObjectData objectData,
     {
         const float4 blend = first ? objectData.shadowRefreshBlend[0]
             : objectData.shadowRefreshBlend[1];
+        const uint slot = (uint)(first ? info.x : info.y);
         const float previous = SampleDirectionalShadowTileBilinear(objectData,
-            (uint)(first ? info.x : info.y) >> 3u, projected + blend.xyz);
-        shadow = lerp(previous, shadow, saturate(blend.w));
+            (slot >> 3u) & 7u, projected + blend.xyz);
+        const uint packed = (uint)blend.w;
+        const float4 exclusion = float4(packed & 63u, (packed >> 6u) & 63u,
+            (packed >> 12u) & 63u, packed >> 18u) / 63.0 * 2.0 - 1.0;
+        const bool moving = all(projected.xy >= exclusion.xy) && all(projected.xy <= exclusion.zw);
+        shadow = lerp(previous, shadow, moving ? 1.0 : (float)(slot >> 6u) / 1023.0);
     }
     return shadow;
 }

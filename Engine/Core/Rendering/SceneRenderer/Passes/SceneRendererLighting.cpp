@@ -222,7 +222,13 @@ void SceneRendererLighting::ComputeAmbientOcclusion(
     const bool reflectionsOn = reflections.enabled && projectPost.screenSpaceReflections &&
         reflections.intensity > 0.f && renderer.m_reflectionColorPipeline &&
         context->SupportsSceneColorCopy();
-    if ((!occlusionOn && !contactOn && !reflectionsOn) || !lit || renderer.FrameMode2D() ||
+    // Screen-space indirect light gathers from the same colour plane.
+    const auto& indirect = renderer.FrameSettings().screenSpaceGI;
+    const bool indirectOn = indirect.enabled && projectPost.screenSpaceGI && indirect.intensity > 0.f &&
+        renderer.m_screenSpaceGIPipeline && renderer.m_reflectionColorPipeline &&
+        context->SupportsSceneColorCopy();
+    const bool colorNeeded = reflectionsOn || indirectOn;
+    if ((!occlusionOn && !contactOn && !colorNeeded) || !lit || renderer.FrameMode2D() ||
         !renderer.m_ambientOcclusionPipeline ||
         !context->SupportsSceneDepthCopy() || viewportWidth < 16u || viewportHeight < 16u ||
         viewportWidth > 8192u || viewportHeight > 8192u)
@@ -267,8 +273,8 @@ void SceneRendererLighting::ComputeAmbientOcclusion(
     const uint64_t depthBytes = uint64_t(Engine::Graphics::SceneDepthRowPitch(viewportWidth)) *
         viewportHeight * sizeof(float);
     // Header, AO plane, contact header, contact plane, reflection header,
-    // reflection colour plane.
-    const uint64_t occlusionBytes = (16u + 4u + 8u + 3u * uint64_t(halfWidth) * halfHeight) *
+    // reflection colour plane, indirect light header, indirect light plane.
+    const uint64_t occlusionBytes = (16u + 4u + 8u + 4u + 4u * uint64_t(halfWidth) * halfHeight) *
         sizeof(uint32_t);
     // Zero-filled: an unwritten depth reads as sky (unoccluded) and an
     // unwritten AO header as "not valid".
@@ -300,7 +306,7 @@ void SceneRendererLighting::ComputeAmbientOcclusion(
         return;
     const uint64_t colorBytes = uint64_t(Engine::Graphics::SceneColorRowPitch(viewportWidth)) *
         viewportHeight * 8u;
-    if (reflectionsOn && (!renderer.m_sceneColorCopy || renderer.m_sceneColorCopyBytes < colorBytes))
+    if (colorNeeded && (!renderer.m_sceneColorCopy || renderer.m_sceneColorCopyBytes < colorBytes))
     {
         if (renderer.m_sceneColorCopy)
             renderer.RetireSceneBuffer(std::move(renderer.m_sceneColorCopy));
@@ -359,7 +365,7 @@ void SceneRendererLighting::ComputeAmbientOcclusion(
     context->BeginGpuTiming(Engine::Graphics::GpuTimingStage::AmbientOcclusion);
     context->CopySceneDepth(renderer.m_ambientOcclusionDepth.get(), viewportWidth, viewportHeight);
     renderer.m_sceneDepthCopied = true;
-    const bool colorCopied = reflectionsOn && renderer.m_sceneColorCopy;
+    const bool colorCopied = colorNeeded && renderer.m_sceneColorCopy;
     if (colorCopied)
         context->CopySceneColor(renderer.m_sceneColorCopy.get(), viewportWidth, viewportHeight);
     if (context->SetComputePipeline(renderer.m_ambientOcclusionPipeline.get()))
@@ -370,9 +376,9 @@ void SceneRendererLighting::ComputeAmbientOcclusion(
         context->SetComputeConstants(&constants, sizeof(constants));
         context->DispatchCompute(static_cast<uint32_t>(
             (uint64_t(halfWidth) * halfHeight + 63u) / 64u));
-        // The reflection header and colour plane (ReflectionColor.hlsl). Off,
-        // one group writes a zero header, so a buffer last written with
-        // reflections on does not keep them.
+        // The reflection and indirect light headers and the colour plane
+        // (ReflectionColor.hlsl). Both off, one group writes zero intensities,
+        // so a buffer last written with them on does not keep them.
         if (renderer.m_reflectionColorPipeline &&
             context->SetComputePipeline(renderer.m_reflectionColorPipeline.get()))
         {
@@ -384,7 +390,7 @@ void SceneRendererLighting::ComputeAmbientOcclusion(
             } reflectionConstants{};
             reflectionConstants.extent = glm::uvec4(viewportWidth, viewportHeight,
                 halfWidth | (halfHeight << 16), Engine::Graphics::SceneColorRowPitch(viewportWidth));
-            if (colorCopied)
+            if (colorCopied && reflectionsOn)
             {
                 reflectionConstants.params = glm::vec4(reflections.intensity, reflections.maxRoughness,
                     reflections.maxDistance, reflections.thickness);
@@ -393,12 +399,44 @@ void SceneRendererLighting::ComputeAmbientOcclusion(
                 reflectionConstants.params2 = glm::vec4(std::clamp(reflectionSteps, 4.f, 192.f),
                     reflections.edgeFade, 0.f, 0.f);
             }
+            reflectionConstants.params2.z = colorCopied && indirectOn ? indirect.intensity : 0.f;
+            reflectionConstants.params2.w = occlusionOn ? settings.specularOcclusion : 0.f;
             context->SetComputeReadBuffer(colorCopied ? renderer.m_sceneColorCopy.get()
                 : renderer.m_ambientOcclusionDepth.get(), 0);
             context->SetComputeWriteBuffer(output);
             context->SetComputeConstants(&reflectionConstants, sizeof(reflectionConstants));
             context->DispatchCompute(colorCopied
                 ? static_cast<uint32_t>((uint64_t(halfWidth) * halfHeight + 63u) / 64u) : 1u);
+        }
+        // Reads the colour plane just written.
+        if (colorCopied && indirectOn)
+        {
+            context->StorageBarrier(output);
+            if (context->SetComputePipeline(renderer.m_screenSpaceGIPipeline.get()))
+            {
+                struct IndirectConstants
+                {
+                    glm::vec4 cameraPositionScaleX;
+                    glm::vec4 cameraRightScaleY;
+                    glm::vec4 cameraUpDepthA;
+                    glm::vec4 cameraForwardDepthB;
+                    glm::uvec4 extent;
+                    glm::vec4 params;
+                    glm::vec4 params2;
+                } indirectConstants{ constants.cameraPositionScaleX, constants.cameraRightScaleY,
+                    constants.cameraUpDepthA, constants.cameraForwardDepthB, constants.extent };
+                const float indirectSteps = std::round(float(indirect.steps) * projectPost.giStepScale);
+                indirectConstants.params = glm::vec4(indirect.radius, indirect.thickness,
+                    std::clamp(indirectSteps, 2.f, 32.f), constants.params.z);
+                indirectConstants.params2 = glm::vec4(history ? indirect.temporalBlend : 1.f,
+                    indirect.maxBrightness, 0.f, 0.f);
+                context->SetComputeReadBuffer(renderer.m_ambientOcclusionDepth.get(), 0);
+                context->SetComputeReadBuffer(previous, 1);
+                context->SetComputeWriteBuffer(output);
+                context->SetComputeConstants(&indirectConstants, sizeof(indirectConstants));
+                context->DispatchCompute(static_cast<uint32_t>(
+                    (uint64_t(halfWidth) * halfHeight + 63u) / 64u));
+            }
         }
         context->StorageBarrier(output);
         renderer.m_ambientOcclusionLatest = target;

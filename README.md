@@ -52,7 +52,7 @@ A larger project keeps its own git repository, named `EngineProject-<Name>`, wit
 | `Engine/` | Engine overlay, with the same layout as this repository's `Engine/` folder |
 | `Engine/overrides.json` | The engine commit and hash of every engine file the overlay replaces |
 
-Configuring a project limits its engine submodule to the files a project uses, listed in `cmake/submodule-files.txt`, with a git sparse checkout. The engine's notes, tests and editor settings stay hidden there. To see every file, configure with `-DENGINE_TRIM_SUBMODULE=OFF` and run `git sparse-checkout disable` in the submodule. Create new projects from an engine checkout, because `ProjectTemplate/` is hidden too.
+Configuring a project limits its engine submodule to the files a project uses, listed in `cmake/submodule-files.txt`, with a git sparse checkout. The engine's notes, documentation, tests, release builds and editor settings stay hidden there. `git submodule update --init` checks out everything; the first configure trims it. A project whose Python tools import more engine tools lists them in `ENGINE_SUBMODULE_EXTRA_FILES` in its `CMakeLists.txt`. To see every file, configure with `-DENGINE_TRIM_SUBMODULE=OFF` and run `git sparse-checkout disable` in the submodule. Create new projects from an engine checkout, because `ProjectTemplate/` is hidden too.
 
 Overlay rules:
 - A file under the project's `Engine/` that has the same path as an engine file replaces it in the build. Any other file is added to the engine targets.

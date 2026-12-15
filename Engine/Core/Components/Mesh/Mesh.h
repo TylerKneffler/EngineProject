@@ -44,6 +44,12 @@ public:
     // The wind-derived envelope remains as a conservative fallback.
     PROPERTY(Inspector,EditAnywhere,Category="Rendering",ClampMin="0")
     float deformationBoundsPadding = 0.f;
+    // When this object's sun shadow is redrawn in the cached shadow cascades
+    // (Engine::Rendering::ShadowUpdateMode): 0 automatic (while it moves, at
+    // the project's Moving Shadow Refresh Frames), 1 every frame (objects in
+    // focus, shader animation), 2 cached (only with its cascade).
+    PROPERTY(Inspector,EditAnywhere,Category="Shadows")
+    int shadowUpdates = 0;
     // Explicit opt-in to the project's grass caster distance budget.
     bool usesGrassShadowBudget = false;
     // Transient provenance for transformed shared prefab geometry, whose source

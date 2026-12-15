@@ -144,4 +144,32 @@ struct ScreenSpaceReflectionSettings
         edgeFade = std::clamp(edgeFade, 0.01f, 0.5f);
     }
 };
+
+// Screen-space indirect light (SceneSettings::screenSpaceGI): diffuse light
+// bounced from the surfaces on screen, gathered from the colour drawn with the
+// ambient occlusion pass and accumulated over frames. Best with ambient
+// occlusion on: that removes the sky light from the directions this fills with
+// bounced light. What is off screen gives no light.
+struct ScreenSpaceGISettings
+{
+    bool enabled = false;
+    float intensity = 1.f;       // 1 as computed; above exaggerates the bounce
+    float radius = 4.f;          // metres light is gathered from
+    float thickness = 0.5f;      // metres a surface is assumed to extend behind its front face
+    int steps = 8;               // depth samples per direction
+    float temporalBlend = 0.08f; // weight of each new frame against history
+    float maxBrightness = 10.f;  // brightest colour one sample gives (limits sparkle from highlights)
+
+    static constexpr int MaximumSteps = 24;
+
+    void Normalize()
+    {
+        intensity = std::clamp(intensity, 0.f, 2.f);
+        radius = std::clamp(radius, 0.1f, 50.f);
+        thickness = std::clamp(thickness, 0.02f, 10.f);
+        steps = std::clamp(steps, 2, MaximumSteps);
+        temporalBlend = std::clamp(temporalBlend, 0.02f, 1.f);
+        maxBrightness = std::clamp(maxBrightness, 0.1f, 1000.f);
+    }
+};
 }

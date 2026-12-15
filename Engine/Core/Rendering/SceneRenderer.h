@@ -17,6 +17,7 @@
 #include "Core/Rendering/Lighting/Pipelines/Realtime/RealtimeLightingPipeline.h"
 #include "Core/Rendering/Lighting/Pipelines/Baked/BakedLightingPipeline.h"
 #include "Core/Rendering/Diagnostics/RenderPerformance.h"
+#include "Core/Rendering/Visibility/MovingShadowCasters.h"
 #include "Core/Rendering/Visibility/RenderSpatialIndex.h"
 #include "Core/Rendering/Instancing/AutomaticInstancing.h"
 #include "Core/Rendering/Diagnostics/PerformanceHeat.h"
@@ -433,6 +434,9 @@ public:
         // Grid cells of the far cascade redrawn by a region refresh this
         // frame (0: none, or the whole tile when its bit is in the mask).
         uint32_t farRegionCells = 0;
+        // Cascades (bits, also in refreshedCascadeMask) of which only the
+        // part under moving casters' shadows was redrawn.
+        uint32_t movingRegionMask = 0;
     };
     const ShadowCpuTiming& GetLastShadowCpuTiming() const
     {
@@ -704,6 +708,9 @@ private:
     // into m_sceneColorCopy and packed at half resolution into the AO buffer,
     // whose depth Object.hlsl traces reflection rays through next frame.
     std::unique_ptr<IPipelineState> m_reflectionColorPipeline;
+    // Screen-space indirect light (SceneSettings::screenSpaceGI,
+    // Shaders/ScreenSpaceGI), after the colour plane in the same pass.
+    std::unique_ptr<IPipelineState> m_screenSpaceGIPipeline;
     std::unique_ptr<IGraphicsBuffer> m_sceneColorCopy;
     uint64_t m_sceneColorCopyBytes = 0;
     // GPU occlusion pyramid built from the main view's depth copy after the
@@ -917,6 +924,8 @@ private:
         uint64_t startFrame = 0;
         glm::vec3 clipOffset{ 0.f };
         float weight = 1.f;
+        // MovingShadowCasters::FadeExclusion
+        glm::vec4 exclusion{ 0.f };
     };
     std::array<DirectionalShadowRefreshBlend, 2> m_directionalShadowBlends{};
     uint64_t m_directionalShadowBlendFrame = 0;
@@ -963,6 +972,9 @@ private:
     FarShadowRegionContent m_directionalShadowFarRegionContent{};
     bool m_directionalShadowFarRegionContentValid = false;
     uint64_t m_directionalShadowFarRegionCheckFrame = 0;
+    // Casters that moved since the cached cascades were drawn.
+    Engine::Rendering::MovingShadowCasters m_movingShadowCasters;
+    uint64_t m_directionalShadowMovingCheckFrame = 0;
     std::vector<std::shared_ptr<Engine::Graphics::IGraphicsTexture>>
         m_retiredShadowTextures;
     std::unique_ptr<IGraphicsBuffer> m_objectConstantBuffer;
@@ -1087,6 +1099,10 @@ private:
         glm::vec4 spriteUvRect{0.f, 0.f, 1.f, 1.f};
         uint32_t skinPaletteOffset = 0;
         uint32_t skinJointCount = 0;
+        // Skinned items: a signature of the palette, and the posed joints'
+        // world box with a margin for the surface (moving shadow casters).
+        uint64_t skinPose = 0;
+        glm::vec3 skinBoundsMinimum{0.f}, skinBoundsMaximum{0.f};
         int sortingLayer = 0;
         bool belongsToPreview = false;
         bool blended = false;

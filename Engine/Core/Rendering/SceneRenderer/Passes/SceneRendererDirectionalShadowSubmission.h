@@ -40,11 +40,11 @@ struct DirectionalShadowSubmissionContext
     SubmitAutomaticGroup submitAutomaticGroup;
     std::chrono::steady_clock::time_point recordsUploadedAt;
     // Projections the casters are drawn with: cascades.viewProjections,
-    // except a far region refresh's cropped one (SceneRendererShadows).
+    // except a region refresh's cropped one (SceneRendererShadows).
     std::array<glm::mat4, 4> drawViewProjections{
         glm::mat4(1.f), glm::mat4(1.f), glm::mat4(1.f), glm::mat4(1.f) };
-    bool farRegionRefresh = false;
-    glm::uvec4 farRegionPixels{ 0u };
+    uint32_t regionMask = 0u;
+    std::array<glm::uvec4, 4> regionPixels{};
     // The pass committed the cascade cache already (parallel recording does
     // it at the split, before the camera pass reads it); Submit does not.
     bool cascadeCacheCommitted = false;
@@ -73,6 +73,6 @@ public:
         const SceneRendererShadows::ShadowCascadeSet& cascades, uint32_t cascadeCount,
         const std::array<uint8_t, 4>& dirtyMask,
         const Engine::Model::RealtimeShadowSelection& shadowSelection,
-        const glm::vec3& cameraPosition, bool farRegionRefresh);
+        const glm::vec3& cameraPosition, uint32_t regionMask);
 };
 }

@@ -1,12 +1,8 @@
 /CMakeLists.txt
 /cmake/
 /Engine/
+!*.md
 /tools/GameBackendCapture/
 /tools/capture_view.py
-/tools/engine_binary_asset.py
 /tools/engine_override.py
-/tools/ktx2_decode.py
-/tools/lod_policy.py
 /tools/normalize_engine_includes.py
-/tools/scene_static.py
-/tools/woodland_assets.py

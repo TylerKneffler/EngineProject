@@ -113,6 +113,11 @@ bool Mesh::DrawProperties(Engine::Core::IInspectorUi& ui)
     ui.ValueLabel("Morph Targets", morphCount.c_str());
     bool changed = false;
     changed=ui.Checkbox("Use Light Probes",&useLightProbes)||changed;
+    const char* shadowUpdateModes[]{"Automatic","Every Frame","Cached"};
+    changed=ui.Combo("Shadow Updates",&shadowUpdates,shadowUpdateModes,3)||changed;
+    ui.Tooltip("When this object's sun shadow is redrawn. Automatic: while it moves, at the project's Moving Shadow "
+        "Refresh Frames. Every Frame: the smoothest, for objects in focus or animated by a shader. Cached: only "
+        "when the whole shadow cascade is redrawn, for distant or unimportant objects.");
     changed=ui.Checkbox("GPU LOD Selection",&gpuLodSelection)||changed;
     changed=ui.Checkbox("Screen size LOD",&screenLodSelection)||changed;
     if(screenLodSelection)
@@ -219,6 +224,7 @@ void Mesh::Deserialize(const JsonValue& v)
     DeferGraphicsBuffers();
     if(v.Has("foliageWindStrength")) foliageWindStrength=std::clamp(v["foliageWindStrength"].AsFloat(),0.f,1.f);
     if(v.Has("foliageWindTree")) foliageWindTree=v["foliageWindTree"].AsBool();
+    if(v.Has("shadowUpdates")) shadowUpdates=std::clamp(v["shadowUpdates"].AsInt(),0,2);
     if(v.Has("gpuLodSelection")) gpuLodSelection=v["gpuLodSelection"].AsBool();
     ownLodDistances=v.Has("ownLodDistances") && v["ownLodDistances"].AsBool();
     if(v.Has("screenLodSelection")) screenLodSelection=v["screenLodSelection"].AsBool();
