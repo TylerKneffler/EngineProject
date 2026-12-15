@@ -1,6 +1,7 @@
 ---
 paths:
   - ".local/tests/**"
+  - "tools/GameBackendCapture/**"
 ---
 
 # Tests and captures
@@ -15,6 +16,7 @@ paths:
 
 ## GameBackendCapture (rendered captures)
 
+- Source: `tools/GameBackendCapture/`. Project builds use it too.
 - Always rebuild it before capturing after engine or shader changes:
   `cmake --build --preset devoptimized --target GameBackendCapture`. A stale binary paired with a newer
   shader once rendered garbage and froze the PC (layout mismatch); compare the exe timestamp to the last

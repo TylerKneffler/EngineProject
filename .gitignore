@@ -1,4 +1,6 @@
 build/
+editor-startup.log
+imgui.ini
 .vs/
 .vscode/settings.json
 .vscode/engine-attach-request.json
@@ -10,7 +12,6 @@ build/
 .local/tests/*
 !.local/tests/StreamedPrefabBenchmark.cpp
 !.local/tests/DX12DeferredUploadTests.cpp
-!.local/tests/GameBackendCapture.cpp
 !.local/tests/TerrainFieldTests.cpp
 !.local/tests/DrawBatchPreparationTests.cpp
 !.local/tests/JobSchedulerTests.cpp
@@ -34,7 +35,6 @@ build/
 !.local/tests/AtmosphereFogSettingsTests.cpp
 !.local/tests/DetailBudgetTests.cpp
 !.local/tests/D3DShaderCacheTests.cpp
-!.local/tests/CpuSampler.h
 !.local/tests/CameraEffectsSettingsTests.cpp
 
 !.local\tests\OakBackendCapture.cpp

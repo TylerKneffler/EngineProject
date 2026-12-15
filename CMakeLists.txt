@@ -35,6 +35,10 @@ if(NOT DEFINED ENGINE_PROJECT_FILE)
     set(ENGINE_PROJECT_FILE "" CACHE FILEPATH "Game project .proj file")
 endif()
 
+# A project's engine submodule shows only the files a project uses.
+include("${ENGINE_ROOT}/cmake/TrimSubmodule.cmake")
+engine_trim_submodule()
+
 if(ENGINE_PROJECT_DIR)
     cmake_path(ABSOLUTE_PATH ENGINE_PROJECT_DIR NORMALIZE)
     set(ENGINE_RUNTIME_WORKING_DIRECTORY "${ENGINE_PROJECT_DIR}")
@@ -1235,11 +1239,11 @@ if(MSVC)
 endif()
 
 set(ENGINE_LOCAL_TEST_ROOT "${ENGINE_ROOT}/.local/tests")
-if(WIN32 AND EXISTS "${ENGINE_LOCAL_TEST_ROOT}/GameBackendCapture.cpp")
+if(WIN32)
     set(GAME_BENCHMARK_SOURCES ${GAME_SOURCES})
     list(FILTER GAME_BENCHMARK_SOURCES EXCLUDE REGEX "[/\\\\]Main\\.cpp$")
     add_executable(GameBackendCapture EXCLUDE_FROM_ALL
-        "${ENGINE_LOCAL_TEST_ROOT}/GameBackendCapture.cpp"
+        "${ENGINE_ROOT}/tools/GameBackendCapture/GameBackendCapture.cpp"
         ${GAME_BENCHMARK_SOURCES} ${ASSET_SOURCES})
     target_link_libraries(GameBackendCapture PRIVATE Engine comctl32.lib)
     target_include_directories(GameBackendCapture PRIVATE

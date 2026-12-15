@@ -42,7 +42,7 @@ cmake --build --preset debug --parallel
 
 ### Projects in their own repositories
 
-A larger project keeps its own git repository, named `EngineProject-<Name>`, with the engine as a submodule. EngineProject-LandscapeCity, EngineProject-NonEuclidean and EngineProject-MMD are set up this way (checked out beside this repository, in `C:/repos/EngineProject-<Name>` on the dev PC):
+A larger project keeps its own git repository, named `EngineProject-<Name>`, with the engine as a submodule. EngineProject-LandscapeCity, EngineProject-NonEuclidean and EngineProject-MMD are set up this way (checked out beside this repository):
 
 | Path | What |
 | --- | --- |
@@ -51,6 +51,8 @@ A larger project keeps its own git repository, named `EngineProject-<Name>`, wit
 | `Assets/` | The project's content and scripts. `Assets/...` paths resolve from the project first, then from the engine's `Engine/Core/Assets` |
 | `Engine/` | Engine overlay, with the same layout as this repository's `Engine/` folder |
 | `Engine/overrides.json` | The engine commit and hash of every engine file the overlay replaces |
+
+Configuring a project limits its engine submodule to the files a project uses, listed in `cmake/submodule-files.txt`, with a git sparse checkout. The engine's notes, tests and editor settings stay hidden there. To see every file, configure with `-DENGINE_TRIM_SUBMODULE=OFF` and run `git sparse-checkout disable` in the submodule. Create new projects from an engine checkout, because `ProjectTemplate/` is hidden too.
 
 Overlay rules:
 - A file under the project's `Engine/` that has the same path as an engine file replaces it in the build. Any other file is added to the engine targets.
