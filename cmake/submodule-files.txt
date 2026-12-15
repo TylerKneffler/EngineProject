@@ -1,8 +1,0 @@
-/CMakeLists.txt
-/cmake/
-/Engine/
-!*.md
-/tools/GameBackendCapture/
-/tools/capture_view.py
-/tools/engine_override.py
-/tools/normalize_engine_includes.py

@@ -1695,5 +1695,6 @@ open items below were folded into it). Kept here as written.
   the refresh blend shows the new image at once (`FadeExclusion`). Orbiting camera, cube turning 90 deg/s,
   640x360, against uncached cascades: 250-525 differing pixels a frame during a fade before, mostly 10-80 after
   (Vulkan and DX12).
-- [x] **Project submodules trimmed further** (`cmake/submodule-files.txt`): no `.md` files, asset tools only where a
-  project asks (`ENGINE_SUBMODULE_EXTRA_FILES`, LandscapeCity). 282 MB checked out before, 166 MB after.
+- [x] **Projects share one engine checkout** instead of an engine submodule each: `<EngineDirectory>` in the `.proj`
+  file, read by the project's `CMakeLists.txt` (and LandscapeCity's `tools/engine_path.py`); a missing folder stops
+  configure with the clone command. The submodule trimming (`cmake/TrimSubmodule.cmake`) is gone.

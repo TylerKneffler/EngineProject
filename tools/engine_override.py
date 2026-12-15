@@ -6,11 +6,11 @@ engine file the copy was taken from; CMake configure warns when the engine file 
 
 Run from the project root (or pass --project). Paths are relative to Engine/, e.g. Core/Scene/Scene.cpp.
 
-  python EngineProject/tools/engine_override.py add Core/Scene/Scene.cpp     copy into the overlay, record it
-  python EngineProject/tools/engine_override.py status                       ok / stale / unrecorded / orphaned
-  python EngineProject/tools/engine_override.py diff Core/Scene/Scene.cpp    engine change since the copy
-  python EngineProject/tools/engine_override.py merge Core/Scene/Scene.cpp   3-way merge that change into the override
-  python EngineProject/tools/engine_override.py refresh [paths]              record the current engine file as merged
+  python ../EngineProject/tools/engine_override.py add Core/Scene/Scene.cpp     copy into the overlay, record it
+  python ../EngineProject/tools/engine_override.py status                       ok / stale / unrecorded / orphaned
+  python ../EngineProject/tools/engine_override.py diff Core/Scene/Scene.cpp    engine change since the copy
+  python ../EngineProject/tools/engine_override.py merge Core/Scene/Scene.cpp   3-way merge that change into the override
+  python ../EngineProject/tools/engine_override.py refresh [paths]              record the current engine file as merged
 
 Files the overlay adds (no engine file at that path) are not tracked here.
 """

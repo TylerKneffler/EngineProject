@@ -35,10 +35,6 @@ if(NOT DEFINED ENGINE_PROJECT_FILE)
     set(ENGINE_PROJECT_FILE "" CACHE FILEPATH "Game project .proj file")
 endif()
 
-# A project's engine submodule shows only the files a project uses.
-include("${ENGINE_ROOT}/cmake/TrimSubmodule.cmake")
-engine_trim_submodule()
-
 if(ENGINE_PROJECT_DIR)
     cmake_path(ABSOLUTE_PATH ENGINE_PROJECT_DIR NORMALIZE)
     set(ENGINE_RUNTIME_WORKING_DIRECTORY "${ENGINE_PROJECT_DIR}")

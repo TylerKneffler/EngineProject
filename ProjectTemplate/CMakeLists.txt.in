@@ -9,15 +9,27 @@ project({{PROJECT_NAME}} C CXX)
 
 set(ENGINE_PROJECT_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 set(ENGINE_PROJECT_FILE "${CMAKE_CURRENT_SOURCE_DIR}/{{PROJECT_NAME}}.proj")
-# The engine: an EngineProject git submodule in this folder when there is one
-# (a project with its own repository), else the engine checkout that created
-# the project. Engine work against another checkout: -DENGINE_SOURCE_DIR=<path>.
-if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/EngineProject/CMakeLists.txt")
-    set(_engine_default "${CMAKE_CURRENT_SOURCE_DIR}/EngineProject")
-else()
-    set(_engine_default "{{ENGINE_ROOT}}")
+# The engine: the folder <EngineDirectory> names in the .proj file (relative to
+# this folder, or absolute). Projects share one engine checkout.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${ENGINE_PROJECT_FILE}")
+file(READ "${ENGINE_PROJECT_FILE}" _project_xml)
+foreach(_setting EngineDirectory EngineRepository)
+    set(_${_setting} "")
+    if(_project_xml MATCHES "<${_setting}>([^<]*)</${_setting}>")
+        string(STRIP "${CMAKE_MATCH_1}" _${_setting})
+    endif()
+endforeach()
+if(NOT _EngineDirectory)
+    message(FATAL_ERROR "${ENGINE_PROJECT_FILE} has no <EngineDirectory>: set it to the EngineProject folder.")
 endif()
-set(ENGINE_SOURCE_DIR "${_engine_default}" CACHE PATH "Engine checkout")
+unset(ENGINE_SOURCE_DIR CACHE)
+get_filename_component(ENGINE_SOURCE_DIR "${_EngineDirectory}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+if(NOT EXISTS "${ENGINE_SOURCE_DIR}/cmake/ProjectOverlay.cmake")
+    message(FATAL_ERROR "EngineProject not found at ${ENGINE_SOURCE_DIR}\n"
+        "Clone it there:\n"
+        "  git clone ${_EngineRepository} \"${ENGINE_SOURCE_DIR}\"\n"
+        "or set <EngineDirectory> in ${ENGINE_PROJECT_FILE} to where you have it.")
+endif()
 # Files under Engine/ in this folder replace or add to the engine's files at the
 # same path (see the engine README, "Projects").
 add_subdirectory("${ENGINE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/Engine")

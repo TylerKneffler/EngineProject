@@ -42,17 +42,16 @@ cmake --build --preset debug --parallel
 
 ### Projects in their own repositories
 
-A larger project keeps its own git repository, named `EngineProject-<Name>`, with the engine as a submodule. EngineProject-LandscapeCity, EngineProject-NonEuclidean and EngineProject-MMD are set up this way (checked out beside this repository):
+A larger project keeps its own git repository, named `EngineProject-<Name>`, and uses a checkout of this engine. EngineProject-LandscapeCity, EngineProject-NonEuclidean and EngineProject-MMD are set up this way (checked out beside this repository):
 
 | Path | What |
 | --- | --- |
-| `EngineProject/` | This engine, as a git submodule pinned to an engine commit |
 | `<Name>.proj`, `CMakeLists.txt`, `CMakePresets.json` | Project settings and build; `CMakeLists.txt` adds the engine with `add_subdirectory` |
 | `Assets/` | The project's content and scripts. `Assets/...` paths resolve from the project first, then from the engine's `Engine/Core/Assets` |
 | `Engine/` | Engine overlay, with the same layout as this repository's `Engine/` folder |
 | `Engine/overrides.json` | The engine commit and hash of every engine file the overlay replaces |
 
-Configuring a project limits its engine submodule to the files a project uses, listed in `cmake/submodule-files.txt`, with a git sparse checkout. The engine's notes, documentation, tests, release builds and editor settings stay hidden there. `git submodule update --init` checks out everything; the first configure trims it. A project whose Python tools import more engine tools lists them in `ENGINE_SUBMODULE_EXTRA_FILES` in its `CMakeLists.txt`. To see every file, configure with `-DENGINE_TRIM_SUBMODULE=OFF` and run `git sparse-checkout disable` in the submodule. Create new projects from an engine checkout, because `ProjectTemplate/` is hidden too.
+`<EngineDirectory>` in `<Name>.proj` says where the engine is, relative to the project or absolute. The projects above use `../EngineProject`, so they share one engine checkout, and an engine change reaches each of them at its next build. When the folder is missing, configure stops with the `git clone` command (`<EngineRepository>`) and the engine commit the project was last tested with (`<EngineCommit>`).
 
 Overlay rules:
 - A file under the project's `Engine/` that has the same path as an engine file replaces it in the build. Any other file is added to the engine targets.

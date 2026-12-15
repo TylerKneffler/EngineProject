@@ -1,7 +1,7 @@
 # Agent instructions
 
 C++17 game engine and editor for Windows x64 (DX11, DX12 and Vulkan renderers, scene editor, C++ scene
-scripts). Larger work lives in project repositories that use this engine as a submodule (see Projects
+scripts). Larger work lives in project repositories that build against this checkout (see Projects
 below). `README.md` covers the user-facing build;
 this file is what an agent needs on top of the code. Read the task guide that matches your task (bottom)
 before starting it.
@@ -75,19 +75,17 @@ yourself as part of the task, not later:
 
 - LandscapeCity (terrain, landscape, grass/foliage, city, apocalypse), NonEuclidean (portals, spatial
   warps) and MMD (PMX/VMD import, dances) are separate repositories named `EngineProject-<Name>`
-  (checked out beside this repository). Each holds this engine as the
-  `EngineProject` submodule, its own `Assets/`, and an `Engine/` overlay that replaces or adds engine
+  (checked out beside this repository). Each has its own `Assets/` and an `Engine/` overlay that replaces or adds engine
   files at the same path (README, "Projects in their own repositories").
 - Engine changes that a project needs go here first. A generic fix or feature found in a project's overlay
   belongs in the engine; prefer adding an extension point (registration, hook, CMake list) over growing a
   project's overlay.
 - Keep includes rooted at `Engine/` (`"Core/Scene/Scene.h"`): an overlay only replaces a header that is
   included by that path. `python tools/normalize_engine_includes.py --check Engine` must report 0.
-- A project's submodule shows only the files listed in `cmake/submodule-files.txt` (sparse checkout, applied
-  when the project is configured). When every project's build needs another engine file, add it there; a
-  file only one project's tools need goes in that project's `ENGINE_SUBMODULE_EXTRA_FILES` (`CMakeLists.txt`).
-- Building a project against an engine checkout: configure the project with
-  `-DENGINE_SOURCE_DIR=<this checkout>`.
+- The projects share this checkout: `<EngineDirectory>` in each `.proj` is `../EngineProject` (user decision,
+  2026-12-15; no submodules). They build against it as it is, uncommitted work included: after changing a
+  file a project overrides, run `python ../EngineProject/tools/engine_override.py status` in that project, merge the
+  stale files, and set its `<EngineCommit>` once it builds.
 
 ## Notes and todo (`.md/`)
 
