@@ -71,6 +71,11 @@ namespace
         value.Set("focusDistance", JsonValue(effects.focusDistance));
         value.Set("sensorHeight", JsonValue(effects.sensorHeight));
         value.Set("maxBlur", JsonValue(effects.maxBlur));
+        value.Set("focusSpeed", JsonValue(effects.focusSpeed));
+        value.Set("apertureBlades", JsonValue(effects.apertureBlades));
+        value.Set("bladeRotation", JsonValue(effects.bladeRotation));
+        value.Set("motionBlur", JsonValue(effects.motionBlur));
+        value.Set("motionBlurStrength", JsonValue(effects.motionBlurStrength));
         value.Set("vignetteIntensity", JsonValue(effects.vignetteIntensity));
         value.Set("vignetteFalloff", JsonValue(effects.vignetteFalloff));
         value.Set("grainIntensity", JsonValue(effects.grainIntensity));
@@ -84,7 +89,8 @@ namespace
     {
         const std::pair<const char*, bool*> bools[] = {
             { "physicalExposure", &effects.physicalExposure },
-            { "depthOfField", &effects.depthOfField }, { "autoFocus", &effects.autoFocus } };
+            { "depthOfField", &effects.depthOfField }, { "autoFocus", &effects.autoFocus },
+            { "motionBlur", &effects.motionBlur } };
         for (const auto& [key, target] : bools)
             if (const auto* field = FindField(value, key))
                 *target = field->AsBool();
@@ -94,10 +100,14 @@ namespace
             { "focusDistance", &effects.focusDistance }, { "sensorHeight", &effects.sensorHeight },
             { "maxBlur", &effects.maxBlur }, { "vignetteIntensity", &effects.vignetteIntensity },
             { "vignetteFalloff", &effects.vignetteFalloff }, { "grainIntensity", &effects.grainIntensity },
-            { "grainSize", &effects.grainSize }, { "chromaticAberration", &effects.chromaticAberration } };
+            { "grainSize", &effects.grainSize }, { "chromaticAberration", &effects.chromaticAberration },
+            { "focusSpeed", &effects.focusSpeed }, { "bladeRotation", &effects.bladeRotation },
+            { "motionBlurStrength", &effects.motionBlurStrength } };
         for (const auto& [key, target] : floats)
             if (const auto* field = FindField(value, key))
                 *target = field->AsFloat();
+        if (const auto* field = FindField(value, "apertureBlades"))
+            effects.apertureBlades = field->AsInt();
         effects.Clamp();
     }
 }

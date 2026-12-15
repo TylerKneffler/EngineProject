@@ -434,31 +434,65 @@ float4 ScreenSpaceReflection(float3 worldPos, float3 n, float3 v, float roughnes
         else
             low = middle;
     }
+    const float2 hitUv = lerp(uv0, uv1, high);
+    // Hit confidence. Where the ray ends behind the stored surface by close
+    // to the thickness, the surface it passes may be a thin front face with
+    // nothing behind it (the mirror image below an object's base needs its
+    // unseen underside): fade over the last half of the tolerance instead of
+    // cutting off, which showed as bands. A hit on a depth edge (the stored
+    // depth jumps across the texel's neighbours) is equally unsure.
+    float confidence;
     {
         const float rayW = 1.0 / lerp(invW0, invW1, high);
-        const float stored = StoredViewDepth(int2(lerp(uv0, uv1, high) * float2(extent)), extent);
-        if (!(stored > 0.0) || rayW - stored > thickness + 0.02 * rayW)
+        const int2 hitTexel = int2(hitUv * float2(extent));
+        const float stored = StoredViewDepth(hitTexel, extent);
+        const float tolerance = thickness + 0.02 * rayW;
+        const float behind = rayW - stored;
+        if (!(stored > 0.0) || behind > tolerance)
             return 0.0;
+        confidence = 1.0 - smoothstep(0.5 * tolerance, tolerance, behind);
+        const float spanX = abs(StoredViewDepth(hitTexel + int2(1, 0), extent) -
+            StoredViewDepth(hitTexel - int2(1, 0), extent));
+        const float spanY = abs(StoredViewDepth(hitTexel + int2(0, 1), extent) -
+            StoredViewDepth(hitTexel - int2(0, 1), extent));
+        confidence *= 1.0 - smoothstep(0.1, 0.3, max(spanX, spanY) / max(stored, 0.1));
     }
-    const float2 hitUv = lerp(uv0, uv1, high);
-    // Bilinear colour from the half-resolution plane.
-    const float2 texel = hitUv * float2(extent) - 0.5;
-    const int2 base = int2(floor(texel));
-    const float2 f = texel - float2(base);
+    // Colour from the half-resolution plane, blurred by roughness: a glossy
+    // lobe of angle ~ roughness^2 spreads over a disc that grows with the
+    // distance the ray travelled on screen. Four bilinear taps on a disc
+    // rotated by the per-frame noise (TAA averages the rotations) plus the
+    // centre; a mirror (radius under a texel) takes the centre only.
+    const float coneRadius = min(roughness * roughness * 1.5 * high * pixelLength, 12.0);
     float3 color = 0.0;
-    [unroll] for (uint tap = 0u; tap < 4u; ++tap)
+    float colorWeight = 0.0;
+    const uint tapCount = coneRadius > 0.75 ? 5u : 1u;
+    for (uint tap = 0u; tap < tapCount; ++tap)
     {
-        const int2 corner = int2(tap & 1u, tap >> 1);
-        const int2 coordinate = clamp(base + corner, int2(0, 0), extent - 1);
-        const float bilinear = (corner.x ? f.x : 1.0 - f.x) * (corner.y ? f.y : 1.0 - f.y);
-        color += bilinear * DecodeRgb9e5(
-            screenOcclusion[headerBase + 8u + uint(coordinate.y * extent.x + coordinate.x)]);
+        float2 tapOffset = 0.0;
+        if (tap > 0u)
+        {
+            const float angle = (float(tap) + noise) * 1.5707963;
+            tapOffset = float2(cos(angle), sin(angle)) * coneRadius * 0.7;
+        }
+        const float2 texel = hitUv * float2(extent) - 0.5 + tapOffset;
+        const int2 base = int2(floor(texel));
+        const float2 f = texel - float2(base);
+        [unroll] for (uint corner4 = 0u; corner4 < 4u; ++corner4)
+        {
+            const int2 corner = int2(corner4 & 1u, corner4 >> 1);
+            const int2 coordinate = clamp(base + corner, int2(0, 0), extent - 1);
+            const float bilinear = (corner.x ? f.x : 1.0 - f.x) * (corner.y ? f.y : 1.0 - f.y);
+            color += bilinear * DecodeRgb9e5(
+                screenOcclusion[headerBase + 8u + uint(coordinate.y * extent.x + coordinate.x)]);
+        }
+        colorWeight += 1.0;
     }
+    color /= colorWeight;
     const float2 edgeDistance = min(hitUv, 1.0 - hitUv);
     const float edge = smoothstep(0.0, edgeFade, min(edgeDistance.x, edgeDistance.y));
     const float rayEnd = 1.0 - smoothstep(0.8, 1.0, high);
-    const float roughFade = 1.0 - smoothstep(maxRoughness * 0.6, maxRoughness, roughness);
-    return float4(color, saturate(intensity * edge * rayEnd * roughFade * facing));
+    const float roughFade = 1.0 - smoothstep(maxRoughness * 0.8, maxRoughness, roughness);
+    return float4(color, saturate(intensity * edge * rayEnd * roughFade * facing * confidence));
 }
 
 float SampleCookie(uint index, float2 uv)

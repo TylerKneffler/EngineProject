@@ -116,6 +116,10 @@ struct PostEffectsSettings
     // Samples each pixel's depth of field blur gathers: 24 fast, 48 balanced,
     // 96 smooth large blurs.
     int depthOfFieldSamples = 48;
+    // Camera motion blur (CameraEffectsSettings::motionBlur) and the taps
+    // each pixel gathers along its motion.
+    bool motionBlur = true;
+    int motionBlurSamples = 12;
     // Vignette, film grain and chromatic aberration.
     bool lensEffects = true;
     // Aperture, shutter and ISO shift exposure.
@@ -129,6 +133,7 @@ struct PostEffectsSettings
         contactShadowStepScale = std::clamp(contactShadowStepScale, 0.25f, 4.f);
         reflectionStepScale = std::clamp(reflectionStepScale, 0.25f, 4.f);
         depthOfFieldSamples = std::clamp(depthOfFieldSamples, 8, 128);
+        motionBlurSamples = std::clamp(motionBlurSamples, 4, 32);
     }
 };
 

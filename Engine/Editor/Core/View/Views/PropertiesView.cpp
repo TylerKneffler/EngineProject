@@ -140,6 +140,30 @@ bool DrawCameraEffectsSettings(Engine::Editor::IEditorUi& ui,
         changed |= ui.DragFloat("Max Blur (% height)", &effects.maxBlur, 0.01f, 0.f, 5.f);
         ui.Tooltip("Largest blur radius as a share of the image height; caps the cost and "
             "keeps extreme out-of-focus areas readable.");
+        if (effects.autoFocus)
+        {
+            changed |= ui.DragFloat("Focus Speed (1/s)", &effects.focusSpeed, 0.05f, 0.f, 100.f);
+            ui.Tooltip("How fast auto focus follows a new subject at the centre; 0 snaps "
+                "every frame.");
+        }
+        changed |= ui.SliderInt("Aperture Blades", &effects.apertureBlades, 0, 16);
+        ui.Tooltip("Shape of out-of-focus highlights: 0 round, 3..16 a polygon with that "
+            "many blades.");
+        if (effects.apertureBlades >= 3)
+            changed |= ui.DragFloat("Blade Rotation (deg)", &effects.bladeRotation, 0.5f, -360.f, 360.f);
+    }
+    changed |= ui.Checkbox("Motion Blur", &effects.motionBlur);
+    ui.Tooltip("Smears camera motion over the time the shutter is open (1/shutter speed "
+        "seconds), after anti-aliasing and depth of field. Lit views only.");
+    if (effects.motionBlur)
+    {
+        if (!effects.physicalExposure)
+        {
+            changed |= ui.DragFloat("Shutter Speed (1/s)", &effects.shutterSpeed, 1.f, 1.f / 60.f, 32000.f);
+            ui.Tooltip("Exposure time as 1/value seconds; slower shutters blur more.");
+        }
+        changed |= ui.DragFloat("Motion Blur Strength", &effects.motionBlurStrength, 0.01f, 0.f, 4.f);
+        ui.Tooltip("Scales the blur length; 1 is physical for the shutter speed.");
     }
     ui.Label("Lens");
     changed |= ui.DragFloat("Vignette Intensity", &effects.vignetteIntensity, 0.01f, 0.f, 1.f);

@@ -1421,6 +1421,41 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             post.dofFocusDistance = effects.autoFocus ? 0.f : effects.focusDistance;
             post.dofMaxRadius = effects.maxBlur * 0.01f;
             post.dofSamples = static_cast<uint32_t>(projectPost.depthOfFieldSamples);
+            post.dofFocusSpeed = effects.focusSpeed;
+            post.dofApertureBlades = static_cast<uint32_t>(std::max(effects.apertureBlades, 0));
+            post.dofBladeRotation = glm::radians(effects.bladeRotation);
+        }
+        // Motion blur: the shutter is open 1/shutterSpeed s of a frame that
+        // took `seconds`, so it sees that share of the frame's motion.
+        auto& viewState = m_cameraEffectsViews[cam];
+        const auto now = std::chrono::steady_clock::now();
+        const bool sameView = viewState.valid && viewState.width == viewportWidth &&
+            viewState.height == viewportHeight;
+        const float seconds = sameView
+            ? std::chrono::duration<float>(now - viewState.time).count() : 0.f;
+        post.dofFocusDeltaSeconds = seconds;
+        const glm::dmat4 currentViewProjection = glm::dmat4(proj) * glm::dmat4(view);
+        post.motionBlur = projectPost.motionBlur && effects.motionBlur && perspective && sameView &&
+            seconds > 1e-4f && seconds < 0.25f;
+        if (post.motionBlur)
+        {
+            const glm::dmat4 reprojection = viewState.previousViewProjection *
+                glm::inverse(currentViewProjection);
+            for (int row = 0; row < 4; ++row)
+                for (int column = 0; column < 4; ++column)
+                    post.motionReprojection[row * 4 + column] =
+                        static_cast<float>(reprojection[column][row]);
+            post.motionBlurScale = effects.motionBlurStrength /
+                (std::max(effects.shutterSpeed, 1e-3f) * seconds);
+            post.motionBlurSamples = static_cast<uint32_t>(projectPost.motionBlurSamples);
+        }
+        viewState.previousViewProjection = currentViewProjection;
+        viewState.time = now;
+        viewState.width = viewportWidth;
+        viewState.height = viewportHeight;
+        viewState.valid = true;
+        if (post.depthOfField || post.motionBlur)
+        {
             // View depth from reverse-Z device depth: w = B / (d - A).
             post.depthReconstruct[0] = proj[2][2] / proj[2][3];
             post.depthReconstruct[1] = proj[3][2] / proj[2][3];

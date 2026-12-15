@@ -76,6 +76,28 @@ struct PostProcessSettings
     float dofSensorHeight = 0.024f; // metres
     float dofMaxRadius = 0.01f;     // share of the image height
     uint32_t dofSamples = 48;
+    // Auto focus (dofFocusDistance <= 0) eases toward the centre depth at
+    // this rate (1/s; 0 snaps), over dofFocusDeltaSeconds since the last
+    // frame. DofFocusPS keeps the eased distance in a 1x1 target per
+    // renderer.
+    float dofFocusSpeed = 4.f;
+    float dofFocusDeltaSeconds = 0.f;
+    // Bokeh: aperture blades (0 round, 3..16 a polygon) and their rotation
+    // in radians.
+    uint32_t dofApertureBlades = 0;
+    float dofBladeRotation = 0.f;
+    // Camera motion blur (MotionBlurPS), after depth of field, filled per
+    // view by the scene renderer. motionReprojection (row-major) maps this
+    // frame's (NDC x, y, device depth, 1) to the previous frame's clip space,
+    // like taaReprojection but unjittered and kept without TAA;
+    // motionBlurScale is the share of the frame's motion the shutter sees
+    // (exposure time / frame time * strength).
+    bool motionBlur = false;
+    float motionBlurScale = 0.f;
+    float motionBlurMaxRadius = 0.04f; // share of the image height
+    uint32_t motionBlurSamples = 12;
+    float motionReprojection[16] = { 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f,
+        0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f };
     // View depth from reverse-Z device depth d: w = B / (d - A), (A, B).
     float depthReconstruct[2] = {};
 };
@@ -121,6 +143,24 @@ inline bool DepthOfFieldActive(const PostProcessSettings& settings)
 {
     return settings.depthOfField && settings.toneMapping != 4u &&
         settings.depthReconstruct[1] != 0.f && settings.dofMaxRadius > 0.f;
+}
+// Auto focus runs DofFocusPS first: (null, previous focus t1, depth t2)
+// into a 1x1 focus target (ExposureFormat-like float), which DepthOfFieldPS
+// then reads as t1 (Vulkan binding 2). params0 = (seconds since the last
+// frame, focus speed, history valid 1/0, 0), shadowTint = (depth A, depth B).
+inline bool DepthOfFieldAutoFocus(const PostProcessSettings& settings)
+{
+    return DepthOfFieldActive(settings) && settings.dofFocusDistance <= 0.f;
+}
+PostProcessConstants MakeDofFocusConstants(const PostProcessSettings& settings, bool history);
+// MotionBlurPS (scene t0, scene depth t2 / Vulkan binding 3, the depth of
+// field table): reprojection rows in params0/shadowTint/highlightTint/grade,
+// temporal = (blur scale, max radius in pixels, sample count, 0).
+PostProcessConstants MakeMotionBlurConstants(const PostProcessSettings& settings, uint32_t height);
+inline bool MotionBlurActive(const PostProcessSettings& settings)
+{
+    return settings.motionBlur && settings.toneMapping != 4u && settings.motionBlurScale > 0.f &&
+        settings.motionBlurMaxRadius > 0.f;
 }
 // TemporalResolvePS: reprojection rows in params0/shadowTint/highlightTint/
 // grade, temporal = (history weight, history valid, jitter x, jitter y).

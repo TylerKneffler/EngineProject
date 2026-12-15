@@ -45,6 +45,16 @@ Camera::Camera()
         "view it sets the focal length.");
     RegisterField("maxBlur", effects.maxBlur, "Effects", false);
     RegisterFieldTooltip("maxBlur", "Largest blur radius, percent of the image height.");
+    RegisterField("focusSpeed", effects.focusSpeed, "Effects", false);
+    RegisterFieldTooltip("focusSpeed", "How fast auto focus follows the centre (1/s); 0 snaps.");
+    RegisterField("apertureBlades", effects.apertureBlades, "Effects", false);
+    RegisterFieldTooltip("apertureBlades", "Bokeh shape: 0 round, 3..16 aperture blades.");
+    RegisterField("bladeRotation", effects.bladeRotation, "Effects", false);
+    RegisterField("motionBlur", effects.motionBlur, "Effects", false);
+    RegisterFieldTooltip("motionBlur", "Blur camera motion over the time the shutter is open.");
+    RegisterField("motionBlurStrength", effects.motionBlurStrength, "Effects", false);
+    RegisterFieldTooltip("motionBlurStrength", "Scales the blur length (1 = physical for the "
+        "shutter speed).");
     RegisterField("vignetteIntensity", effects.vignetteIntensity, "Effects", false);
     RegisterField("vignetteFalloff", effects.vignetteFalloff, "Effects", false);
     RegisterField("grainIntensity", effects.grainIntensity, "Effects", false);

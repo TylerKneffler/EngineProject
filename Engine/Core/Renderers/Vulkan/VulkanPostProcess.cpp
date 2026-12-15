@@ -68,6 +68,8 @@ VulkanPostProcess::~VulkanPostProcess()
     if (m_pipeline) vkDestroyPipeline(m_device, m_pipeline, nullptr);
     if (m_temporalPipeline) vkDestroyPipeline(m_device, m_temporalPipeline, nullptr);
     if (m_depthOfFieldPipeline) vkDestroyPipeline(m_device, m_depthOfFieldPipeline, nullptr);
+    if (m_motionBlurPipeline) vkDestroyPipeline(m_device, m_motionBlurPipeline, nullptr);
+    if (m_dofFocusPipeline) vkDestroyPipeline(m_device, m_dofFocusPipeline, nullptr);
     if (m_bloomDownsamplePipeline) vkDestroyPipeline(m_device, m_bloomDownsamplePipeline, nullptr);
     if (m_bloomUpsamplePipeline) vkDestroyPipeline(m_device, m_bloomUpsamplePipeline, nullptr);
     if (m_pipelineLayout) vkDestroyPipelineLayout(m_device, m_pipelineLayout, nullptr);
@@ -141,8 +143,8 @@ void VulkanPostProcess::Init(VkPhysicalDevice physicalDevice, VkDevice device,
     layout.bindingCount = 4; layout.pBindings = bindings;
     VkCheck(vkCreateDescriptorSetLayout(device, &layout, nullptr, &m_descriptorLayout), "vkCreateDescriptorSetLayout(post process)");
     // Compose 0, bloom levels, compose 1, exposure map, adapt 0 and 1,
-    // temporal 0 and 1, depth of field.
-    constexpr uint32_t setCount = 1u + MaxBloomLevels + 7u;
+    // temporal 0 and 1, depth of field 0 and 1, focus 0 and 1.
+    constexpr uint32_t setCount = 1u + MaxBloomLevels + 10u;
     VkDescriptorPoolSize sizes[2] = { { VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 3u * setCount }, { VK_DESCRIPTOR_TYPE_SAMPLER, setCount } };
     VkDescriptorPoolCreateInfo pool{ VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
     pool.maxSets = setCount; pool.poolSizeCount = 2; pool.pPoolSizes = sizes;
@@ -162,7 +164,10 @@ void VulkanPostProcess::Init(VkPhysicalDevice physicalDevice, VkDevice device,
     m_adaptSets[1] = sets[4 + MaxBloomLevels];
     m_temporalSets[0] = sets[5 + MaxBloomLevels];
     m_temporalSets[1] = sets[6 + MaxBloomLevels];
-    m_depthOfFieldSet = sets[7 + MaxBloomLevels];
+    m_depthOfFieldSets[0] = sets[7 + MaxBloomLevels];
+    m_depthOfFieldSets[1] = sets[8 + MaxBloomLevels];
+    m_focusSets[0] = sets[9 + MaxBloomLevels];
+    m_focusSets[1] = sets[10 + MaxBloomLevels];
     VkPushConstantRange push{}; push.stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
     push.size = sizeof(Engine::Graphics::PostProcessConstants);
     VkPipelineLayoutCreateInfo pipelineLayout{ VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO };
@@ -186,7 +191,12 @@ void VulkanPostProcess::Init(VkPhysicalDevice physicalDevice, VkDevice device,
     m_temporalPipeline = CreatePipeline(vs, temporal, m_bloomClearPass, false);
     VkShaderModule depthOfField = CreateModule(device, "PostProcess.DepthOfField.PS.spv");
     m_depthOfFieldPipeline = CreatePipeline(vs, depthOfField, m_bloomClearPass, false);
-    for (VkShaderModule module : { vs, ps, down, up, luminance, histogram, adapt, temporal, depthOfField })
+    VkShaderModule motionBlur = CreateModule(device, "PostProcess.MotionBlur.PS.spv");
+    m_motionBlurPipeline = CreatePipeline(vs, motionBlur, m_bloomClearPass, false);
+    VkShaderModule dofFocus = CreateModule(device, "PostProcess.DofFocus.PS.spv");
+    m_dofFocusPipeline = CreatePipeline(vs, dofFocus, m_exposurePass, false);
+    for (VkShaderModule module : { vs, ps, down, up, luminance, histogram, adapt, temporal, depthOfField,
+        motionBlur, dofFocus })
         vkDestroyShaderModule(device, module, nullptr);
     CreateExposureImages();
     CreateImages(width, height);
@@ -211,16 +221,21 @@ void VulkanPostProcess::CreateExposureImages()
     create(ExposureBins, 1, HdrFormat, m_bloomClearPass,
         m_exposureHistogram, m_exposureHistogramFramebuffer);
     for (uint32_t index = 0; index < 2; ++index)
+    {
         create(1, 1, ExposureFormat, m_exposurePass, m_exposure[index],
             m_exposureFramebuffers[index]);
+        create(1, 1, ExposureFormat, m_exposurePass, m_focus[index], m_focusFramebuffers[index]);
+    }
     m_exposureImagesReady = false;
+    m_focusValid = false;
     m_exposureState.Reset();
 }
 
 void VulkanPostProcess::DestroyExposureImages()
 {
     for (VkFramebuffer* framebuffer : { &m_exposureMapFramebuffer,
-        &m_exposureHistogramFramebuffer, &m_exposureFramebuffers[0], &m_exposureFramebuffers[1] })
+        &m_exposureHistogramFramebuffer, &m_exposureFramebuffers[0], &m_exposureFramebuffers[1],
+        &m_focusFramebuffers[0], &m_focusFramebuffers[1] })
     {
         if (*framebuffer) vkDestroyFramebuffer(m_device, *framebuffer, nullptr);
         *framebuffer = VK_NULL_HANDLE;
@@ -229,6 +244,8 @@ void VulkanPostProcess::DestroyExposureImages()
     VulkanDestroyImage(m_device, m_exposureHistogram);
     VulkanDestroyImage(m_device, m_exposure[0]);
     VulkanDestroyImage(m_device, m_exposure[1]);
+    VulkanDestroyImage(m_device, m_focus[0]);
+    VulkanDestroyImage(m_device, m_focus[1]);
 }
 
 void VulkanPostProcess::DestroyImages()
@@ -319,7 +336,7 @@ void VulkanPostProcess::CreateImages(uint32_t width, uint32_t height)
     // shader-readable while post-processing renders.
     std::vector<VkDescriptorImageInfo> images;
     std::vector<VkWriteDescriptorSet> writes;
-    images.reserve(4u * (8u + m_bloomLevels));
+    images.reserve(4u * (11u + m_bloomLevels));
     const auto writeSet = [&](VkDescriptorSet set, VkImageView source, VkImageView secondary,
         VkImageView tertiary, bool tertiaryDepth = false)
     {
@@ -352,7 +369,11 @@ void VulkanPostProcess::CreateImages(uint32_t width, uint32_t height)
     writeSet(m_adaptSets[1], m_exposureHistogram.view, m_exposure[0].view, scene);
     for (uint32_t index = 0; index < 2; ++index)
         writeSet(m_temporalSets[index], scene, m_history[index].view, m_depthSampleView, true);
-    writeSet(m_depthOfFieldSet, scene, scene, m_depthSampleView, true);
+    for (uint32_t index = 0; index < 2; ++index)
+    {
+        writeSet(m_depthOfFieldSets[index], scene, m_focus[index].view, m_depthSampleView, true);
+        writeSet(m_focusSets[index], scene, m_focus[1u - index].view, m_depthSampleView, true);
+    }
     vkUpdateDescriptorSets(m_device, static_cast<uint32_t>(writes.size()), writes.data(), 0, nullptr);
 }
 
@@ -538,13 +559,63 @@ void VulkanPostProcess::RenderTemporal(VkCommandBuffer command,
     m_historyValid = true;
 }
 
+VkDescriptorSet VulkanPostProcess::RenderDofFocus(VkCommandBuffer command,
+    const Engine::Graphics::PostProcessSettings& settings)
+{
+    constexpr VkImageAspectFlags depthAspects = VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT;
+    const uint32_t target = 1u - m_focusIndex;
+    const VkImageMemoryBarrier toRead = PostImageBarrier(m_depth.image, depthAspects,
+        VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL,
+        VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT);
+    vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT,
+        VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &toRead);
+    VkClearValue clear{};
+    VkRenderPassBeginInfo begin{ VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO };
+    begin.renderPass = m_exposurePass; begin.framebuffer = m_focusFramebuffers[target];
+    begin.renderArea.extent = { 1u, 1u };
+    begin.clearValueCount = 1; begin.pClearValues = &clear;
+    vkCmdBeginRenderPass(command, &begin, VK_SUBPASS_CONTENTS_INLINE);
+    SetFlippedViewport(command, 1u, 1u);
+    vkCmdBindPipeline(command, VK_PIPELINE_BIND_POINT_GRAPHICS, m_dofFocusPipeline);
+    VulkanTextureSystem::ForgetBoundSet();
+    vkCmdBindDescriptorSets(command, VK_PIPELINE_BIND_POINT_GRAPHICS, m_pipelineLayout, 0, 1,
+        &m_focusSets[target], 0, nullptr);
+    const auto constants = Engine::Graphics::MakeDofFocusConstants(settings, m_focusValid);
+    vkCmdPushConstants(command, m_pipelineLayout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(constants), &constants);
+    vkCmdDraw(command, 3, 1, 0, 0);
+    vkCmdEndRenderPass(command);
+    const VkImageMemoryBarrier back = PostImageBarrier(m_depth.image, depthAspects,
+        VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_DEPTH_STENCIL_ATTACHMENT_OPTIMAL,
+        VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT |
+            VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT);
+    vkCmdPipelineBarrier(command, VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT,
+        VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT |
+            VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT, 0, 0, nullptr, 0, nullptr, 1, &back);
+    m_focusIndex = target;
+    m_focusValid = true;
+    return m_depthOfFieldSets[target];
+}
+
 void VulkanPostProcess::RenderDepthOfField(VkCommandBuffer command,
     const Engine::Graphics::PostProcessSettings& settings)
 {
     PrepareHistoryImages(command);
+    VkDescriptorSet set = m_depthOfFieldSets[0];
+    if (Engine::Graphics::DepthOfFieldAutoFocus(settings) && m_dofFocusPipeline)
+        set = RenderDofFocus(command, settings);
+    else
+        m_focusValid = false;
     // The history TAA reads next frame is m_historyIndex; the other is free.
-    RenderSceneToHistory(command, m_depthOfFieldPipeline, m_depthOfFieldSet, 1u - m_historyIndex,
+    RenderSceneToHistory(command, m_depthOfFieldPipeline, set, 1u - m_historyIndex,
         Engine::Graphics::MakeDepthOfFieldConstants(settings));
+}
+
+void VulkanPostProcess::RenderMotionBlur(VkCommandBuffer command,
+    const Engine::Graphics::PostProcessSettings& settings)
+{
+    PrepareHistoryImages(command);
+    RenderSceneToHistory(command, m_motionBlurPipeline, m_depthOfFieldSets[0], 1u - m_historyIndex,
+        Engine::Graphics::MakeMotionBlurConstants(settings, m_height));
 }
 
 void VulkanPostProcess::BeginComposition(VkCommandBuffer command, VkFramebuffer output,
@@ -571,8 +642,12 @@ void VulkanPostProcess::BeginComposition(VkCommandBuffer command, VkFramebuffer 
         clearImage(m_bloomClearPass, m_exposureHistogramFramebuffer,
             Engine::Graphics::ExposureBins, 1);
         for (uint32_t index = 0; index < 2; ++index)
+        {
             clearImage(m_exposurePass, m_exposureFramebuffers[index], 1, 1);
+            clearImage(m_exposurePass, m_focusFramebuffers[index], 1, 1);
+        }
         m_exposureImagesReady = true;
+        m_focusValid = false;
     }
     if (settings.taa && m_temporalPipeline && m_history[0].image && m_depthSampleView)
         RenderTemporal(command, settings);
@@ -581,6 +656,11 @@ void VulkanPostProcess::BeginComposition(VkCommandBuffer command, VkFramebuffer 
     if (Engine::Graphics::DepthOfFieldActive(settings) && m_depthOfFieldPipeline &&
         m_history[0].image && m_depthSampleView)
         RenderDepthOfField(command, settings);
+    else
+        m_focusValid = false;
+    if (Engine::Graphics::MotionBlurActive(settings) && m_motionBlurPipeline &&
+        m_history[0].image && m_depthSampleView)
+        RenderMotionBlur(command, settings);
     if (settings.bloomIntensity > 0.f && m_bloom.image)
         RenderBloom(command);
     else
