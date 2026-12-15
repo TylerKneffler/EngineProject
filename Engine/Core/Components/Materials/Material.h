@@ -185,6 +185,12 @@ public:
 
     PROPERTY(Inspector, EditAnywhere, Category = "Material | PBR", Range = "0.0, 4.0")
     float     reflectionStrength { 1.f };
+    // Glass (alphaMode Blend only): the reflection is drawn at full strength over what shows
+    // through, and the share that shows through (1 - baseColorAlpha) falls toward grazing angles
+    // (Fresnel), as real glass: straight on you see in, along a facade it is a mirror. Off, the
+    // reflection is scaled by the opacity like the rest of the colour.
+    PROPERTY(Inspector, EditAnywhere, Category = "Material | Reflections")
+    bool      glassFresnel { false };
 
     // Fake interiors (Assets/Shaders/BuildingInterior.hlsl, city stage 7): a
     // room drawn behind each window pane by parallax, no geometry. The pane's
