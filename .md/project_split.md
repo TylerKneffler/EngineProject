@@ -3,14 +3,18 @@
 Complete (user, 2026-12-14): all three project editors build and open from the new layout. Leftovers are in
 `todo.md`, "Project split leftovers".
 
+Changed 2026-12-15 (user): the projects share one engine checkout, named in their `.proj`, instead of each
+having the engine as a submodule ("The shared engine" below).
+
 The theme branches (`terrain`, `non-euclidean`, `mmd`, and `main` holding all of them) are replaced by
 separate project repositories built on the engine. Decisions (user, 2026-12-14):
 
 - Projects: **LandscapeCity** (terrain, landscape, grass/foliage, city, roads, buildings, apocalypse),
-  **NonEuclidean** (portals, spatial warps), **MMD** (MMD assets and the MMD importers). No project holds
-  every feature.
+  **NonEuclidean** (portals, spatial warps), **MMD** (MMD assets; its importers moved back into the engine
+  on 2026-12-15). No project holds every feature.
 - Feature code lives with its project, not in the engine.
-- Each project references the engine as a git submodule pinned to an engine commit.
+- Each project uses the engine checkout its `.proj` names; the three projects share `../EngineProject`
+  (2026-12-15; first a git submodule pinned to an engine commit).
 - Project repositories start fresh (no history); this repository keeps its history as the engine.
 - New GitHub repositories may be created by Claude (private; pushes still asked first, AGENTS.md).
 - Project engine code goes in the project's `Engine/` folder from the start, laid out like the engine's
@@ -25,12 +29,11 @@ EngineProject/                    engine repository (this one)
   Engine/Core/Assets/             built-in assets every project can use (fallback for Assets/...)
   ProjectTemplate/                what the Project Hub generates
 
-LandscapeCity/                    project repository (same shape for NonEuclidean, MMD)
-  EngineProject/                  git submodule, pinned engine commit
-  LandscapeCity.proj
+EngineProject-LandscapeCity/      project repository, beside the engine (same shape for NonEuclidean, MMD)
+  LandscapeCity.proj              settings; <EngineDirectory> names the engine checkout
   CMakeLists.txt, CMakePresets.json
   Assets/                         the project's content (scenes, prefabs, models, terrain data, scripts)
-  Engine/                         engine-layout code: added classes and overrides
+  Engine/                         engine-layout code: added classes and overrides (MMD has none)
     Core/Components/Terrain/...   added (only the project has it)
     Core/Rendering/SceneRenderer/Passes/SceneRendering.cpp   override (the engine has this path)
     overrides.json                each override's engine blob hash when it was copied
@@ -39,6 +42,27 @@ LandscapeCity/                    project repository (same shape for NonEuclidea
 
 Asset paths stay as they are: scenes store `Assets/...`, which resolves in the project's `Assets/`
 first and falls back to the engine's `Engine/Core/Assets/` (Mesh::ResolveFilePath already does this).
+
+## The shared engine
+
+All four checkouts sit side by side in `C:/repos/EngineProject/`; no project folder contains a copy of the
+engine. Three settings in each `.proj` describe the engine:
+
+- `<EngineDirectory>`: the engine folder, relative to the project or absolute (`../EngineProject`).
+- `<EngineRepository>`: the URL to clone it from.
+- `<EngineCommit>`: the engine commit the project was last tested with. It is a record, not a pin: nothing
+  checks it out.
+
+The project's CMakeLists reads them. When the engine folder is missing, configure stops and prints the
+`git clone` command and the tested commit.
+
+A project builds against the shared checkout as it is, uncommitted work included, so an engine change reaches
+every project at its next build. After changing an engine file that a project overrides, run
+`python ../EngineProject/tools/engine_override.py status` in that project, merge the stale files, and set its
+`<EngineCommit>` once it builds.
+
+A checkout from before 2026-12-15 keeps its old `EngineProject/` folder after pulling, because git leaves a
+removed submodule on disk (it shows as untracked). Check it for unpushed work, delete it, and configure again.
 
 ## How the project's `Engine/` folder builds
 
@@ -63,6 +87,8 @@ file only to call into its feature, a hook in the engine (a registry or callback
 shape. Candidates are listed per project below as they come up.
 
 ## Stages
+
+The stages and the progress below record the split as it was done on 2026-12-14, submodules included.
 
 ### A. Engine (branch `project-split`, worktree `C:/repos/EngineProject-split`)
 
@@ -95,7 +121,7 @@ Engine: `project-split` (d6d0408c8) merged into `main` as its whole tree (a4e3f8
 tagged `archive/main-all-features`, `archive/terrain`, `archive/non-euclidean`, `archive/mmd`, `archive/base`.
 Projects (user, 2026-12-14: repositories named `EngineProject-<Name>`): `C:/repos/EngineProject-MMD`,
 `C:/repos/EngineProject-NonEuclidean`, `C:/repos/EngineProject-LandscapeCity`, each a git repository with
-the engine as the `EngineProject` submodule and its own `build/` tree. The old worktrees
+the engine as the `EngineProject` submodule (until 2026-12-15) and its own `build/` tree. The old worktrees
 (`EngineProject-step3-9` ... `-step7`, `-city4`, `-city10c`; merged, untouched since 11-30) were removed with
 their branches; city4's `.local/city` and `.local/cache` files missing from main's `.local` were copied first.
 
@@ -144,6 +170,9 @@ their branches; city4's `.local/city` and `.local/cache` files missing from main
 Overlay size, for the extension-point candidates: NonEuclidean replaces 78 engine files, because portal
 hooks run through physics, scene, renderer and shaders. That is the largest maintenance cost of the split.
 
-Submodule contents (2026-12-14): configuring a project hides every engine file it does not use from its
-submodule (`cmake/TrimSubmodule.cmake`, list in `cmake/submodule-files.txt`). The capture tool moved from
-`.local/tests` to `tools/GameBackendCapture/`. The project checkouts now sit beside this repository.
+The capture tool moved from `.local/tests` to `tools/GameBackendCapture/`. The project checkouts now sit
+beside this repository (`C:/repos/EngineProject/`).
+
+Submodules replaced (2026-12-15): engine afc7b1d7e and one commit in each project. The submodule trimming
+(`cmake/TrimSubmodule.cmake`, `cmake/submodule-files.txt`) is removed, and new projects from `ProjectTemplate/`
+read `<EngineDirectory>` the same way.
