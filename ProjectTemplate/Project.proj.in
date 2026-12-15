@@ -5,6 +5,7 @@
     <ProjectVersion>1.0.0</ProjectVersion>
     <ProjectDescription>A project built with EngineProject</ProjectDescription>
     <EngineDirectory>{{ENGINE_ROOT}}</EngineDirectory>
+    <EngineRepository>https://github.com/TylerKneffler/EngineProject.git</EngineRepository>
   </PropertyGroup>
   <PropertyGroup>
     <AssetsDirectory>Assets/</AssetsDirectory>
