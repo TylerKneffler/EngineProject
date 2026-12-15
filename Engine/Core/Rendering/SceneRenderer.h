@@ -199,6 +199,9 @@ public:
         // Light cookie and IES textures of the snapshot's lights by path (A5),
         // with the white stand-in for one still loading.
         std::vector<std::pair<std::string, std::shared_ptr<Engine::Graphics::IGraphicsTexture>>> photometry;
+        // Lens dirt textures of the scene and its cameras by path
+        // (CameraEffectsSettings::lensDirtTexture); null while loading.
+        std::vector<std::pair<std::string, std::shared_ptr<Engine::Graphics::IGraphicsTexture>>> lensDirt;
     };
     static const FrameConstants* RecordingConstants()
     {

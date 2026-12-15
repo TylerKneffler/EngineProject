@@ -2,12 +2,13 @@
 
 #include <algorithm>
 #include <cmath>
+#include <string>
 
 namespace Engine::Model
 {
 // What a physical camera and its lens add to the image: exposure from
 // aperture, shutter and ISO, depth of field, and lens imperfections
-// (vignette, film grain, chromatic aberration). Every scene has one
+// (vignette, film grain, chromatic aberration, lens flare, lens dirt). Every scene has one
 // (SceneSettings::cameraEffects), which every view uses; a Camera component
 // can override it with its own (Camera::overrideSceneEffects). Lit views
 // only. Project switches (PostEffectsSettings) can turn each group off.
@@ -38,7 +39,7 @@ struct CameraEffectsSettings
     float focusDistance = 10.f; // metres
     float sensorHeight = 24.f;  // millimetres (24 = full frame)
     // Largest blur radius, as a percentage of the image height.
-    float maxBlur = 1.f;
+    float maxBlur = 4.f;
     // Auto focus eases toward the centre depth at this rate (1/s, like auto
     // exposure's speeds); 0 snaps every frame.
     float focusSpeed = 4.f;
@@ -60,6 +61,24 @@ struct CameraEffectsSettings
     float grainSize = 1.f;         // grain cell, in output pixels
     float chromaticAberration = 0.f; // 0 off .. 1 strong colour fringes at the edges
 
+    // Lens flare: bright areas on screen mirrored through the image centre as
+    // a row of ghosts, and a ring (the halo) around it. Fades out as the light
+    // leaves the screen.
+    float lensFlareIntensity = 0.f; // 0 off .. 1 strong
+    float lensFlareThreshold = 2.f; // exposed brightness that starts to flare (1 = white)
+    int lensFlareGhosts = 5;
+    // Distance between ghosts, as a share of the light's distance to the centre.
+    float lensFlareGhostSpacing = 0.35f;
+    float lensFlareHalo = 0.25f;       // halo strength against the ghosts
+    float lensFlareHaloRadius = 0.45f; // share of the image height
+    float lensFlareColorSpread = 0.5f; // 0 no colour fringes .. 1 strong
+
+    // Lens dirt: an image of dust and smudges (bright where dirty, black where
+    // clean) stretched over the screen, which the bloom and lens flare light
+    // up. Shows only where there is bloom or flare.
+    std::string lensDirtTexture;
+    float lensDirtIntensity = 4.f;
+
     void Clamp()
     {
         aperture = std::clamp(aperture, 0.7f, 64.f);
@@ -68,7 +87,7 @@ struct CameraEffectsSettings
         referenceEv100 = std::clamp(referenceEv100, -10.f, 24.f);
         focusDistance = std::clamp(focusDistance, 0.05f, 100000.f);
         sensorHeight = std::clamp(sensorHeight, 1.f, 100.f);
-        maxBlur = std::clamp(maxBlur, 0.f, 5.f);
+        maxBlur = std::clamp(maxBlur, 0.f, 10.f);
         focusSpeed = std::clamp(focusSpeed, 0.f, 100.f);
         apertureBlades = apertureBlades < 3 ? 0 : std::min(apertureBlades, 16);
         bladeRotation = std::clamp(bladeRotation, -360.f, 360.f);
@@ -78,6 +97,14 @@ struct CameraEffectsSettings
         grainIntensity = std::clamp(grainIntensity, 0.f, 1.f);
         grainSize = std::clamp(grainSize, 1.f, 8.f);
         chromaticAberration = std::clamp(chromaticAberration, 0.f, 1.f);
+        lensFlareIntensity = std::clamp(lensFlareIntensity, 0.f, 1.f);
+        lensFlareThreshold = std::clamp(lensFlareThreshold, 0.f, 100.f);
+        lensFlareGhosts = std::clamp(lensFlareGhosts, 0, 12);
+        lensFlareGhostSpacing = std::clamp(lensFlareGhostSpacing, 0.05f, 1.f);
+        lensFlareHalo = std::clamp(lensFlareHalo, 0.f, 1.f);
+        lensFlareHaloRadius = std::clamp(lensFlareHaloRadius, 0.1f, 1.f);
+        lensFlareColorSpread = std::clamp(lensFlareColorSpread, 0.f, 1.f);
+        lensDirtIntensity = std::clamp(lensDirtIntensity, 0.f, 20.f);
     }
 
     // EV100 = log2(N^2 / t) - log2(ISO / 100), with t = 1 / shutterSpeed.

@@ -1352,6 +1352,28 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             post.grainIntensity = effects.grainIntensity;
             post.grainSize = effects.grainSize;
             post.chromaticAberration = effects.chromaticAberration;
+            post.lensFlareIntensity = effects.lensFlareIntensity;
+            post.lensFlareThreshold = effects.lensFlareThreshold;
+            post.lensFlareGhosts = static_cast<uint32_t>(std::max(effects.lensFlareGhosts, 0));
+            post.lensFlareGhostSpacing = effects.lensFlareGhostSpacing;
+            post.lensFlareHalo = effects.lensFlareHalo;
+            post.lensFlareHaloRadius = effects.lensFlareHaloRadius;
+            post.lensFlareColorSpread = effects.lensFlareColorSpread;
+            post.lensDirtIntensity = effects.lensDirtIntensity;
+            // The packet's texture while recording; resolved here otherwise.
+            if (!effects.lensDirtTexture.empty() && effects.lensDirtIntensity > 0.f)
+            {
+                if (const auto* constants = RecordingConstants())
+                {
+                    for (const auto& [path, texture] : constants->lensDirt)
+                        if (path == effects.lensDirtTexture) post.lensDirtTexture = texture;
+                }
+                else
+                    post.lensDirtTexture = SceneRendererLighting::ResolveLinearTexture(*this, effects.lensDirtTexture);
+                if (post.lensDirtTexture)
+                    Engine::Components::Texture::RequestGraphicsFootprint(post.lensDirtTexture.get(),
+                        std::numeric_limits<float>::infinity());
+            }
         }
         // Thin lens: focal length from the vertical field of view on the sensor.
         const bool perspective = !cameraProjection.orthographic && std::abs(proj[2][3]) > 1e-6f;
@@ -1366,6 +1388,10 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             post.dofFocusDistance = effects.autoFocus ? 0.f : effects.focusDistance;
             post.dofMaxRadius = effects.maxBlur * 0.01f;
             post.dofSamples = static_cast<uint32_t>(projectPost.depthOfFieldSamples);
+            // ENGINE_DOF_HALF_RESOLUTION=0/1 overrides the project (A/B runs).
+            static const char* const halfResolution = std::getenv("ENGINE_DOF_HALF_RESOLUTION");
+            post.dofHalfResolution = halfResolution ? halfResolution[0] != '0'
+                : projectPost.depthOfFieldHalfResolution;
             post.dofFocusSpeed = effects.focusSpeed;
             post.dofApertureBlades = static_cast<uint32_t>(std::max(effects.apertureBlades, 0));
             post.dofBladeRotation = glm::radians(effects.bladeRotation);

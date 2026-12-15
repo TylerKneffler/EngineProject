@@ -137,7 +137,7 @@ bool DrawCameraEffectsSettings(Engine::Editor::IEditorUi& ui,
         changed |= ui.DragFloat("Sensor Height (mm)", &effects.sensorHeight, 0.1f, 1.f, 100.f);
         ui.Tooltip("24 is full frame, 15.6 APS-C. With the field of view it sets the focal "
             "length: a larger sensor blurs more at the same framing.");
-        changed |= ui.DragFloat("Max Blur (% height)", &effects.maxBlur, 0.01f, 0.f, 5.f);
+        changed |= ui.DragFloat("Max Blur (% height)", &effects.maxBlur, 0.01f, 0.f, 10.f);
         ui.Tooltip("Largest blur radius as a share of the image height; caps the cost and "
             "keeps extreme out-of-focus areas readable.");
         if (effects.autoFocus)
@@ -175,6 +175,30 @@ bool DrawCameraEffectsSettings(Engine::Editor::IEditorUi& ui,
     changed |= ui.DragFloat("Grain Size (px)", &effects.grainSize, 0.05f, 1.f, 8.f);
     changed |= ui.DragFloat("Chromatic Aberration", &effects.chromaticAberration, 0.01f, 0.f, 1.f);
     ui.Tooltip("Red and blue fringes that grow toward the image edges, as from a simple lens.");
+    changed |= ui.DragFloat("Lens Flare", &effects.lensFlareIntensity, 0.005f, 0.f, 1.f);
+    ui.Tooltip("Ghosts and a halo from bright lights on screen; fades out as a light leaves the "
+        "screen. 0 off.");
+    if (effects.lensFlareIntensity > 0.f)
+    {
+        changed |= ui.DragFloat("Flare Threshold", &effects.lensFlareThreshold, 0.02f, 0.f, 100.f);
+        ui.Tooltip("Brightness on screen that starts to flare; 1 is white.");
+        changed |= ui.SliderInt("Flare Ghosts", &effects.lensFlareGhosts, 0, 12);
+        changed |= ui.DragFloat("Ghost Spacing", &effects.lensFlareGhostSpacing, 0.005f, 0.05f, 1.f);
+        ui.Tooltip("Distance between ghosts as a share of the light's distance to the image centre.");
+        changed |= ui.DragFloat("Flare Halo", &effects.lensFlareHalo, 0.005f, 0.f, 1.f);
+        ui.Tooltip("Strength of the ring against the ghosts.");
+        changed |= ui.DragFloat("Halo Radius", &effects.lensFlareHaloRadius, 0.005f, 0.1f, 1.f);
+        ui.Tooltip("Share of the image height.");
+        changed |= ui.DragFloat("Flare Color Spread", &effects.lensFlareColorSpread, 0.01f, 0.f, 1.f);
+    }
+    changed |= Engine::Core::Component::DrawAssetPathPicker(ui, &effects, "lensDirtTexture",
+        "Lens Dirt Texture", "texture", effects.lensDirtTexture);
+    if (!effects.lensDirtTexture.empty())
+    {
+        changed |= ui.DragFloat("Lens Dirt", &effects.lensDirtIntensity, 0.05f, 0.f, 20.f);
+        ui.Tooltip("How strongly bloom and lens flare light up the dust and smudges in the "
+            "texture. Shows only where there is bloom or flare.");
+    }
     if (changed)
         effects.Clamp();
     return changed;

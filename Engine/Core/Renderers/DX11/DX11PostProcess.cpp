@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "Core/Renderers/DX11/DX11PostProcess.h"
 #include "Core/Graphics/PostProcess.h"
+#include "Core/Graphics/IGraphicsTexture.h"
 #include <d3dcompiler.h>
 #include <stdexcept>
 
@@ -34,6 +35,8 @@ void DX11PostProcess::Create(ID3D11Device* device, uint32_t width, uint32_t heig
         m_history[index].Reset(); m_historyRtv[index].Reset(); m_historySrv[index].Reset();
     }
     m_historyValid = false;
+    for (auto& target : m_dofTargets) target = {};
+    m_flare = {};
     m_width = width; m_height = height;
     m_sampleCount = std::max(1u, sampleCount);
     m_sceneFormat = hdrBits >= 32u ? DXGI_FORMAT_R32G32B32A32_FLOAT
@@ -113,6 +116,17 @@ void DX11PostProcess::Create(ID3D11Device* device, uint32_t width, uint32_t heig
         ThrowIfFailed(device->CreatePixelShader(motionBlur->GetBufferPointer(), motionBlur->GetBufferSize(), nullptr, &m_motionBlurShader));
         const auto dofFocus = Compile(source, "DofFocusPS", "ps_5_0");
         ThrowIfFailed(device->CreatePixelShader(dofFocus->GetBufferPointer(), dofFocus->GetBufferSize(), nullptr, &m_dofFocusShader));
+        const auto createPass = [&](const char* entry, Microsoft::WRL::ComPtr<ID3D11PixelShader>& shader)
+        {
+            const auto blob = Compile(source, entry, "ps_5_0");
+            ThrowIfFailed(device->CreatePixelShader(blob->GetBufferPointer(), blob->GetBufferSize(), nullptr, &shader));
+        };
+        createPass("DofPrefilterPS", m_dofShaders[DofPrefilter]);
+        createPass("DofTilePS", m_dofShaders[DofTile]);
+        createPass("DofDilatePS", m_dofShaders[DofDilated]);
+        createPass("DofGatherPS", m_dofShaders[DofGather]);
+        createPass("DofCompositePS", m_dofCompositeShader);
+        createPass("LensFlarePS", m_flareShader);
         const auto luminance = Compile(source, "ExposureLuminancePS", "ps_5_0");
         const auto histogram = Compile(source, "ExposureHistogramPS", "ps_5_0");
         const auto adapt = Compile(source, "ExposureAdaptPS", "ps_5_0");
@@ -143,6 +157,44 @@ void DX11PostProcess::Create(ID3D11Device* device, uint32_t width, uint32_t heig
         blend.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
         ThrowIfFailed(device->CreateBlendState(&blend, &m_additiveBlend));
     }
+}
+
+void DX11PostProcess::CreatePassTarget(ID3D11Device* device, uint32_t width, uint32_t height,
+    PassTarget& target)
+{
+    D3D11_TEXTURE2D_DESC desc{};
+    desc.Width = width; desc.Height = height; desc.MipLevels = 1; desc.ArraySize = 1;
+    desc.Format = DXGI_FORMAT_R16G16B16A16_FLOAT; desc.SampleDesc.Count = 1;
+    desc.Usage = D3D11_USAGE_DEFAULT;
+    desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
+    ThrowIfFailed(device->CreateTexture2D(&desc, nullptr, &texture));
+    ThrowIfFailed(device->CreateRenderTargetView(texture.Get(), nullptr, &target.rtv));
+    ThrowIfFailed(device->CreateShaderResourceView(texture.Get(), nullptr, &target.srv));
+    target.width = width; target.height = height;
+}
+
+void DX11PostProcess::DrawPass(ID3D11DeviceContext* context, ID3D11PixelShader* shader,
+    const PassTarget& target, const Engine::Graphics::PostProcessConstants& constants,
+    std::initializer_list<ID3D11ShaderResourceView*> inputs)
+{
+    ID3D11ShaderResourceView* nullViews[5] = {};
+    context->PSSetShaderResources(0, 5, nullViews);
+    ID3D11RenderTargetView* rtv = target.rtv.Get();
+    context->OMSetRenderTargets(1, &rtv, nullptr);
+    context->OMSetBlendState(nullptr, nullptr, 0xffffffffu);
+    const D3D11_VIEWPORT viewport{ 0.f, 0.f, float(target.width), float(target.height), 0.f, 1.f };
+    context->RSSetViewports(1, &viewport);
+    context->PSSetShader(shader, nullptr, 0);
+    UploadConstants(context, &constants);
+    ID3D11Buffer* cb = m_constants.Get();
+    ID3D11SamplerState* sampler = m_sampler.Get();
+    context->PSSetConstantBuffers(0, 1, &cb);
+    context->PSSetSamplers(0, 1, &sampler);
+    context->PSSetShaderResources(0, static_cast<UINT>(inputs.size()), inputs.begin());
+    context->Draw(3, 0);
+    context->PSSetShaderResources(0, 5, nullViews);
+    context->OMSetRenderTargets(0, nullptr, nullptr);
 }
 
 void DX11PostProcess::CreateExposureTargets(ID3D11Device* device)
@@ -284,7 +336,8 @@ void DX11PostProcess::AccumulateScene(ID3D11DeviceContext* context,
 }
 
 void DX11PostProcess::RenderBloom(ID3D11DeviceContext* context,
-    ID3D11ShaderResourceView* source)
+    ID3D11ShaderResourceView* source, const Engine::Graphics::PostProcessSettings& settings,
+    ID3D11ShaderResourceView* exposure)
 {
     // Bloom passes change viewport and rasterizer state; restore both so the
     // caller's compose viewport is unaffected.
@@ -325,12 +378,32 @@ void DX11PostProcess::RenderBloom(ID3D11DeviceContext* context,
         drawLevel(level, m_bloomSrvs[level - 1].Get(),
             std::max(1u, bloomWidth >> (level - 1)), std::max(1u, bloomHeight >> (level - 1)));
 
-    const float blendFactor[4] = {};
-    context->OMSetBlendState(m_additiveBlend.Get(), blendFactor, 0xffffffffu);
-    context->PSSetShader(m_bloomUpsampleShader.Get(), nullptr, 0);
-    for (uint32_t level = m_bloomLevels; level-- > 1;)
-        drawLevel(level - 1, m_bloomSrvs[level].Get(),
-            std::max(1u, bloomWidth >> level), std::max(1u, bloomHeight >> level));
+    if (Engine::Graphics::LensFlareActive(settings))
+    {
+        if (!m_flare.rtv)
+        {
+            Microsoft::WRL::ComPtr<ID3D11Device> device;
+            context->GetDevice(&device);
+            CreatePassTarget(device.Get(), Engine::Graphics::LensFlareExtent(m_width),
+                Engine::Graphics::LensFlareExtent(m_height), m_flare);
+        }
+        auto values = Engine::Graphics::MakeLensFlareConstants(settings);
+        if (!exposure) values.shadowTint[3] = 0.f;
+        DrawPass(context, m_flareShader.Get(), m_flare, values,
+            { m_bloomSrvs[Engine::Graphics::LensFlareLevel(m_height, m_bloomLevels,
+                    Engine::Graphics::LensFlareGhostRows)].Get(),
+                m_bloomSrvs[Engine::Graphics::LensFlareLevel(m_height, m_bloomLevels,
+                    Engine::Graphics::LensFlareHaloRows)].Get(), exposure });
+    }
+    if (settings.bloomIntensity > 0.f)
+    {
+        const float blendFactor[4] = {};
+        context->OMSetBlendState(m_additiveBlend.Get(), blendFactor, 0xffffffffu);
+        context->PSSetShader(m_bloomUpsampleShader.Get(), nullptr, 0);
+        for (uint32_t level = m_bloomLevels; level-- > 1;)
+            drawLevel(level - 1, m_bloomSrvs[level].Get(),
+                std::max(1u, bloomWidth >> level), std::max(1u, bloomHeight >> level));
+    }
 
     context->PSSetShaderResources(0, 1, &nullView);
     context->OMSetRenderTargets(0, nullptr, nullptr);
@@ -361,7 +434,8 @@ void DX11PostProcess::EnsureHistory(ID3D11DeviceContext* context)
 }
 
 void DX11PostProcess::RenderSceneToScratch(ID3D11DeviceContext* context, ID3D11PixelShader* shader,
-    const Engine::Graphics::PostProcessConstants& constants, ID3D11ShaderResourceView* input1)
+    const Engine::Graphics::PostProcessConstants& constants, ID3D11ShaderResourceView* input1,
+    ID3D11ShaderResourceView* input3, ID3D11ShaderResourceView* input4)
 {
     EnsureHistory(context);
     UINT savedViewportCount = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
@@ -369,8 +443,8 @@ void DX11PostProcess::RenderSceneToScratch(ID3D11DeviceContext* context, ID3D11P
     context->RSGetViewports(&savedViewportCount, savedViewports);
     // The history TAA reads next frame is m_historyIndex; the other is free.
     const uint32_t scratch = 1u - m_historyIndex;
-    ID3D11ShaderResourceView* nullViews[3] = {};
-    context->PSSetShaderResources(0, 3, nullViews);
+    ID3D11ShaderResourceView* nullViews[5] = {};
+    context->PSSetShaderResources(0, 5, nullViews);
     ID3D11RenderTargetView* rtv = m_historyRtv[scratch].Get();
     context->OMSetRenderTargets(1, &rtv, nullptr);
     const D3D11_VIEWPORT viewport{ 0.f, 0.f, float(m_width), float(m_height), 0.f, 1.f };
@@ -380,12 +454,12 @@ void DX11PostProcess::RenderSceneToScratch(ID3D11DeviceContext* context, ID3D11P
     UploadConstants(context, &constants);
     ID3D11Buffer* cb = m_constants.Get();
     ID3D11SamplerState* sampler = m_sampler.Get();
-    ID3D11ShaderResourceView* views[3] = { m_sceneSrv.Get(), input1, m_sceneDepth.Get() };
+    ID3D11ShaderResourceView* views[5] = { m_sceneSrv.Get(), input1, m_sceneDepth.Get(), input3, input4 };
     context->PSSetConstantBuffers(0, 1, &cb);
     context->PSSetSamplers(0, 1, &sampler);
-    context->PSSetShaderResources(0, 3, views);
+    context->PSSetShaderResources(0, 5, views);
     context->Draw(3, 0);
-    context->PSSetShaderResources(0, 3, nullViews);
+    context->PSSetShaderResources(0, 5, nullViews);
     context->OMSetRenderTargets(0, nullptr, nullptr);
     context->CopyResource(m_sceneColor.Get(), m_history[scratch].Get());
     if (savedViewportCount > 0)
@@ -433,11 +507,49 @@ void DX11PostProcess::RenderDepthOfField(ID3D11DeviceContext* context,
         focus = RenderDofFocus(context, settings);
     else
         m_focusValid = false;
+    if (settings.dofHalfResolution)
+    {
+        RenderHalfDepthOfField(context, settings, focus);
+        return;
+    }
     // Without a focus target the shader falls back to the raw centre depth.
     auto values = Engine::Graphics::MakeDepthOfFieldConstants(settings);
     if (!focus)
         values.highlightTint[2] = 0.f;
     RenderSceneToScratch(context, m_depthOfFieldShader.Get(), values, focus);
+}
+
+void DX11PostProcess::RenderHalfDepthOfField(ID3D11DeviceContext* context,
+    const Engine::Graphics::PostProcessSettings& settings, ID3D11ShaderResourceView* focus)
+{
+    using namespace Engine::Graphics;
+    if (!m_dofTargets[0].rtv)
+    {
+        Microsoft::WRL::ComPtr<ID3D11Device> device;
+        context->GetDevice(&device);
+        for (const DofTarget target : { DofPrefilter, DofGather })
+            CreatePassTarget(device.Get(), DofHalfExtent(m_width), DofHalfExtent(m_height), m_dofTargets[target]);
+        for (const DofTarget target : { DofTile, DofDilated })
+            CreatePassTarget(device.Get(), DofTileExtent(m_width), DofTileExtent(m_height), m_dofTargets[target]);
+    }
+    UINT savedViewportCount = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
+    D3D11_VIEWPORT savedViewports[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE]{};
+    context->RSGetViewports(&savedViewportCount, savedViewports);
+    auto values = MakeDepthOfFieldConstants(settings);
+    // Without a focus target the shader takes the raw centre depth.
+    if (!focus) values.highlightTint[2] = 0.f;
+    ID3D11ShaderResourceView* prefiltered = m_dofTargets[DofPrefilter].srv.Get();
+    DrawPass(context, m_dofShaders[DofPrefilter].Get(), m_dofTargets[DofPrefilter], values,
+        { m_sceneSrv.Get(), focus, m_sceneDepth.Get() });
+    DrawPass(context, m_dofShaders[DofTile].Get(), m_dofTargets[DofTile], values, { prefiltered });
+    DrawPass(context, m_dofShaders[DofDilated].Get(), m_dofTargets[DofDilated],
+        MakeDofDilateConstants(settings, m_height), { m_dofTargets[DofTile].srv.Get() });
+    DrawPass(context, m_dofShaders[DofGather].Get(), m_dofTargets[DofGather], values,
+        { prefiltered, m_dofTargets[DofDilated].srv.Get() });
+    RenderSceneToScratch(context, m_dofCompositeShader.Get(), values, m_dofTargets[DofGather].srv.Get(),
+        prefiltered, focus);
+    if (savedViewportCount > 0)
+        context->RSSetViewports(savedViewportCount, savedViewports);
 }
 
 void DX11PostProcess::RenderMotionBlur(ID3D11DeviceContext* context,
@@ -514,11 +626,8 @@ void DX11PostProcess::Compose(ID3D11DeviceContext* context,
         m_motionBlurShader && !useAccumulation)
         RenderMotionBlur(context, settings);
     const bool bloom = settings.bloomIntensity > 0.f && !m_bloomRtvs.empty();
-    if (bloom)
-    {
-        context->OMSetRenderTargets(0, nullptr, nullptr);
-        RenderBloom(context, srv);
-    }
+    const bool flare = Engine::Graphics::LensFlareActive(settings) && !m_bloomRtvs.empty();
+    // Exposure first: the lens flare measures its threshold against it.
     ID3D11ShaderResourceView* exposure = nullptr;
     if (settings.autoExposure && m_exposureMapRtv)
     {
@@ -527,20 +636,29 @@ void DX11PostProcess::Compose(ID3D11DeviceContext* context,
     }
     else
         m_exposure.Reset();
+    if (bloom || flare)
+    {
+        context->OMSetRenderTargets(0, nullptr, nullptr);
+        RenderBloom(context, srv, settings, exposure);
+    }
     context->OMSetRenderTargets(1, &output, nullptr);
     context->OMSetBlendState(nullptr, nullptr, 0xffffffffu);
     context->PSSetShader(m_pixelShader.Get(), nullptr, 0);
     auto composeSettings = settings;
     if (!bloom) composeSettings.bloomIntensity = 0.f;
+    if (!flare) composeSettings.lensFlareIntensity = 0.f;
     composeSettings.autoExposure = exposure != nullptr;
     const auto values = Engine::Graphics::MakeComposeConstants(composeSettings, m_bloomLevels);
     UploadConstants(context, &values);
     ID3D11Buffer* cb = m_constants.Get();
-    ID3D11ShaderResourceView* views[3] = { srv, bloom ? m_bloomSrvs[0].Get() : nullptr, exposure };
+    ID3D11ShaderResourceView* views[5] = { srv, bloom ? m_bloomSrvs[0].Get() : nullptr, exposure,
+        settings.lensDirtTexture
+            ? static_cast<ID3D11ShaderResourceView*>(settings.lensDirtTexture->GetNativeHandle()) : nullptr,
+        flare ? m_flare.srv.Get() : nullptr };
     ID3D11SamplerState* sampler = m_sampler.Get();
-    context->PSSetConstantBuffers(0, 1, &cb); context->PSSetShaderResources(0, 3, views);
+    context->PSSetConstantBuffers(0, 1, &cb); context->PSSetShaderResources(0, 5, views);
     context->PSSetSamplers(0, 1, &sampler); context->Draw(3, 0);
-    ID3D11ShaderResourceView* nullViews[3] = {};
-    context->PSSetShaderResources(0, 3, nullViews);
+    ID3D11ShaderResourceView* nullViews[5] = {};
+    context->PSSetShaderResources(0, 5, nullViews);
 }
 }

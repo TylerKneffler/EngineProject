@@ -26,8 +26,6 @@ before starting it.
   `Scenes/Showcases/particle_showcase.scene` (particles).
 - Run captures with `--backend vulkan`. DX11 recompiles `Object.hlsl` with fxc at startup (minutes per entry
   point after a shader edit) and looks hung at "loading scene".
-- Performance numbers measured here count (this PC is a target-class machine); state the GPU next to every
-  number written into the notes or todo.
 - When working through `.md/todo.md`, prefer implementable feature items over perf/profiling items.
 
 ## Verifying a change

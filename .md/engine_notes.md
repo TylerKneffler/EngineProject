@@ -150,6 +150,22 @@ tracing (all three backends) over hardware RT (BLAS/TLAS for every mesh, Vulkan/
   over the scene (DX11/DX12/Vulkan; not with MSAA). Lens: vignette, chromatic aberration, film grain (PCG
   hash; a sin hash showed a grid) in compose. `PostProcessConstants` grew 80 -> 112 bytes (`lens`,
   `lensExtra`).
+- **Half-resolution depth of field** (2026-12-15, `PostProcessSettings::dofHalfResolution`, project setting
+  `DepthOfFieldHalfResolution`, on; `ENGINE_DOF_HALF_RESOLUTION=0/1` for A/B): `DofPrefilterPS` (colour and
+  signed CoC), `DofTilePS` / `DofDilatePS` (largest blur per 16x16 tile, spread to the tiles it reaches),
+  `DofGatherPS`, `DofCompositePS`. The gather keeps two layers, blurred foreground and what is behind it, and
+  measures the foreground's coverage alike on both sides of its edge; one shared running mean gave dashes and a
+  double line along silhouettes. The prefilter averages only the pixels that share the texel's CoC, for the
+  same reason.
+- **Lens flare and dirt** (2026-12-15): `LensFlarePS` at quarter resolution, between bloom down- and upsampling,
+  so exposure is metered before bloom. Ghosts gather a small disc of a bloom level of at most 72 rows; the halo
+  gathers a circle around each pixel of one of at most 36 rows, which rings the light wherever it is (the usual
+  single-tap halo is a ring only for a light near the image centre). Dirt: `lensDirtTexture`,
+  `Assets/Textures/Lens/lens_dirt.png` (made by `generate.py` beside it).
+- `gpu_frame_ms` in captures does not move with post passes on Vulkan (DOF and flare read +0.00 ms there): measure
+  them on DX12.
+- Default sky (`editor-default-sky.png`, 2026-12-15): the lower half fades from the horizon to near black; it was
+  blue. Skybox lighting from below is darker with it.
 - Checked on Vulkan (RTX A2000 Laptop, 1280x720): grass_test with contact shadows (1 m rays) 16 % of pixels
   changed, bushes and grass shade themselves; road_test "City street view" no visible change (foreground in
   building shadow, facades 30 m off); grass_test DOF focus 3 m, f/1.4, 70 mm sensor blurs the horizon and

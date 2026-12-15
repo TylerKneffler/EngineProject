@@ -9,16 +9,14 @@ Open work only, as checkboxes. Finished items go to todo_history.md; notes, rese
   roughness cone blur (5 taps), rough fade from 0.8 x max roughness. Open: check DX11/DX12 on screen;
   measure the 1080p cost on road_test with the GPU idle (the 2026-12-14 runs, +1.5 to +2.7 ms on RTX 4090,
   ran beside a game and do not count); glass; temporal accumulation of the jittered trace.
-- [ ] DX12 depth of field costs 2.5 ms against Vulkan's 0.45 ms on grass_test 1080p (RTX A2000 Laptop).
-  Suspected cause: depth went to SRV and back per pass; Compose now transitions it once for TAA, DOF and
-  motion blur (2026-12-14). Measure DX12 against Vulkan to confirm.
+- [ ] `GameBackendCapture` GPU times on Vulkan leave out the post passes (depth of field and lens flare read
+  +0.00 ms at 1080p, RTX A2000 Laptop), so the old "DX12 depth of field is 5x Vulkan's" was no fair comparison.
+- [ ] Depth of field and lens effects, left over (2026-12-15): editor fields and undo by hand; LandscapeCity and
+  NonEuclidean override files this changed (post-process, settings, inspector) and need the merge to build.
 - [ ] Screen-space indirect light, continue (first version in 2026-12-15, engine_notes.md): check on DX11, on
   terrain and foliage, under camera and object motion (lag, noise), and the editor's inspector fields and undo.
 - [ ] Specular occlusion (in 2026-12-15) is not judged by eye. 8-bit skies now give environment reflections (they
   were decoded wrongly until 2026-12-15); `river_alcove_4k.exr` and hdri_showcase are not rechecked.
-- [ ] Depth of field drops small blurs when Max Blur is large: `DepthOfFieldPS` starts its spiral at
-  `maxRadius^2 / (2 x samples)` pixels (0.5 at the default 1 %, 9-14 at 4-5 % of 720p), so a 2-3 px circle of
-  confusion gets no samples and stays sharp. Belongs with the half-resolution, tile max-CoC version.
 - [ ] The shadow refresh blend is timed in frames (`ENGINE_SHADOW_BLEND_FRAMES`, 20): a quick jump at high frame
   rates. Time it in seconds.
 - [ ] Moving shadows (history, 2026-12-15): bench the LandscapeCity streets with traffic and people, where many

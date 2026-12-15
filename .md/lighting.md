@@ -14,6 +14,7 @@ Details in `engine_notes.md` "Screen-space ray-traced contact shadows and camera
 |---|---|---|
 | Contact shadows (screen-space ray traced, sun) | AO compute pass `TraceContactShadow`, read by `ScreenContactShadow` in `EvaluateDirectionalShadow` | +0.55 ms (ray march +0.05 ms in the AO stage, the rest the lookup in surface shaders under grass overdraw) |
 | Depth of field (thin lens, 48 samples) | `DepthOfFieldPS` after TAA, into the free TAA history image | +2.5 ms |
+| Depth of field at half resolution, lens flare, lens dirt (2026-12-15) | `Dof*PS`, `LensFlarePS`, compose | section 9 (other scene) |
 | Physical exposure, vignette, grain, chromatic aberration | `CameraEffectsSettings`, compose pass | not measured separately (compose ALU only) |
 
 Vulkan, same scene and GPU: contact shadows +0.9 ms, depth of field +0.45 ms. DX11 renders both but the
@@ -40,7 +41,7 @@ Building blocks the plan reuses:
 4. Local light shadows check, then area lights (night city, interiors).
 5. Volumetric fog lit by local lights.
 6. Motion blur.
-7. Depth of field at half resolution; lens flare and bloom dirt.
+7. Depth of field at half resolution; lens flare and bloom dirt. Done 2026-12-15.
 8. Skin subsurface scattering (MMD characters).
 
 Hardware ray tracing (ray queries against BLAS/TLAS, Vulkan/DX12 only) stays the long-term path for exact
@@ -186,10 +187,15 @@ after TAA and DOF (same history-image shape as DOF).
 
 ## 9. Depth of field at half resolution, lens flare, bloom dirt
 
-- DOF at half resolution with a tile max-CoC pass, composited at full resolution: about a third of today's
-  2.5 ms; also allows larger blurs. Auto focus eased over time (it jumps to the centre depth each frame now).
-- Lens flare: ghosts and a halo from the bloom chain's brightest level (screen-space, no occlusion queries);
-  bloom dirt texture scaling bloom where the lens is dirty. Both in compose, camera effects settings.
+Done 2026-12-15 on DX11, DX12 and Vulkan; details in `engine_notes.md`.
+
+- Depth of field: half resolution with a tile max-CoC pass, composited at full resolution; Max Blur up to 10 %.
+  On by default, Preferences > Rendering Effects "Half-Resolution Depth of Field" goes back to the old pass.
+- Lens flare (ghosts and a halo from the bloom chain, screen-space: a light off screen gives none) and a lens
+  dirt texture over bloom and flare: camera effects settings, off by default.
+- GPU, small test scene at 1920x1080, DX12, RTX A2000 Laptop, median of 300 frames: depth of field +0.5 ms at
+  1 % Max Blur and +0.7 ms at 4 % (old pass +2.3 and +2.2 ms), +0.9 ms at 10 %; lens flare +0.4 ms, dirt under
+  0.05 ms.
 
 ## 10. Skin subsurface scattering
 

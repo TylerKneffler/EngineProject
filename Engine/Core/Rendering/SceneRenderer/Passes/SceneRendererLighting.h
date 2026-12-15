@@ -36,6 +36,11 @@ public:
         std::array<std::shared_ptr<Engine::Graphics::IGraphicsTexture>, 8> photometryTextures{};
     };
 
+    // The GPU texture of a data image's asset path (no sRGB decode), null
+    // while it is missing or still loading (owner thread: acquires and queues
+    // the Texture).
+    static std::shared_ptr<Engine::Graphics::IGraphicsTexture> ResolveLinearTexture(
+        SceneRenderer& renderer, const std::string& path);
     // A cookie or IES profile path's GPU texture, or a white stand-in while it
     // is missing or still loading (owner thread: acquires and queues the
     // Texture). Preparation fills FrameConstants::photometry with it.

@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "Core/Renderers/DX12/DX12PostProcess.h"
 #include "Core/Graphics/PostProcess.h"
+#include "Core/Graphics/IGraphicsTexture.h"
 #include <d3dcompiler.h>
 #include <stdexcept>
 
@@ -13,7 +14,7 @@ constexpr DXGI_FORMAT HdrFormat = DXGI_FORMAT_R16G16B16A16_FLOAT;
 // half precision.
 constexpr DXGI_FORMAT ExposureFormat = DXGI_FORMAT_R32G32B32A32_FLOAT;
 constexpr uint32_t ConstantCount = sizeof(Engine::Graphics::PostProcessConstants) / 4u;
-constexpr uint32_t TableSize = 3;
+constexpr uint32_t TableSize = 5;
 
 // RTV heap: exposure map, histogram, exposure 0, exposure 1 after the bloom
 // levels.
@@ -28,15 +29,17 @@ constexpr uint32_t HistoryRtv(uint32_t index) { return ExposureRtv(4) + index; }
 constexpr uint32_t UpscaleRtv = HistoryRtv(2);
 // Auto focus targets (1x1, ExposureFormat).
 constexpr uint32_t FocusRtv(uint32_t index) { return UpscaleRtv + 1u + index; }
-constexpr uint32_t RtvCount = FocusRtv(2);
-// SRV heap: three-entry tables after the scene, bloom levels and two nulls.
+// Half-resolution depth of field targets, lens flare.
+constexpr uint32_t DofRtv(uint32_t index) { return FocusRtv(2) + index; }
+constexpr uint32_t FlareRtv = DofRtv(4);
+constexpr uint32_t RtvCount = FlareRtv + 1u;
+// SRV heap: five-entry tables after the scene, bloom levels and four nulls
+// (entries not listed are null).
 enum ExposureTableIndex : uint32_t
 {
     LuminanceMapTable,  // (map, null, null): histogram input
     AdaptTable0,        // (histogram, exposure 1, null): writes exposure 0
     AdaptTable1,        // (histogram, exposure 0, null): writes exposure 1
-    ComposeTable0,      // (scene, bloom 0, exposure 0)
-    ComposeTable1,      // (scene, bloom 0, exposure 1)
     TemporalTable0,     // (scene target, history 0, depth): writes history 1
     TemporalTable1,     // (scene target, history 1, depth): writes history 0
     UpscaleTable,       // (scene target, null, null): writes the scene colour
@@ -44,11 +47,22 @@ enum ExposureTableIndex : uint32_t
     DepthOfFieldTable1, // (scene, focus 1, depth); table 0 also serves motion blur
     FocusTable0,        // (scene, focus 1, depth): writes focus 0
     FocusTable1,        // (scene, focus 0, depth): writes focus 1
-    ExposureTableCount
+    DofTileTable,       // (prefiltered)
+    DofDilateTable,     // (tiles)
+    DofGatherTable,     // (prefiltered, dilated tiles)
+    DofCompositeTable0, // (scene, gather, depth, prefiltered, focus 0)
+    DofCompositeTable1, // (scene, gather, depth, prefiltered, focus 1)
+    FlareTable0,        // (bloom source level, null, exposure 0)
+    FlareTable1,        // (bloom source level, null, exposure 1)
+    // (scene, bloom 0, exposure e, lens dirt slot s, lens flare), one per
+    // exposure target and lens dirt slot (ComposeTable).
+    ComposeTables,
+    ExposureTableCount = ComposeTables + 8
 };
+constexpr uint32_t ComposeTable(uint32_t exposure, uint32_t dirt) { return ComposeTables + exposure * 4u + dirt; }
 constexpr uint32_t ExposureTable(uint32_t index)
 {
-    return 3u + Engine::Graphics::MaxBloomLevels + index * TableSize;
+    return 5u + Engine::Graphics::MaxBloomLevels + index * TableSize;
 }
 constexpr uint32_t SrvCount = ExposureTable(ExposureTableCount);
 
@@ -162,6 +176,31 @@ void DX12PostProcess::PrepareTemporalResources()
                 IID_PPV_ARGS(&m_history[index])));
             m_device->CreateRenderTargetView(m_history[index].Get(), nullptr, Rtv(HistoryRtv(index)));
         }
+        // Half-resolution depth of field targets, and the tables reading them.
+        for (uint32_t index = 0; index < DofTargetCount; ++index)
+        {
+            const bool tiles = index == DofTile || index == DofDilated;
+            texture.Width = tiles ? Engine::Graphics::DofTileExtent(m_width) : Engine::Graphics::DofHalfExtent(m_width);
+            texture.Height = tiles ? Engine::Graphics::DofTileExtent(m_height) : Engine::Graphics::DofHalfExtent(m_height);
+            ThrowIfFailed(m_device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE,
+                &texture, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, &clear,
+                IID_PPV_ARGS(&m_dofImages[index])));
+            m_device->CreateRenderTargetView(m_dofImages[index].Get(), nullptr, Rtv(DofRtv(index)));
+        }
+        const auto describe = [&](uint32_t table, uint32_t entry, DofTarget target)
+        {
+            m_device->CreateShaderResourceView(m_dofImages[target].Get(), nullptr,
+                SrvSlot(ExposureTable(table) + entry));
+        };
+        describe(DofTileTable, 0, DofPrefilter);
+        describe(DofDilateTable, 0, DofTile);
+        describe(DofGatherTable, 0, DofPrefilter);
+        describe(DofGatherTable, 1, DofDilated);
+        for (const uint32_t table : { DofCompositeTable0, DofCompositeTable1 })
+        {
+            describe(table, 1, DofGather);
+            describe(table, 3, DofPrefilter);
+        }
         m_historyValid = false;
         m_describedDepth = nullptr;
     }
@@ -177,7 +216,8 @@ void DX12PostProcess::PrepareTemporalResources()
         m_device->CreateShaderResourceView(m_history[table].Get(), &view, SrvSlot(base + 1));
         view.Format = DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
         m_device->CreateShaderResourceView(m_sceneDepth, &view, SrvSlot(base + 2));
-        for (const uint32_t depthTable : { DepthOfFieldTable0 + table, FocusTable0 + table })
+        for (const uint32_t depthTable : { DepthOfFieldTable0 + table, FocusTable0 + table,
+            DofCompositeTable0 + table })
             m_device->CreateShaderResourceView(m_sceneDepth, &view,
                 SrvSlot(ExposureTable(depthTable) + 2));
     }
@@ -264,9 +304,82 @@ void DX12PostProcess::RenderDepthOfField(ID3D12GraphicsCommandList* list,
         table = RenderDofFocus(list, settings);
     else
         m_focusValid = false;
+    if (settings.dofHalfResolution)
+    {
+        RenderHalfDepthOfField(list, settings, m_focusIndex);
+        return;
+    }
     // The history TAA reads next frame is m_historyIndex; the other is free.
     RenderSceneToHistory(list, m_depthOfFieldPipeline.Get(), table, 1u - m_historyIndex,
         Engine::Graphics::MakeDepthOfFieldConstants(settings));
+}
+
+void DX12PostProcess::DrawPass(ID3D12GraphicsCommandList* list, ID3D12PipelineState* pipeline,
+    ID3D12Resource* target, uint32_t rtv, uint32_t width, uint32_t height, uint32_t table,
+    const Engine::Graphics::PostProcessConstants& constants)
+{
+    auto barrier = Transition(target, D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+        D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    list->ResourceBarrier(1, &barrier);
+    const auto handle = Rtv(rtv);
+    list->OMSetRenderTargets(1, &handle, FALSE, nullptr);
+    const D3D12_VIEWPORT viewport{ 0.f, 0.f, static_cast<float>(width), static_cast<float>(height), 0.f, 1.f };
+    const D3D12_RECT scissor{ 0, 0, static_cast<LONG>(width), static_cast<LONG>(height) };
+    list->RSSetViewports(1, &viewport);
+    list->RSSetScissorRects(1, &scissor);
+    list->SetPipelineState(pipeline);
+    list->SetGraphicsRoot32BitConstants(0, ConstantCount, &constants, 0);
+    list->SetGraphicsRootDescriptorTable(1, SrvTable(table));
+    list->DrawInstanced(3, 1, 0, 0);
+    barrier = Transition(target, D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+        D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    list->ResourceBarrier(1, &barrier);
+}
+
+void DX12PostProcess::RenderHalfDepthOfField(ID3D12GraphicsCommandList* list,
+    const Engine::Graphics::PostProcessSettings& settings, uint32_t focus)
+{
+    using namespace Engine::Graphics;
+    const uint32_t width = DofHalfExtent(m_width), height = DofHalfExtent(m_height);
+    const uint32_t tilesX = DofTileExtent(m_width), tilesY = DofTileExtent(m_height);
+    const PostProcessConstants constants = MakeDepthOfFieldConstants(settings);
+    const auto pass = [&](DofTarget target, uint32_t targetWidth, uint32_t targetHeight, uint32_t table,
+        const PostProcessConstants& values)
+    {
+        DrawPass(list, m_dofPipelines[target].Get(), m_dofImages[target].Get(), DofRtv(target),
+            targetWidth, targetHeight, ExposureTable(table), values);
+    };
+    pass(DofPrefilter, width, height, focus ? DepthOfFieldTable1 : DepthOfFieldTable0, constants);
+    pass(DofTile, tilesX, tilesY, DofTileTable, constants);
+    pass(DofDilated, tilesX, tilesY, DofDilateTable, MakeDofDilateConstants(settings, m_height));
+    pass(DofGather, width, height, DofGatherTable, constants);
+    RenderSceneToHistory(list, m_dofCompositePipeline.Get(),
+        ExposureTable(focus ? DofCompositeTable1 : DofCompositeTable0), 1u - m_historyIndex, constants);
+}
+
+void DX12PostProcess::UpdateLensDirt(const Engine::Graphics::PostProcessSettings& settings)
+{
+    // Off or still loading: compose ignores the texture (MakeComposeConstants).
+    if (!settings.lensDirtTexture || settings.lensDirtTexture == m_lensDirt[m_lensDirtSlot]) return;
+    m_lensDirtSlot = (m_lensDirtSlot + 1u) % LensDirtSlots;
+    m_lensDirt[m_lensDirtSlot] = settings.lensDirtTexture;
+    DescribeLensDirt(m_lensDirtSlot);
+}
+
+void DX12PostProcess::DescribeLensDirt(uint32_t slot)
+{
+    if (!m_lensDirt[slot]) return;
+    auto* resource = static_cast<ID3D12Resource*>(m_lensDirt[slot]->GetNativeHandle());
+    const D3D12_RESOURCE_DESC desc = resource->GetDesc();
+    D3D12_SHADER_RESOURCE_VIEW_DESC view{};
+    // Uncompressed 8-bit textures are stored typeless (DX12GraphicsTexture.cpp).
+    view.Format = desc.Format == DXGI_FORMAT_R8G8B8A8_TYPELESS ? DXGI_FORMAT_R8G8B8A8_UNORM : desc.Format;
+    view.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
+    view.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    view.Texture2D.MipLevels = desc.MipLevels;
+    for (uint32_t exposure = 0; exposure < 2; ++exposure)
+        m_device->CreateShaderResourceView(resource, &view,
+            SrvSlot(ExposureTable(ComposeTable(exposure, slot)) + 3));
 }
 
 void DX12PostProcess::RenderMotionBlur(ID3D12GraphicsCommandList* list,
@@ -312,6 +425,8 @@ void DX12PostProcess::Create(ID3D12Device* device, uint32_t width, uint32_t heig
     m_sceneColorRender.Reset();
     m_samples = SupportedSamples(device, samples);
     m_bloom.Reset();
+    m_flare.Reset();
+    for (auto& image : m_dofImages) image.Reset();
     m_width = width; m_height = height;
     const bool renderSizeGiven = renderWidth > 0u && renderHeight > 0u;
     m_renderWidth = renderSizeGiven ? std::min(renderWidth, width) : width;
@@ -351,6 +466,12 @@ void DX12PostProcess::Create(ID3D12Device* device, uint32_t width, uint32_t heig
     ThrowIfFailed(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE,
         &bloom, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, &bloomClear,
         IID_PPV_ARGS(&m_bloom)));
+    bloom.Width = Engine::Graphics::LensFlareExtent(width);
+    bloom.Height = Engine::Graphics::LensFlareExtent(height);
+    bloom.MipLevels = 1;
+    ThrowIfFailed(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE,
+        &bloom, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, &bloomClear,
+        IID_PPV_ARGS(&m_flare)));
 
     if (!m_rtvHeap)
     {
@@ -378,9 +499,9 @@ void DX12PostProcess::Create(ID3D12Device* device, uint32_t width, uint32_t heig
     srv.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D; srv.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
     srv.Texture2D.MipLevels = 1;
     device->CreateShaderResourceView(m_sceneColor.Get(), &srv, srvSlot(0));
-    for (uint32_t level = 0; level < MaxBloomLevels + 2u; ++level)
+    for (uint32_t level = 0; level < MaxBloomLevels + TableSize - 1u; ++level)
     {
-        // Unused trailing entries hold null views so every three-entry
+        // Unused trailing entries hold null views so every five-entry
         // table stays valid.
         const bool exists = level < m_bloomLevels;
         srv.Texture2D.MostDetailedMip = exists ? level : 0;
@@ -424,9 +545,10 @@ void DX12PostProcess::Create(ID3D12Device* device, uint32_t width, uint32_t heig
             device->CreateRenderTargetView(rtvTargets[index], nullptr, Rtv(ExposureRtv(index)));
         for (uint32_t index = 0; index < 2; ++index)
             device->CreateRenderTargetView(m_focus[index].Get(), nullptr, Rtv(FocusRtv(index)));
+        device->CreateRenderTargetView(m_flare.Get(), nullptr, Rtv(FlareRtv));
         // Table entries: resource and format, nullptr for a null view.
-        struct Entry { ID3D12Resource* resource; DXGI_FORMAT format; };
-        const Entry none{ nullptr, HdrFormat };
+        struct Entry { ID3D12Resource* resource = nullptr; DXGI_FORMAT format = HdrFormat; uint32_t mip = 0; };
+        const Entry none{};
         const Entry scene{ m_sceneColor.Get(), HdrFormat };
         const Entry sceneTarget{ SceneTarget(), HdrFormat };
         const Entry bloom0{ m_bloomLevels ? m_bloom.Get() : nullptr, HdrFormat };
@@ -436,12 +558,15 @@ void DX12PostProcess::Create(ID3D12Device* device, uint32_t width, uint32_t heig
         const Entry exposure1{ m_exposure[1].Get(), ExposureFormat };
         const Entry focus0{ m_focus[0].Get(), ExposureFormat };
         const Entry focus1{ m_focus[1].Get(), ExposureFormat };
+        const Entry flare{ m_flare.Get(), HdrFormat };
+        const Entry flareGhosts{ m_bloom.Get(), HdrFormat,
+            Engine::Graphics::LensFlareLevel(height, m_bloomLevels, Engine::Graphics::LensFlareGhostRows) };
+        const Entry flareHalo{ m_bloom.Get(), HdrFormat,
+            Engine::Graphics::LensFlareLevel(height, m_bloomLevels, Engine::Graphics::LensFlareHaloRows) };
         const Entry tables[ExposureTableCount][TableSize] = {
             { map, none, none },
             { histogram, exposure1, none },
             { histogram, exposure0, none },
-            { scene, bloom0, exposure0 },
-            { scene, bloom0, exposure1 },
             // History and depth views are written by PrepareTemporalResources.
             { sceneTarget, none, none },
             { sceneTarget, none, none },
@@ -450,16 +575,28 @@ void DX12PostProcess::Create(ID3D12Device* device, uint32_t width, uint32_t heig
             { scene, focus0, none },
             { scene, focus1, none },
             { scene, focus1, none },
-            { scene, focus0, none } };
+            { scene, focus0, none },
+            // PrepareTemporalResources writes the half-resolution targets.
+            {}, {}, {},
+            { scene, none, none, none, focus0 },
+            { scene, none, none, none, focus1 },
+            { flareGhosts, flareHalo, exposure0 },
+            { flareGhosts, flareHalo, exposure1 },
+            { scene, bloom0, exposure0, none, flare }, { scene, bloom0, exposure0, none, flare },
+            { scene, bloom0, exposure0, none, flare }, { scene, bloom0, exposure0, none, flare },
+            { scene, bloom0, exposure1, none, flare }, { scene, bloom0, exposure1, none, flare },
+            { scene, bloom0, exposure1, none, flare }, { scene, bloom0, exposure1, none, flare } };
         for (uint32_t table = 0; table < ExposureTableCount; ++table)
             for (uint32_t entry = 0; entry < TableSize; ++entry)
             {
                 D3D12_SHADER_RESOURCE_VIEW_DESC view = srv;
                 view.Format = tables[table][entry].format;
-                view.Texture2D.MostDetailedMip = 0;
+                view.Texture2D.MostDetailedMip = tables[table][entry].mip;
                 device->CreateShaderResourceView(tables[table][entry].resource, &view,
                     srvSlot(ExposureTable(table) + entry));
             }
+        for (uint32_t slot = 0; slot < LensDirtSlots; ++slot)
+            DescribeLensDirt(slot);
     }
 
     if (!m_rootSignature)
@@ -534,6 +671,18 @@ void DX12PostProcess::Create(ID3D12Device* device, uint32_t width, uint32_t heig
         pso.PS = { dofFocus->GetBufferPointer(), dofFocus->GetBufferSize() };
         ThrowIfFailed(device->CreateGraphicsPipelineState(&pso, IID_PPV_ARGS(&m_dofFocusPipeline)));
         pso.RTVFormats[0] = HdrFormat;
+        const auto createPass = [&](const char* entry, Microsoft::WRL::ComPtr<ID3D12PipelineState>& pipeline)
+        {
+            const auto shader = Compile(source, entry, "ps_5_0");
+            pso.PS = { shader->GetBufferPointer(), shader->GetBufferSize() };
+            ThrowIfFailed(device->CreateGraphicsPipelineState(&pso, IID_PPV_ARGS(&pipeline)));
+        };
+        createPass("DofPrefilterPS", m_dofPipelines[DofPrefilter]);
+        createPass("DofTilePS", m_dofPipelines[DofTile]);
+        createPass("DofDilatePS", m_dofPipelines[DofDilated]);
+        createPass("DofGatherPS", m_dofPipelines[DofGather]);
+        createPass("DofCompositePS", m_dofCompositePipeline);
+        createPass("LensFlarePS", m_flarePipeline);
         const auto upscale = Compile(source, "UpscalePS", "ps_5_0");
         pso.PS = { upscale->GetBufferPointer(), upscale->GetBufferSize() };
         ThrowIfFailed(device->CreateGraphicsPipelineState(&pso, IID_PPV_ARGS(&m_upscalePipeline)));
@@ -569,7 +718,8 @@ void DX12PostProcess::ClearScene(ID3D12GraphicsCommandList* list,
     list->ClearRenderTargetView(Rtv(0), clearColor, 0, nullptr);
 }
 
-void DX12PostProcess::RenderBloom(ID3D12GraphicsCommandList* list)
+void DX12PostProcess::RenderBloom(ID3D12GraphicsCommandList* list,
+    const Engine::Graphics::PostProcessSettings& settings, uint32_t exposure)
 {
     const uint32_t bloomWidth = Engine::Graphics::BloomLevelExtent(m_width, 0);
     const uint32_t bloomHeight = Engine::Graphics::BloomLevelExtent(m_height, 0);
@@ -601,10 +751,18 @@ void DX12PostProcess::RenderBloom(ID3D12GraphicsCommandList* list)
     for (uint32_t level = 1; level < m_bloomLevels; ++level)
         drawLevel(level, level, std::max(1u, bloomWidth >> (level - 1)),
             std::max(1u, bloomHeight >> (level - 1)));
-    list->SetPipelineState(m_bloomUpsamplePipeline.Get());
-    for (uint32_t level = m_bloomLevels; level-- > 1;)
-        drawLevel(level - 1, 1 + level, std::max(1u, bloomWidth >> level),
-            std::max(1u, bloomHeight >> level));
+    if (Engine::Graphics::LensFlareActive(settings))
+        DrawPass(list, m_flarePipeline.Get(), m_flare.Get(), FlareRtv,
+            Engine::Graphics::LensFlareExtent(m_width), Engine::Graphics::LensFlareExtent(m_height),
+            ExposureTable(exposure ? FlareTable1 : FlareTable0),
+            Engine::Graphics::MakeLensFlareConstants(settings));
+    if (settings.bloomIntensity > 0.f)
+    {
+        list->SetPipelineState(m_bloomUpsamplePipeline.Get());
+        for (uint32_t level = m_bloomLevels; level-- > 1;)
+            drawLevel(level - 1, 1 + level, std::max(1u, bloomWidth >> level),
+                std::max(1u, bloomHeight >> level));
+    }
 
     const D3D12_VIEWPORT viewport{ 0.f, 0.f, static_cast<float>(m_width),
         static_cast<float>(m_height), 0.f, 1.f };
@@ -653,7 +811,7 @@ uint32_t DX12PostProcess::RenderExposure(ID3D12GraphicsCommandList* list,
     const D3D12_RECT scissor{ 0, 0, static_cast<LONG>(m_width), static_cast<LONG>(m_height) };
     list->RSSetViewports(1, &viewport);
     list->RSSetScissorRects(1, &scissor);
-    return ExposureTable(frame.target ? ComposeTable1 : ComposeTable0);
+    return frame.target;
 }
 
 void DX12PostProcess::Compose(ID3D12GraphicsCommandList* list,
@@ -722,23 +880,25 @@ void DX12PostProcess::Compose(ID3D12GraphicsCommandList* list,
             D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_DEPTH_WRITE);
         list->ResourceBarrier(1, &toWrite);
     }
-    if (settings.bloomIntensity > 0.f && m_bloom)
-        RenderBloom(list);
-    else
-        settings.bloomIntensity = 0.f;
-    uint32_t composeTable = 0;
+    // Exposure first: the lens flare measures its threshold against it.
+    uint32_t exposure = 0;
     if (settings.autoExposure && m_exposureMap)
-        composeTable = RenderExposure(list, settings);
+        exposure = RenderExposure(list, settings);
     else
     {
         settings.autoExposure = false;
         m_exposureState.Reset();
     }
+    if ((settings.bloomIntensity > 0.f || Engine::Graphics::LensFlareActive(settings)) && m_bloom)
+        RenderBloom(list, settings, exposure);
+    else
+        settings.bloomIntensity = settings.lensFlareIntensity = 0.f;
+    UpdateLensDirt(settings);
     list->OMSetRenderTargets(1, &output, FALSE, nullptr);
     const auto values = Engine::Graphics::MakeComposeConstants(settings, m_bloomLevels);
     list->SetPipelineState(m_pipeline.Get());
     list->SetGraphicsRoot32BitConstants(0, ConstantCount, &values, 0);
-    list->SetGraphicsRootDescriptorTable(1, SrvTable(composeTable));
+    list->SetGraphicsRootDescriptorTable(1, SrvTable(ExposureTable(ComposeTable(exposure, m_lensDirtSlot))));
     list->DrawInstanced(3, 1, 0, 0);
 }
 }

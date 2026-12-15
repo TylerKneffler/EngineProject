@@ -1685,6 +1685,9 @@ void PreferencesView::DrawEffectsSection(IEditorUi& ui)
     if (!post.depthOfField) ui.BeginDisabled();
     if (ui.SliderInt("Depth of Field Samples", &post.depthOfFieldSamples, 8, 128)) changed();
     ui.Tooltip("Taps each pixel gathers: 24 fast, 48 balanced, 96 smooth large blurs.");
+    if (ui.Checkbox("Half-Resolution Depth of Field", &post.depthOfFieldHalfResolution)) changed();
+    ui.Tooltip("Blurs at half resolution and keeps sharp areas at full: faster, and large blurs cost "
+        "little more. Off blurs every pixel.");
     if (!post.depthOfField) ui.EndDisabled();
     if (ui.Checkbox("Motion Blur", &post.motionBlur)) changed();
     ui.Tooltip("Off disables camera motion blur in every scene.");
@@ -1693,7 +1696,7 @@ void PreferencesView::DrawEffectsSection(IEditorUi& ui)
     ui.Tooltip("Taps each pixel gathers along its motion: 8 fast, 12 balanced, 24 smooth long blurs.");
     if (!post.motionBlur) ui.EndDisabled();
     if (ui.Checkbox("Lens Effects", &post.lensEffects)) changed();
-    ui.Tooltip("Off disables vignette, film grain and chromatic aberration in every scene.");
+    ui.Tooltip("Off disables vignette, film grain, chromatic aberration, lens flare and lens dirt in every scene.");
 }
 
 // ---------------------------------------------------------------------------
@@ -2182,6 +2185,7 @@ bool PreferencesView::SaveSettings()
                     effectsNode.append_attribute("GIStepScale").set_value(post.giStepScale);
                     effectsNode.append_attribute("DepthOfField").set_value(post.depthOfField);
                     effectsNode.append_attribute("DepthOfFieldSamples").set_value(post.depthOfFieldSamples);
+                    effectsNode.append_attribute("DepthOfFieldHalfResolution").set_value(post.depthOfFieldHalfResolution);
                     effectsNode.append_attribute("MotionBlur").set_value(post.motionBlur);
                     effectsNode.append_attribute("MotionBlurSamples").set_value(post.motionBlurSamples);
                     effectsNode.append_attribute("LensEffects").set_value(post.lensEffects);

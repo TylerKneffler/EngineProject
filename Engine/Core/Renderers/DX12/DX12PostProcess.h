@@ -4,6 +4,7 @@
 #include <d3d12.h>
 #include <wrl/client.h>
 #include <cstdint>
+#include <memory>
 #include <mutex>
 #include <unordered_map>
 
@@ -51,9 +52,11 @@ public:
     void SetSceneDepth(ID3D12Resource* depth);
 
 private:
-    void RenderBloom(ID3D12GraphicsCommandList* commandList);
-    // Meters the scene; returns the compose table that reads this frame's
-    // exposure target.
+    // Bloom chain from the scene; with a lens flare, also that (reading
+    // exposure target `exposure`). Skips the upsampling without bloom.
+    void RenderBloom(ID3D12GraphicsCommandList* commandList,
+        const Engine::Graphics::PostProcessSettings& settings, uint32_t exposure);
+    // Meters the scene; returns the exposure target it wrote.
     uint32_t RenderExposure(ID3D12GraphicsCommandList* commandList,
         const Engine::Graphics::PostProcessSettings& settings);
     D3D12_GPU_DESCRIPTOR_HANDLE SrvTable(uint32_t index) const;
@@ -85,6 +88,18 @@ private:
     // the scene colour. Needs single-sample depth.
     void RenderDepthOfField(ID3D12GraphicsCommandList* commandList,
         const Engine::Graphics::PostProcessSettings& settings);
+    // The same at half resolution (DofPrefilterPS .. DofGatherPS), composited
+    // over the scene; `focus` is the focus target to read.
+    void RenderHalfDepthOfField(ID3D12GraphicsCommandList* commandList,
+        const Engine::Graphics::PostProcessSettings& settings, uint32_t focus);
+    // One full-screen pass into its own target, which rests in the
+    // pixel-shader resource state.
+    void DrawPass(ID3D12GraphicsCommandList* commandList, ID3D12PipelineState* pipeline,
+        ID3D12Resource* target, uint32_t rtv, uint32_t width, uint32_t height, uint32_t table,
+        const Engine::Graphics::PostProcessConstants& constants);
+    // Points the next compose tables at this frame's lens dirt texture.
+    void UpdateLensDirt(const Engine::Graphics::PostProcessSettings& settings);
+    void DescribeLensDirt(uint32_t slot);
     // Stretches the render-size scene into m_sceneColor (UpscalePS).
     void RenderUpscale(ID3D12GraphicsCommandList* commandList);
     // The single-sample target the scene renders into (or MSAA resolves
@@ -115,8 +130,8 @@ private:
     // RTVs: [0] scene, [1 + level] bloom levels, then exposure map,
     // histogram, exposure 0 and 1 (ExposureRtv).
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> m_rtvHeap;
-    // SRVs: [0] scene, [1 + level] bloom levels, two nulls. A table at
-    // index i exposes (t0, t1, t2) = entries i..i + 2: the pass reading
+    // SRVs: [0] scene, [1 + level] bloom levels, four nulls. A table at
+    // index i exposes (t0 .. t4) = entries i..i + 4: the pass reading
     // bloom level k uses 1 + k. Exposure and compose tables follow
     // (ExposureTable).
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> m_srvHeap;
@@ -137,6 +152,20 @@ private:
     uint32_t m_focusIndex = 0;
     bool m_focusValid = false;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> m_upscalePipeline;
+    // Half-resolution depth of field targets: prefiltered scene, gather (half
+    // size), blur per tile, the same dilated; created on first use.
+    enum DofTarget : uint32_t { DofPrefilter, DofGather, DofTile, DofDilated, DofTargetCount };
+    Microsoft::WRL::ComPtr<ID3D12Resource> m_dofImages[DofTargetCount];
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> m_dofPipelines[DofTargetCount];
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> m_dofCompositePipeline;
+    // Lens flare target, a quarter of the scene.
+    Microsoft::WRL::ComPtr<ID3D12Resource> m_flare;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> m_flarePipeline;
+    // A new lens dirt texture goes into the next slot's compose tables, as
+    // frames in flight still read the others.
+    static constexpr uint32_t LensDirtSlots = 4;
+    std::shared_ptr<Engine::Graphics::IGraphicsTexture> m_lensDirt[LensDirtSlots];
+    uint32_t m_lensDirtSlot = 0;
     // TAA history, two targets alternating frames (pixel-shader resource
     // state between passes); created on first use.
     Microsoft::WRL::ComPtr<ID3D12Resource> m_history[2];

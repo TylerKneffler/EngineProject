@@ -63,6 +63,8 @@ PostProcessConstants MakeComposeConstants(const PostProcessSettings& settings,
         // A new grain pattern each composed frame.
         static std::atomic<uint32_t> grainFrame{ 0 };
         constants.lensExtra[1] = static_cast<float>(grainFrame.fetch_add(1u, std::memory_order_relaxed) % 4096u);
+        constants.lensExtra[2] = LensFlareActive(settings) ? std::max(settings.lensFlareIntensity, 0.f) : 0.f;
+        constants.lensExtra[3] = settings.lensDirtTexture ? std::max(settings.lensDirtIntensity, 0.f) : 0.f;
     }
     return constants;
 }
@@ -73,7 +75,7 @@ PostProcessConstants MakeDepthOfFieldConstants(const PostProcessSettings& settin
     constants.params0[0] = settings.dofFocusDistance;
     constants.params0[1] = std::max(settings.dofFocalLength, 1e-4f);
     constants.params0[2] = std::max(settings.dofFNumber, 0.5f);
-    constants.params0[3] = std::clamp(settings.dofMaxRadius, 0.f, 0.05f);
+    constants.params0[3] = std::clamp(settings.dofMaxRadius, 0.f, 0.1f);
     constants.shadowTint[0] = settings.depthReconstruct[0];
     constants.shadowTint[1] = settings.depthReconstruct[1];
     constants.shadowTint[2] = std::max(settings.dofSensorHeight, 1e-3f);
@@ -84,6 +86,29 @@ PostProcessConstants MakeDepthOfFieldConstants(const PostProcessSettings& settin
         settings.dofApertureBlades >= 3u ? std::min(settings.dofApertureBlades, 16u) : 0u);
     constants.highlightTint[1] = settings.dofBladeRotation;
     constants.highlightTint[2] = settings.dofFocusDistance <= 0.f ? 1.f : 0.f;
+    return constants;
+}
+
+PostProcessConstants MakeDofDilateConstants(const PostProcessSettings& settings, uint32_t height)
+{
+    PostProcessConstants constants = MakeDepthOfFieldConstants(settings);
+    const float halfRadius = constants.params0[3] * static_cast<float>(height) * 0.5f;
+    constants.highlightTint[3] = std::ceil(halfRadius / static_cast<float>(DofTileSize));
+    return constants;
+}
+
+PostProcessConstants MakeLensFlareConstants(const PostProcessSettings& settings)
+{
+    PostProcessConstants constants{};
+    constants.params0[0] = std::max(settings.lensFlareThreshold, 0.f);
+    constants.params0[1] = settings.lensFlareGhostSpacing > 0.f
+        ? static_cast<float>(std::min(settings.lensFlareGhosts, 12u)) : 0.f;
+    constants.params0[2] = settings.lensFlareGhostSpacing;
+    constants.params0[3] = std::clamp(settings.lensFlareHaloRadius, 0.05f, 1.f);
+    constants.shadowTint[0] = std::max(settings.lensFlareHalo, 0.f);
+    constants.shadowTint[1] = std::clamp(settings.lensFlareColorSpread, 0.f, 1.f);
+    constants.shadowTint[2] = std::max(settings.exposure, 0.f);
+    constants.shadowTint[3] = settings.autoExposure ? 1.f : 0.f;
     return constants;
 }
 

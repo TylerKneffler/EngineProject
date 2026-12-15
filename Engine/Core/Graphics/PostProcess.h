@@ -2,10 +2,13 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <memory>
 #include <string>
 
 namespace Engine::Graphics
 {
+class IGraphicsTexture;
+
 struct PostProcessSettings
 {
     float exposure = 1.0f;
@@ -71,7 +74,7 @@ struct PostProcessSettings
     float dofFocalLength = 0.05f;  // metres
     float dofFNumber = 8.f;
     float dofSensorHeight = 0.024f; // metres
-    float dofMaxRadius = 0.01f;     // share of the image height
+    float dofMaxRadius = 0.04f;     // share of the image height
     uint32_t dofSamples = 48;
     // Auto focus (dofFocusDistance <= 0) eases toward the centre depth at
     // this rate (1/s; 0 snaps), over dofFocusDeltaSeconds since the last
@@ -97,12 +100,29 @@ struct PostProcessSettings
         0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f };
     // View depth from reverse-Z device depth d: w = B / (d - A), (A, B).
     float depthReconstruct[2] = {};
+    // Depth of field gathers at half resolution and composites at full
+    // (PostEffectsSettings::depthOfFieldHalfResolution); false gathers every
+    // output pixel in one pass (DepthOfFieldPS).
+    bool dofHalfResolution = true;
+    // Lens flare (LensFlarePS) from the bloom chain, added in compose;
+    // intensity 0 is off. Threshold is in exposed brightness (1 = white).
+    float lensFlareIntensity = 0.f;
+    float lensFlareThreshold = 2.f;
+    uint32_t lensFlareGhosts = 5;
+    float lensFlareGhostSpacing = 0.35f;
+    float lensFlareHalo = 0.25f;
+    float lensFlareHaloRadius = 0.45f; // share of the image height
+    float lensFlareColorSpread = 0.5f;
+    // Dirt on the front lens element: an image over the screen that adds to
+    // the bloom and flare where it is bright. Null until it is loaded.
+    std::shared_ptr<IGraphicsTexture> lensDirtTexture;
+    float lensDirtIntensity = 0.f;
 };
 
 void SetPostProcessSettings(const PostProcessSettings& settings);
 PostProcessSettings GetPostProcessSettings();
 
-// Every post-process pass shares this 64-byte constant block (a DX cbuffer,
+// Every post-process pass shares this 112-byte constant block (a DX cbuffer,
 // DX12 root constants, or a Vulkan push-constant range). Layout matches
 // Shaders/PostProcess/PostProcess.hlsl.
 struct PostProcessConstants
@@ -122,7 +142,8 @@ struct PostProcessConstants
     // Compose: vignette intensity, vignette falloff, grain intensity,
     // chromatic aberration.
     float lens[4] = {};
-    // Compose: grain size (pixels), grain frame seed.
+    // Compose: grain size (pixels), grain frame seed, lens flare intensity,
+    // lens dirt intensity.
     float lensExtra[4] = {};
 };
 static_assert(sizeof(PostProcessConstants) == 112);
@@ -141,6 +162,16 @@ inline bool DepthOfFieldActive(const PostProcessSettings& settings)
     return settings.depthOfField && settings.toneMapping != 4u &&
         settings.depthReconstruct[1] != 0.f && settings.dofMaxRadius > 0.f;
 }
+// The half-resolution depth of field (DofPrefilterPS, DofTilePS, DofDilatePS,
+// DofGatherPS, DofCompositePS; same constants): the prefilter and gather
+// targets are half the scene, the tile targets a sixteenth of that.
+constexpr uint32_t DofTileSize = 16;
+constexpr uint32_t DofHalfExtent(uint32_t extent) { return std::max(1u, (extent + 1u) / 2u); }
+constexpr uint32_t DofTileExtent(uint32_t extent)
+{ return (DofHalfExtent(extent) + DofTileSize - 1u) / DofTileSize; }
+// highlightTint.w for DofDilatePS: the tiles the largest blur crosses in an
+// image `height` pixels high.
+PostProcessConstants MakeDofDilateConstants(const PostProcessSettings& settings, uint32_t height);
 // Auto focus runs DofFocusPS first: (null, previous focus t1, depth t2)
 // into a 1x1 focus target (ExposureFormat-like float), which DepthOfFieldPS
 // then reads as t1 (Vulkan binding 2). params0 = (seconds since the last
@@ -159,6 +190,25 @@ inline bool MotionBlurActive(const PostProcessSettings& settings)
     return settings.motionBlur && settings.toneMapping != 4u && settings.motionBlurScale > 0.f &&
         settings.motionBlurMaxRadius > 0.f;
 }
+// LensFlarePS (bloom levels of at most LensFlareGhostRows t0 and
+// LensFlareHaloRows t1, exposure t2) into a quarter-resolution target, between
+// the bloom's downsampling and upsampling (so it reads those levels alone).
+// Exposure is metered before. Level 0 is half the image height.
+constexpr uint32_t LensFlareGhostRows = 72, LensFlareHaloRows = 36;
+constexpr uint32_t LensFlareLevel(uint32_t height, uint32_t levels, uint32_t rows)
+{
+    uint32_t level = 0;
+    while (level + 1 < levels && (height >> (level + 1)) > rows) ++level;
+    return level;
+}
+constexpr uint32_t LensFlareExtent(uint32_t extent) { return std::max(1u, extent / 4u); }
+inline bool LensFlareActive(const PostProcessSettings& settings)
+{
+    return settings.lensFlareIntensity > 0.f && settings.toneMapping != 4u &&
+        ((settings.lensFlareGhosts > 0u && settings.lensFlareGhostSpacing > 0.f) ||
+            settings.lensFlareHalo > 0.f);
+}
+PostProcessConstants MakeLensFlareConstants(const PostProcessSettings& settings);
 // TemporalResolvePS: reprojection rows in params0/shadowTint/highlightTint/
 // grade, temporal = (history weight, history valid, jitter x, jitter y).
 // historyValid is false when the renderer's own history is new (first frame,

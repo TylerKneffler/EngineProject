@@ -98,11 +98,14 @@ struct PostEffectsSettings
     // Samples each pixel's depth of field blur gathers: 24 fast, 48 balanced,
     // 96 smooth large blurs.
     int depthOfFieldSamples = 48;
+    // Gathers depth of field at half resolution and composites it at full:
+    // faster, large blurs cost little more. Off gathers every pixel.
+    bool depthOfFieldHalfResolution = true;
     // Camera motion blur (CameraEffectsSettings::motionBlur) and the taps
     // each pixel gathers along its motion.
     bool motionBlur = true;
     int motionBlurSamples = 12;
-    // Vignette, film grain and chromatic aberration.
+    // Vignette, film grain, chromatic aberration, lens flare and lens dirt.
     bool lensEffects = true;
     // Aperture, shutter and ISO shift exposure.
     bool physicalExposure = true;

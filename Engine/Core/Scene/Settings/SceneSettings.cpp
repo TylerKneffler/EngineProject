@@ -81,6 +81,15 @@ namespace
         value.Set("grainIntensity", JsonValue(effects.grainIntensity));
         value.Set("grainSize", JsonValue(effects.grainSize));
         value.Set("chromaticAberration", JsonValue(effects.chromaticAberration));
+        value.Set("lensFlareIntensity", JsonValue(effects.lensFlareIntensity));
+        value.Set("lensFlareThreshold", JsonValue(effects.lensFlareThreshold));
+        value.Set("lensFlareGhosts", JsonValue(effects.lensFlareGhosts));
+        value.Set("lensFlareGhostSpacing", JsonValue(effects.lensFlareGhostSpacing));
+        value.Set("lensFlareHalo", JsonValue(effects.lensFlareHalo));
+        value.Set("lensFlareHaloRadius", JsonValue(effects.lensFlareHaloRadius));
+        value.Set("lensFlareColorSpread", JsonValue(effects.lensFlareColorSpread));
+        value.Set("lensDirtTexture", JsonValue(effects.lensDirtTexture));
+        value.Set("lensDirtIntensity", JsonValue(effects.lensDirtIntensity));
         return value;
     }
 
@@ -102,12 +111,22 @@ namespace
             { "vignetteFalloff", &effects.vignetteFalloff }, { "grainIntensity", &effects.grainIntensity },
             { "grainSize", &effects.grainSize }, { "chromaticAberration", &effects.chromaticAberration },
             { "focusSpeed", &effects.focusSpeed }, { "bladeRotation", &effects.bladeRotation },
-            { "motionBlurStrength", &effects.motionBlurStrength } };
+            { "motionBlurStrength", &effects.motionBlurStrength },
+            { "lensFlareIntensity", &effects.lensFlareIntensity },
+            { "lensFlareThreshold", &effects.lensFlareThreshold },
+            { "lensFlareGhostSpacing", &effects.lensFlareGhostSpacing },
+            { "lensFlareHalo", &effects.lensFlareHalo }, { "lensFlareHaloRadius", &effects.lensFlareHaloRadius },
+            { "lensFlareColorSpread", &effects.lensFlareColorSpread },
+            { "lensDirtIntensity", &effects.lensDirtIntensity } };
         for (const auto& [key, target] : floats)
             if (const auto* field = FindField(value, key))
                 *target = field->AsFloat();
         if (const auto* field = FindField(value, "apertureBlades"))
             effects.apertureBlades = field->AsInt();
+        if (const auto* field = FindField(value, "lensFlareGhosts"))
+            effects.lensFlareGhosts = field->AsInt();
+        if (const auto* field = FindField(value, "lensDirtTexture"))
+            effects.lensDirtTexture = field->AsString();
         effects.Clamp();
     }
 }
