@@ -126,6 +126,10 @@ static float g_detailTexture = 1.0;
 // own colour, so triangle size and count read directly as geometric detail.
 // The entry points record SV_PrimitiveID and the resolved object record.
 static uint g_primitiveId = 0u;
+// Set by the entry points terrain never uses (foliage depth-equal, parallax
+// depth), so that the compiler drops the terrain paths there: three full
+// copies of the surface shader tripled fxc's (DX11) compile work.
+static bool g_noTerrain = false;
 // Terrain virtual texture fill: ObjectSurfacePS stops after the layered
 // terrain material and leaves it here (set only by PSTerrainVirtualTexture,
 // so every other entry point compiles the branch away).

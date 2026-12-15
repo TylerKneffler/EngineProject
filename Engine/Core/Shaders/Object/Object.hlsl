@@ -171,6 +171,7 @@ float4 PSDepthEqualMain(
     bool frontFace : SV_IsFrontFace,
     uint primitiveId : SV_PrimitiveID) : SV_TARGET
 {
+    g_noTerrain = true;
     g_primitiveId = primitiveId;
     ReadInstanceLodDistance(instanceLodDistance);
     ReadPlacementOpacity(uvChannels4);
@@ -197,6 +198,7 @@ float4 PSParallaxDepthMain(
     uint primitiveId : SV_PrimitiveID,
     out float depth : SV_DepthLessEqual) : SV_TARGET
 {
+    g_noTerrain = true;
     g_primitiveId = primitiveId;
     ReadInstanceLodDistance(instanceLodDistance);
     ReadPlacementOpacity(uvChannels4);

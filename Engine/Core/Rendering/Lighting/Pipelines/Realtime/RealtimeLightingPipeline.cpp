@@ -62,6 +62,8 @@ namespace Engine::Rendering
             source.shadowNormalBias = light->shadowNormalBias;
             source.shadowResolutionScale = light->shadowResolutionScale;
             source.shadowFilterScale = light->shadowFilterScale;
+            source.softShadowAngle = light->softShadows
+                ? std::clamp(light->shadowLightAngle, 0.05f, 20.f) : 0.f;
             const std::string stableKey = stableObjectPath(candidate);
 
             const glm::mat4 world = candidate->transform.GetWorldMatrix();
@@ -140,6 +142,7 @@ namespace Engine::Rendering
             float strength = 0.f;
             float resolutionScale = 1.f;
             float filterScale = 1.f;
+            float softAngle = 0.f;
         };
         std::optional<ShadowCandidate> selectedShadow;
         struct Candidate
@@ -218,6 +221,7 @@ namespace Engine::Rendering
             shadowCandidate.resolutionScale = std::clamp(
                 light.shadowResolutionScale, 0.0625f, 2.f);
             shadowCandidate.filterScale = std::clamp(light.shadowFilterScale, 0.f, 1.f);
+            shadowCandidate.softAngle = light.softShadowAngle;
             if (!selectedShadow || shadowCandidate.score > selectedShadow->score ||
                 (shadowCandidate.score == selectedShadow->score &&
                     shadowCandidate.stableKey < selectedShadow->stableKey))
@@ -237,6 +241,7 @@ namespace Engine::Rendering
             shadowSelection->strength = selectedShadow->strength;
             shadowSelection->resolutionScale = selectedShadow->resolutionScale;
             shadowSelection->filterScale = selectedShadow->filterScale;
+            shadowSelection->softAngle = selectedShadow->softAngle;
             shadowSelection->lightIndex = selectedShadow->lightIndex;
             shadowSelection->valid = true;
         }

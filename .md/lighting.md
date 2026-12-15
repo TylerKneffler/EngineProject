@@ -107,6 +107,23 @@ where it now multiplies by AO.
 
 ## 4. Contact-hardening soft shadows (PCSS)
 
+**Status (2026-12-15): in**, off by default. `Light` "Soft Shadows" and "Light Angle" (degrees); taps and the widest
+penumbra in Project > Realtime Shadows. `SampleSoftShadowTile` in `ObjectShadowMaps.hlsli`:
+
+- The blocker search counts only casters whose own penumbra reaches the tap, so a near caster does not blur a
+  far one's edge or the other way round. Nothing above the receiver: lit, no filter.
+- Receiver depths follow the triangle's plane, so a wide filter does not shade its own surface, and the bias drops to
+  two texels: the gap at a thin caster's foot (the light's bias is 0.76 m at 250 m range) closes.
+- The widest penumbra is in metres, the same in every cascade, so cascade borders do not show. The refresh
+  blend filters the previous image softly too.
+- The map's texel is the sharpest a shadow gets: with the sun's 0.53 degrees, softening starts to show for casters
+  several metres away; hazier light needs a larger angle.
+- Grass, simplified foliage, distant terrain, fog and subsurface taps keep the one-tap lookup. Near terrain is soft.
+- Cost: +1.3 ms GPU (3.9 to 5.2) at 1920x1080 with a lit floor over most of the view, defaults (12 and 20 taps),
+  Vulkan, RTX A2000 Laptop, two runs each. Off: unchanged, and the image matches the shader before it.
+- Checked: Vulkan, DX12 and DX11 match; walking past cascade refreshes shows no jump; curved and skinned surfaces
+  show no acne. Not checked: near terrain (the engine has no terrain scene) and the inspector on screen.
+
 Goal: shadows sharp where the caster touches the receiver and softening with distance (tree trunks against
 crowns, poles at street level), matching the new contact shadows.
 

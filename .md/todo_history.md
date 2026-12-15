@@ -1704,3 +1704,8 @@ open items below were folded into it). Kept here as written.
 - [x] **MMD importers in the engine:** the PMX/VMD decoders and importers, pose retargeter and dance binder moved from
   EngineProject-MMD's overlay to `Engine/Editor/Core/Importers`, registered by `MmdImportFormats.cpp` before the
   project's own extensions. Every project's editor imports `.pmx` and `.vmd`.
+- [x] **Contact-hardening sun shadows** (lighting.md 4): `Light` "Soft Shadows" and "Light Angle", off by default.
+  +1.3 ms GPU at 1080p, RTX A2000 Laptop.
+- [x] **Shorter DX11 shader compiles:** one loop instead of pasted shadow lookups (cascades, subsurface taps), and no
+  terrain code in `PSParallaxDepthMain` and `PSDepthEqualMain` (`g_noTerrain`). fxc side by side: `PSMain` 970 to 528 s,
+  the other two to about 77 s. Images unchanged.

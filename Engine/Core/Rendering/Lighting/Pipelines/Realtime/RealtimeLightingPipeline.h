@@ -30,6 +30,7 @@ namespace Engine::Rendering
             bool castsShadows = false;
             float shadowStrength = 0.f, shadowDepthBias = 0.f, shadowNormalBias = 0.f;
             float shadowResolutionScale = 1.f, shadowFilterScale = 1.f;
+            float softShadowAngle = 0.f; // degrees, 0 hard shadows
         };
 
         RealtimeLightingPipeline();

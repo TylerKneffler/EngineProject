@@ -63,7 +63,10 @@ struct ObjectGPUData
     glm::vec4 lightingClusterParams;
     // camera forward, logarithmic depth scale
     glm::vec4 lightingCameraData;
-    glm::vec4 reservedLayout[2]{}; // unused; keeps the offsets Object.hlsl reads
+    // Contact-hardening shadows (Light::softShadows): tangent of half the light's
+    // angular size (0 off), blocker taps, filter taps, largest penumbra radius in metres.
+    glm::vec4 softShadow{ 0.f };
+    glm::vec4 reservedLayout{ 0.f }; // unused; keeps the offsets Object.hlsl reads
     glm::uvec4 lightingChannels{ 0xffffffffu, 0u, 0u, 0u };
     glm::vec4 subsurfaceColorWeight{ 0.f }; // RGB color, enabled weight
     glm::vec4 subsurfaceRadiusThickness{ 0.f }; // RGB scene units, thickness in scene units

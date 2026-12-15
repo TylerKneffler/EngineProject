@@ -16,6 +16,9 @@ float TerrainLongRangeShadow(ObjectData objectData, float3 worldPosition)
     return emissiveMap.SampleLevel(materialSampler, uv, 0.0).r;
 }
 
+// pcfRadius: the hard filter's radius in texels. A constant 0 (grass, foliage,
+// distant terrain) is one bilinear tap and never soft; -1 is one tap unless
+// the light has soft shadows (near terrain).
 float EvaluateDirectionalShadow(ObjectData objectData, SceneLightData light,
     float3 worldPosition, float3 surfaceNormal, float3 lightDirection,
     int pcfRadius)
@@ -60,8 +63,9 @@ float EvaluateDirectionalShadow(ObjectData objectData, SceneLightData light,
         max(objectData.shadowCascadeSplits[cascade], firstExtent);
     float3 biasedPosition = worldPosition + surfaceNormal *
         normalOffset * (cascadeExtent / firstExtent);
-    float filtered = SampleDirectionalShadowCascadeBlended(
-        objectData, cascade, biasedPosition, pcfRadius);
+    // Toward the cascade's far boundary it blends into the next one.
+    float cascadeBlend = 0.0;
+    float3 nextPosition = biasedPosition;
     if (cascade + 1u < cascadeCount)
     {
         float previousSplit = cascade == 0u ? objectData.shadowCameraData.w :
@@ -69,16 +73,33 @@ float EvaluateDirectionalShadow(ObjectData objectData, SceneLightData light,
         float boundary = objectData.shadowCascadeSplits[cascade];
         float blendWidth = max((boundary - previousSplit) *
             objectData.shadowCascadeData.z, 0.0001);
-        float cascadeBlend = saturate(
+        cascadeBlend = saturate(
             (viewDistance - (boundary - blendWidth)) / blendWidth);
-        if (cascadeBlend > 0.0)
+        const float nextExtent = max(cascade + 1u < 4u ?
+            objectData.shadowCascadeSplits[cascade + 1u] : cascadeExtent, cascadeExtent);
+        nextPosition = worldPosition + surfaceNormal *
+            normalOffset * (nextExtent / firstExtent);
+    }
+    float filtered = 0.0;
+    const bool soft = pcfRadius != 0 && objectData.softShadow.x > 0.0;
+    const float facetLength = length(g_softShadowFacet);
+    const float3 receiverNormal = facetLength > 1.0e-12
+        ? g_softShadowFacet / facetLength : surfaceNormal;
+    const float phase = SoftShadowPhase();
+    // A loop, so that the filters are compiled once for both cascades: fxc
+    // (DX11) takes minutes on this shader and every copy adds to it.
+    [loop] for (uint step = 0u; step < 2u; ++step)
+    {
+        const float share = step == 0u ? 1.0 - cascadeBlend : cascadeBlend;
+        const float3 position = step == 0u ? biasedPosition : nextPosition;
+        [branch] if (share > 0.0)
         {
-            const float nextExtent = max(cascade + 1u < 4u ?
-                objectData.shadowCascadeSplits[cascade + 1u] : cascadeExtent, cascadeExtent);
-            float nextFiltered = SampleDirectionalShadowCascadeBlended(
-                objectData, cascade + 1u, worldPosition + surfaceNormal *
-                    normalOffset * (nextExtent / firstExtent), pcfRadius);
-            filtered = lerp(filtered, nextFiltered, cascadeBlend);
+            [branch] if (soft)
+                filtered += share * SampleSoftShadowCascade(objectData,
+                    cascade + step, position, receiverNormal, phase);
+            else
+                filtered += share * SampleDirectionalShadowCascadeBlended(objectData,
+                    cascade + step, position, pcfRadius);
         }
     }
     float farFadeWidth = max(objectData.shadowCascadeData.w *
@@ -289,21 +310,6 @@ float4 ApplyObjectAtmosphereFog(float4 color, float3 worldPos, uint objectIndex)
         float2(-1.0, -1.0));
 }
 
-float EvaluateSubsurfaceShadowChannel(ObjectData objectData,
-    SceneLightData light, float3 position, float3 geometryNormal,
-    float3 lightDirection, float3 tangent, float radius,
-    float centerShadow)
-{
-    if (radius <= 0.00001)
-        return centerShadow;
-    float3 offset = tangent * radius;
-    return (centerShadow * 2.0 +
-        EvaluateDirectionalShadow(objectData, light, position + offset,
-            geometryNormal, lightDirection, 0) +
-        EvaluateDirectionalShadow(objectData, light, position - offset,
-            geometryNormal, lightDirection, 0)) * 0.25;
-}
-
 // Integrate incident directional light at neighboring points on a local
 // tangent plane. Each RGB channel samples its authored scene-unit radius.
 float3 EvaluateSubsurfaceShadow(ObjectData objectData,
@@ -319,14 +325,19 @@ float3 EvaluateSubsurfaceShadow(ObjectData objectData,
         dot(geometryNormal, lightDirection);
     float3 tangent = dot(projectedLight, projectedLight) > 0.0001
         ? normalize(projectedLight) : normalize(cross(geometryNormal, axis));
-    return float3(
-        EvaluateSubsurfaceShadowChannel(objectData, light, position,
-            geometryNormal, lightDirection, tangent,
-            scatteringRadius.r, centerShadow),
-        EvaluateSubsurfaceShadowChannel(objectData, light, position,
-            geometryNormal, lightDirection, tangent,
-            scatteringRadius.g, centerShadow),
-        EvaluateSubsurfaceShadowChannel(objectData, light, position,
-            geometryNormal, lightDirection, tangent,
-            scatteringRadius.b, centerShadow));
+    // One loop body for both sides of the three channels: six inlined copies
+    // of the shadow lookup made the shader much slower to compile.
+    float3 sides = 0.0;
+    [loop] for (uint tap = 0u; tap < 6u; ++tap)
+    {
+        const uint channel = tap >> 1u;
+        const float radius = scatteringRadius[channel];
+        [branch] if (radius > 0.00001)
+            sides += float3(channel == 0u, channel == 1u, channel == 2u) *
+                EvaluateDirectionalShadow(objectData, light,
+                    position + tangent * ((tap & 1u) != 0u ? -radius : radius),
+                    geometryNormal, lightDirection, 0);
+    }
+    return lerp(centerShadow.xxx, (centerShadow * 2.0 + sides) * 0.25,
+        float3(scatteringRadius > 0.00001));
 }

@@ -62,6 +62,11 @@ namespace Engine::Model
         // Mesh::shadowUpdates can ask for every frame, or for none.
         uint32_t movingRefreshFrames = 2;
         uint32_t pcfRadius = 1;
+        // Soft shadows (Light::softShadows): depth reads that look for casters and that filter
+        // the shadow, per pixel (four texels each), and the widest penumbra's radius in metres.
+        uint32_t softBlockerTaps = 12;
+        uint32_t softFilterTaps = 20;
+        float softMaximumRadius = 0.5f;
         float cascadeSplitLambda = 0.79f;
         float cascadeTransitionFraction = 0.1f;
     };
@@ -76,6 +81,10 @@ namespace Engine::Model
         settings.cascadeSplitLambda = 0.65f;
         settings.cascadeTransitionFraction = 0.1f;
         settings.directionalFarDistance = 0.f;
+        settings.softBlockerTaps = quality == ShadowQualityPreset::Ultra ? 16u
+            : quality == ShadowQualityPreset::High ? 12u : 8u;
+        settings.softFilterTaps = quality == ShadowQualityPreset::Ultra ? 32u
+            : quality == ShadowQualityPreset::High ? 20u : 12u;
         switch (quality)
         {
         case ShadowQualityPreset::Off:
@@ -202,6 +211,7 @@ namespace Engine::Model
         float strength = 1.f;
         float resolutionScale = 1.f;
         float filterScale = 1.f;
+        float softAngle = 0.f; // apparent light size in degrees, 0 hard shadows
         uint32_t lightIndex = 0;
         bool valid = false;
     };

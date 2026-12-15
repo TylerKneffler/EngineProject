@@ -1,7 +1,11 @@
 // Camera effects and contact shadows: SceneSettings round trip through the
-// on-disk XML transport, the Camera component's override fields, and the
-// physical exposure arithmetic.
+// on-disk XML transport, the Camera component's override fields, the
+// physical exposure arithmetic, and soft shadows from the light and the
+// project file to the renderer's shadow selection.
 #include "Core/Components/Camera/Camera.h"
+#include "Core/Components/Lighting/Light.h"
+#include "Core/ProjectLoader.h"
+#include "Core/Rendering/Lighting/Pipelines/Realtime/RealtimeLightingPipeline.h"
 #include "Core/Scene/Settings/SceneSettingsSerialization.h"
 #include "Core/Serialization/SceneSerializerInternal.h"
 
@@ -10,6 +14,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
+#include <fstream>
 #include <string>
 
 namespace
@@ -200,6 +206,55 @@ int main()
         Require(Near(effects.ExposureOffsetEv(), 1.f, 1e-4f), "half the ISO is -1 EV");
         effects.shutterSpeed = 62.5f; // one stop longer
         Require(Near(effects.ExposureOffsetEv(), 2.f, 1e-4f), "twice the time is +1 EV");
+    }
+    // Soft shadows: the light's fields, and what selection hands the renderer.
+    {
+        using Pipeline = Engine::Rendering::RealtimeLightingPipeline;
+        Engine::Components::Light light;
+        Require(!light.softShadows, "soft shadows default off");
+        light.softShadows = true;
+        light.shadowLightAngle = 3.5f;
+        const auto data = light.Serialize();
+        Engine::Components::Light loaded;
+        loaded.Deserialize(data);
+        Require(loaded.softShadows && Near(loaded.shadowLightAngle, 3.5f), "light soft shadow fields");
+
+        std::vector<Pipeline::LightSource> sources(1);
+        sources[0].type = static_cast<int>(Engine::Components::Light::Type::Directional);
+        sources[0].colorMax = 1.f;
+        sources[0].castsShadows = true;
+        sources[0].shadowStrength = 1.f;
+        sources[0].softShadowAngle = 3.5f;
+        sources[0].variant.data.positionRange = glm::vec4(0.f, 1.f, 0.f, 0.f);
+        sources[0].variant.data.colorIntensity = glm::vec4(1.f);
+        Engine::Model::LightData destination[1]{};
+        Engine::Model::RealtimeShadowSettings shadows;
+        Engine::Model::RealtimeShadowSelection selection;
+        Pipeline::Select(sources, destination, 1u, &shadows, &selection);
+        Require(selection.valid && Near(selection.softAngle, 3.5f), "selection soft angle");
+        sources[0].softShadowAngle = 0.f;
+        selection = {};
+        Pipeline::Select(sources, destination, 1u, &shadows, &selection);
+        Require(selection.valid && selection.softAngle == 0.f, "selection hard shadows");
+    }
+    // Soft shadow quality from a project file, and its defaults in an older one.
+    {
+        const auto path = std::filesystem::temp_directory_path() / "EngineSoftShadowSettings.proj";
+        const auto load = [&](const char* attributes)
+        {
+            std::ofstream(path) << "<Project><PropertyGroup><RealtimeShadows Enabled=\"true\" " << attributes
+                << "/></PropertyGroup></Project>";
+            auto settings = Engine::Core::ProjectLoader().LoadProject(path.string());
+            std::filesystem::remove(path);
+            return settings.realtimeShadows;
+        };
+        const auto read = load("SoftBlockerTaps=\"9\" SoftFilterTaps=\"500\" SoftMaximumRadius=\"0.8\" ");
+        Require(read.softBlockerTaps == 9u && read.softFilterTaps == 64u && Near(read.softMaximumRadius, 0.8f),
+            "project soft shadow quality");
+        const auto old = load("");
+        const Engine::Model::RealtimeShadowSettings defaults;
+        Require(old.softBlockerTaps == defaults.softBlockerTaps && old.softFilterTaps == defaults.softFilterTaps &&
+            Near(old.softMaximumRadius, defaults.softMaximumRadius), "project soft shadow defaults");
     }
     std::printf("CameraEffectsSettingsTests passed\n");
     return 0;

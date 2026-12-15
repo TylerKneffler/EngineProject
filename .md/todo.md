@@ -32,7 +32,14 @@ Open work only, as checkboxes. Finished items go to todo_history.md; notes, rese
   gizmo, inspector and undo on screen; check DX11; bake on DX12; leave objects that are not static out of a bake;
   a test.
 - [ ] The sky is missing for the first ~80 ms of play: turning on texture streaming decodes it again.
-- [ ] Contact-hardening shadows (lighting.md 4).
+- [ ] Contact-hardening shadows, continue (in since 2026-12-15, lighting.md 4): look at near terrain and trees in
+  LandscapeCity once its `ObjectSurface.hlsli` override is merged; check the inspector and project settings on screen.
+- [ ] Split `Object.hlsl`'s `PSMain` into compile-time variants (terrain against everything else first, then
+  subsurface), so that they compile side by side and each is smaller: it is one entry point, which fxc (DX11)
+  compiles on one thread for minutes after a shader edit, whatever the core count (all recorded shaders took 255 s
+  on 2026-12-15, after the shadow loops and `g_noTerrain` cuts). Needs a pipeline per variant on
+  the three backends, the draw's choice of it (watch batching and state changes), the Vulkan shader list in
+  `CMakeLists.txt`, `tools/shader_hash_compare.py`, and the projects' shader overrides. `PSFoliageMain` is the precedent.
 
 ## Performance: the frame as a pipeline (full CPU and GPU use)
 

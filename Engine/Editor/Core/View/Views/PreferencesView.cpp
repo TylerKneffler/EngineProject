@@ -1369,6 +1369,25 @@ void PreferencesView::DrawRenderingSection(IEditorUi& ui)
         shadows.pcfRadius = std::min<uint32_t>(shadows.pcfRadius, 4u);
         shadowEdited();
     }
+    if (ui.InputUInt("Soft Shadow Caster Taps", &shadows.softBlockerTaps))
+    {
+        shadows.softBlockerTaps = std::clamp<uint32_t>(shadows.softBlockerTaps, 1u, 64u);
+        shadowEdited();
+    }
+    ui.Tooltip("Lights with Soft Shadows: depth reads per pixel that look for what casts the shadow. "
+        "Paid on every lit pixel; fewer miss thin casters.");
+    if (ui.InputUInt("Soft Shadow Filter Taps", &shadows.softFilterTaps))
+    {
+        shadows.softFilterTaps = std::clamp<uint32_t>(shadows.softFilterTaps, 1u, 64u);
+        shadowEdited();
+    }
+    ui.Tooltip("Depth reads per pixel that filter the shadow. More: less grain in wide penumbras (TAA also smooths it).");
+    if (ui.DragFloat("Soft Shadow Maximum Radius", &shadows.softMaximumRadius, .01f, 0.01f, 10.f))
+    {
+        shadows.softMaximumRadius = std::clamp(shadows.softMaximumRadius, 0.01f, 10.f);
+        shadowEdited();
+    }
+    ui.Tooltip("Widest blur in metres either side of a shadow's edge. Larger needs more taps.");
     if (ui.SliderFloat("Cascade Split Distribution",
             &shadows.cascadeSplitLambda, 0.f, 1.f))
         shadowEdited();
@@ -2203,6 +2222,12 @@ bool PreferencesView::SaveSettings()
                     m_settings.realtimeShadows.movingRefreshFrames);
                 shadowNode.append_attribute("PcfRadius").set_value(
                     m_settings.realtimeShadows.pcfRadius);
+                shadowNode.append_attribute("SoftBlockerTaps").set_value(
+                    m_settings.realtimeShadows.softBlockerTaps);
+                shadowNode.append_attribute("SoftFilterTaps").set_value(
+                    m_settings.realtimeShadows.softFilterTaps);
+                shadowNode.append_attribute("SoftMaximumRadius").set_value(
+                    m_settings.realtimeShadows.softMaximumRadius);
                 shadowNode.append_attribute("CascadeSplitLambda").set_value(
                     m_settings.realtimeShadows.cascadeSplitLambda);
                 shadowNode.append_attribute("CascadeTransitionFraction").set_value(
