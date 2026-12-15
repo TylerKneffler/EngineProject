@@ -337,5 +337,7 @@ filtering, vsync), vsync in all three game renderers, anisotropic filtering from
 
 ## Project split leftovers (2026-12-14, project_split.md)
 
-- [ ] GitHub stores LandscapeCity's 8.6 GB of LFS objects twice, in its own repository and in the engine's
-  history. Freeing the engine's copy means removing the old branches and archive tags (user decision).
+- [ ] The engine's GitHub history holds 29.8 GB of LFS data (3.6 GB also in LandscapeCity; the rest is mostly
+  old apocalypse terrain versions found nowhere else). Deferred (user, 2026-12-14). It is in `main`'s own
+  history, so removing branches and tags frees nothing: it takes a full backup, a history rewrite, and
+  deleting and recreating the GitHub repository, then new engine pins in the projects.
