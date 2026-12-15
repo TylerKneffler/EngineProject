@@ -3,8 +3,104 @@
 #include <filesystem>
 #include <fstream>
 #include <pugixml.hpp>
-#include <regex>
+#include <cctype>
 #include <set>
+
+namespace
+{
+// Asset formats that are text and can name other assets.
+bool CanReferenceAssets(const std::filesystem::path& file)
+{
+    std::string extension = file.extension().string();
+    std::transform(extension.begin(), extension.end(), extension.begin(),
+        [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    static const char* const textFormats[] = {".scene", ".prefab", ".rig",
+        ".material", ".gltf", ".spriteanim", ".spritesheet", ".json"};
+    for (const char* format : textFormats)
+        if (extension == format)
+            return true;
+    return false;
+}
+
+bool IsPathCharacter(char c)
+{
+    const unsigned char u = static_cast<unsigned char>(c);
+    return std::isalnum(u) || c == '_' || c == '.' || c == '/' || c == '\\' ||
+        c == ' ' || c == '-';
+}
+
+// Length of the asset extension that starts at text[at], or 0. The extension
+// must end the path (the next character is not a letter or digit).
+size_t AssetExtensionLength(const std::string& text, size_t at, size_t end)
+{
+    static const char* const extensions[] = {"scene", "prefab", "rig", "obj",
+        "fbx", "gltf", "glb", "material", "png", "jpg", "jpeg", "dds", "ktx2",
+        "ktx", "hdr", "exr", "wav", "ogg", "mp3", "ttf", "otf", "spriteanim",
+        "spritesheet", "json", "hlsl", "glsl", "vert", "frag", "comp"};
+    for (const char* extension : extensions)
+    {
+        size_t length = 0;
+        while (extension[length] && at + length < end &&
+               std::tolower(static_cast<unsigned char>(text[at + length])) ==
+                   extension[length])
+            ++length;
+        if (extension[length] != '\0')
+            continue;
+        const size_t after = at + length;
+        if (after < end &&
+            std::isalnum(static_cast<unsigned char>(text[after])))
+            continue;
+        return length;
+    }
+    return 0;
+}
+
+// Calls onReference for every path-shaped value ending in an asset extension:
+// a run of path characters, optionally led by a drive ("C:"), cut after the
+// last asset extension in the run. Linear in the size of the text.
+template <typename Callback>
+void ForEachAssetReference(const std::string& text, Callback&& onReference)
+{
+    size_t index = 0;
+    while (index < text.size())
+    {
+        if (!IsPathCharacter(text[index]))
+        {
+            ++index;
+            continue;
+        }
+        size_t start = index;
+        size_t end = index;
+        if (std::isalpha(static_cast<unsigned char>(text[end])) &&
+            end + 1 < text.size() && text[end + 1] == ':')
+            end += 2;
+        while (end < text.size() && IsPathCharacter(text[end]))
+            ++end;
+        index = end;
+
+        size_t extensionDot = end;
+        size_t matchEnd = 0;
+        for (size_t dot = end; dot-- > start;)
+        {
+            if (text[dot] != '.')
+                continue;
+            const size_t length = AssetExtensionLength(text, dot + 1, end);
+            if (length > 0)
+            {
+                extensionDot = dot;
+                matchEnd = dot + 1 + length;
+                break;
+            }
+        }
+        if (matchEnd == 0)
+            continue;
+        while (start < extensionDot && text[start] == ' ')
+            ++start;
+        if (start < extensionDot)
+            onReference(text.substr(start, matchEnd - start));
+    }
+}
+}
 
 // ---------------------------------------------------------------------------
 // LoadProject
@@ -662,20 +758,22 @@ void ProjectLoader::ParseDependencies(const pugi::xml_node& projectNode,
     // Asset-bearing scene formats are deliberately text based. Extracting
     // path-shaped values keeps the manifest independent of component types and
     // also follows prefab, material, sprite-animation, and spritesheet chains.
-    const std::regex assetReference(
-        R"(([A-Za-z]:)?[A-Za-z0-9_./\\ -]+\.(scene|prefab|rig|obj|fbx|gltf|glb|material|png|jpg|jpeg|dds|ktx|ktx2|hdr|exr|wav|ogg|mp3|ttf|otf|spriteanim|spritesheet|json|hlsl|glsl|vert|frag|comp))",
-        std::regex::icase);
+    // Only those text formats are scanned (binary textures and meshes hold no
+    // references), and the scan is linear: city scenes are tens of megabytes.
     for (size_t index = 0; index < pending.size(); ++index)
     {
         const fs::path file = pending[index].second;
+        if (!CanReferenceAssets(file))
+            continue;
         std::ifstream input(file, std::ios::binary);
         if (!input)
             continue;
         const std::string content((std::istreambuf_iterator<char>(input)),
             std::istreambuf_iterator<char>());
-        for (std::sregex_iterator match(content.begin(), content.end(),
-                 assetReference), end; match != end; ++match)
-            enqueue((*match)[0].str(), file);
+        ForEachAssetReference(content, [&](const std::string& reference)
+        {
+            enqueue(reference, file);
+        });
     }
     settings.includedAssets.assign(included.begin(), included.end());
 }

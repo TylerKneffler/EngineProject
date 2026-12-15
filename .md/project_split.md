@@ -74,17 +74,17 @@ shape. Candidates are listed per project below as they come up.
 
 ### B. Projects (each: fresh repo, submodule, content, `Engine/` folder, builds, capture check)
 
-- [ ] B1. MMD (smallest; proves the mechanism): importers, MMD assets and scenes.
-- [ ] B2. NonEuclidean: 23 added files, 89 overrides from `non-euclidean`, portal scenes and scripts.
-- [ ] B3. LandscapeCity: 116 added files and ~50 overrides from `terrain`, plus main's city work after
+- [x] B1. MMD (smallest; proves the mechanism): importers, MMD assets and scenes.
+- [x] B2. NonEuclidean: 23 added files, 89 overrides from `non-euclidean`, portal scenes and scripts.
+- [x] B3. LandscapeCity: 116 added files and ~50 overrides from `terrain`, plus main's city work after
       2026-12-09 (bridges, tunnels, outskirts, apocalypse buildings, impostors), 8.6 GB of LFS assets,
       tools, notes, tests.
 
 ### C. Finish
 
-- [ ] C1. Engine repository: `main` holds the engine only; theme branches archived (tags), AGENTS.md and
+- [x] C1. Engine repository: `main` holds the engine only; theme branches archived (tags), AGENTS.md and
       notes per repository.
-- [ ] C2. GitHub: create the three repositories, push (asked first).
+- [x] C2. GitHub: create the three repositories, push (asked first).
 
 ## Progress (2026-12-14)
 
@@ -131,6 +131,11 @@ their branches; city4's `.local/city` and `.local/cache` files missing from main
   - 96 Python tools moved into `tools/` with their paths rewritten (not run yet).
   - 17 notes moved into `.md/`.
   - Glass (Material, ObjectSurface) stays in this overlay for now; candidate for the engine.
+  - Startup hung in `ProjectLoader`: the asset-manifest regex backtracked on the 28-40 MB city scenes.
+    Fixed in the engine (linear scanner, text formats only); road_test and landscape_demo (ForestEdge)
+    captures render correctly.
+- GitHub (2026-12-14): `TylerKneffler/EngineProject` (made private) and the three project repositories
+  (private) pushed.
 
 Overlay size, for the extension-point candidates: NonEuclidean replaces 78 engine files, because portal
 hooks run through physics, scene, renderer and shaders. That is the largest maintenance cost of the split.
@@ -139,5 +144,5 @@ hooks run through physics, scene, renderer and shaders. That is the largest main
 
 - LFS: LandscapeCity's 8.6 GB of LFS objects are pushed again into a new repository; GitHub counts LFS
   storage per repository, so the account holds them twice until the old branches' objects are gone.
-- Uncommitted lighting work on `main` (SSR, motion blur, focus, bokeh; todo.md "Screen-space ray tracing")
-  goes into the engine (A3); its captures are still to run.
+- The lighting work (SSR, motion blur, focus, bokeh) is in the engine (65b1f546e); its captures are still
+  to run. A3 stays open only for glass (Material, ObjectSurface), which is still in LandscapeCity's overlay.
