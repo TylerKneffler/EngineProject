@@ -62,7 +62,7 @@ Overlay rules:
 
 Extension points, so that a project rarely has to replace an engine file:
 - Component types register with `RegisterComponentType` (in the overlay's `SceneSerializerRegistry.cpp`, or from a script's own `.cpp`).
-- Import formats and motion retargeters register through `Editor/Core/Importers/ImportExtensions.h`, from the project's `Editor/ProjectEditorExtensions.cpp`.
+- Import formats and motion retargeters register through `Editor/Core/Importers/ImportExtensions.h`, from the project's `Editor/ProjectEditorExtensions.cpp`. The engine registers PMX and VMD itself (`MmdImportFormats.cpp`).
 - Extra Vulkan compute shaders go in the CMake list `ENGINE_PROJECT_VULKAN_COMPUTE_SHADERS`.
 
 `tools/engine_override.py` manages the overlay:

@@ -11,7 +11,7 @@ namespace Engine::Editor
 // Attaches animation assets (.anim, .animpack, or a motion file a registered
 // MotionRetargeter knows) to a character prefab's AnimationManager. Motion that
 // does not fit the prefab is rebuilt through the registered retargeters
-// (ImportExtensions), so format-specific retargeting lives with the project.
+// (ImportExtensions), so format-specific retargeting stays out of this class.
 class AnimationPrefabBinder
 {
 public:

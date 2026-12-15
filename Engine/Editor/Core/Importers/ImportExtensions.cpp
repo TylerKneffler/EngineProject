@@ -1,4 +1,5 @@
 #include "Editor/Core/Importers/ImportExtensions.h"
+#include "Editor/Core/Importers/MmdImportFormats.h"
 #include <algorithm>
 #include <cctype>
 
@@ -97,7 +98,13 @@ std::wstring ImportExtensions::DialogPatterns(bool modelsOnly)
 
 void ImportExtensions::EnsureRegistered()
 {
-    static const bool registered = [] { RegisterProjectEditorExtensions(); return true; }();
+    // The project registers last: a format with the same extension replaces the engine's.
+    static const bool registered = []
+    {
+        RegisterMmdImportFormats();
+        RegisterProjectEditorExtensions();
+        return true;
+    }();
     (void)registered;
 }
 }

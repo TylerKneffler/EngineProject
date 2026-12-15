@@ -14,7 +14,8 @@ namespace Engine::Editor
 {
 // Extension points through which a project's Engine/ overlay adds editor
 // import support (file formats, motion retargeting) without changing engine
-// files. A project registers its extensions in RegisterProjectEditorExtensions
+// files. The engine registers MMD's formats itself (MmdImportFormats.h); a
+// project registers its extensions in RegisterProjectEditorExtensions
 // (Editor/ProjectEditorExtensions.cpp, which the project's overlay replaces).
 
 struct ImportRequest
@@ -84,7 +85,7 @@ public:
 
     static std::string NormalizeExtension(const std::string& extension);
 
-    // Calls RegisterProjectEditorExtensions once.
+    // Registers the engine's formats, then the project's, once.
     static void EnsureRegistered();
 };
 
