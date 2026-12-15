@@ -31,6 +31,8 @@ Light::Light()
     RegisterField("shadowNormalBias", shadowNormalBias, "Shadows");
     RegisterField("shadowResolutionScale", shadowResolutionScale, "Shadows");
     RegisterField("shadowFilterScale", shadowFilterScale, "Shadows");
+    RegisterField("softShadows", softShadows, "Shadows");
+    RegisterField("shadowLightAngle", shadowLightAngle, "Shadows");
 }
 
 bool Light::DrawProperties(Engine::Core::IInspectorUi& ui)
@@ -134,6 +136,16 @@ bool Light::DrawProperties(Engine::Core::IInspectorUi& ui)
                 "resolution at four times the shadow map memory.");
             changed = ui.DragFloat("Shadow Filter Scale", &shadowFilterScale,
                 0.05f, 0.f, 1.f) || changed;
+            changed = ui.Checkbox("Soft Shadows", &softShadows) || changed;
+            ui.Tooltip("Shadows are sharp where the caster touches the ground and soften with the distance to it. "
+                "Quality: Project > Realtime Shadows. Grass and simplified foliage keep hard shadows.");
+            if (softShadows)
+            {
+                changed = ui.DragFloat("Light Angle (degrees)", &shadowLightAngle,
+                    0.05f, 0.05f, 20.f) || changed;
+                ui.Tooltip("Apparent size of the light. The sun is 0.53; larger is softer (haze, thin cloud, a big lamp).");
+            }
+            shadowLightAngle = std::clamp(shadowLightAngle, 0.05f, 20.f);
             shadowStrength = std::clamp(shadowStrength, 0.f, 1.f);
             shadowDepthBias = std::clamp(shadowDepthBias, 0.f, 0.05f);
             shadowNormalBias = std::clamp(shadowNormalBias, 0.f, 0.1f);

@@ -425,6 +425,12 @@ void ProjectLoader::ParseRendering(const pugi::xml_node& projectNode, ProjectSet
                 realtimeShadows.attribute("MovingRefreshFrames").as_uint(2u), 600u);
             settings.realtimeShadows.pcfRadius = std::min<uint32_t>(
                 realtimeShadows.attribute("PcfRadius").as_uint(1u), 4u);
+            settings.realtimeShadows.softBlockerTaps = std::clamp<uint32_t>(
+                realtimeShadows.attribute("SoftBlockerTaps").as_uint(12u), 1u, 64u);
+            settings.realtimeShadows.softFilterTaps = std::clamp<uint32_t>(
+                realtimeShadows.attribute("SoftFilterTaps").as_uint(20u), 1u, 64u);
+            settings.realtimeShadows.softMaximumRadius = std::clamp(
+                realtimeShadows.attribute("SoftMaximumRadius").as_float(0.5f), 0.01f, 10.f);
             settings.realtimeShadows.cascadeSplitLambda = std::clamp(
                 realtimeShadows.attribute("CascadeSplitLambda").as_float(0.79f),
                 0.f, 1.f);

@@ -49,7 +49,8 @@ struct ObjectData
     float4 shadowCameraData;
     float4 lightingClusterParams;
     float4 lightingCameraData;
-    float4 reservedLayout[2]; // unused; keeps the ObjectGPUData offsets
+    float4 softShadow; // tan(half light angle) or 0, blocker taps, filter taps, largest radius (m)
+    float4 reservedLayout; // unused; keeps the ObjectGPUData offsets
     uint4 lightingChannels;
     float4 subsurfaceColorWeight;
     float4 subsurfaceRadiusThickness;

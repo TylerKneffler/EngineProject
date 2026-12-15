@@ -2706,6 +2706,13 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                             ? lightingBand->maximumShadowPcfRadius : 4u),
                     static_cast<uint32_t>(std::round(4.f * quality.shadows *
                         shadowSelection.filterScale)))) };
+            // Quality that takes the filter away takes the soft shadows too.
+            objectData.softShadow = {
+                objectData.shadowParams.w > 0.f && shadowSelection.softAngle > 0.f
+                    ? std::tan(glm::radians(shadowSelection.softAngle * .5f)) : 0.f,
+                static_cast<float>(m_realtimeShadowSettings.softBlockerTaps),
+                static_cast<float>(m_realtimeShadowSettings.softFilterTaps),
+                m_realtimeShadowSettings.softMaximumRadius };
             objectData.shadowCascadeSplits = shadowCascadeSplits;
             objectData.shadowCascadeData = mainShadowCascades.data;
             // Terrain patches are subdivisions of one continuous surface.

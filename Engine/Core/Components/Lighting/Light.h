@@ -108,6 +108,15 @@ public:
     PROPERTY(Inspector, EditAnywhere, Category = "Light | Shadows", Range = "0.0, 1.0")
     float shadowFilterScale = 1.f;
 
+    // Contact-hardening shadows: sharp at the caster's foot, softer with the distance to
+    // the caster. Project > Realtime Shadows sets their quality.
+    PROPERTY(Inspector, EditAnywhere, Category = "Light | Shadows")
+    bool softShadows = false;
+
+    // Apparent size of the light in degrees (the sun: 0.53); a larger light casts softer shadows.
+    PROPERTY(Inspector, EditAnywhere, Category = "Light | Shadows", Range = "0.05, 20.0")
+    float shadowLightAngle = 0.53f;
+
     Type GetLightType() const
     {
         if (lightType == static_cast<int>(Type::Directional)) return Type::Directional;

@@ -149,6 +149,8 @@ float4 ObjectSurfacePS(
     // Derivatives before any clip() below (the coverage hash ignores parallax
     // offsets: it needs a stable surface anchor, not the exact texel).
     const float3 facet = SurfaceFacet(worldPos);
+    g_softShadowPixel = float3(pos.xy, objectData.skinParams.z);
+    g_softShadowFacet = facet;
     const float2 maskUv = SelectMaterialUv(objectData.textureUvSets0.x,
         uv, uv1, uvChannels0, uvChannels1, uvChannels2,
         uvChannels3, uvChannels4);
@@ -180,7 +182,7 @@ float4 ObjectSurfacePS(
             SampleObjectBaseColor(objectData, maskUv, 0.0, 1.0, 0.0);
         return PerformanceHeatColor(objectData, worldPos, normal, frontFace, base.a);
     }
-    if (flags & 32768u)
+    if (!g_noTerrain && (flags & 32768u))
     {
         // The ruler repeats every 100 metres in world space. Cell borders use
         // the manager's real dimensions, so LODs and distant tiles line up.
@@ -199,7 +201,7 @@ float4 ObjectSurfacePS(
     // Without the map, one far-cascade shadow tap removes the sun's share
     // (vertex alpha) where hills and forests shade them. Their unlit material
     // has no other texture or per-pixel lighting work.
-    if (flags & 16384u)
+    if (!g_noTerrain && (flags & 16384u))
     {
         float distantOcclusion = 1.0;   // the layers' material occlusion (ApplyDistantLayerDetail)
         const bool macroMap = objectData.terrainMacroParams.z > 0.5;
@@ -511,7 +513,7 @@ float4 ObjectSurfacePS(
     float terrainRockShare = 0.0;
     // Authored terrain stores six painted weights in the spare UV channels.
     // Vertex color carries the contribution of layers without a texture.
-    if (flags & 2048u)
+    if (!g_noTerrain && (flags & 2048u))
     {
         // Texture repeats per metre. Runtime cells map world X/Z; without a
         // known span the terrain's own 0..1 UV is tiled.
@@ -1099,7 +1101,7 @@ float4 ObjectSurfacePS(
     // Triplanar rock faces take the full lighting below; this pass's flat
     // ambient and Lambert sun left them far darker than scanned rock in the
     // same light.
-    if ((flags & 8192u) && objectData.ambientUnlit.w < 0.5 && terrainRockShare < 0.5)
+    if (!g_noTerrain && (flags & 8192u) && objectData.ambientUnlit.w < 0.5 && terrainRockShare < 0.5)
     {
         float3 terrainNormal = terrainNormalForLighting;
         // Canopy shade only on ground trees can stand on: on steep slopes the
@@ -1121,7 +1123,7 @@ float4 ObjectSurfacePS(
                 SceneLightData sun = sceneLights[
                     (uint)objectData.bakedDirectional.w - 1u];
                 shadow = EvaluateDirectionalShadow(objectData, sun,
-                    worldPos, terrainNormal, sunDirection, 0);
+                    worldPos, terrainNormal, sunDirection, -1);
             }
             // The long-range shadow is traced against the height grid; rock
             // faces (volume overhangs) stand off it, so the grid shadowed
