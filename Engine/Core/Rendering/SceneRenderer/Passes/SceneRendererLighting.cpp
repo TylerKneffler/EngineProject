@@ -201,6 +201,9 @@ void SceneRendererLighting::ComputeAmbientOcclusion(
     uint32_t viewportWidth,
     uint32_t viewportHeight)
 {
+    // A reflection probe being captured takes this view's colour.
+    renderer.sceneColorReadback.Record(renderer.m_graphicsProvider, context, view, proj,
+        viewportWidth, viewportHeight);
     // Called once per main view: a previous view's depth copy is stale.
     renderer.m_sceneDepthCopied = false;
     renderer.m_sceneDepthWidth = viewportWidth;

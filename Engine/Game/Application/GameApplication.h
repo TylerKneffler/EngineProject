@@ -63,6 +63,9 @@ struct GameBenchmarkOptions
     // Each frame's mode is logged as render_mode. Empty: renderMode throughout.
     std::vector<int> renderModeCycle;
     float renderModeSeconds = 2.f;
+    // Bakes the scene's reflection probes before the run counts frames: the
+    // .hdr files and the scene using them (baked.scene) go into `output`.
+    bool bakeReflectionProbes = false;
     std::optional<uint32_t> maxFpsOverride;
     bool requireTerrain = false, requireStreamedCells = false, requireMovement = false;
     bool disableClusteredLighting = false;

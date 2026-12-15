@@ -15,6 +15,8 @@
 #include "Core/Graphics/IGraphicsBuffer.h"
 #include "Core/Graphics/GraphicsCommandPacket.h"
 #include "Core/Rendering/Lighting/Pipelines/Realtime/RealtimeLightingPipeline.h"
+#include "Core/Rendering/Lighting/ReflectionProbeAtlas.h"
+#include "Core/Rendering/Lighting/ReflectionProbeBaker.h"
 #include "Core/Rendering/Lighting/Pipelines/Baked/BakedLightingPipeline.h"
 #include "Core/Rendering/Diagnostics/RenderPerformance.h"
 #include "Core/Rendering/Visibility/MovingShadowCasters.h"
@@ -676,6 +678,10 @@ public:
     // disjoint halves of a set: the shadow pass the shadow records and
     // constants, the camera pass the object ones.
     static thread_local bool t_shareRenderPassBuffers;
+    // Reflection probes over the sky's environment, and the colour copy that
+    // captures them (ReflectionProbeBaker).
+    ReflectionProbeAtlas reflectionProbes;
+    SceneColorReadback sceneColorReadback;
 private:
     std::unique_lock<std::recursive_mutex> LockRecordingShared() { return std::unique_lock<std::recursive_mutex>(m_recordingMutex); }
     template<class Buffer> void RetireSceneBuffer(Buffer&& buffer)
@@ -759,6 +765,8 @@ private:
     std::string m_environmentLightingPath;
     std::array<glm::vec4, 9> m_environmentSH{};
     std::shared_ptr<Engine::Rendering::EnvironmentMap> m_environmentMap;
+    // The sky's own, when m_environmentMap also holds reflection probes.
+    std::shared_ptr<Engine::Rendering::EnvironmentMap> m_skyEnvironmentMap;
 
     std::unique_ptr<IPipelineState> m_objectPipeline;
     std::unique_ptr<IPipelineState> m_objectDoubleSidedPipeline;

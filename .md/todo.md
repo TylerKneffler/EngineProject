@@ -14,9 +14,8 @@ Open work only, as checkboxes. Finished items go to todo_history.md; notes, rese
   motion blur (2026-12-14). Measure DX12 against Vulkan to confirm.
 - [ ] Screen-space indirect light, continue (first version in 2026-12-15, engine_notes.md): check on DX11, on
   terrain and foliage, under camera and object motion (lag, noise), and the editor's inspector fields and undo.
-- [ ] Specular occlusion (in 2026-12-15) is not judged by eye: it needs a scene with environment reflections.
-  Captures show none: hdriLightingEnabled with a sky png or `river_alcove_4k.exr` leaves metal dark and draws
-  the default sky (hdri_showcase is affected too). Find out why first.
+- [ ] Specular occlusion (in 2026-12-15) is not judged by eye. 8-bit skies now give environment reflections (they
+  were decoded wrongly until 2026-12-15); `river_alcove_4k.exr` and hdri_showcase are not rechecked.
 - [ ] Depth of field drops small blurs when Max Blur is large: `DepthOfFieldPS` starts its spiral at
   `maxRadius^2 / (2 x samples)` pixels (0.5 at the default 1 %, 9-14 at 4-5 % of 720p), so a 2-3 px circle of
   confusion gets no samples and stays sharp. Belongs with the half-resolution, tile max-CoC version.
@@ -29,7 +28,11 @@ Open work only, as checkboxes. Finished items go to todo_history.md; notes, rese
   `vkAllocateMemory(scene capture)` returns -2. DX12 is fine.
 - [ ] SSR leaves thin bright streaks beside the cubes' reflections on a smooth metal floor (roughness 0.25,
   lighting_showcase copy, 2026-12-15).
-- [ ] Local reflection probes (lighting.md 2), then contact-hardening shadows (lighting.md 4).
+- [ ] Local reflection probes, continue (first version in 2026-12-15, lighting.md 2): check the editor's bake,
+  gizmo, inspector and undo on screen; check DX11; bake on DX12; leave objects that are not static out of a bake;
+  a test.
+- [ ] The sky is missing for the first ~80 ms of play: turning on texture streaming decodes it again.
+- [ ] Contact-hardening shadows (lighting.md 4).
 
 ## Performance: the frame as a pipeline (full CPU and GPU use)
 
@@ -354,6 +357,11 @@ filtering, vsync), vsync in all three game renderers, anisotropic filtering from
   old apocalypse terrain versions found nowhere else). Deferred (user, 2026-12-14). It is in `main`'s own
   history, so removing branches and tags frees nothing: it takes a full backup, a history rewrite, and
   deleting and recreating the GitHub repository, then new engine pins in the projects.
+
+## Static objects (2026-12-15, engine_notes.md)
+
+- [ ] Ordinary objects with an uneven scale: transform normals by the cofactor matrix, as instances do
+      (`ObjectVertex.hlsli`, `worldNormal`). Curved meshes are shaded wrongly until then, and change when batched.
 
 ## MMD import (moved into the engine 2026-12-15)
 

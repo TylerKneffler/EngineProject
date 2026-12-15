@@ -9,6 +9,7 @@
 #include "Editor/Core/View/View.h"
 #include "Editor/Core/View/Views/PreferencesView.h"
 #include "Editor/Core/View/Views/ConsoleView.h"
+#include "Editor/Core/View/Views/GameView.h"
 #include "Core/Window.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Serialization/SceneSerializer.h"
@@ -284,6 +285,63 @@ bool EditorState::PollBakeJob()
         }
         m_bakePublication.reset();
         m_bakeJobControl.reset();
+        m_hasUnsavedChanges = true;
+        MarkSceneEdited();
+    }
+    return true;
+}
+
+void EditorState::BakeReflectionProbes()
+{
+    if (m_probeBaker.IsRunning())
+    {
+        m_probeBaker.Cancel(m_probeBaker.GetScene() == m_scene.get());
+        return;
+    }
+    if (!m_scene) return;
+    const auto report = [this](bool succeeded)
+    {
+        if (m_primaryConsole)
+            m_primaryConsole->AddLog(succeeded ? ConsoleView::Level::Info
+                : ConsoleView::Level::Error, m_probeBaker.Status());
+    };
+    // Beside the scene, so the two move together.
+    const std::filesystem::path scenePath = m_currentScenePath;
+    const std::string assets = m_projectSettings.assetsDirectory.empty()
+        ? "Assets" : m_projectSettings.assetsDirectory;
+    const auto directory = scenePath.empty()
+        ? std::filesystem::path(assets) / "ReflectionProbes"
+        : scenePath.parent_path() / (scenePath.stem().string() + "_probes");
+    // The Game view draws the captures.
+    for (const auto& panel : m_panels)
+        if (auto* view = dynamic_cast<GameView*>(panel.get()))
+        {
+            view->SetOpen(true);
+            if (!view->IsRenderVisible()) view->RequestFocusOnNextDraw();
+            break;
+        }
+    m_probeBakeGeneration = m_sceneDocumentGeneration;
+    if (!m_probeBaker.Start(*m_scene, directory)) report(false);
+    else if (m_primaryConsole)
+        m_primaryConsole->AddLog(ConsoleView::Level::Info, m_probeBaker.Status());
+}
+
+bool EditorState::PollReflectionProbeBake()
+{
+    if (!m_probeBaker.IsRunning()) return false;
+    if (m_probeBaker.GetScene() != m_scene.get() ||
+        m_probeBakeGeneration != m_sceneDocumentGeneration)
+    {
+        m_probeBaker.Cancel(m_probeBaker.GetScene() == m_scene.get());
+        return true;
+    }
+    m_probeBaker.Tick();
+    if (m_probeBaker.IsRunning()) return true;
+    if (m_primaryConsole)
+        m_primaryConsole->AddLog(m_probeBaker.Succeeded() ? ConsoleView::Level::Info
+            : ConsoleView::Level::Error, m_probeBaker.Status());
+    if (m_probeBaker.Succeeded())
+    {
         m_hasUnsavedChanges = true;
         MarkSceneEdited();
     }

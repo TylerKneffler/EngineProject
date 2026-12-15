@@ -72,20 +72,20 @@ pyramid (`Shaders/DepthPyramid`) keeps steps low.
 
 ## 2. Local reflection probes
 
-**Status: not started; next.**
+**Status: first version in (2026-12-15).**
 
 Goal: interiors and streets reflect their surroundings instead of the sky; SSR's fallback off screen.
 
-Approach: a `ReflectionProbe` component (box extent, influence fade, resolution, bake on demand) that renders
-a cubemap at its position, prefiltered for roughness like the HDRI's specular (`Rendering/Lighting/
-EnvironmentMap`). Surfaces pick the probe whose box contains them and use box-projected (parallax-corrected)
-lookups, blending across the fade band.
-
-- Baked into the scene's data like other baked lighting (`BakedLightingData`): the editor's Bake button, not a
-  runtime path (terrain/authoring rules in AGENTS.md).
-- Binding: a probe cubemap array or atlas plus a small probe list; a per-object nearest-probe index in
-  `ObjectData` keeps the shader cheap.
-- Check: an interior scene or a street canyon in road_test; save and reload keeps the bake.
+- `ReflectionProbe` (Components/Lighting): box size, fade distance, capture offset, intensity, box projection,
+  resolution (64/128/256) and the baked file. Bake with Rendering > Lighting in the editor, or
+  `GameBackendCapture --bake-reflection-probes` (writes `probes/*.hdr` and `baked.scene` to its output).
+- `ReflectionProbeAtlas` packs the sky and up to 16 probes, prefiltered by roughness, into one texture with the
+  boxes in its last rows. The shader blends the probes whose boxes hold the surface over the sky
+  (`ObjectBrdf.hlsli`, `EvaluateProbeReflectionRadiance`).
+- 8-bit skies now light the scene too: their pixels were read in the wrong format.
+- Cost, 1280x720, Vulkan, RTX A2000 Laptop, opaque pass: 1.64 ms without probes, 1.72 with one, 2.27 with 16.
+- Limits: at most 16; terrain gets no probe reflections; sky reflections drop to the probe face size while
+  probes exist; a bake also captures objects that move later.
 
 ## 3. Screen-space indirect light (SSGI)
 

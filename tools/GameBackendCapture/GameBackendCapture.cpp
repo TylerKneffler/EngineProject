@@ -140,6 +140,7 @@ Engine::Game::GameBenchmarkOptions Parse(int argc, char** argv)
         }
         else if (key == "--render-mode-seconds") options.renderModeSeconds =
             std::max(0.1f, std::stof(value()));
+        else if (key == "--bake-reflection-probes") options.bakeReflectionProbes = true;
         else if (key == "--max-fps") options.maxFpsOverride = Number(value(), "max fps", 1000, true);
         else if (key == "--profile") options.profile = value();
         else if (key == "--require-terrain") options.requireTerrain = true;

@@ -60,12 +60,15 @@ public:
 
     // Defines the Game panel showing the game-camera render output.
     void DrawPanel(IEditorUi& ui) override;
+    // Brings the panel's tab to the front.
+    void RequestFocusOnNextDraw() { m_focusOnNextDraw = true; }
     Engine::Scene::Scene* GetScene() const { return m_scene; }
 
 protected:
     float EffectiveRenderScale() const override;
 private:
     Engine::Scene::Scene* m_scene = nullptr; // non-owning
+    bool m_focusOnNextDraw = false;
 
     // Aspect ratio settings
     Engine::Model::ProjectSettings::AspectRatioMode m_aspectRatioMode = Engine::Model::ProjectSettings::AspectRatioMode::Locked;

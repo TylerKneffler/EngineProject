@@ -3145,11 +3145,15 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         objectData.shadowCameraData.w = clusterNear;
         std::copy(atmosphereFog.begin(), atmosphereFog.end(),
             objectData.atmosphereFog);
-        if (FrameSettings().hdriLightingEnabled && skybox &&
+        // Reflection probes reflect with or without HDRI lighting (then the
+        // sky's share is zero).
+        const bool hdriLighting = FrameSettings().hdriLightingEnabled && skybox;
+        const bool reflectionProbeAtlas = frameSky.environment && frameSky.environment->GetProbeCount();
+        if ((hdriLighting || reflectionProbeAtlas) &&
             (allowEnvironmentDiffuse || allowReflections))
         {
             objectData.environmentParams = {
-                std::max(0.f, FrameSettings().hdriIntensity) *
+                !hdriLighting ? 0.f : std::max(0.f, FrameSettings().hdriIntensity) *
                     std::exp2(std::clamp(FrameSettings().hdriExposure, -16.f, 16.f)),
                 glm::radians(FrameSettings().hdriRotation), 1.f, 1.f };
             std::copy(frameSky.environmentSH.begin(), frameSky.environmentSH.end(),
@@ -3157,7 +3161,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             preparedDraw.textures[6] = frameSky.environment
                 ? frameSky.environmentSpecular : nullptr;
             if (preparedDraw.textures[6])
-                objectData.reflectionEnvironmentParams.w = 1.f;
+                objectData.reflectionEnvironmentParams.w = reflectionProbeAtlas ? 2.f : 1.f;
         }
         objectData.viewProjection = viewProjection;
         objectData.sphereView = view;

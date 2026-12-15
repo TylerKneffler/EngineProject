@@ -45,6 +45,11 @@ void GameView::Init(void* device,
 // ---------------------------------------------------------------------------
 void GameView::DrawPanel(IEditorUi& ui)
 {
+    if (m_focusOnNextDraw)
+    {
+        ui.FocusWindow(m_title.c_str());
+        m_focusOnNextDraw = false;
+    }
     const bool windowVisible = ui.BeginViewportWindow(m_title.c_str(), &m_open);
     SetPanelVisible(windowVisible);
     const bool focused = ui.IsWindowFocused();

@@ -12,6 +12,7 @@
 #include "Core/Components/Particles/ParticleEmitter.h"
 #include "Core/Components/Sprite/SpriteAnimationManager.h"
 #include "Core/Components/Lighting/LightProbe.h"
+#include "Core/Components/Lighting/ReflectionProbe.h"
 #include "Core/Components/Animation/Skeleton.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Lighting/Light.h"
@@ -716,7 +717,8 @@ void HierarchyView::DrawObjectNode(
                   Engine::Editor::EditorViewState::SkeletonOverlay : 0) |
             (obj->GetComponent<Engine::Components::Mesh>() ||
              obj->GetComponent<Engine::Components::Sprite>() ||
-             obj->GetComponent<Engine::Components::LightProbeGroup>()
+             obj->GetComponent<Engine::Components::LightProbeGroup>() ||
+             obj->GetComponent<Engine::Components::ReflectionProbe>()
                 ? Engine::Editor::EditorViewState::BoundsOverlay : 0) |
             (obj->GetComponent<Engine::Components::Light>()
                 ? Engine::Editor::EditorViewState::LightVolumeOverlay : 0) |

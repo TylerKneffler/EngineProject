@@ -303,6 +303,9 @@ public:
     // The editor camera is deliberately excluded so GameView cannot silently
     // render from the Scene view's navigation camera.
     Camera* FindGameCamera();
+    // Stands in for the game camera while set (ReflectionProbeBaker); owned
+    // by whoever sets it, never serialized.
+    Camera* viewCameraOverride = nullptr;
 private:
     // FindGameCamera's last answer, valid while the structure is unchanged
     // and no other camera became active (it scanned every object: 49 terrain

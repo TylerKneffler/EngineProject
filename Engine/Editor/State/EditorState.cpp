@@ -350,7 +350,7 @@ bool EditorState::PollBackgroundWork()
 {
     const bool saved = PollSceneSave();
     const bool imported = PollImportJob();
-    const bool baked = PollBakeJob();
+    const bool baked = PollBakeJob() | PollReflectionProbeBake();
     bool openedPrefab = false;
     if (m_prefabRead.valid() &&
         m_prefabRead.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
