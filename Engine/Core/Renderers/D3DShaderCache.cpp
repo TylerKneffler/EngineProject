@@ -178,6 +178,12 @@ HRESULT CompileWithDxc(const std::wstring& widePath, const char* entryPoint, con
     arguments.push_back(L"-I");
     arguments.push_back(shaderRoot.c_str());
 #endif
+#ifdef ENGINE_ASSETS_PATH
+    // Then the engine assets, as HlslFileInclude does ("Shaders/Foliage.hlsl").
+    const std::wstring assetRoot = fs::absolute(fs::path(ENGINE_ASSETS_PATH)).wstring();
+    arguments.push_back(L"-I");
+    arguments.push_back(assetRoot.c_str());
+#endif
     arguments.push_back((flags & D3DCOMPILE_SKIP_OPTIMIZATION) ? L"-Od" : L"-O3");
     DxcBuffer buffer{source->GetBufferPointer(), source->GetBufferSize(), DXC_CP_ACP};
     Microsoft::WRL::ComPtr<IDxcResult> result;
