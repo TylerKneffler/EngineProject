@@ -74,7 +74,8 @@ yourself as part of the task, not later:
 ## Projects (user decision, 2026-12-14)
 
 - LandscapeCity (terrain, landscape, grass/foliage, city, apocalypse), NonEuclidean (portals, spatial
-  warps) and MMD (PMX/VMD import, dances) are separate repositories. Each holds this engine as the
+  warps) and MMD (PMX/VMD import, dances) are separate repositories named `EngineProject-<Name>`
+  (checked out at `C:/repos/EngineProject-<Name>`). Each holds this engine as the
   `EngineProject` submodule, its own `Assets/`, and an `Engine/` overlay that replaces or adds engine
   files at the same path (README, "Projects in their own repositories").
 - Engine changes that a project needs go here first. A generic fix or feature found in a project's overlay

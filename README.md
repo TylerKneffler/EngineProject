@@ -42,7 +42,7 @@ cmake --build --preset debug --parallel
 
 ### Projects in their own repositories
 
-A larger project keeps its own git repository with the engine as a submodule. LandscapeCity, NonEuclidean and MMD are set up this way:
+A larger project keeps its own git repository, named `EngineProject-<Name>`, with the engine as a submodule. EngineProject-LandscapeCity, EngineProject-NonEuclidean and EngineProject-MMD are set up this way (checked out beside this repository, in `C:/repos/EngineProject-<Name>` on the dev PC):
 
 | Path | What |
 | --- | --- |
