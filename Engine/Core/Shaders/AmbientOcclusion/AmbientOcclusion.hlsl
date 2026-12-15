@@ -10,11 +10,22 @@
 // the previous frame's AO, reprojected through the camera stored in the
 // history buffer's header and rejected where the stored depth disagrees.
 //
-// Output buffer (uint per element, also read by Object.hlsl next frame):
+// The same pass traces screen-space contact shadows (contact.w > 0): from
+// each pixel a short ray toward the sun is marched through the full-
+// resolution depth; passing behind a surface by less than the occluder
+// thickness is a hit. Accumulated over frames like the AO. With AO off
+// (contactParams.z = 0) the AO plane holds 1.
+//
+// Output buffer (uint per element, also read by Object.hlsl next frame;
+// N = half width * half height):
 //   [0..15]  header: camera position, x scale (proj[0][0]), right axis,
 //            y scale (proj[1][1]), up axis, valid (1/0), forward axis,
 //            half-resolution width | height << 16 (floats as asuint)
 //   [16 + y * width + x]  f16 AO | f16 view depth (0 = sky) << 16
+//   [16 + N .. 16 + N + 3] contact header: direction to the sun (world),
+//            shadow intensity (0 = no contact shadows; floats as asuint)
+//   [16 + N + 4 + y * width + x]  f16 sun visibility (1 = lit), before
+//            the intensity (Object.hlsl applies it)
 //
 // Buffers: t0 depth (float per full-resolution pixel, row pitch
 // extent.w), t1 previous output (history), u0 output. Vulkan: binding 0 =
@@ -29,6 +40,8 @@ struct AmbientOcclusionConstants
     float4 cameraForwardDepthB;
     uint4 extent;
     float4 params;
+    float4 contact;
+    float4 contactParams;
 };
 [[vk::push_constant]] AmbientOcclusionConstants cb;
 #define cameraPositionScaleX cb.cameraPositionScaleX
@@ -37,6 +50,8 @@ struct AmbientOcclusionConstants
 #define cameraForwardDepthB cb.cameraForwardDepthB
 #define extent cb.extent
 #define params cb.params
+#define contact cb.contact
+#define contactParams cb.contactParams
 [[vk::binding(0, 0)]] StructuredBuffer<float> sceneDepth;
 [[vk::binding(1, 0)]] RWStructuredBuffer<uint> occlusionOutput;
 [[vk::binding(2, 0)]] StructuredBuffer<uint> occlusionHistory;
@@ -49,6 +64,10 @@ struct AmbientOcclusionConstants
 //         row pitch
 // params: radius (m), intensity (AO exponent), frame index, weight of this
 //         frame against history
+// contact: direction to the sun (world), ray length (m; 0 = no contact
+//          shadows)
+// contactParams: occluder thickness (m), ray steps, AO on (1/0), shadow
+//          intensity
 cbuffer AmbientOcclusionCB : register(b0)
 {
     float4 cameraPositionScaleX;
@@ -57,6 +76,8 @@ cbuffer AmbientOcclusionCB : register(b0)
     float4 cameraForwardDepthB;
     uint4 extent;
     float4 params;
+    float4 contact;
+    float4 contactParams;
 };
 StructuredBuffer<float> sceneDepth : register(t0);
 RWStructuredBuffer<uint> occlusionOutput : register(u0);
@@ -190,10 +211,59 @@ float ComputeOcclusion(float2 pixel, float depth)
     return pow(saturate(visibility), max(params.y, 0.0));
 }
 
+// Screen-space ray-traced contact shadow at view position `position`
+// (pixel `pixel`): 1 lit .. 0 shadowed, before intensity.
+float TraceContactShadow(float2 pixel, float3 position)
+{
+    const float rayLength = contact.w;
+    const float2 size = float2(FullExtent());
+    const float pixelsPerMetre = cameraPositionScaleX.w * 0.5 * size.x / position.z;
+    // Rays shorter than a couple of pixels on screen find nothing the
+    // shadow map does not, and only add depth-precision noise.
+    if (rayLength * pixelsPerMetre < 2.0)
+        return 1.0;
+    const float3 toSun = normalize(float3(dot(contact.xyz, cameraRightScaleY.xyz),
+        dot(contact.xyz, cameraUpDepthA.xyz), dot(contact.xyz, cameraForwardDepthB.xyz)));
+    const uint steps = clamp(uint(contactParams.y + 0.5), 2u, 192u);
+    const float thickness = contactParams.x;
+    const float jitter = InterleavedGradientNoise(pixel * 1.11 + params.z * 7.31);
+    float visibility = 1.0;
+    [loop] for (uint i = 0u; i < steps; ++i)
+    {
+        const float t = (float(i) + jitter) / float(steps);
+        const float3 p = position + toSun * (t * rayLength);
+        if (p.z <= 0.01)
+            break;
+        const float2 ndc = float2(p.x * cameraPositionScaleX.w, p.y * cameraRightScaleY.w) / p.z;
+        const float2 at = float2((ndc.x * 0.5 + 0.5) * size.x, (0.5 - ndc.y * 0.5) * size.y);
+        if (any(at < 0.0) || any(at >= size))
+            break; // off screen: unknown, leave lit
+        const float depth = DepthAt(int2(at));
+        if (depth <= 0.0)
+            continue; // sky
+        const float sceneZ = cameraForwardDepthB.w / (depth - cameraUpDepthA.w);
+        const float delta = p.z - sceneZ;
+        // A surface nearer than the ray by less than the occluder thickness.
+        // The tolerance covers about a pixel's footprint of depth slope (the
+        // sample is the pixel's centre, not the ray's exact point) so lit
+        // surfaces do not shade themselves.
+        const float tolerance = max(p.z / (cameraPositionScaleX.w * 0.5 * size.x), 0.02);
+        if (delta > tolerance && delta < thickness)
+        {
+            // Hits near the ray's end fade, so its length does not show as an edge.
+            visibility = smoothstep(0.7, 1.0, t);
+            break;
+        }
+    }
+    return visibility;
+}
+
 [numthreads(64, 1, 1)]
 void CSMain(uint3 id : SV_DispatchThreadID)
 {
     const uint2 halfExtent = HalfExtent();
+    const uint contactBase = HeaderSize + halfExtent.x * halfExtent.y;
+    const bool contactOn = contact.w > 0.0;
     if (id.x == 0u)
     {
         occlusionOutput[0] = asuint(cameraPositionScaleX.x);
@@ -212,6 +282,10 @@ void CSMain(uint3 id : SV_DispatchThreadID)
         occlusionOutput[13] = asuint(cameraForwardDepthB.y);
         occlusionOutput[14] = asuint(cameraForwardDepthB.z);
         occlusionOutput[15] = extent.z;
+        occlusionOutput[contactBase + 0u] = asuint(contact.x);
+        occlusionOutput[contactBase + 1u] = asuint(contact.y);
+        occlusionOutput[contactBase + 2u] = asuint(contact.z);
+        occlusionOutput[contactBase + 3u] = asuint(contactOn ? saturate(contactParams.w) : 0.0);
     }
     if (id.x >= halfExtent.x * halfExtent.y)
         return;
@@ -236,10 +310,12 @@ void CSMain(uint3 id : SV_DispatchThreadID)
     if (depth <= 0.0)
     {
         occlusionOutput[HeaderSize + id.x] = PackOcclusion(1.0, 0.0);
+        occlusionOutput[contactBase + 4u + id.x] = f32tof16(1.0);
         return;
     }
     const float3 position = ViewPosition(pixel, depth);
-    float ao = ComputeOcclusion(pixel, depth);
+    float ao = contactParams.z > 0.5 ? ComputeOcclusion(pixel, depth) : 1.0;
+    float sun = contactOn ? TraceContactShadow(pixel, position) : 1.0;
 
     // Temporal accumulation through the history's camera.
     [branch] if (params.w < 1.0 && asfloat(occlusionHistory[11]) > 0.5)
@@ -256,6 +332,8 @@ void CSMain(uint3 id : SV_DispatchThreadID)
             occlusionHistory[14]));
         const uint historyPacked = occlusionHistory[15];
         const uint2 historyExtent = uint2(historyPacked & 0xFFFFu, historyPacked >> 16);
+        const uint historyContactBase = HeaderSize + historyExtent.x * historyExtent.y;
+        const bool historyContact = contactOn && asfloat(occlusionHistory[historyContactBase + 3u]) > 0.0;
         const float3 offset = world - historyCamera;
         const float w = dot(offset, historyForward);
         if (w > 0.01 && all(historyExtent > 0u))
@@ -266,7 +344,7 @@ void CSMain(uint3 id : SV_DispatchThreadID)
             const float2 texel = uv * float2(historyExtent) - 0.5;
             const int2 base = int2(floor(texel));
             const float2 f = texel - float2(base);
-            float history = 0.0, weight = 0.0;
+            float history = 0.0, weight = 0.0, historySun = 0.0;
             [unroll] for (uint tap = 0u; tap < 4u; ++tap)
             {
                 const int2 offsetTexel = int2(tap & 1u, tap >> 1);
@@ -281,10 +359,18 @@ void CSMain(uint3 id : SV_DispatchThreadID)
                 const bool match = inside && abs(stored.y - w) <= 0.03 * w + 0.05;
                 weight += match ? bilinear : 0.0;
                 history += match ? bilinear * stored.x : 0.0;
+                const uint storedSun = historyContact ? occlusionHistory[historyContactBase + 4u +
+                    coordinate.y * historyExtent.x + coordinate.x] : 0u;
+                historySun += match ? bilinear * f16tof32(storedSun & 0xFFFFu) : 0.0;
             }
             if (weight > 0.25)
+            {
                 ao = lerp(history / weight, ao, params.w);
+                if (historyContact)
+                    sun = lerp(historySun / weight, sun, params.w);
+            }
         }
     }
     occlusionOutput[HeaderSize + id.x] = PackOcclusion(ao, position.z);
+    occlusionOutput[contactBase + 4u + id.x] = f32tof16(saturate(sun));
 }

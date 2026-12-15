@@ -1,7 +1,7 @@
 #pragma once
 #include <string>
 #include <functional>
-#include "View/Focus/WindowFocusHandler.h"
+#include "Editor/Core/View/Focus/WindowFocusHandler.h"
 namespace Engine::Editor
 {
 class IEditorUi;

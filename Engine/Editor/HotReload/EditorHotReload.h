@@ -1,8 +1,8 @@
 #pragma once
 #include "pch.h"
-#include "Engine/Editor/BuildTreeLock.h"
-#include "Engine/Editor/HotReload/ScriptFileWatcher.h"
-#include "Engine/Editor/Core/View/Views/ConsoleView.h"
+#include "Editor/BuildTreeLock.h"
+#include "Editor/HotReload/ScriptFileWatcher.h"
+#include "Editor/Core/View/Views/ConsoleView.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Threading/ScriptModuleJobs.h"
 #include <future>

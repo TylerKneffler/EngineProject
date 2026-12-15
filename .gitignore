@@ -35,6 +35,7 @@ build/
 !.local/tests/DetailBudgetTests.cpp
 !.local/tests/D3DShaderCacheTests.cpp
 !.local/tests/CpuSampler.h
+!.local/tests/CameraEffectsSettingsTests.cpp
 /Engine/Core/Assets/TerrainData/TerrainPerformance/BakedCells/
 
 !.local\tests\OakBackendCapture.cpp

@@ -1,4 +1,4 @@
-#include "Camera.h"
+#include "Core/Components/Camera/Camera.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 #include <cassert>
@@ -21,6 +21,45 @@ Camera::Camera()
     RegisterField("orthographicSize", orthographicSize, "Projection");
     RegisterField("target", target, "View");
     RegisterField("up", up, "View");
+    RegisterField("overrideSceneEffects", overrideSceneEffects, "Effects", false);
+    RegisterFieldTooltip("overrideSceneEffects", "Use this camera's own exposure, depth of field "
+        "and lens values below instead of the scene's Camera Effects while it renders.");
+    RegisterField("physicalExposure", effects.physicalExposure, "Effects", false);
+    RegisterFieldTooltip("physicalExposure", "Aperture, shutter speed and ISO shift the exposure "
+        "by the stops they differ from Reference EV100.");
+    RegisterField("aperture", effects.aperture, "Effects", false);
+    RegisterFieldTooltip("aperture", "f-number (f/1.4 .. f/22): exposure and depth of field.");
+    RegisterField("shutterSpeed", effects.shutterSpeed, "Effects", false);
+    RegisterFieldTooltip("shutterSpeed", "Exposure time as 1/value seconds (125 = 1/125 s).");
+    RegisterField("iso", effects.iso, "Effects", false);
+    RegisterField("referenceEv100", effects.referenceEv100, "Effects", false);
+    RegisterFieldTooltip("referenceEv100", "The EV100 that leaves the scene's exposure as "
+        "authored (13 = f/8, 1/125 s, ISO 100).");
+    RegisterField("depthOfField", effects.depthOfField, "Effects", false);
+    RegisterField("autoFocus", effects.autoFocus, "Effects", false);
+    RegisterFieldTooltip("autoFocus", "Focus on whatever is at the centre of the screen.");
+    RegisterField("focusDistance", effects.focusDistance, "Effects", false);
+    RegisterFieldTooltip("focusDistance", "Sharpest distance from the camera, metres.");
+    RegisterField("sensorHeight", effects.sensorHeight, "Effects", false);
+    RegisterFieldTooltip("sensorHeight", "Millimetres (24 = full frame); with the field of "
+        "view it sets the focal length.");
+    RegisterField("maxBlur", effects.maxBlur, "Effects", false);
+    RegisterFieldTooltip("maxBlur", "Largest blur radius, percent of the image height.");
+    RegisterField("focusSpeed", effects.focusSpeed, "Effects", false);
+    RegisterFieldTooltip("focusSpeed", "How fast auto focus follows the centre (1/s); 0 snaps.");
+    RegisterField("apertureBlades", effects.apertureBlades, "Effects", false);
+    RegisterFieldTooltip("apertureBlades", "Bokeh shape: 0 round, 3..16 aperture blades.");
+    RegisterField("bladeRotation", effects.bladeRotation, "Effects", false);
+    RegisterField("motionBlur", effects.motionBlur, "Effects", false);
+    RegisterFieldTooltip("motionBlur", "Blur camera motion over the time the shutter is open.");
+    RegisterField("motionBlurStrength", effects.motionBlurStrength, "Effects", false);
+    RegisterFieldTooltip("motionBlurStrength", "Scales the blur length (1 = physical for the "
+        "shutter speed).");
+    RegisterField("vignetteIntensity", effects.vignetteIntensity, "Effects", false);
+    RegisterField("vignetteFalloff", effects.vignetteFalloff, "Effects", false);
+    RegisterField("grainIntensity", effects.grainIntensity, "Effects", false);
+    RegisterField("grainSize", effects.grainSize, "Effects", false);
+    RegisterField("chromaticAberration", effects.chromaticAberration, "Effects", false);
 }
 
 glm::mat4 Camera::GetViewMatrix() const

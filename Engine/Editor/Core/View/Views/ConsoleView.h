@@ -1,7 +1,7 @@
 #pragma once
 #include "pch.h"
-#include "View/IEditorPanel.h"
-#include "ProblemsView.h"
+#include "Editor/Core/View/IEditorPanel.h"
+#include "Editor/Core/View/Views/ProblemsView.h"
 
 namespace Engine::Editor
 {

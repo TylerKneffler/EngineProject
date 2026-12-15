@@ -1,21 +1,22 @@
-#include "Engine/Editor/State/EditorViewState.h"
-#include "AssetsExplorerView.h"
-#include "Engine/Editor/CodeEditorLink.h"
-#include "Engine/Editor/Core/View/Templates/Common/AssetPathTemplate.h"
-#include "Engine/Editor/UI/IEditorUi.h"
-#include "Engine/Editor/UI/EditorIcons.h"
-#include "Engine/Editor/Core/Paint/BrushPreset.h"
+#include "Editor/State/EditorViewState.h"
+#include "Editor/Core/View/Views/AssetsExplorerView.h"
+#include "Editor/CodeEditorLink.h"
+#include "Editor/Core/View/Templates/Common/AssetPathTemplate.h"
+#include "Editor/UI/IEditorUi.h"
+#include "Editor/UI/EditorIcons.h"
+#include "Editor/Core/Paint/BrushPreset.h"
 #include "Core/AssetRecord.h"
 #include "Core/Model/MeshPackAsset.h"
-#include "Engine/Editor/Core/Importers/ModelImporter.h"
-#include "Engine/Editor/Core/Importers/AssetDataExtractor.h"
-#include "Engine/Editor/Core/Importers/MmdDanceAssetBinder.h"
+#include "Editor/Core/Importers/ModelImporter.h"
+#include "Editor/Core/Importers/AssetDataExtractor.h"
+#include "Editor/Core/Importers/AnimationPrefabBinder.h"
+#include "Editor/Core/Importers/ImportExtensions.h"
 #include "Core/Scene/Object.h"
 #include "Core/Prefab/PrefabAsset.h"
 #include "Core/Serialization/SceneSerializer.h"
 #include "Core/Threading/JobScheduler.h"
 #include "Core/Scene/Scene.h"
-#include "../Focus/WindowFocusHandler.h"
+#include "Editor/Core/View/Focus/WindowFocusHandler.h"
 #include <filesystem>
 #include <array>
 #include <chrono>
@@ -50,7 +51,9 @@ const std::unordered_map<std::string, std::string>& AssetEditorRegistry()
 {
     // The key is the lowercased extension. Editor identifiers stay independent
     // from the visible filename and are reusable for every document of a type.
-    static const std::unordered_map<std::string, std::string> registry = {
+    static const std::unordered_map<std::string, std::string> registry = []
+    {
+    std::unordered_map<std::string, std::string> map = {
         { ".material", "Material Editor" }, { ".mat", "Material Editor" },
         { ".scene", "Scene Editor" },
         { ".prefab", "Object Editor" },
@@ -71,10 +74,15 @@ const std::unordered_map<std::string, std::string>& AssetEditorRegistry()
         { ".skeleton", "Skeleton Editor" },
         { ".mesh", "Mesh Editor" }, { ".obj", "Mesh Editor" },
         { ".ply", "Mesh Editor" }, { ".stl", "Mesh Editor" },
-        { ".fbx", "Model Editor" }, { ".pmx", "Model Editor" },
+        { ".fbx", "Model Editor" },
         { ".gltf", "Model Editor" },
         { ".glb", "Model Editor" }
     };
+    // Model formats a project registers (ImportExtensions) open in the Model Editor too.
+    for (const auto& format : ImportExtensions::Formats())
+        if (format.model) map.emplace(format.extension, "Model Editor");
+    return map;
+    }();
     return registry;
 }
 
@@ -289,7 +297,7 @@ void AssetsExplorerView::DrawTrackAnimationDialog(IEditorUi& ui)
     ui.BeginDisabled(m_trackAnimationPrefab.empty());
     if (ui.Button("Create .anim") && !m_trackAnimationPrefab.empty())
     {
-        if (MmdDanceAssetBinder::ExportTrackAnimation(m_trackAnimationSource, m_trackAnimationPrefab,
+        if (AnimationPrefabBinder::ExportTrackAnimation(m_trackAnimationSource, m_trackAnimationPrefab,
                 m_trackAnimationOutput, m_trackAnimationError))
         {
             const auto created = m_trackAnimationOutput;
@@ -1579,10 +1587,7 @@ void AssetsExplorerView::ProcessPendingAssetDrop()
             [](unsigned char value) { return static_cast<char>(std::tolower(value)); });
         std::error_code sourceError;
         if (fs::is_regular_file(source, sourceError) &&
-            (extension == ".vmd" || extension == ".fbx" ||
-            extension == ".pmx" || extension == ".gltf" ||
-            extension == ".glb" || extension == ".obj" ||
-            extension == ".spriteanim") && OnObjectImportRequested)
+            ImportExtensions::IsImportDialogSource(extension) && OnObjectImportRequested)
             OnObjectImportRequested(source, directory);
         else
         {

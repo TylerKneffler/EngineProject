@@ -1,13 +1,13 @@
-#include "GameView.h"
+#include "Editor/Core/View/Views/GameView.h"
 #include "Core/Rendering/RenderSystem.h"
 #include "Core/Rendering/SceneRenderer.h"
 #include "Core/Graphics/GraphicsCommandPacket.h"
-#include "Engine/Editor/UI/IEditorUi.h"
+#include "Editor/UI/IEditorUi.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Graphics/IGraphicsContext.h"
 #include "Core/Graphics/IGraphicsProvider.h"
-#include "../Focus/WindowFocusHandler.h"
+#include "Editor/Core/View/Focus/WindowFocusHandler.h"
 #include <chrono>
 
 namespace Engine::Editor

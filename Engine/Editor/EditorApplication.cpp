@@ -1,14 +1,14 @@
-#include "Engine/Editor/EditorApplication.h"
+#include "Editor/EditorApplication.h"
 #include "Core/Rendering/RenderSystem.h"
 #include "Core/Rendering/SceneRenderer.h"
-#include "Engine/Editor/Runtime/EditorPreviews.h"
+#include "Editor/Runtime/EditorPreviews.h"
 #include "Core/Runtime/Game.h"
-#include "Engine/Editor/Runtime/EditorPlayPipeline.h"
-#include "Engine/Editor/Startup/EditorCommandLine.h"
-#include "Engine/Editor/Startup/EditorStartupSettings.h"
-#include "Engine/Editor/Startup/EditorSceneSession.h"
-#include "Engine/Editor/Diagnostics/EditorFrameProfiler.h"
-#include "Engine/Editor/Diagnostics/FrameActivity.h"
+#include "Editor/Runtime/EditorPlayPipeline.h"
+#include "Editor/Startup/EditorCommandLine.h"
+#include "Editor/Startup/EditorStartupSettings.h"
+#include "Editor/Startup/EditorSceneSession.h"
+#include "Editor/Diagnostics/EditorFrameProfiler.h"
+#include "Editor/Diagnostics/FrameActivity.h"
 #include "Core/Window.h"
 #include "Core/Serialization/PrefabLoadProfile.h"
 #include "Core/Startup/StartupSplash.h"
@@ -22,19 +22,17 @@
 #include "Core/Renderers/RendererFactory.h"
 #include "Core/Rendering/RenderJobs.h"
 #include "Core/Rendering/RenderFramePlan.h"
-#include "Core/View/View.h"
-#include "Engine/Editor/State/EditorState.h"
-#include "Engine/Editor/GameBuildManager.h"
-#include "Engine/Editor/HotReload/EditorHotReload.h"
-#include "Engine/Editor/ProjectLauncher.h"
-#include "Engine/Editor/Core/View/Views/SceneView.h"
-#include "Engine/Editor/Core/View/Views/GameView.h"
-#include "Engine/Editor/Core/View/Views/PerformanceView.h"
-#include "Engine/Editor/Core/View/Views/PreferencesView.h"
-#include "Engine/Editor/UI/IEditorUiBackend.h"
+#include "Editor/Core/View/View.h"
+#include "Editor/State/EditorState.h"
+#include "Editor/GameBuildManager.h"
+#include "Editor/HotReload/EditorHotReload.h"
+#include "Editor/ProjectLauncher.h"
+#include "Editor/Core/View/Views/SceneView.h"
+#include "Editor/Core/View/Views/GameView.h"
+#include "Editor/Core/View/Views/PerformanceView.h"
+#include "Editor/Core/View/Views/PreferencesView.h"
+#include "Editor/UI/IEditorUiBackend.h"
 #ifdef ENGINE_BUILTIN_ASSET_SCRIPTS
-#include "Core/Assets/Scripts/Utilities/Rotate.h"
-#include "Core/Assets/Scripts/Controllers/FirstPersonController.h"
 #include "Core/Assets/Scripts/Physics/FoxRagdollBlend.h"
 #include "Core/Serialization/SceneSerializer.h"
 #endif
@@ -87,8 +85,6 @@ namespace
 int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
 {
 #ifdef ENGINE_BUILTIN_ASSET_SCRIPTS
-    Engine::Serialization::RegisterComponentType<Rotate>("Rotate");
-    Engine::Serialization::RegisterComponentType<FirstPersonController>("FirstPersonController");
     Engine::Serialization::RegisterComponentType<FoxRagdollBlend>(
         "FoxRagdollBlend");
 #endif

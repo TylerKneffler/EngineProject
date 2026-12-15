@@ -1,5 +1,5 @@
-#include "RigConstraints.h"
-#include "RigController.h" // legacy scene data conversion
+#include "Core/Components/Animation/RigConstraints.h"
+#include "Core/Components/Animation/RigController.h" // legacy scene data conversion
 #include "Core/Components/Animation/Model.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"

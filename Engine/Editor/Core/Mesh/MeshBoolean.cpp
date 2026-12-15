@@ -1,5 +1,5 @@
 #include "pch.h"
-#include "Engine/Editor/Core/Mesh/MeshBoolean.h"
+#include "Editor/Core/Mesh/MeshBoolean.h"
 
 #include <manifold/manifold.h>
 

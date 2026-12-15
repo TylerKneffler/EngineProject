@@ -1,15 +1,15 @@
 #include "Core/Graphics/DepthConvention.h"
-#include "DX12GameRenderer.h"
+#include "Core/Renderers/DX12/DX12GameRenderer.h"
 #include "Core/Rendering/RenderingEffects.h"
 #include "Core/Renderers/GraphicsDeviceName.h"
-#include "DX12QueueMutex.h"
-#include "DX12DredDiagnostics.h"
+#include "Core/Renderers/DX12/DX12QueueMutex.h"
+#include "Core/Renderers/DX12/DX12DredDiagnostics.h"
 #include <chrono>
 #include <cstdio>
 #include <d3d12sdklayers.h>
 #include <algorithm>
 #include <cmath>
-#include "DX12GraphicsContext.h"
+#include "Core/Renderers/DX12/DX12GraphicsContext.h"
 #include "Core/Graphics/GraphicsCommandPacket.h"
 
 
@@ -241,6 +241,7 @@ void DX12GameRenderer::BeginRecording()
             // Before the first BeginFrame too: recording asks whether the
             // scene depth can be copied.
             native->SetSceneDepth(m_depthStencil.Get());
+            native->SetSceneColor(m_postProcess.GetSceneCopySource());
         }
     std::lock_guard lock(m_recordQueueMutex);
     m_recordQueue.push_back(slot);
@@ -293,7 +294,10 @@ void DX12GameRenderer::BeginFrame()
         // Scene recording (possibly on another thread) asks the factory
         // whether the scene depth can be copied.
         if (native)
+        {
             native->SetSceneDepth(m_depthStencil.Get());
+            native->SetSceneColor(m_postProcess.GetSceneCopySource());
+        }
     }
 
     // ---- Reset command allocator and list ----
@@ -653,7 +657,10 @@ std::unique_ptr<Engine::Graphics::IGraphicsContext> DX12GameRenderer::CreateFram
     auto* factory = m_graphicsProvider->GetContextFactory();
     factory->SetCommandBuffer(m_commandList.Get());
     if (auto* native = dynamic_cast<D3D12GraphicsContextFactory*>(factory))
+    {
         native->SetSceneDepth(m_depthStencil.Get());
+        native->SetSceneColor(m_postProcess.GetSceneCopySource());
+    }
     auto context = factory->CreateContext();
     if (auto* native = dynamic_cast<D3D12GraphicsContext*>(context.get()))
         native->SetSceneDepthView(m_dsvHeap->GetCPUDescriptorHandleForHeapStart());
@@ -848,7 +855,10 @@ bool DX12GameRenderer::RecordWorkerCommands(const Engine::Graphics::GraphicsComm
 {
     auto* factory = m_graphicsProvider->GetContextFactory();
     if (auto* native = dynamic_cast<D3D12GraphicsContextFactory*>(factory))
+    {
         native->SetSceneDepth(m_depthStencil.Get());
+        native->SetSceneColor(m_postProcess.GetSceneCopySource());
+    }
     ThrowIfFailed(m_workerAllocators[m_frameIndex]->Reset());
     ThrowIfFailed(m_workerCommandList->Reset(m_workerAllocators[m_frameIndex].Get(), nullptr));
     auto context = factory->CreateContextForCommandBuffer(m_workerCommandList.Get());

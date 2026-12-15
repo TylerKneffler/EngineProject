@@ -1,6 +1,6 @@
 #pragma once
-#include "View/IEditorPanel.h"
-#include "Engine/Editor/UI/IEditorUi.h"
+#include "Editor/Core/View/IEditorPanel.h"
+#include "Editor/UI/IEditorUi.h"
 
 namespace Engine::Editor
 {

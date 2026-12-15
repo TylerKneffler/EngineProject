@@ -1,8 +1,8 @@
-#include "Engine/Editor/State/EditorViewState.h"
+#include "Editor/State/EditorViewState.h"
 #include "Core/Inspection/ComponentInspector.h"
-#include "HierarchyView.h"
-#include "Engine/Editor/Core/PrimitiveObjectFactory.h"
-#include "Engine/Editor/UI/IEditorUi.h"
+#include "Editor/Core/View/Views/HierarchyView.h"
+#include "Editor/Core/PrimitiveObjectFactory.h"
+#include "Editor/UI/IEditorUi.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Scene/Object.h"
 #include "Core/Component.h"
@@ -17,7 +17,7 @@
 #include "Core/Components/Lighting/Light.h"
 #include "Core/Graphics/IGraphicsProvider.h"
 #include "Core/Serialization/SceneSerializer.h"
-#include "../Focus/WindowFocusHandler.h"
+#include "Editor/Core/View/Focus/WindowFocusHandler.h"
 #include <cctype>
 
 namespace Engine::Editor

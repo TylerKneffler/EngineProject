@@ -1,4 +1,4 @@
-#include "SpriteSheetAsset.h"
+#include "Core/Rendering/Sprites/SpriteSheetAsset.h"
 #include "Core/Serialization/Json.h"
 #include <pugixml.hpp>
 #include <algorithm>

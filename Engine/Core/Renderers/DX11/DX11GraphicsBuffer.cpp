@@ -1,5 +1,5 @@
 #include "pch.h"
-#include "DX11GraphicsBuffer.h"
+#include "Core/Renderers/DX11/DX11GraphicsBuffer.h"
 
 namespace Engine::Renderers
 {

@@ -1,22 +1,10 @@
-#include "Scripts/Utilities/PerformanceOverlayView.h"
+#include "Core/Components/Utilities/PerformanceOverlayView.h"
 #include "Core/Inspection/IInspectorUi.h"
 #include "Core/Serialization/SceneSerializer.h"
 
 PerformanceOverlayView::PerformanceOverlayView()
 {
     SetTypeName(COMPONENT_TYPE_NAME(PerformanceOverlayView));
-}
-
-namespace
-{
-struct PerformanceOverlayViewRegistration
-{
-    PerformanceOverlayViewRegistration()
-    {
-        Engine::Serialization::RegisterComponentType<PerformanceOverlayView>("PerformanceOverlayView");
-    }
-};
-PerformanceOverlayViewRegistration g_performanceOverlayViewRegistration;
 }
 
 bool PerformanceOverlayView::DrawProperties(Engine::Core::IInspectorUi& ui)

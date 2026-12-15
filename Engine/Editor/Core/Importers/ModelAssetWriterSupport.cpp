@@ -1,4 +1,4 @@
-#include "ModelAssetWriterSupport.h"
+#include "Editor/Core/Importers/ModelAssetWriterSupport.h"
 
 #include <algorithm>
 #include <cmath>

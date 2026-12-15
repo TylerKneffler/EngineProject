@@ -1,4 +1,4 @@
-#include "MeshEditGeometry.h"
+#include "Editor/Core/Mesh/MeshEditGeometry.h"
 #include <algorithm>
 #include <array>
 #include <cmath>

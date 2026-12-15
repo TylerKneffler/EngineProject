@@ -1,5 +1,5 @@
-#include "Engine/Editor/State/EditorViewState.h"
-#include "SceneCameraController.h"
+#include "Editor/State/EditorViewState.h"
+#include "Editor/Core/View/Views/Scene/SceneCameraController.h"
 
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Scene/Scene.h"

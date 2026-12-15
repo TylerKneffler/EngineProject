@@ -1,5 +1,5 @@
 #include "pch.h"
-#include "DX11PostProcess.h"
+#include "Core/Renderers/DX11/DX11PostProcess.h"
 #include "Core/Graphics/PostProcess.h"
 #include <d3dcompiler.h>
 #include <stdexcept>
@@ -107,6 +107,12 @@ void DX11PostProcess::Create(ID3D11Device* device, uint32_t width, uint32_t heig
         ThrowIfFailed(device->CreatePixelShader(up->GetBufferPointer(), up->GetBufferSize(), nullptr, &m_bloomUpsampleShader));
         const auto temporal = Compile(source, "TemporalResolvePS", "ps_5_0");
         ThrowIfFailed(device->CreatePixelShader(temporal->GetBufferPointer(), temporal->GetBufferSize(), nullptr, &m_temporalShader));
+        const auto depthOfField = Compile(source, "DepthOfFieldPS", "ps_5_0");
+        ThrowIfFailed(device->CreatePixelShader(depthOfField->GetBufferPointer(), depthOfField->GetBufferSize(), nullptr, &m_depthOfFieldShader));
+        const auto motionBlur = Compile(source, "MotionBlurPS", "ps_5_0");
+        ThrowIfFailed(device->CreatePixelShader(motionBlur->GetBufferPointer(), motionBlur->GetBufferSize(), nullptr, &m_motionBlurShader));
+        const auto dofFocus = Compile(source, "DofFocusPS", "ps_5_0");
+        ThrowIfFailed(device->CreatePixelShader(dofFocus->GetBufferPointer(), dofFocus->GetBufferSize(), nullptr, &m_dofFocusShader));
         const auto luminance = Compile(source, "ExposureLuminancePS", "ps_5_0");
         const auto histogram = Compile(source, "ExposureHistogramPS", "ps_5_0");
         const auto adapt = Compile(source, "ExposureAdaptPS", "ps_5_0");
@@ -161,8 +167,12 @@ void DX11PostProcess::CreateExposureTargets(ID3D11Device* device)
         m_exposureHistogramRtv, m_exposureHistogramSrv);
     // Full float: per-frame adaptation steps are far below half precision.
     for (uint32_t index = 0; index < 2; ++index)
+    {
         create(1, 1, DXGI_FORMAT_R32G32B32A32_FLOAT, m_exposureRtvs[index], m_exposureSrvs[index]);
+        create(1, 1, DXGI_FORMAT_R32G32B32A32_FLOAT, m_focusRtvs[index], m_focusSrvs[index]);
+    }
     m_exposure.Reset();
+    m_focusValid = false;
 }
 
 ID3D11ShaderResourceView* DX11PostProcess::RenderExposure(ID3D11DeviceContext* context,
@@ -330,8 +340,7 @@ void DX11PostProcess::RenderBloom(ID3D11DeviceContext* context,
         context->RSSetViewports(savedViewportCount, savedViewports);
 }
 
-void DX11PostProcess::RenderTemporal(ID3D11DeviceContext* context,
-    const Engine::Graphics::PostProcessSettings& settings)
+void DX11PostProcess::EnsureHistory(ID3D11DeviceContext* context)
 {
     if (!m_history[0])
     {
@@ -349,6 +358,99 @@ void DX11PostProcess::RenderTemporal(ID3D11DeviceContext* context,
         }
         m_historyValid = false;
     }
+}
+
+void DX11PostProcess::RenderSceneToScratch(ID3D11DeviceContext* context, ID3D11PixelShader* shader,
+    const Engine::Graphics::PostProcessConstants& constants, ID3D11ShaderResourceView* input1)
+{
+    EnsureHistory(context);
+    UINT savedViewportCount = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
+    D3D11_VIEWPORT savedViewports[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE]{};
+    context->RSGetViewports(&savedViewportCount, savedViewports);
+    // The history TAA reads next frame is m_historyIndex; the other is free.
+    const uint32_t scratch = 1u - m_historyIndex;
+    ID3D11ShaderResourceView* nullViews[3] = {};
+    context->PSSetShaderResources(0, 3, nullViews);
+    ID3D11RenderTargetView* rtv = m_historyRtv[scratch].Get();
+    context->OMSetRenderTargets(1, &rtv, nullptr);
+    const D3D11_VIEWPORT viewport{ 0.f, 0.f, float(m_width), float(m_height), 0.f, 1.f };
+    context->RSSetViewports(1, &viewport);
+    context->OMSetBlendState(nullptr, nullptr, 0xffffffffu);
+    context->PSSetShader(shader, nullptr, 0);
+    UploadConstants(context, &constants);
+    ID3D11Buffer* cb = m_constants.Get();
+    ID3D11SamplerState* sampler = m_sampler.Get();
+    ID3D11ShaderResourceView* views[3] = { m_sceneSrv.Get(), input1, m_sceneDepth.Get() };
+    context->PSSetConstantBuffers(0, 1, &cb);
+    context->PSSetSamplers(0, 1, &sampler);
+    context->PSSetShaderResources(0, 3, views);
+    context->Draw(3, 0);
+    context->PSSetShaderResources(0, 3, nullViews);
+    context->OMSetRenderTargets(0, nullptr, nullptr);
+    context->CopyResource(m_sceneColor.Get(), m_history[scratch].Get());
+    if (savedViewportCount > 0)
+        context->RSSetViewports(savedViewportCount, savedViewports);
+}
+
+ID3D11ShaderResourceView* DX11PostProcess::RenderDofFocus(ID3D11DeviceContext* context,
+    const Engine::Graphics::PostProcessSettings& settings)
+{
+    UINT savedViewportCount = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
+    D3D11_VIEWPORT savedViewports[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE]{};
+    context->RSGetViewports(&savedViewportCount, savedViewports);
+    const uint32_t target = 1u - m_focusIndex;
+    ID3D11ShaderResourceView* nullViews[3] = {};
+    context->PSSetShaderResources(0, 3, nullViews);
+    ID3D11RenderTargetView* rtv = m_focusRtvs[target].Get();
+    context->OMSetRenderTargets(1, &rtv, nullptr);
+    const D3D11_VIEWPORT viewport{ 0.f, 0.f, 1.f, 1.f, 0.f, 1.f };
+    context->RSSetViewports(1, &viewport);
+    context->OMSetBlendState(nullptr, nullptr, 0xffffffffu);
+    context->PSSetShader(m_dofFocusShader.Get(), nullptr, 0);
+    const auto values = Engine::Graphics::MakeDofFocusConstants(settings, m_focusValid);
+    UploadConstants(context, &values);
+    ID3D11Buffer* cb = m_constants.Get();
+    ID3D11SamplerState* sampler = m_sampler.Get();
+    ID3D11ShaderResourceView* views[3] = { nullptr, m_focusSrvs[m_focusIndex].Get(), m_sceneDepth.Get() };
+    context->PSSetConstantBuffers(0, 1, &cb);
+    context->PSSetSamplers(0, 1, &sampler);
+    context->PSSetShaderResources(0, 3, views);
+    context->Draw(3, 0);
+    context->PSSetShaderResources(0, 3, nullViews);
+    context->OMSetRenderTargets(0, nullptr, nullptr);
+    if (savedViewportCount > 0)
+        context->RSSetViewports(savedViewportCount, savedViewports);
+    m_focusIndex = target;
+    m_focusValid = true;
+    return m_focusSrvs[target].Get();
+}
+
+void DX11PostProcess::RenderDepthOfField(ID3D11DeviceContext* context,
+    const Engine::Graphics::PostProcessSettings& settings)
+{
+    ID3D11ShaderResourceView* focus = nullptr;
+    if (Engine::Graphics::DepthOfFieldAutoFocus(settings) && m_dofFocusShader && m_focusRtvs[0])
+        focus = RenderDofFocus(context, settings);
+    else
+        m_focusValid = false;
+    // Without a focus target the shader falls back to the raw centre depth.
+    auto values = Engine::Graphics::MakeDepthOfFieldConstants(settings);
+    if (!focus)
+        values.highlightTint[2] = 0.f;
+    RenderSceneToScratch(context, m_depthOfFieldShader.Get(), values, focus);
+}
+
+void DX11PostProcess::RenderMotionBlur(ID3D11DeviceContext* context,
+    const Engine::Graphics::PostProcessSettings& settings)
+{
+    RenderSceneToScratch(context, m_motionBlurShader.Get(),
+        Engine::Graphics::MakeMotionBlurConstants(settings, m_height), nullptr);
+}
+
+void DX11PostProcess::RenderTemporal(ID3D11DeviceContext* context,
+    const Engine::Graphics::PostProcessSettings& settings)
+{
+    EnsureHistory(context);
     UINT savedViewportCount = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
     D3D11_VIEWPORT savedViewports[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE]{};
     context->RSGetViewports(&savedViewportCount, savedViewports);
@@ -403,6 +505,14 @@ void DX11PostProcess::Compose(ID3D11DeviceContext* context,
         RenderTemporal(context, settings);
     else
         m_historyValid = false;
+    if (Engine::Graphics::DepthOfFieldActive(settings) && m_sampleCount == 1u && m_sceneDepth &&
+        m_depthOfFieldShader && !useAccumulation)
+        RenderDepthOfField(context, settings);
+    else
+        m_focusValid = false;
+    if (Engine::Graphics::MotionBlurActive(settings) && m_sampleCount == 1u && m_sceneDepth &&
+        m_motionBlurShader && !useAccumulation)
+        RenderMotionBlur(context, settings);
     const bool bloom = settings.bloomIntensity > 0.f && !m_bloomRtvs.empty();
     if (bloom)
     {

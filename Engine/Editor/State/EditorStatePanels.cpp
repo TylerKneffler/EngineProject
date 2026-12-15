@@ -1,4 +1,4 @@
-#include "Engine/Editor/Startup/EditorStartupSettings.h"
+#include "Editor/Startup/EditorStartupSettings.h"
 #include "Core/Inspection/ComponentInspector.h"
 #include "Core/Rendering/RenderSystem.h"
 #include "Core/Rendering/SceneRenderer.h"
@@ -7,23 +7,23 @@
 #include "Core/Rendering/RenderingEffects.h"
 #include "Core/Graphics/IGraphicsContext.h"
 #include "pch.h"
-#include "Engine/Editor/State/EditorViewState.h"
-#include "Engine/Editor/State/EditorState.h"
-#include "Engine/Editor/Diagnostics/FrameActivity.h"
+#include "Editor/State/EditorViewState.h"
+#include "Editor/State/EditorState.h"
+#include "Editor/Diagnostics/FrameActivity.h"
 #include "Core/Rendering/RenderJobs.h"
-#include "Engine/Editor/CodeEditorLink.h"
-#include "Core/View/ViewFactory.h"
-#include "Core/View/IEditorPanel.h"
-#include "Core/View/View.h"
-#include "Core/View/Views/PreferencesView.h"
-#include "Core/View/Views/ConsoleView.h"
-#include "Core/View/Views/PropertiesView.h"
-#include "Core/View/Views/HierarchyView.h"
-#include "Core/View/Views/SceneView.h"
-#include "Core/View/Views/GameView.h"
-#include "Core/View/Templates/EditModes/ViewportModeTemplate.h"
-#include "Core/View/Views/AssetDocumentView.h"
-#include "Core/View/Views/AssetsExplorerView.h"
+#include "Editor/CodeEditorLink.h"
+#include "Editor/Core/View/ViewFactory.h"
+#include "Editor/Core/View/IEditorPanel.h"
+#include "Editor/Core/View/View.h"
+#include "Editor/Core/View/Views/PreferencesView.h"
+#include "Editor/Core/View/Views/ConsoleView.h"
+#include "Editor/Core/View/Views/PropertiesView.h"
+#include "Editor/Core/View/Views/HierarchyView.h"
+#include "Editor/Core/View/Views/SceneView.h"
+#include "Editor/Core/View/Views/GameView.h"
+#include "Editor/Core/View/Templates/EditModes/ViewportModeTemplate.h"
+#include "Editor/Core/View/Views/AssetDocumentView.h"
+#include "Editor/Core/View/Views/AssetsExplorerView.h"
 #include "Core/Window.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Physics/Physics.h"
@@ -35,13 +35,13 @@
 #include "Core/Components/Animation/Skeleton.h"
 #include "Core/Components/Transform.h"
 #include "Core/AssetRecord.h"
-#include "Core/Importers/ModelImporter.h"
+#include "Editor/Core/Importers/ModelImporter.h"
 
 #ifndef ENGINE_ROOT_PATH
 #define ENGINE_ROOT_PATH "."
 #endif
 
-#include "EditorStateSupport.h"
+#include "Editor/State/EditorStateSupport.h"
 
 namespace Engine::Editor
 {
@@ -857,10 +857,7 @@ void EditorState::WireupCallbacks()
                 std::string extension = std::filesystem::path(path).extension().string();
                 std::transform(extension.begin(), extension.end(), extension.begin(),
                     [](unsigned char value) { return static_cast<char>(std::tolower(value)); });
-                if (extension == ".vmd" || extension == ".fbx" || extension == ".pmx" ||
-                    extension == ".gltf" || extension == ".glb" ||
-                    extension == ".obj" || extension == ".spriteanim" ||
-                    extension == ".prefab")
+                if (ImportExtensions::IsImportDialogSource(extension) || extension == ".prefab")
                 {
                     StartObjectImport(path, overScene);
                     continue;

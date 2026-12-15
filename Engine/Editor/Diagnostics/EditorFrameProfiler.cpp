@@ -1,9 +1,9 @@
-#include "Engine/Editor/Diagnostics/EditorFrameProfiler.h"
+#include "Editor/Diagnostics/EditorFrameProfiler.h"
 #include "Core/Rendering/RenderSystem.h"
 #include "Core/Rendering/SceneRenderer.h"
 #include "Core/Runtime/Game.h"
-#include "Engine/Editor/Diagnostics/FrameActivity.h"
-#include "Engine/Editor/Diagnostics/PerformanceProvenance.h"
+#include "Editor/Diagnostics/FrameActivity.h"
+#include "Editor/Diagnostics/PerformanceProvenance.h"
 
 #include "Core/Physics/Adapters/BulletPhysicsAdapter.h"
 #include "Core/Renderers/DX11/DX11EditorRenderer.h"
@@ -373,6 +373,8 @@ namespace Engine::Editor
         factory->GetNativeSubmissionTimings().WriteJson(output);
         output << ",\"constant_arena_writes\":" << factory->GetConstantBufferArenaWrites()
             << ",\"constant_discard_maps\":" << factory->GetConstantBufferDiscardMaps();
+        output << ",\"spatial_active_fields\":" << scene->GetSpatialUpdateScheduler().activeCount
+            << ",\"spatial_dormant_fields\":" << scene->GetSpatialUpdateScheduler().dormantCount;
         const auto& renderCpu=sample.renderCpu;
         const auto frameUploadStats = Engine::Rendering::RenderSystem::For(*scene).GetCurrentFrameUploadStats();
         renderCpu.instances.WriteJson(output);

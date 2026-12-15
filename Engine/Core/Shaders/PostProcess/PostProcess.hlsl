@@ -3,13 +3,17 @@
 // DX11 and DX12 compile this file at runtime; Vulkan compiles VSMain, PSMain,
 // BloomDownsamplePS and BloomUpsamplePS to SPIR-V at build time.
 //
-// Constants (64 bytes, see Core/Graphics/PostProcess.h):
+// Constants (112 bytes, see Core/Graphics/PostProcess.h):
 //   params0       compose: exposure, operator (uint bits), bloom intensity,
 //                 accumulation sample weight (operator 4) or FXAA (w < 0,
 //                 see ApplyFxaa); bloom passes: source texel size
 //   shadowTint    rgb, w = grading enabled
 //   highlightTint rgb, w = shadow/highlight balance (-1..1)
 //   grade         contrast, saturation, 1 / bloom levels, auto exposure
+//   temporal      TAA resolve values; compose z = sharpening after TAA
+//   lens          compose: vignette intensity, vignette falloff, grain
+//                 intensity, chromatic aberration (all 0 = off)
+//   lensExtra     compose: grain size (pixels), grain frame seed
 //   (auto exposure passes: see MakeExposureConstants)
 //
 // Operators: 0 none, 1 ACES, 2 Reinhard, 3 HDR10 PQ export, 4 accumulate a
@@ -31,6 +35,8 @@ struct PostProcessParameters
     float4 highlightTint;
     float4 grade;
     float4 temporal;
+    float4 lens;
+    float4 lensExtra;
 };
 [[vk::push_constant]] PostProcessParameters parameters;
 #define params0 parameters.params0
@@ -38,6 +44,8 @@ struct PostProcessParameters
 #define highlightTint parameters.highlightTint
 #define grade parameters.grade
 #define temporal parameters.temporal
+#define lens parameters.lens
+#define lensExtra parameters.lensExtra
 #else
 Texture2D<float4> sceneColor : register(t0);
 Texture2D<float4> bloomColor : register(t1);
@@ -50,6 +58,8 @@ cbuffer PostProcessCB : register(b0)
     float4 highlightTint;
     float4 grade;
     float4 temporal;
+    float4 lens;
+    float4 lensExtra;
 };
 #endif
 
@@ -628,9 +638,62 @@ float3 ApplyFxaa(float2 uv, float3 centre, float exposureScale, float encoded)
     return lerp(result, average, amount);
 }
 
+// Lens imperfections (Model::CameraEffectsSettings) for the compose pass.
+// Distance from the image centre, 1 at the corners, on a round (aspect
+// corrected) footprint.
+float LensRadius(float2 uv)
+{
+    float width, height;
+    sceneColor.GetDimensions(width, height);
+    const float2 aspect = float2(width / max(height, 1.0), 1.0);
+    const float2 offset = (uv - 0.5) * aspect;
+    return length(offset) / length(0.5 * aspect);
+}
+
+// Natural-looking falloff: intensity darkens the corners, falloff (an
+// exponent on the radius) keeps it toward the edges.
+float Vignette(float2 uv)
+{
+    return saturate(1.0 - lens.x * pow(saturate(LensRadius(uv)), lens.y));
+}
+
+// PCG integer hash: no precision patterns at large pixel coordinates (a
+// sin-based hash showed a screen-door grid).
+uint GrainPcg(uint value)
+{
+    const uint state = value * 747796405u + 2891336453u;
+    const uint word = ((state >> ((state >> 28u) + 4u)) ^ state) * 277803737u;
+    return (word >> 22u) ^ word;
+}
+
+float GrainNoise(uint2 cell, uint seed)
+{
+    return float(GrainPcg(cell.x + GrainPcg(cell.y + GrainPcg(seed)))) * (1.0 / 4294967295.0);
+}
+
+// Display-referred film grain: triangular noise per grain cell, new each
+// frame, strongest in the mid tones (grain shows least in black and white).
+float3 ApplyGrain(float3 color, float2 pixel)
+{
+    const uint2 cell = uint2(pixel / max(lensExtra.x, 1.0));
+    const uint seed = uint(lensExtra.y) * 2u;
+    const float noise = GrainNoise(cell, seed) + GrainNoise(cell, seed + 1u) - 1.0;
+    const float luma = saturate(dot(color, LuminanceWeights));
+    const float response = 0.35 + 0.65 * 4.0 * luma * (1.0 - luma);
+    return saturate(color + noise * lens.z * 0.12 * response);
+}
+
 float4 PSMain(VertexOutput input) : SV_Target
 {
     float4 source = sceneColor.Sample(sceneSampler, input.uv);
+    // Chromatic aberration: red and blue sampled a little in and out along
+    // the radius, growing toward the edges (lateral colour of a simple lens).
+    [branch] if (lens.w > 0.0)
+    {
+        const float2 shift = (input.uv - 0.5) * lens.w * 0.012;
+        source.r = sceneColor.SampleLevel(sceneSampler, input.uv - shift, 0.0).r;
+        source.b = sceneColor.SampleLevel(sceneSampler, input.uv + shift, 0.0).b;
+    }
     // After TAA the scene's alpha also holds the history age (PackTemporalAlpha).
     source.a = TemporalAlpha(source.a);
     const uint op = asuint(params0.y);
@@ -668,6 +731,10 @@ float4 PSMain(VertexOutput input) : SV_Target
     // Auto exposure: the adapted average luminance maps to mid grey.
     [branch] if (grade.w > 0.5)
         color *= 0.18 * exp2(-exposureColor.Load(int3(0, 0, 0)).r);
+    // Vignette: light falling off toward the corners, before tone mapping
+    // like the lens's own darkening.
+    [branch] if (lens.x > 0.0)
+        color *= Vignette(input.uv);
     if (op == 5u)
         return float4(color, source.a);
     if (op == 3u)
@@ -678,5 +745,204 @@ float4 PSMain(VertexOutput input) : SV_Target
         return float4(LinearToPq(color), 1.0);
     }
     color = ApplyColorGrade(ToneMap(op, color));
+    [branch] if (lens.z > 0.0)
+        color = ApplyGrain(color, input.position.xy);
     return float4(LinearToSrgb(color), source.a);
+}
+
+// Depth of field (Model::CameraEffectsSettings): a thin-lens circle of
+// confusion per pixel from the scene depth (t2, Vulkan binding 3, as the
+// TAA resolve), gathered in one pass on a golden-angle spiral whose radius
+// grows to the largest blur (scatter-as-gather, after Gustafsson's
+// "Bokeh depth of field in a single pass"). A sample counts where its own
+// blur reaches the centre pixel, and samples behind the centre are limited
+// to twice the centre's blur, so a sharp subject does not smear onto the
+// background while a blurred foreground still spills over the subject.
+// Runs after TAA and before bloom, exposure and compose.
+//   params0    focus distance (m, <= 0: focus on the screen centre), focal
+//              length (m), f-number, max blur radius (share of the height)
+//   shadowTint depth A, depth B (view depth w = B / (d - A)), sensor
+//              height (m), sample count
+// Inverse view depth 1 / w = (d - A) / B at uv (0 for the sky: reverse-Z
+// 0 is the far plane). depthSize is the depth texture's size.
+float DofInverseDepth(float2 uv, float2 depthSize)
+{
+    const int2 pixel = clamp(int2(uv * depthSize), int2(0, 0), int2(depthSize) - 1);
+    const float depth = exposureColor.Load(int3(pixel, 0)).r;
+    return max(depth - shadowTint.x, 0.0) / shadowTint.y;
+}
+
+// The view depth auto focus aims at: the nearest of five taps around the
+// screen centre, so a thin subject in front of a distant background keeps
+// the focus. 1e6 when the centre shows only sky.
+float DofCentreFocus(float2 depthSize)
+{
+    float inverse = DofInverseDepth(float2(0.5, 0.5), depthSize);
+    [unroll] for (int tap = 0; tap < 4; ++tap)
+    {
+        const float2 offset = float2(tap & 1 ? 0.02 : -0.02, tap & 2 ? 0.02 : -0.02);
+        inverse = max(inverse, DofInverseDepth(0.5 + offset, depthSize));
+    }
+    return inverse > 0.0 ? 1.0 / inverse : 1e6;
+}
+
+// Auto focus easing (1x1 target): eases the focus toward the centre depth
+// at params0.y per second over params0.x seconds, in inverse depth so a
+// pull from the sky to a near subject is as smooth as one between two near
+// ones. t1 holds last frame's result (r = focus distance).
+float4 DofFocusPS(VertexOutput input) : SV_Target
+{
+    float depthWidth, depthHeight;
+    exposureColor.GetDimensions(depthWidth, depthHeight);
+    const float target = DofCentreFocus(float2(depthWidth, depthHeight));
+    float focus = target;
+    [branch] if (params0.z > 0.5 && params0.y > 0.0)
+    {
+        const float previous = bloomColor.Load(int3(0, 0, 0)).r;
+        if (previous > 0.0)
+        {
+            const float blend = 1.0 - exp(-params0.x * params0.y);
+            focus = 1.0 / lerp(1.0 / previous, 1.0 / target, blend);
+        }
+    }
+    return float4(focus, target, 0.0, 1.0);
+}
+
+// Polygonal aperture (blades >= 3): the distance from the centre to the edge
+// of a regular polygon with circumradius 1 along `angle`, so a disc sample
+// at (angle, r) lands inside the polygon at r * PolygonRadius.
+float PolygonRadius(float angle, float blades, float rotation)
+{
+    const float sector = 6.2831853 / blades;
+    const float local = angle - rotation;
+    const float within = local - sector * floor(local / sector) - 0.5 * sector;
+    return cos(0.5 * sector) / cos(within);
+}
+
+float4 DepthOfFieldPS(VertexOutput input) : SV_Target
+{
+    float width, height, depthWidth, depthHeight;
+    sceneColor.GetDimensions(width, height);
+    exposureColor.GetDimensions(depthWidth, depthHeight);
+    const float2 depthSize = float2(depthWidth, depthHeight);
+    const float2 texel = 1.0 / float2(width, height);
+    const float4 centre = sceneColor.SampleLevel(sceneSampler, input.uv, 0.0);
+    float focus = params0.x;
+    [branch] if (focus <= 0.0)
+    {
+        // Auto focus: the eased distance DofFocusPS wrote (t1), or the
+        // centre depth itself when no focus target is bound.
+        focus = highlightTint.z > 0.5 ? bloomColor.Load(int3(0, 0, 0)).r : DofCentreFocus(depthSize);
+        if (!(focus > 0.0))
+            focus = DofCentreFocus(depthSize);
+    }
+    const float focalLength = params0.y;
+    focus = max(focus, focalLength * 1.01);
+    // Thin lens: CoC diameter on the sensor = f^2 / (N (focus - f)) * |1 - focus / z|;
+    // as a radius in pixels of this image: |cocScale - cocFocus / z|.
+    const float cocScale = 0.5 * focalLength * focalLength / (params0.z * (focus - focalLength)) /
+        shadowTint.z * height;
+    const float cocFocus = cocScale * focus;
+    const float maxRadius = params0.w * height;
+    [branch] if (maxRadius < 0.5)
+        return centre;
+    const float centreInverse = DofInverseDepth(input.uv, depthSize);
+    const float centreSize = min(abs(cocScale - cocFocus * centreInverse), maxRadius);
+    const float sampleCount = max(shadowTint.w, 8.0);
+    // Radius grows by step / radius per sample: about sampleCount samples
+    // reach maxRadius. The direction turns by the golden angle each sample.
+    const float step = max(maxRadius * maxRadius / (2.0 * sampleCount), 0.5);
+    const float2x2 turn = float2x2(-0.7373688, -0.6754904, 0.6754904, -0.7373688);
+    float2 direction = float2(1.0, 0.0);
+    float3 color = min(max(centre.rgb, 0.0), 32768.0);
+    float total = 1.0;
+    float radius = step;
+    // Aperture blades: each spiral sample moves onto the polygon (its
+    // angle advances by the golden angle, 2.39996 rad, per sample).
+    const float blades = highlightTint.x;
+    float angle = 0.0;
+    [loop] for (uint i = 0u; i < 128u; ++i)
+    {
+        if (radius >= maxRadius || float(i) >= sampleCount * 1.5)
+            break;
+        direction = mul(turn, direction);
+        angle += 2.3999632;
+        const float shape = blades >= 3.0 ? PolygonRadius(angle, blades, highlightTint.y) : 1.0;
+        const float2 uv = input.uv + direction * (radius * shape * texel);
+        const float3 sampleColor = SampleSource(uv);
+        const float sampleInverse = DofInverseDepth(uv, depthSize);
+        float sampleSize = min(abs(cocScale - cocFocus * sampleInverse), maxRadius);
+        // Behind the centre (smaller inverse depth): limited to twice its blur.
+        if (sampleInverse < centreInverse)
+            sampleSize = min(sampleSize, centreSize * 2.0);
+        // The offset lies inside the sample's own polygon of size sampleSize
+        // exactly when radius <= sampleSize (both scale by the same shape).
+        const float weight = smoothstep(radius - 0.5, radius + 0.5, sampleSize);
+        color += lerp(color / total, sampleColor, weight);
+        total += 1.0;
+        radius += step / radius;
+    }
+    return float4(color / total, centre.a);
+}
+
+// Camera motion blur (after TAA and depth of field). Each pixel's motion
+// since the last frame comes from its depth and the unjittered reprojection
+// (rows in params0/shadowTint/highlightTint/grade, as the temporal resolve
+// takes them); temporal = (share of that motion the shutter sees, max blur
+// radius in pixels, sample count). The gather runs along the motion,
+// centred on the pixel, jittered per pixel against banding. A nearer sample
+// only counts where its own blur reaches this pixel, so a sharp foreground
+// edge does not smear into the background behind it.
+float2 MotionPixels(float2 uv, float device, float2 size)
+{
+    const float4 clip = float4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, device, 1.0);
+    const float4 previous = float4(dot(params0, clip), dot(shadowTint, clip),
+        dot(highlightTint, clip), dot(grade, clip));
+    if (abs(previous.w) < 1e-6)
+        return 0.0;
+    const float2 previousUv = previous.xy / previous.w * float2(0.5, -0.5) + 0.5;
+    const float2 motion = (uv - previousUv) * size * temporal.x;
+    const float pixels = length(motion);
+    return pixels > temporal.y ? motion * (temporal.y / pixels) : motion;
+}
+
+float4 MotionBlurPS(VertexOutput input) : SV_Target
+{
+    float width, height, depthWidth, depthHeight;
+    sceneColor.GetDimensions(width, height);
+    exposureColor.GetDimensions(depthWidth, depthHeight);
+    const float2 size = float2(width, height);
+    const float2 depthSize = float2(depthWidth, depthHeight);
+    const float4 centre = sceneColor.SampleLevel(sceneSampler, input.uv, 0.0);
+    const int2 centrePixel = clamp(int2(input.uv * depthSize), int2(0, 0), int2(depthSize) - 1);
+    const float centreDevice = exposureColor.Load(int3(centrePixel, 0)).r;
+    const float2 motion = MotionPixels(input.uv, centreDevice, size);
+    const float motionLength = length(motion);
+    [branch] if (motionLength < 0.5)
+        return centre;
+    const float sampleCount = clamp(temporal.z, 4.0, 32.0);
+    // Interleaved gradient noise (Jimenez): one offset per pixel.
+    const float noise = frac(52.9829189 * frac(dot(input.position.xy, float2(0.06711056, 0.00583715))));
+    float3 color = min(max(centre.rgb, 0.0), 32768.0);
+    float total = 1.0;
+    [loop] for (float i = 0.0; i < sampleCount; i += 1.0)
+    {
+        const float t = (i + noise) / sampleCount - 0.5;
+        const float2 offset = motion * t;
+        const float2 uv = input.uv + offset / size;
+        if (any(uv < 0.0) || any(uv > 1.0))
+            continue;
+        const int2 pixel = clamp(int2(uv * depthSize), int2(0, 0), int2(depthSize) - 1);
+        const float device = exposureColor.Load(int3(pixel, 0)).r;
+        float weight = 1.0;
+        // Reverse Z: a larger device depth is nearer than the centre.
+        [branch] if (device > centreDevice * 1.02 + 1e-6)
+        {
+            const float reach = 0.5 * length(MotionPixels(uv, device, size));
+            weight = saturate(reach - length(offset) + 1.0);
+        }
+        color += SampleSource(uv) * weight;
+        total += weight;
+    }
+    return float4(color / total, centre.a);
 }

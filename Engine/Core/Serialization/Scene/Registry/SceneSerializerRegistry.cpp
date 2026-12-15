@@ -52,6 +52,10 @@
 #include "Core/Components/Path/SplineInstancePlacementProvider.h"
 #include "Core/Components/Path/SplineFollower.h"
 #include "Core/Components/Cinematics/CameraTrack.h"
+#include "Core/Components/Controllers/FirstPersonController.h"
+#include "Core/Components/Controllers/PathCamera.h"
+#include "Core/Components/Utilities/PerformanceOverlayView.h"
+#include "Core/Components/Utilities/Rotate.h"
 #include "Core/Rendering/Lighting/BakedLightingData.h"
 #include <pugixml.hpp>
 #include <fstream>
@@ -232,6 +236,10 @@ void SceneSerializer::EnsureBuiltinsRegistered()
     RegisterComponentType<SplineInstancePlacementProvider>();
     RegisterComponentType<SplineFollower>();
     RegisterComponentType<CameraTrack>();
+    RegisterComponentType<FirstPersonController>("FirstPersonController");
+    RegisterComponentType<PathCamera>("PathCamera");
+    RegisterComponentType<PerformanceOverlayView>("PerformanceOverlayView");
+    RegisterComponentType<Rotate>("Rotate");
     RegisterComponentType<Engine::Rendering::BakedLightingData>();
 }
 

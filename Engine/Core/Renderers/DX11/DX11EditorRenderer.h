@@ -1,6 +1,6 @@
 #pragma once
-#include "../IEditorRenderer.h"
-#include "DX11GraphicsProvider.h"
+#include "Core/Renderers/IEditorRenderer.h"
+#include "Core/Renderers/DX11/DX11GraphicsProvider.h"
 #include <wrl/client.h>
 #include <d3d11.h>
 #include <dxgi.h>

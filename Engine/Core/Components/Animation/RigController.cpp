@@ -1,6 +1,6 @@
-#include "RigController.h"
-#include "RigConstraints.h"
-#include "RigMorphControls.h"
+#include "Core/Components/Animation/RigController.h"
+#include "Core/Components/Animation/RigConstraints.h"
+#include "Core/Components/Animation/RigMorphControls.h"
 #include "Core/Components/Physics/RigPhysicsBinding.h"
 
 #include "Core/Components/Animation/Model.h"

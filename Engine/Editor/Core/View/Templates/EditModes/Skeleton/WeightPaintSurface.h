@@ -1,6 +1,6 @@
 #pragma once
 
-#include "MirrorWeightPaint.h"
+#include "Editor/Core/View/Templates/EditModes/Skeleton/MirrorWeightPaint.h"
 #include <array>
 #include <cstdint>
 #include <queue>

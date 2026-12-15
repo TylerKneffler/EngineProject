@@ -1,8 +1,9 @@
-#include "AssetInspectorTemplate.h"
-#include "Engine/Editor/Core/View/Templates/Common/AssetPathTemplate.h"
-#include "Engine/Editor/UI/IEditorUi.h"
-#include "Engine/Editor/Core/Paint/BrushPreset.h"
-#include "Engine/Editor/Core/Paint/BrushPreview.h"
+#include "Editor/Core/View/Templates/Assets/AssetInspectorTemplate.h"
+#include "Editor/Core/View/Templates/Common/AssetPathTemplate.h"
+#include "Editor/UI/IEditorUi.h"
+#include "Editor/Core/Importers/ImportExtensions.h"
+#include "Editor/Core/Paint/BrushPreset.h"
+#include "Editor/Core/Paint/BrushPreview.h"
 #include <limits>
 #include <sstream>
 #include "Core/AssetRecord.h"
@@ -251,8 +252,9 @@ void AssetInspectorTemplate::Draw(IEditorUi& ui, Engine::Scene::Scene* scene)
     const std::string extension = LowerAssetExtension(m_selectedPath);
     ui.ValueLabel("Type", directory ? "Folder" :
         (extension.empty() ? "Generic file" : extension.c_str()));
-    if (!directory && extension == ".pmx")
-        ui.DisabledLabel("PMX import supports geometry, base materials, BDEF/SDEF/QDEF skinning, morphs, append/IK and fixed-axis controls, external-parent bindings, follow-bone colliders, and optional dynamic bodies. See imported prefab warnings for remaining MMD features.");
+    if (const auto* format = directory ? nullptr : ImportExtensions::FindFormat(extension);
+        format && !format->inspectorNote.empty())
+        ui.DisabledLabel(format->inspectorNote.c_str());
     if (!directory && extension == ".skeleton")
     {
         if (const auto skeleton = Engine::Model::RigAsset::Load(m_selectedPath))

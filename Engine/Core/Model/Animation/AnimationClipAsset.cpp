@@ -1,4 +1,4 @@
-#include "AnimationClipAsset.h"
+#include "Core/Model/Animation/AnimationClipAsset.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Animation/Model.h"
 #include "Core/Scene/Object.h"

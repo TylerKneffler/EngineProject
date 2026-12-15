@@ -227,6 +227,8 @@ SceneRenderer::CameraSnapshot SceneRenderer::CaptureCameraSnapshot(const Camera&
     CameraSnapshot snapshot;
     snapshot.camera = &camera;
     snapshot.projection = camera.GetProjection();
+    snapshot.overrideSceneEffects = camera.overrideSceneEffects;
+    snapshot.effects = camera.effects;
     if (!camera.Owner) return snapshot;
     snapshot.hasOwner = true;
     const auto& transform = camera.Owner->transform;

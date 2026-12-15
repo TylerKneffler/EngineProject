@@ -3,6 +3,7 @@
 #include "Core/Model/RendererData.h"
 #include "Core/Model/Settings/TextureLodSettings.h"
 #include "Core/Model/Settings/GraphicsQualitySettings.h"
+#include "Core/Model/Settings/CameraEffectsSettings.h"
 #include <glm/glm.hpp>
 #include <algorithm>
 #include <string>
@@ -270,6 +271,10 @@ struct SceneSettings
     float outputExposure = 0.f;
     AutoExposureSettings autoExposure;
     AmbientOcclusionSettings ambientOcclusion;
+    ContactShadowSettings contactShadows;
+    ScreenSpaceReflectionSettings screenSpaceReflections;
+    // Physical camera and lens for every view (a Camera can override it).
+    CameraEffectsSettings cameraEffects;
     AtmosphereFogSettings atmosphereFog;
     VolumetricCloudSettings volumetricClouds;
     PhysicalSkySettings physicalSky;

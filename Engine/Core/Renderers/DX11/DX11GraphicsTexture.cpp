@@ -1,5 +1,5 @@
 #include "pch.h"
-#include "DX11GraphicsTexture.h"
+#include "Core/Renderers/DX11/DX11GraphicsTexture.h"
 
 namespace Engine::Renderers
 {

@@ -209,9 +209,20 @@ void SceneRendererLighting::ComputeAmbientOcclusion(
         ? glm::vec2(proj[2][2] / proj[2][3], proj[3][2]) : glm::vec2(0.f);
     const auto& settings = renderer.FrameSettings().ambientOcclusion;
     const bool lit = renderer.FrameSettings().renderMode == Engine::Model::SceneRenderMode::Lit;
-    const bool projectAllows =
-        Engine::Rendering::RenderingEffects::Get().Settings().postEffects.ambientOcclusion;
-    if (!settings.enabled || !projectAllows || !lit || renderer.FrameMode2D() ||
+    const auto& projectPost = Engine::Rendering::RenderingEffects::Get().Settings().postEffects;
+    const bool occlusionOn = settings.enabled && projectPost.ambientOcclusion;
+    // Contact shadows trace toward the shadow-casting sun from the same
+    // depth copy, in the same pass (AmbientOcclusion.hlsl).
+    const auto& contact = renderer.FrameSettings().contactShadows;
+    const bool contactOn = contact.enabled && projectPost.contactShadows && contact.intensity > 0.f &&
+        renderer.m_directionalShadowCacheValid;
+    // Screen-space reflections take the colour drawn so far (ReflectionColor.hlsl)
+    // and trace through this pass's depth; unsupported with MSAA on DX12.
+    const auto& reflections = renderer.FrameSettings().screenSpaceReflections;
+    const bool reflectionsOn = reflections.enabled && projectPost.screenSpaceReflections &&
+        reflections.intensity > 0.f && renderer.m_reflectionColorPipeline &&
+        context->SupportsSceneColorCopy();
+    if ((!occlusionOn && !contactOn && !reflectionsOn) || !lit || renderer.FrameMode2D() ||
         !renderer.m_ambientOcclusionPipeline ||
         !context->SupportsSceneDepthCopy() || viewportWidth < 16u || viewportHeight < 16u ||
         viewportWidth > 8192u || viewportHeight > 8192u)
@@ -255,7 +266,10 @@ void SceneRendererLighting::ComputeAmbientOcclusion(
     const uint32_t halfHeight = (viewportHeight + 1u) / 2u;
     const uint64_t depthBytes = uint64_t(Engine::Graphics::SceneDepthRowPitch(viewportWidth)) *
         viewportHeight * sizeof(float);
-    const uint64_t occlusionBytes = (16u + uint64_t(halfWidth) * halfHeight) * sizeof(uint32_t);
+    // Header, AO plane, contact header, contact plane, reflection header,
+    // reflection colour plane.
+    const uint64_t occlusionBytes = (16u + 4u + 8u + 3u * uint64_t(halfWidth) * halfHeight) *
+        sizeof(uint32_t);
     // Zero-filled: an unwritten depth reads as sky (unoccluded) and an
     // unwritten AO header as "not valid".
     if (!renderer.m_ambientOcclusionDepth || renderer.m_ambientOcclusionDepthBytes < depthBytes)
@@ -284,6 +298,17 @@ void SceneRendererLighting::ComputeAmbientOcclusion(
     }
     if (!renderer.m_ambientOcclusionDepth || !renderer.m_ambientOcclusionBufferBytes)
         return;
+    const uint64_t colorBytes = uint64_t(Engine::Graphics::SceneColorRowPitch(viewportWidth)) *
+        viewportHeight * 8u;
+    if (reflectionsOn && (!renderer.m_sceneColorCopy || renderer.m_sceneColorCopyBytes < colorBytes))
+    {
+        if (renderer.m_sceneColorCopy)
+            renderer.RetireSceneBuffer(std::move(renderer.m_sceneColorCopy));
+        const std::vector<uint8_t> zeros(size_t(colorBytes), 0u);
+        renderer.m_sceneColorCopy = buffers->CreateBuffer(IGraphicsBuffer::Usage::StorageBuffer,
+            IGraphicsBuffer::AccessMode::Default, colorBytes, zeros.data(), sizeof(uint32_t));
+        renderer.m_sceneColorCopyBytes = renderer.m_sceneColorCopy ? colorBytes : 0;
+    }
 
     // Camera frame for reconstruction and reprojection: world axes of the
     // view, the projection's x/y scales, and view depth w = B / (depth - A).
@@ -295,8 +320,10 @@ void SceneRendererLighting::ComputeAmbientOcclusion(
         glm::vec4 cameraForwardDepthB;
         glm::uvec4 extent;
         glm::vec4 params;
+        glm::vec4 contact;
+        glm::vec4 contactParams;
     } constants{};
-    static_assert(sizeof(Constants) == 96, "AmbientOcclusion.hlsl constants");
+    static_assert(sizeof(Constants) == 128, "AmbientOcclusion.hlsl constants");
     const glm::mat4 inverseView = glm::inverse(view);
     const glm::mat3 axes(inverseView);
     // clip.w grows along proj's last row: the view-space forward direction.
@@ -313,6 +340,16 @@ void SceneRendererLighting::ComputeAmbientOcclusion(
     const bool history = renderer.m_ambientOcclusionReady;
     constants.params = glm::vec4(settings.radius, settings.intensity,
         float(renderer.m_ambientOcclusionFrame++ % 64u), history ? settings.temporalBlend : 1.f);
+    if (contactOn)
+    {
+        const glm::vec3 toSun = renderer.m_directionalShadowCachedDirection;
+        const float length = glm::length(toSun);
+        if (length > 1e-6f)
+            constants.contact = glm::vec4(toSun / length, contact.length);
+    }
+    const float steps = std::round(float(contact.steps) * projectPost.contactShadowStepScale);
+    constants.contactParams = glm::vec4(contact.thickness, std::clamp(steps, 2.f, 192.f),
+        occlusionOn ? 1.f : 0.f, contact.intensity);
 
     const uint32_t target = 1u - renderer.m_ambientOcclusionLatest;
     const auto* previous = renderer.m_ambientOcclusionBuffers[renderer.m_ambientOcclusionLatest].get();
@@ -322,6 +359,9 @@ void SceneRendererLighting::ComputeAmbientOcclusion(
     context->BeginGpuTiming(Engine::Graphics::GpuTimingStage::AmbientOcclusion);
     context->CopySceneDepth(renderer.m_ambientOcclusionDepth.get(), viewportWidth, viewportHeight);
     renderer.m_sceneDepthCopied = true;
+    const bool colorCopied = reflectionsOn && renderer.m_sceneColorCopy;
+    if (colorCopied)
+        context->CopySceneColor(renderer.m_sceneColorCopy.get(), viewportWidth, viewportHeight);
     if (context->SetComputePipeline(renderer.m_ambientOcclusionPipeline.get()))
     {
         context->SetComputeReadBuffer(renderer.m_ambientOcclusionDepth.get(), 0);
@@ -330,6 +370,36 @@ void SceneRendererLighting::ComputeAmbientOcclusion(
         context->SetComputeConstants(&constants, sizeof(constants));
         context->DispatchCompute(static_cast<uint32_t>(
             (uint64_t(halfWidth) * halfHeight + 63u) / 64u));
+        // The reflection header and colour plane (ReflectionColor.hlsl). Off,
+        // one group writes a zero header, so a buffer last written with
+        // reflections on does not keep them.
+        if (renderer.m_reflectionColorPipeline &&
+            context->SetComputePipeline(renderer.m_reflectionColorPipeline.get()))
+        {
+            struct ReflectionConstants
+            {
+                glm::uvec4 extent;
+                glm::vec4 params;
+                glm::vec4 params2;
+            } reflectionConstants{};
+            reflectionConstants.extent = glm::uvec4(viewportWidth, viewportHeight,
+                halfWidth | (halfHeight << 16), Engine::Graphics::SceneColorRowPitch(viewportWidth));
+            if (colorCopied)
+            {
+                reflectionConstants.params = glm::vec4(reflections.intensity, reflections.maxRoughness,
+                    reflections.maxDistance, reflections.thickness);
+                const float reflectionSteps = std::round(float(reflections.steps) *
+                    projectPost.reflectionStepScale);
+                reflectionConstants.params2 = glm::vec4(std::clamp(reflectionSteps, 4.f, 192.f),
+                    reflections.edgeFade, 0.f, 0.f);
+            }
+            context->SetComputeReadBuffer(colorCopied ? renderer.m_sceneColorCopy.get()
+                : renderer.m_ambientOcclusionDepth.get(), 0);
+            context->SetComputeWriteBuffer(output);
+            context->SetComputeConstants(&reflectionConstants, sizeof(reflectionConstants));
+            context->DispatchCompute(colorCopied
+                ? static_cast<uint32_t>((uint64_t(halfWidth) * halfHeight + 63u) / 64u) : 1u);
+        }
         context->StorageBarrier(output);
         renderer.m_ambientOcclusionLatest = target;
         renderer.m_ambientOcclusionReady = true;

@@ -1,4 +1,4 @@
-#include "RigPhysicsBinding.h"
+#include "Core/Components/Physics/RigPhysicsBinding.h"
 #include "Core/Components/Animation/RigController.h" // legacy scene data conversion
 #include "Core/Components/Animation/Model.h"
 #include "Core/Components/Physics/RigidBody.h"

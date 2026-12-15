@@ -197,11 +197,6 @@
             "directory": true
         },
         {
-            "id": "file:a8e05ef1:780000:69939",
-            "path": "Scripts/Utilities/Rotate.cpp",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:210000:7092d",
             "path": "Audio/TestTone.ogg",
             "directory": false
@@ -294,11 +289,6 @@
         {
             "id": "file:a8e05ef1:bb0000:513a2",
             "path": "Scripts/Demos/Pong/PongBall.cpp",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:290000:60e39",
-            "path": "Scripts/Controllers/FirstPersonController.cpp",
             "directory": false
         },
         {
@@ -412,11 +402,6 @@
             "directory": false
         },
         {
-            "id": "file:a8e05ef1:b0000:30b47f",
-            "path": "Scripts/Controllers",
-            "directory": true
-        },
-        {
             "id": "file:a8e05ef1:70000:12e5af",
             "path": "Textures/Sprites/Slime/slime_idle.spritesheet",
             "directory": false
@@ -425,11 +410,6 @@
             "id": "file:a8e05ef1:220000:6053c",
             "path": "Scripts/Gameplay/MainMenuGameManager.cpp",
             "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:b0000:30b4bf",
-            "path": "Scripts/Utilities",
-            "directory": true
         },
         {
             "id": "file:a8e05ef1:3e30000:54e73",
@@ -992,21 +972,6 @@
             "directory": true
         },
         {
-            "id": "file:a8e05ef1:140000:c78",
-            "path": "Scripts/Controllers/FirstPersonController.h",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:710000:c63",
-            "path": "Scripts/Controllers/PathCamera.cpp",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:560000:c79",
-            "path": "Scripts/Controllers/PathCamera.h",
-            "directory": false
-        },
-        {
             "id": "file:a8e05ef1:b0000:30b482",
             "path": "Scripts/Demos",
             "directory": true
@@ -1089,21 +1054,6 @@
         {
             "id": "file:a8e05ef1:3b0000:6417f",
             "path": "Scripts/Physics/FoxRagdollBlend.cpp",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:200000:c81",
-            "path": "Scripts/Utilities/PerformanceOverlayView.cpp",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:d0000:c83",
-            "path": "Scripts/Utilities/PerformanceOverlayView.h",
-            "directory": false
-        },
-        {
-            "id": "file:a8e05ef1:da0000:69b3b",
-            "path": "Scripts/Utilities/Rotate.h",
             "directory": false
         },
         {

@@ -1,7 +1,7 @@
 #include "pch.h"
 #include "Core/Graphics/DepthConvention.h"
 #include "Core/Renderers/GraphicsDebugLayer.h"
-#include "DX11GameRenderer.h"
+#include "Core/Renderers/DX11/DX11GameRenderer.h"
 #include "Core/Rendering/RenderingEffects.h"
 #include "Core/Renderers/GraphicsDeviceName.h"
 #include "Core/Graphics/PostProcess.h"

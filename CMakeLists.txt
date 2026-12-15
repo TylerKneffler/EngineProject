@@ -91,6 +91,10 @@ if(MSVC)
 endif()
 set(ENGINE_VULKAN_ENABLED OFF)
 
+# Project Engine/ overlay (replaced and added engine files, merged shaders).
+include("${ENGINE_ROOT}/cmake/ProjectOverlay.cmake")
+engine_overlay_setup()
+
 if(ENGINE_DISTRIBUTION_BUILD)
     set(ENGINE_COMPILED_ROOT_PATH ".")
     set(ENGINE_COMPILED_ASSETS_PATH "Engine/Core/Assets/")
@@ -100,9 +104,9 @@ if(ENGINE_DISTRIBUTION_BUILD)
 else()
     set(ENGINE_COMPILED_ROOT_PATH "${ENGINE_ROOT}")
     set(ENGINE_COMPILED_ASSETS_PATH "${ENGINE_ROOT}/Engine/Core/Assets/")
-    set(ENGINE_COMPILED_SHADERS_PATH "${ENGINE_ROOT}/Engine/Core/Shaders/")
+    set(ENGINE_COMPILED_SHADERS_PATH "${ENGINE_SHADER_ROOT}/")
     set(ENGINE_COMPILED_BUILD_DIR "${CMAKE_BINARY_DIR}")
-    set(ENGINE_COMPILED_GAME_PATH "${CMAKE_CURRENT_BINARY_DIR}/$<CONFIG>/Game.exe")
+    set(ENGINE_COMPILED_GAME_PATH "${CMAKE_BINARY_DIR}/$<CONFIG>/Game.exe")
 endif()
 
 if(ENGINE_ENABLE_VULKAN)
@@ -207,6 +211,8 @@ file(GLOB_RECURSE SERVER_HEADERS CONFIGURE_DEPENDS
     "${ENGINE_ROOT}/Engine/Server/*.hpp"
     "${ENGINE_ROOT}/Engine/Server/*.inl"
 )
+
+engine_overlay_apply()
 
 set(PROJECT_BROWSE_FILES)
 set(PROJECT_ROOT_FILES)
@@ -492,6 +498,11 @@ endif()
 
 # ---------------------------------------------------------------------------
 
+# Executables land in build/<config>/ in a project build too (the engine is a
+# subdirectory there, which would put them under build/Engine/<config>/), so
+# tools and docs name one path. Set here, after the third-party targets.
+set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>")
+
 # Engine — static library
 # ---------------------------------------------------------------------------
 add_library(Engine STATIC
@@ -500,7 +511,7 @@ add_library(Engine STATIC
     ${ENGINE_RESOURCE_FILES}
     ${miniaudio_SOURCE_DIR}/extras/stb_vorbis.c
 )
-source_group(TREE "${ENGINE_ROOT}" FILES
+engine_source_group(FILES
     ${ENGINE_SOURCES} ${ENGINE_HEADERS} ${ENGINE_RESOURCE_FILES})
 target_include_directories(Engine PUBLIC
     ${ENGINE_ROOT}
@@ -515,6 +526,9 @@ target_include_directories(Engine SYSTEM PRIVATE
     ${bullet_SOURCE_DIR}/src
 )
 target_precompile_headers(Engine PRIVATE Engine/pch.h)
+if(TARGET ShaderMerge)
+    add_dependencies(Engine ShaderMerge)
+endif()
 target_link_libraries(Engine PUBLIC
     d3d12.lib 
     dxgi.lib 
@@ -546,7 +560,7 @@ if(ENGINE_VULKAN_ENABLED)
     # Shared headers, including the Object/*.hlsli parts of Object.hlsl: an edit
     # to any of them rebuilds the built-in shaders that may include it.
     file(GLOB_RECURSE ENGINE_SHADER_HEADERS CONFIGURE_DEPENDS
-        "${ENGINE_ROOT}/Engine/Core/Shaders/*.hlsli")
+        "${ENGINE_SHADER_ROOT}/*.hlsli")
     foreach(SHADER_NAME Grid Object ObjectOutline Particle Skybox Clouds UI UIFont PostProcess)
         foreach(STAGE VS PS)
             if(STAGE STREQUAL "VS")
@@ -557,7 +571,7 @@ if(ENGINE_VULKAN_ENABLED)
                 set(SHADER_ENTRY PSMain)
             endif()
             set(SHADER_SOURCE
-                "${ENGINE_ROOT}/Engine/Core/Shaders/${SHADER_NAME}/${SHADER_NAME}.hlsl")
+                "${ENGINE_SHADER_ROOT}/${SHADER_NAME}/${SHADER_NAME}.hlsl")
             set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/${SHADER_NAME}.${STAGE}.spv")
             add_custom_command(
                 OUTPUT "${SHADER_OUTPUT}"
@@ -576,7 +590,7 @@ if(ENGINE_VULKAN_ENABLED)
     # compose shader.
     # UI drawn on the presented image after post-processing (sRGB-encoded).
     foreach(SHADER_NAME UI UIFont)
-        set(SHADER_SOURCE "${ENGINE_ROOT}/Engine/Core/Shaders/${SHADER_NAME}/${SHADER_NAME}.hlsl")
+        set(SHADER_SOURCE "${ENGINE_SHADER_ROOT}/${SHADER_NAME}/${SHADER_NAME}.hlsl")
         set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/${SHADER_NAME}.PSOutput.PS.spv")
         add_custom_command(OUTPUT "${SHADER_OUTPUT}"
             COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
@@ -589,11 +603,12 @@ if(ENGINE_VULKAN_ENABLED)
     endforeach()
     foreach(SHADER_SPEC "BloomDown:BloomDownsamplePS" "BloomUp:BloomUpsamplePS"
         "ExposureLuminance:ExposureLuminancePS" "ExposureHistogram:ExposureHistogramPS"
-        "ExposureAdapt:ExposureAdaptPS" "Temporal:TemporalResolvePS")
+        "ExposureAdapt:ExposureAdaptPS" "Temporal:TemporalResolvePS"
+        "DepthOfField:DepthOfFieldPS" "DofFocus:DofFocusPS" "MotionBlur:MotionBlurPS")
         string(REPLACE ":" ";" SHADER_PARTS "${SHADER_SPEC}")
         list(GET SHADER_PARTS 0 SHADER_PASS)
         list(GET SHADER_PARTS 1 SHADER_ENTRY)
-        set(SHADER_SOURCE "${ENGINE_ROOT}/Engine/Core/Shaders/PostProcess/PostProcess.hlsl")
+        set(SHADER_SOURCE "${ENGINE_SHADER_ROOT}/PostProcess/PostProcess.hlsl")
         set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/PostProcess.${SHADER_PASS}.PS.spv")
         add_custom_command(OUTPUT "${SHADER_OUTPUT}"
             COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
@@ -604,7 +619,7 @@ if(ENGINE_VULKAN_ENABLED)
             COMMENT "Compiling PostProcess.${SHADER_PASS}.PS for Vulkan")
         list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
     endforeach()
-    set(SHADER_SOURCE "${ENGINE_ROOT}/Engine/Core/Shaders/InstanceCull/InstanceCull.hlsl")
+    set(SHADER_SOURCE "${ENGINE_SHADER_ROOT}/InstanceCull/InstanceCull.hlsl")
     set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/InstanceCull.CS.spv")
     add_custom_command(OUTPUT "${SHADER_OUTPUT}"
         COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
@@ -613,9 +628,27 @@ if(ENGINE_VULKAN_ENABLED)
             -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
         DEPENDS "${SHADER_SOURCE}" VERBATIM)
     list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
+    # A project's own compute shaders (overlay Engine/Core/Shaders): its
+    # CMakeLists sets ENGINE_PROJECT_VULKAN_COMPUTE_SHADERS before adding the
+    # engine, one "<path under Core/Shaders>|<output name>" per shader, e.g.
+    # "GrassBlades/GrassBlades.hlsl|GrassBlades.CS". Entry point CSMain.
+    foreach(_project_shader IN LISTS ENGINE_PROJECT_VULKAN_COMPUTE_SHADERS)
+        string(REPLACE "|" ";" _project_shader "${_project_shader}")
+        list(GET _project_shader 0 _project_shader_source)
+        list(GET _project_shader 1 _project_shader_name)
+        set(SHADER_SOURCE "${ENGINE_SHADER_ROOT}/${_project_shader_source}")
+        set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/${_project_shader_name}.spv")
+        add_custom_command(OUTPUT "${SHADER_OUTPUT}"
+            COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
+            COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
+                -fvk-use-dx-layout -fspv-entrypoint-name=main -D VULKAN=1 -T cs_6_0 -E CSMain
+                -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
+            DEPENDS "${SHADER_SOURCE}" VERBATIM)
+        list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
+    endforeach()
     # Volumetric cloud march (Clouds.hlsl CSMain): CLOUD_MARCH selects the
     # compute bindings; the VS/PS above use the graphics ones.
-    set(SHADER_SOURCE "${ENGINE_ROOT}/Engine/Core/Shaders/Clouds/Clouds.hlsl")
+    set(SHADER_SOURCE "${ENGINE_SHADER_ROOT}/Clouds/Clouds.hlsl")
     set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/Clouds.CS.spv")
     add_custom_command(OUTPUT "${SHADER_OUTPUT}"
         COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
@@ -625,7 +658,7 @@ if(ENGINE_VULKAN_ENABLED)
         DEPENDS "${SHADER_SOURCE}" VERBATIM)
     list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
     # Screen-space ambient occlusion (GTAO compute).
-    set(SHADER_SOURCE "${ENGINE_ROOT}/Engine/Core/Shaders/AmbientOcclusion/AmbientOcclusion.hlsl")
+    set(SHADER_SOURCE "${ENGINE_SHADER_ROOT}/AmbientOcclusion/AmbientOcclusion.hlsl")
     set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/AmbientOcclusion.CS.spv")
     add_custom_command(OUTPUT "${SHADER_OUTPUT}"
         COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
@@ -634,8 +667,18 @@ if(ENGINE_VULKAN_ENABLED)
             -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
         DEPENDS "${SHADER_SOURCE}" VERBATIM)
     list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
+    # Screen-space reflections' half-resolution colour plane.
+    set(SHADER_SOURCE "${ENGINE_ROOT}/Engine/Core/Shaders/ReflectionColor/ReflectionColor.hlsl")
+    set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/ReflectionColor.CS.spv")
+    add_custom_command(OUTPUT "${SHADER_OUTPUT}"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
+        COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
+            -fvk-use-dx-layout -fspv-entrypoint-name=main -D VULKAN=1 -T cs_6_0 -E CSMain
+            -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
+        DEPENDS "${SHADER_SOURCE}" VERBATIM)
+    list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
     # GPU occlusion pyramid from the scene depth (DepthPyramid.hlsl).
-    set(SHADER_SOURCE "${ENGINE_ROOT}/Engine/Core/Shaders/DepthPyramid/DepthPyramid.hlsl")
+    set(SHADER_SOURCE "${ENGINE_SHADER_ROOT}/DepthPyramid/DepthPyramid.hlsl")
     set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/DepthPyramid.CS.spv")
     add_custom_command(OUTPUT "${SHADER_OUTPUT}"
         COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
@@ -644,7 +687,7 @@ if(ENGINE_VULKAN_ENABLED)
             -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
         DEPENDS "${SHADER_SOURCE}" VERBATIM)
     list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
-    set(SHADER_SOURCE "${ENGINE_ROOT}/Engine/Core/Shaders/GpuLoad/GpuLoad.hlsl")
+    set(SHADER_SOURCE "${ENGINE_SHADER_ROOT}/GpuLoad/GpuLoad.hlsl")
     set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/GpuLoad.CS.spv")
     add_custom_command(OUTPUT "${SHADER_OUTPUT}"
         COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
@@ -655,7 +698,7 @@ if(ENGINE_VULKAN_ENABLED)
     list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
     foreach(SHADER_ENTRY CSClear CSUpdate CSSpawn)
         set(SHADER_SOURCE
-            "${ENGINE_ROOT}/Engine/Core/Shaders/ParticleGpu/ParticleGpu.hlsl")
+            "${ENGINE_SHADER_ROOT}/ParticleGpu/ParticleGpu.hlsl")
         set(SHADER_OUTPUT
             "${VULKAN_SHADER_DIR}/ParticleGpu.${SHADER_ENTRY}.CS.spv")
         add_custom_command(
@@ -679,7 +722,7 @@ if(ENGINE_VULKAN_ENABLED)
         list(GET SHADER_PARTS 0 SHADER_NAME)
         list(GET SHADER_PARTS 1 SHADER_ENTRY)
         set(SHADER_SOURCE
-            "${ENGINE_ROOT}/Engine/Core/Shaders/ParticleGpu/${SHADER_NAME}.hlsl")
+            "${ENGINE_SHADER_ROOT}/ParticleGpu/${SHADER_NAME}.hlsl")
         set(SHADER_OUTPUT
             "${VULKAN_SHADER_DIR}/${SHADER_NAME}.${SHADER_ENTRY}.CS.spv")
         add_custom_command(
@@ -696,7 +739,7 @@ if(ENGINE_VULKAN_ENABLED)
         list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
     endforeach()
     set(SHADER_SOURCE
-        "${ENGINE_ROOT}/Engine/Core/Shaders/Particle/Particle.hlsl")
+        "${ENGINE_SHADER_ROOT}/Particle/Particle.hlsl")
     set(SHADER_OUTPUT
         "${VULKAN_SHADER_DIR}/Particle.VSMainGpu.VS.spv")
     add_custom_command(
@@ -737,7 +780,7 @@ if(ENGINE_VULKAN_ENABLED)
     foreach(SHADER_NAME Object ObjectOutline)
       foreach(SHADER_ENTRY VSTerrainMain VSSurfaceMain)
         set(SHADER_SOURCE
-            "${ENGINE_ROOT}/Engine/Core/Shaders/${SHADER_NAME}/${SHADER_NAME}.hlsl")
+            "${ENGINE_SHADER_ROOT}/${SHADER_NAME}/${SHADER_NAME}.hlsl")
         set(SHADER_OUTPUT
             "${VULKAN_SHADER_DIR}/${SHADER_NAME}.${SHADER_ENTRY}.VS.spv")
         add_custom_command(
@@ -756,7 +799,7 @@ if(ENGINE_VULKAN_ENABLED)
     endforeach()
     foreach(SHADER_ENTRY PSShadowMain PSDepthEqualMain PSParallaxDepthMain)
         set(SHADER_SOURCE
-            "${ENGINE_ROOT}/Engine/Core/Shaders/Object/Object.hlsl")
+            "${ENGINE_SHADER_ROOT}/Object/Object.hlsl")
         set(SHADER_OUTPUT
             "${VULKAN_SHADER_DIR}/Object.${SHADER_ENTRY}.PS.spv")
         add_custom_command(
@@ -783,7 +826,7 @@ if(ENGINE_VULKAN_ENABLED)
             set(SHADER_SPIRV_ENTRY PSMain)
         endif()
         set(SHADER_SOURCE
-            "${ENGINE_ROOT}/Engine/Core/Shaders/ObjectOutline/ObjectOutline.hlsl")
+            "${ENGINE_SHADER_ROOT}/ObjectOutline/ObjectOutline.hlsl")
         set(SHADER_OUTPUT
             "${VULKAN_SHADER_DIR}/ObjectOutline.${SHADER_ENTRY}.${SHADER_STAGE}.spv")
         add_custom_command(
@@ -810,7 +853,7 @@ if(ENGINE_VULKAN_ENABLED)
     list(LENGTH MATERIAL_SHADER_ROOTS MATERIAL_SHADER_ROOT_COUNT)
     math(EXPR MATERIAL_SHADER_ROOT_LAST "${MATERIAL_SHADER_ROOT_COUNT} - 1")
     file(GLOB_RECURSE MATERIAL_SHADER_HEADERS CONFIGURE_DEPENDS
-        "${ENGINE_ROOT}/Engine/Core/Shaders/*.hlsli"
+        "${ENGINE_SHADER_ROOT}/*.hlsli"
         "${ENGINE_ROOT}/Engine/Core/Assets/*.hlsli")
     if(ENGINE_PROJECT_DIR)
         file(GLOB_RECURSE PROJECT_SHADER_HEADERS CONFIGURE_DEPENDS
@@ -886,9 +929,11 @@ if(ENGINE_VULKAN_ENABLED)
                     COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
                         -fvk-use-dx-layout -fspv-entrypoint-name=${SHADER_SPIRV_ENTRY}
                         -D VULKAN=1 -T ${SHADER_PROFILE} -E ${SHADER_ENTRY}
+                        -I "${ENGINE_SHADER_ROOT}"
+                        -I "${ENGINE_ROOT}/Engine/Core/Assets"
                         -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
                     DEPENDS ${MATERIAL_SHADER_DEPENDENCIES} ${MATERIAL_SHADER_HEADERS}
-                        "${ENGINE_ROOT}/Engine/Core/Shaders/Object/Object.hlsl"
+                        "${ENGINE_SHADER_ROOT}/Object/Object.hlsl"
                     VERBATIM
                     COMMENT "Compiling material ${MATERIAL_SHADER_RELATIVE} (${SHADER_ENTRY})")
                 list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
@@ -897,6 +942,9 @@ if(ENGINE_VULKAN_ENABLED)
     endforeach()
     add_custom_target(VulkanShaders DEPENDS ${VULKAN_SHADER_OUTPUTS})
     add_dependencies(Engine VulkanShaders)
+    if(TARGET ShaderMerge)
+        add_dependencies(VulkanShaders ShaderMerge)
+    endif()
     target_link_libraries(Engine PUBLIC volk::volk Vulkan::Headers)
     target_compile_definitions(Engine PUBLIC
         ENGINE_VULKAN_ENABLED
@@ -993,7 +1041,7 @@ set_target_properties(Lib PROPERTIES
 )
 target_precompile_headers(Lib REUSE_FROM Engine)
 add_dependencies(Editor Lib)
-source_group(TREE "${ENGINE_ROOT}" FILES
+engine_source_group(FILES
     ${EDITOR_SOURCES} ${EDITOR_HEADERS} ${EDITOR_RESOURCE_FILES})
 if(ENGINE_PROJECT_DIR)
     source_group(TREE "${ENGINE_PROJECT_DIR}" PREFIX "Project" FILES
@@ -1043,7 +1091,7 @@ add_executable(Game WIN32
     ${PROJECT_BROWSE_FILES}
 )
 engine_add_executable_icon(Game "${ENGINE_GAME_ICON}")
-source_group(TREE "${ENGINE_ROOT}" FILES ${GAME_SOURCES} ${GAME_HEADERS})
+engine_source_group(FILES ${GAME_SOURCES} ${GAME_HEADERS})
 if(ENGINE_PROJECT_DIR)
     source_group(TREE "${ENGINE_PROJECT_DIR}" PREFIX "Project" FILES
         ${ASSET_SOURCES} ${PROJECT_BROWSE_FILES})
@@ -1093,7 +1141,7 @@ add_executable(VideoExporter
     ${ASSET_SOURCES}
     ${PROJECT_BROWSE_FILES}
 )
-source_group(TREE "${ENGINE_ROOT}" FILES
+engine_source_group(FILES
     ${VIDEO_EXPORTER_SOURCES} ${VIDEO_EXPORTER_HEADERS})
 if(ENGINE_PROJECT_DIR)
     source_group(TREE "${ENGINE_PROJECT_DIR}" PREFIX "Project" FILES
@@ -1148,7 +1196,7 @@ add_executable(Server
     ${ASSET_SOURCES}
     ${PROJECT_BROWSE_FILES}
 )
-source_group(TREE "${ENGINE_ROOT}" FILES ${SERVER_SOURCES} ${SERVER_HEADERS})
+engine_source_group(FILES ${SERVER_SOURCES} ${SERVER_HEADERS})
 if(ENGINE_PROJECT_DIR)
     source_group(TREE "${ENGINE_PROJECT_DIR}" PREFIX "Project" FILES
         ${ASSET_SOURCES} ${PROJECT_BROWSE_FILES})
@@ -1320,23 +1368,6 @@ if(NOT ENGINE_PROJECT_DIR AND
     set_tests_properties(HumanoidRigDetection PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}")
 endif()
 
-if(NOT ENGINE_PROJECT_DIR AND
-   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/CharacterPerformanceTests.cpp")
-    enable_testing()
-    add_executable(CharacterPerformanceTests EXCLUDE_FROM_ALL
-        "${ENGINE_LOCAL_TEST_ROOT}/CharacterPerformanceTests.cpp"
-        "${ENGINE_ROOT}/Engine/Editor/Core/Importers/MmdDanceAssetBinder.cpp"
-        "${ENGINE_ROOT}/Engine/Editor/Core/Importers/MmdPoseRetargeter.cpp"
-        "${ENGINE_ROOT}/Engine/Editor/Core/Importers/PmxModelDecoder.cpp"
-        "${ENGINE_ROOT}/Engine/Editor/Core/Importers/VmdMotionDecoder.cpp"
-        "${ENGINE_ROOT}/Engine/Editor/Core/Importers/FbxModelDecoder.cpp"
-        "${ENGINE_ROOT}/Engine/Editor/Core/Importers/LegacyFbxModelDecoder.cpp")
-    target_link_libraries(CharacterPerformanceTests PRIVATE Engine assimp::assimp ufbx)
-    target_include_directories(CharacterPerformanceTests PRIVATE
-        "${ENGINE_ROOT}/Engine" "${ENGINE_ROOT}/Engine/Editor")
-    add_test(NAME CharacterPerformance COMMAND CharacterPerformanceTests)
-    set_tests_properties(CharacterPerformance PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}")
-endif()
 if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_LOCAL_TEST_ROOT}/HumanoidRigTests.cpp")
     enable_testing()
     add_executable(HumanoidRigTests EXCLUDE_FROM_ALL "${ENGINE_LOCAL_TEST_ROOT}/HumanoidRigTests.cpp")
@@ -1622,22 +1653,6 @@ if(NOT ENGINE_PROJECT_DIR AND
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND
-   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/PmxModelDecoderTests.cpp")
-    enable_testing()
-    add_executable(PmxModelDecoderTests EXCLUDE_FROM_ALL
-        "${ENGINE_LOCAL_TEST_ROOT}/PmxModelDecoderTests.cpp"
-        "${ENGINE_ROOT}/Engine/Editor/Core/Importers/PmxModelDecoder.cpp"
-        "${ENGINE_ROOT}/Engine/Editor/Core/Importers/ModelAssetWriter.cpp")
-    target_link_libraries(PmxModelDecoderTests PRIVATE Engine)
-    target_include_directories(PmxModelDecoderTests PRIVATE
-        "${ENGINE_ROOT}/Engine" "${ENGINE_ROOT}/Engine/Editor")
-    target_compile_definitions(PmxModelDecoderTests PRIVATE
-        PMX_TEST_ASSET_ROOT="${ENGINE_ROOT}/Engine/Core/Assets/mmd"
-        PMX_TEST_OUTPUT_ROOT="${ENGINE_ROOT}/.local")
-    add_test(NAME PmxModelDecoder COMMAND PmxModelDecoderTests)
-endif()
-
-if(NOT ENGINE_PROJECT_DIR AND
    EXISTS "${ENGINE_LOCAL_TEST_ROOT}/SkinDeformationTests.cpp")
     enable_testing()
     add_executable(SkinDeformationTests EXCLUDE_FROM_ALL
@@ -1657,86 +1672,6 @@ if(NOT ENGINE_PROJECT_DIR AND
     target_compile_definitions(RuntimeMigrationTests PRIVATE
         PMX_MIGRATION_PREFAB="${ENGINE_ROOT}/Engine/Core/Assets/mmd/Mococo Abyssgard/Mococo Abyssgard.prefab")
     add_test(NAME RuntimeMigration COMMAND RuntimeMigrationTests)
-endif()
-
-if(NOT ENGINE_PROJECT_DIR AND
-   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/MmdImportStepsTests.cpp")
-    enable_testing()
-    add_executable(MmdImportStepsTests EXCLUDE_FROM_ALL
-        "${ENGINE_LOCAL_TEST_ROOT}/MmdImportStepsTests.cpp"
-        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/Animation/MmdDanceReplay.cpp"
-        "${ENGINE_ROOT}/Engine/Editor/Core/Importers/FbxModelDecoder.cpp"
-        "${ENGINE_ROOT}/Engine/Editor/Core/Importers/LegacyFbxModelDecoder.cpp"
-        "${ENGINE_ROOT}/Engine/Editor/Core/Importers/VmdMotionDecoder.cpp"
-        "${ENGINE_ROOT}/Engine/Editor/Core/Importers/VmdSceneImporter.cpp"
-        "${ENGINE_ROOT}/Engine/Editor/Core/Importers/MmdPoseRetargeter.cpp"
-        "${ENGINE_ROOT}/Engine/Editor/Core/Importers/MmdDanceAssetBinder.cpp"
-        "${ENGINE_ROOT}/Engine/Editor/Core/Importers/PmxModelDecoder.cpp"
-        "${ENGINE_ROOT}/Engine/Editor/Core/Importers/ModelAssetWriter.cpp")
-    target_link_libraries(MmdImportStepsTests PRIVATE Engine assimp::assimp ufbx)
-    target_include_directories(MmdImportStepsTests PRIVATE
-        "${ENGINE_ROOT}/Engine" "${ENGINE_ROOT}/Engine/Editor")
-    target_compile_definitions(MmdImportStepsTests PRIVATE
-        MMD_TEST_ASSET_ROOT="${ENGINE_ROOT}/Engine/Core/Assets/mmd")
-    add_test(NAME MmdImportSteps COMMAND MmdImportStepsTests)
-    set_tests_properties(MmdImportSteps PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}")
-    add_test(NAME MmdPrefabRestTransforms COMMAND MmdImportStepsTests)
-    set_tests_properties(MmdPrefabRestTransforms PROPERTIES
-        WORKING_DIRECTORY "${ENGINE_ROOT}"
-        ENVIRONMENT "MMD_VALIDATE_PREFAB=1")
-    find_package(Python3 QUIET COMPONENTS Interpreter)
-    if(Python3_Interpreter_FOUND AND
-       EXISTS "${ENGINE_ROOT}/Scripts/extract_pmx_rig.py")
-        add_test(NAME MmdRigProfileReproducibility
-            COMMAND Python3::Interpreter
-                "${ENGINE_ROOT}/Scripts/extract_pmx_rig.py"
-                "${ENGINE_ROOT}/Engine/Core/Assets/mmd/Mococo/Mococo Abyssgard.pmx"
-                "${ENGINE_ROOT}/Engine/Core/Assets/mmd/Mococo/Mococo.mmdrig.json"
-                --check)
-    endif()
-endif()
-
-if(NOT ENGINE_PROJECT_DIR AND
-   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/MmdSceneHeadlessTests.cpp" AND
-   EXISTS "${ENGINE_ROOT}/Engine/Core/Assets/Scenes/Animation/mmd.scene" AND
-   EXISTS "${ENGINE_ROOT}/Engine/Core/Assets/mmd/Mococo Dance/dance1.animpack")
-    enable_testing()
-    add_executable(MmdSceneHeadlessTests EXCLUDE_FROM_ALL
-        "${ENGINE_LOCAL_TEST_ROOT}/MmdSceneHeadlessTests.cpp"
-        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/Animation/MmdDanceReplay.cpp"
-        "${ENGINE_ROOT}/Engine/Editor/Core/Importers/FbxModelDecoder.cpp"
-        "${ENGINE_ROOT}/Engine/Editor/Core/Importers/LegacyFbxModelDecoder.cpp"
-        "${ENGINE_ROOT}/Engine/Editor/Core/Importers/VmdMotionDecoder.cpp"
-        "${ENGINE_ROOT}/Engine/Editor/Core/Importers/MmdPoseRetargeter.cpp"
-        "${ENGINE_ROOT}/Engine/Editor/Core/Importers/MmdDanceAssetBinder.cpp")
-    target_link_libraries(MmdSceneHeadlessTests PRIVATE Engine assimp::assimp ufbx)
-    target_include_directories(MmdSceneHeadlessTests PRIVATE
-        "${ENGINE_ROOT}/Engine" "${ENGINE_ROOT}/Engine/Editor")
-    target_compile_definitions(MmdSceneHeadlessTests PRIVATE
-        MMD_TEST_ASSET_ROOT="${ENGINE_ROOT}/Engine/Core/Assets/mmd")
-    add_test(NAME MmdSceneHeadless COMMAND MmdSceneHeadlessTests)
-    set_tests_properties(MmdSceneHeadless PROPERTIES
-        WORKING_DIRECTORY "${ENGINE_ROOT}")
-endif()
-
-if(NOT ENGINE_PROJECT_DIR AND
-   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/MmdVisibilityTests.cpp")
-    enable_testing()
-    add_executable(MmdVisibilityTests EXCLUDE_FROM_ALL
-        "${ENGINE_LOCAL_TEST_ROOT}/MmdVisibilityTests.cpp")
-    target_link_libraries(MmdVisibilityTests PRIVATE Engine)
-    target_include_directories(MmdVisibilityTests PRIVATE "${ENGINE_ROOT}/Engine")
-    add_test(NAME MmdVisibility COMMAND MmdVisibilityTests)
-endif()
-
-if(NOT ENGINE_PROJECT_DIR AND
-   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/MmdFacialPlaybackTests.cpp")
-    enable_testing()
-    add_executable(MmdFacialPlaybackTests EXCLUDE_FROM_ALL
-        "${ENGINE_LOCAL_TEST_ROOT}/MmdFacialPlaybackTests.cpp")
-    target_link_libraries(MmdFacialPlaybackTests PRIVATE Engine)
-    target_include_directories(MmdFacialPlaybackTests PRIVATE "${ENGINE_ROOT}/Engine")
-    add_test(NAME MmdFacialPlayback COMMAND MmdFacialPlaybackTests)
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND
@@ -1819,30 +1754,6 @@ if(NOT ENGINE_PROJECT_DIR AND
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND
-   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/VmdMotionDecoderTests.cpp")
-    enable_testing()
-    add_executable(VmdMotionDecoderTests EXCLUDE_FROM_ALL
-        "${ENGINE_LOCAL_TEST_ROOT}/VmdMotionDecoderTests.cpp"
-        "${ENGINE_ROOT}/Engine/Editor/Core/Importers/VmdMotionDecoder.cpp")
-    target_include_directories(VmdMotionDecoderTests PRIVATE "${ENGINE_ROOT}/Engine")
-    add_test(NAME VmdMotionDecoderRegression COMMAND VmdMotionDecoderTests)
-    set_tests_properties(VmdMotionDecoderRegression PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}")
-endif()
-
-if(NOT ENGINE_PROJECT_DIR AND
-   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/VmdSceneImportTests.cpp")
-    enable_testing()
-    add_executable(VmdSceneImportTests EXCLUDE_FROM_ALL
-        "${ENGINE_LOCAL_TEST_ROOT}/VmdSceneImportTests.cpp"
-        "${ENGINE_ROOT}/Engine/Editor/Core/Importers/VmdMotionDecoder.cpp"
-        "${ENGINE_ROOT}/Engine/Editor/Core/Importers/VmdSceneImporter.cpp")
-    target_link_libraries(VmdSceneImportTests PRIVATE Engine)
-    target_include_directories(VmdSceneImportTests PRIVATE "${ENGINE_ROOT}/Engine")
-    add_test(NAME VmdSceneImport COMMAND VmdSceneImportTests)
-    set_tests_properties(VmdSceneImport PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}")
-endif()
-
-if(NOT ENGINE_PROJECT_DIR AND
    EXISTS "${ENGINE_LOCAL_TEST_ROOT}/SkinBindingWeightsTests.cpp")
     enable_testing()
     add_executable(SkinBindingWeightsTests EXCLUDE_FROM_ALL
@@ -1875,18 +1786,6 @@ if(NOT ENGINE_PROJECT_DIR AND
     add_test(NAME SoftTissueDemoSceneRegression COMMAND SoftTissueDemoSceneTests)
     set_tests_properties(SoftTissueDemoSceneRegression PROPERTIES
         WORKING_DIRECTORY "${ENGINE_ROOT}")
-endif()
-
-if(NOT ENGINE_PROJECT_DIR AND
-   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/MmdRenderTests.cpp")
-    enable_testing()
-    add_executable(MmdRenderTests EXCLUDE_FROM_ALL
-        "${ENGINE_LOCAL_TEST_ROOT}/MmdRenderTests.cpp"
-        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/Animation/MmdDanceReplay.cpp")
-    target_link_libraries(MmdRenderTests PRIVATE Engine)
-    target_include_directories(MmdRenderTests PRIVATE "${ENGINE_ROOT}/Engine")
-    add_test(NAME MmdRenderedPlay COMMAND MmdRenderTests)
-    set_tests_properties(MmdRenderedPlay PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}")
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND
@@ -2236,7 +2135,6 @@ if(NOT ENGINE_PROJECT_DIR AND
     enable_testing()
     add_executable(EngineLifecycleTests
         "${ENGINE_LOCAL_TEST_ROOT}/RotateLifecycleTests.cpp"
-        "${ENGINE_ROOT}/Engine/Core/Assets/Scripts/Utilities/Rotate.cpp"
     )
     target_link_libraries(EngineLifecycleTests PRIVATE Engine)
     target_include_directories(EngineLifecycleTests PRIVATE
@@ -2347,6 +2245,20 @@ if(NOT ENGINE_PROJECT_DIR AND
     target_compile_definitions(AtmosphereFogSettingsTests PRIVATE NOMINMAX)
     add_test(NAME AtmosphereFogSettings COMMAND AtmosphereFogSettingsTests)
     set_tests_properties(AtmosphereFogSettings PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 60)
+endif()
+
+if(WIN32 AND ENGINE_LOCAL_TEST_ROOT AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/CameraEffectsSettingsTests.cpp")
+    enable_testing()
+    add_executable(CameraEffectsSettingsTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/CameraEffectsSettingsTests.cpp")
+    target_link_libraries(CameraEffectsSettingsTests PRIVATE Engine pugixml)
+    target_include_directories(CameraEffectsSettingsTests PRIVATE
+        "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(CameraEffectsSettingsTests PRIVATE NOMINMAX)
+    add_test(NAME CameraEffectsSettings COMMAND CameraEffectsSettingsTests)
+    set_tests_properties(CameraEffectsSettings PROPERTIES
         WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 60)
 endif()
 

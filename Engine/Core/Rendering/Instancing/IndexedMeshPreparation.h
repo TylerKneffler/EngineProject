@@ -1,5 +1,5 @@
 #pragma once
-#include "SharedMeshBuffers.h"
+#include "Core/Rendering/Instancing/SharedMeshBuffers.h"
 #include <limits>
 #include <type_traits>
 #include <unordered_map>

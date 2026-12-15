@@ -1,4 +1,4 @@
-#include "IKBone.h"
+#include "Core/Components/Animation/IKBone.h"
 
 #include "Core/Components/Animation/AnimationBone.h"
 #include "Core/Components/Animation/Skeleton.h"

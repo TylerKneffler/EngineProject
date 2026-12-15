@@ -1,5 +1,5 @@
-#include "ViewportModeTemplate.h"
-#include "Engine/Editor/UI/IEditorUi.h"
+#include "Editor/Core/View/Templates/EditModes/ViewportModeTemplate.h"
+#include "Editor/UI/IEditorUi.h"
 #include <algorithm>
 
 namespace Engine::Editor

@@ -1,7 +1,7 @@
 #pragma once
 
-#include "AnimationClipAsset.h"
-#include "RigAsset.h"
+#include "Core/Model/Animation/AnimationClipAsset.h"
+#include "Core/Model/Animation/RigAsset.h"
 #include "Core/Components/Animation/Model.h"
 #include "Core/Scene/Object.h"
 #include <algorithm>

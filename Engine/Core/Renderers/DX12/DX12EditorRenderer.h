@@ -1,7 +1,7 @@
 #pragma once
 #include "pch.h"
-#include "../IEditorRenderer.h"
-#include "DX12GraphicsProvider.h"
+#include "Core/Renderers/IEditorRenderer.h"
+#include "Core/Renderers/DX12/DX12GraphicsProvider.h"
 #include <vector>
 #include <memory>
 

@@ -1,6 +1,6 @@
-#include "TerminalView.h"
-#include "Engine/Editor/UI/IEditorUi.h"
-#include "../Focus/WindowFocusHandler.h"
+#include "Editor/Core/View/Views/TerminalView.h"
+#include "Editor/UI/IEditorUi.h"
+#include "Editor/Core/View/Focus/WindowFocusHandler.h"
 #include <algorithm>
 
 namespace Engine::Editor

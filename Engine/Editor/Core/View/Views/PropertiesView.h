@@ -1,8 +1,8 @@
 #pragma once
 #include "pch.h"
 #include "Core/Scene/Object.h"
-#include "View/IEditorPanel.h"
-#include "Engine/Editor/Core/View/Templates/Assets/AssetInspectorTemplate.h"
+#include "Editor/Core/View/IEditorPanel.h"
+#include "Editor/Core/View/Templates/Assets/AssetInspectorTemplate.h"
 #include <chrono>
 #include <functional>
 

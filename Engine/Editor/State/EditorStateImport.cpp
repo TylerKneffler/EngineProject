@@ -1,16 +1,16 @@
 #include "pch.h"
-#include "Engine/Editor/State/EditorViewState.h"
-#include "Engine/Editor/State/EditorState.h"
-#include "Engine/Editor/Diagnostics/FrameActivity.h"
+#include "Editor/State/EditorViewState.h"
+#include "Editor/State/EditorState.h"
+#include "Editor/Diagnostics/FrameActivity.h"
 #include "Core/Rendering/RenderJobs.h"
-#include "Core/View/ViewFactory.h"
-#include "Core/View/IEditorPanel.h"
-#include "Core/View/View.h"
-#include "Core/View/Views/ConsoleView.h"
-#include "Core/View/Views/PropertiesView.h"
-#include "Core/View/Views/HierarchyView.h"
-#include "Core/View/Views/SceneView.h"
-#include "Core/View/Views/AssetsExplorerView.h"
+#include "Editor/Core/View/ViewFactory.h"
+#include "Editor/Core/View/IEditorPanel.h"
+#include "Editor/Core/View/View.h"
+#include "Editor/Core/View/Views/ConsoleView.h"
+#include "Editor/Core/View/Views/PropertiesView.h"
+#include "Editor/Core/View/Views/HierarchyView.h"
+#include "Editor/Core/View/Views/SceneView.h"
+#include "Editor/Core/View/Views/AssetsExplorerView.h"
 #include "Core/Window.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Physics/Physics.h"
@@ -29,14 +29,13 @@
 #include "Core/Components/Sprite/Sprite.h"
 #include "Core/Components/Sprite/SpriteAnimationManager.h"
 #include "Core/AssetRecord.h"
-#include "Core/Importers/ModelImporter.h"
-#include "Core/Importers/VmdSceneImporter.h"
-#include "Core/Importers/MmdDanceAssetBinder.h"
-#include "Core/Importers/PortableAssetCopy.h"
+#include "Editor/Core/Importers/ModelImporter.h"
+#include "Editor/Core/Importers/AnimationPrefabBinder.h"
+#include "Editor/Core/Importers/PortableAssetCopy.h"
 #include "Core/Threading/JobScheduler.h"
 #include <commdlg.h>
 
-#include "EditorStateSupport.h"
+#include "Editor/State/EditorStateSupport.h"
 
 namespace Engine::Editor
 {
@@ -51,28 +50,27 @@ void EditorState::ImportAsset()
     dialog.hwndOwner = m_window ? m_window->GetHWND() : nullptr;
     dialog.lpstrFile = source;
     dialog.nMaxFile = MAX_PATH;
-    dialog.lpstrFilter =
-        L"Supported Assets (*.obj;*.gltf;*.glb;*.fbx;*.pmx;*.vmd;*.prefab;*.animpack;*.spriteanim;*.spritesheet;*.png;*.jpg;*.jpeg;*.bmp;*.dds;*.tga;*.hdr;*.exr;*.ktx2;*.wav;*.ogg;*.mp3;*.ttf;*.otf)\0"
-        L"*.obj;*.gltf;*.glb;*.fbx;*.pmx;*.vmd;*.prefab;*.animpack;*.spriteanim;*.spritesheet;*.png;*.jpg;*.jpeg;*.bmp;*.dds;*.tga;*.hdr;*.exr;*.ktx2;*.wav;*.ogg;*.mp3;*.ttf;*.otf\0"
-        L"3D Models (*.obj;*.gltf;*.glb;*.fbx;*.pmx)\0*.obj;*.gltf;*.glb;*.fbx;*.pmx\0"
-        L"Images (*.png;*.jpg;*.jpeg;*.bmp;*.dds;*.tga;*.hdr;*.exr;*.ktx2)\0*.png;*.jpg;*.jpeg;*.bmp;*.dds;*.tga;*.hdr;*.exr;*.ktx2\0"
-        L"Audio (*.wav;*.ogg;*.mp3)\0*.wav;*.ogg;*.mp3\0"
-        L"Fonts (*.ttf;*.otf)\0*.ttf;*.otf\0"
-        L"All Files (*.*)\0*.*\0";
+    // Registered formats (ImportExtensions) join the built-in ones.
+    const std::wstring extraModels = ImportExtensions::DialogPatterns(true);
+    const std::wstring extraAll = ImportExtensions::DialogPatterns(false);
+    const std::wstring models = L"*.obj;*.gltf;*.glb;*.fbx" + (extraModels.empty() ? L"" : L";" + extraModels);
+    const std::wstring supported = models + (extraAll.empty() ? L"" : L";" + extraAll) +
+        L";*.prefab;*.animpack;*.spriteanim;*.spritesheet;*.png;*.jpg;*.jpeg;*.bmp;*.dds;*.tga;*.hdr;*.exr;*.ktx2;*.wav;*.ogg;*.mp3;*.ttf;*.otf";
+    std::wstring filter;
+    const auto addFilter = [&](const std::wstring& label, const std::wstring& patterns)
+    { filter += label + L" (" + patterns + L")"; filter.push_back(L'\0'); filter += patterns; filter.push_back(L'\0'); };
+    addFilter(L"Supported Assets", supported);
+    addFilter(L"3D Models", models);
+    addFilter(L"Images", L"*.png;*.jpg;*.jpeg;*.bmp;*.dds;*.tga;*.hdr;*.exr;*.ktx2");
+    addFilter(L"Audio", L"*.wav;*.ogg;*.mp3");
+    addFilter(L"Fonts", L"*.ttf;*.otf");
+    filter += L"All Files (*.*)"; filter.push_back(L'\0'); filter += L"*.*"; filter.push_back(L'\0');
+    dialog.lpstrFilter = filter.c_str();
     dialog.nFilterIndex = 1;
     dialog.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
     if (GetOpenFileNameW(&dialog))
     {
-        const std::string path = std::filesystem::path(source).string();
-        std::string extension = std::filesystem::path(path).extension().string();
-        std::transform(extension.begin(), extension.end(), extension.begin(),
-            [](unsigned char value) { return static_cast<char>(std::tolower(value)); });
-        if (extension == ".vmd" || extension == ".fbx" || extension == ".pmx" ||
-            extension == ".gltf" || extension == ".glb" ||
-            extension == ".obj" || extension == ".spriteanim" ||
-            extension == ".prefab")
-            StartObjectImport(path, false);
-        else StartObjectImport(path, false);
+        StartObjectImport(std::filesystem::path(source).string(), false);
     }
 }
 
@@ -101,14 +99,9 @@ void EditorState::StartObjectImport(const std::string& path, bool intoScene,
     m_pendingImportScene = GetActiveDocumentScene();
     m_pendingImportIntoScene = intoScene;
     m_pendingImportAsPrefab = false;
-    m_pendingPmxUnitScaleToMeters = 1.f;
-    m_pendingPmxImportMorphs = true;
-    m_pendingPmxImportRigConstraints = true;
-    m_pendingPmxImportFollowBoneColliders = true;
-    m_pendingPmxImportDynamicPhysics = false;
-    m_pendingPmxPhysicsQuality = 1;
-    m_pendingPmxWeightFittedColliders = false;
-    m_pendingPmxColliderMode = 1;
+    if (const auto* format = GetPendingImportFormat(); format && format->defaultSettings)
+        m_pendingImportSettings = format->defaultSettings();
+    else m_pendingImportSettings.clear();
     ClearImportReference();
     if (m_pendingImportScene)
     {
@@ -125,18 +118,14 @@ void EditorState::StartObjectImport(const std::string& path, bool intoScene,
 
 bool EditorState::PendingImportSupportsReference() const
 {
-    std::string extension = std::filesystem::path(m_pendingImportAssetPath).extension().string();
-    std::transform(extension.begin(), extension.end(), extension.begin(),
-        [](unsigned char value) { return static_cast<char>(std::tolower(value)); });
-    return extension == ".vmd";
+    const auto* format = GetPendingImportFormat();
+    return format && format->motion;
 }
 
-bool EditorState::IsPendingPmxImport() const
+const ImportFormat* EditorState::GetPendingImportFormat() const
 {
-    std::string extension = std::filesystem::path(m_pendingImportAssetPath).extension().string();
-    std::transform(extension.begin(), extension.end(), extension.begin(),
-        [](unsigned char value) { return static_cast<char>(std::tolower(value)); });
-    return extension == ".pmx";
+    if (m_pendingImportAssetPath.empty()) return nullptr;
+    return ImportExtensions::FindFormat(std::filesystem::path(m_pendingImportAssetPath).extension().string());
 }
 
 void EditorState::BeginImportReferencePick()
@@ -195,14 +184,7 @@ void EditorState::CancelPendingImportAsset()
     m_pendingImportScene = nullptr;
     m_pendingImportIntoScene = false;
     m_pendingImportAsPrefab = false;
-    m_pendingPmxUnitScaleToMeters = 1.f;
-    m_pendingPmxImportMorphs = true;
-    m_pendingPmxImportRigConstraints = true;
-    m_pendingPmxImportFollowBoneColliders = true;
-    m_pendingPmxImportDynamicPhysics = false;
-    m_pendingPmxPhysicsQuality = 1;
-    m_pendingPmxWeightFittedColliders = false;
-    m_pendingPmxColliderMode = 1;
+    m_pendingImportSettings.clear();
     m_focusImportHierarchy = false;
     ClearImportReference();
 }
@@ -219,10 +201,9 @@ void EditorState::ConfirmPendingImportAsset()
     FrameActivity::Mark(FrameActivity::Import);
     if (m_pendingImportAssetPath.empty()) return;
     if (m_importJob.valid()) return;
-    if (IsPendingPmxImport() && (!std::isfinite(m_pendingPmxUnitScaleToMeters) ||
-        m_pendingPmxUnitScaleToMeters <= 0.f ||
-        m_pendingPmxUnitScaleToMeters > 1000.f))
-    { m_pendingImportError = "PMX unit scale must be greater than zero and at most 1000."; return; }
+    if (const auto* format = GetPendingImportFormat(); format && format->validateSettings)
+        if (std::string invalid = format->validateSettings(m_pendingImportSettings); !invalid.empty())
+        { m_pendingImportError = std::move(invalid); return; }
     namespace fs = std::filesystem;
     std::error_code pathError;
     const fs::path assetRoot = fs::weakly_canonical(
@@ -259,32 +240,24 @@ void EditorState::ConfirmPendingImportAsset()
     std::string extension = fs::path(source).extension().string();
     std::transform(extension.begin(), extension.end(), extension.begin(),
         [](unsigned char value) { return static_cast<char>(std::tolower(value)); });
+    const auto* format = GetPendingImportFormat();
     std::string bindPrefab;
-    if (extension == ".vmd" && reference)
+    if (format && format->motion && format->bindToPrefab && reference)
         if (auto* root = reference->GetPrefabInstanceRoot(); root && root->Prefab)
             bindPrefab = root->Prefab->GetPath();
-    const PmxImportOptions options{
-        m_pendingPmxImportMorphs, m_pendingPmxImportRigConstraints,
-        m_pendingPmxImportFollowBoneColliders, m_pendingPmxImportDynamicPhysics,
-        m_pendingPmxWeightFittedColliders,
-        m_pendingPmxPhysicsQuality <= 0 ? PmxPhysicsQuality::High :
-            m_pendingPmxPhysicsQuality == 1 ? PmxPhysicsQuality::Medium :
-            PmxPhysicsQuality::Low,
-        m_pendingPmxColliderMode <= 0 ? PmxColliderMode::Hull :
-            m_pendingPmxColliderMode == 1 ? PmxColliderMode::Primitive :
-            PmxColliderMode::None };
+    const auto bindToPrefab = format ? format->bindToPrefab : decltype(format->bindToPrefab){};
+    const Engine::Model::AssetImportSettings settings = m_pendingImportSettings;
     m_importSceneGeneration = m_sceneDocumentGeneration;
     m_importDestinationRoot = destination;
     m_importReferencePath = m_pendingImportReferencePath;
     m_importReferenceObject = reference;
     m_importJobControl = std::make_shared<AssetJobControl>();
     const auto control = m_importJobControl;
-    const float unitScale = m_pendingPmxUnitScaleToMeters;
     const fs::path projectAssetsRoot = m_projectSettings.assetsDirectory.empty()
         ? fs::path("Assets") : fs::path(m_projectSettings.assetsDirectory);
     m_importJob = Engine::Threading::JobScheduler::Get().Submit(
-        [source, destination, projectAssetsRoot, extension, asPrefab, bindPrefab, options,
-            unitScale, control]() -> ImportJobResult
+        [source, destination, projectAssetsRoot, extension, asPrefab, bindPrefab, bindToPrefab,
+            settings, control]() -> ImportJobResult
         {
             AssetJobScope scope(control.get());
             ImportJobResult result;
@@ -296,11 +269,8 @@ void EditorState::ConfirmPendingImportAsset()
                 const fs::path input(source);
                 if (ModelImporter::SupportsExtension(extension))
                 {
-                    auto imported = extension == ".vmd" && asPrefab
-                        ? VmdSceneImporter::Import(source,
-                            destination.string(), true)
-                        : ModelImporter::Import(source, destination.string(),
-                            unitScale, options);
+                    auto imported = ModelImporter::Import(source, destination.string(),
+                        settings, asPrefab);
                     if (!imported.success)
                         throw std::runtime_error(imported.message);
                     result.primary = asPrefab && !imported.prefabPath.empty()
@@ -314,7 +284,7 @@ void EditorState::ConfirmPendingImportAsset()
                         AssetJobCheckpoint();
                         control->committing.store(true, std::memory_order_release);
                         result.boundPrefab = bindPrefab;
-                        result.boundCharacter = MmdDanceAssetBinder::BindFromPrefab(
+                        result.boundCharacter = bindToPrefab(
                             bindPrefab, source, result.bindingError,
                             (fs::path(imported.outputDirectory) /
                                 (input.stem().string() + ".animpack")).string());
@@ -489,7 +459,7 @@ bool EditorState::PollImportJob()
         m_primaryConsole->AddLog(ConsoleView::Level::Info,
             "Asset imported: " + result.primary);
         if (!result.message.empty() &&
-            (std::filesystem::path(m_pendingImportAssetPath).extension() == ".pmx" ||
+            (GetPendingImportFormat() != nullptr ||
                 result.message.find("missing source texture files:") != std::string::npos))
             m_primaryConsole->AddLog(ConsoleView::Level::Warning, result.message);
     }
@@ -529,7 +499,8 @@ void EditorState::PublishImportJob(const std::string& primaryPath,
     std::transform(extension.begin(), extension.end(), extension.begin(),
         [](unsigned char value) { return static_cast<char>(std::tolower(value)); });
     if (!intoScene || !scene) return;
-    if (extension != ".vmd")
+    const auto* importedFormat = ImportExtensions::FindFormat(extension);
+    if (!importedFormat || !importedFormat->motion)
     {
         Engine::Core::Object* object = InstantiateAsset(primary, true, false);
         if (object && reference)
@@ -571,10 +542,7 @@ Engine::Core::Object* EditorState::InstantiateAsset(const std::string& path,
     Engine::Core::Object* object = nullptr;
     try
     {
-        if (showImportDialog && (extension == ".vmd" ||
-            extension == ".fbx" || extension == ".pmx" || extension == ".gltf" ||
-            extension == ".glb" || extension == ".obj" ||
-            extension == ".spriteanim"))
+        if (showImportDialog && ImportExtensions::IsImportDialogSource(extension))
         {
             if (recordChange) StartObjectImport(path, true);
             return nullptr;

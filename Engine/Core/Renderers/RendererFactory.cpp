@@ -1,12 +1,12 @@
 #include "pch.h"
-#include "RendererFactory.h"
-#include "DX12/DX12EditorRenderer.h"
-#include "DX12/DX12GameRenderer.h"
-#include "DX11/DX11EditorRenderer.h"
-#include "DX11/DX11GameRenderer.h"
+#include "Core/Renderers/RendererFactory.h"
+#include "Core/Renderers/DX12/DX12EditorRenderer.h"
+#include "Core/Renderers/DX12/DX12GameRenderer.h"
+#include "Core/Renderers/DX11/DX11EditorRenderer.h"
+#include "Core/Renderers/DX11/DX11GameRenderer.h"
 #if defined(ENGINE_VULKAN_ENABLED)
-#include "Vulkan/VulkanEditorRenderer.h"
-#include "Vulkan/VulkanGameRenderer.h"
+#include "Core/Renderers/Vulkan/VulkanEditorRenderer.h"
+#include "Core/Renderers/Vulkan/VulkanGameRenderer.h"
 #include <volk.h>
 #endif
 #include "Core/ProjectLoader.h"

@@ -7,11 +7,11 @@
 #include <cstdlib>
 #include <mutex>
 #include <vector>
-#include "DepthConvention.h"
-#include "IPipelineState.h"
-#include "IGraphicsBuffer.h"
-#include "IGraphicsTexture.h"
-#include "NativeSubmissionTimings.h"
+#include "Core/Graphics/DepthConvention.h"
+#include "Core/Graphics/IPipelineState.h"
+#include "Core/Graphics/IGraphicsBuffer.h"
+#include "Core/Graphics/IGraphicsTexture.h"
+#include "Core/Graphics/NativeSubmissionTimings.h"
 
 namespace Engine::Graphics
 {
@@ -45,6 +45,13 @@ enum class GpuTimingStage : uint32_t
 inline constexpr uint32_t SceneDepthRowPitch(uint32_t width)
 {
     return (width + 63u) & ~63u;
+}
+
+// Row pitch, in pixels, of IGraphicsContext::CopySceneColor's output (8 bytes,
+// four f16 channels, per pixel): rows on 256-byte boundaries as above.
+inline constexpr uint32_t SceneColorRowPitch(uint32_t width)
+{
+    return (width + 31u) & ~31u;
 }
 
 // Pipeline-statistics queries per draw (FrameTimingTelemetry::gpuWorkload).
@@ -242,6 +249,13 @@ public:
     // SupportsSceneDepthCopy() (or the factory's) says so.
     virtual bool SupportsSceneDepthCopy() const { return false; }
     virtual void CopySceneDepth(IGraphicsBuffer*, uint32_t /*width*/, uint32_t /*height*/) {}
+    // Copies the top-left width x height of the single-sample HDR scene colour
+    // target (RGBA16F, as drawn so far this frame) into a storage buffer as two
+    // uints per pixel (f16 r | g << 16, b | a << 16), rows
+    // SceneColorRowPitch(width) pixels apart, ready for compute reads (screen-
+    // space reflections). Same rules as CopySceneDepth; unsupported with MSAA.
+    virtual bool SupportsSceneColorCopy() const { return false; }
+    virtual void CopySceneColor(IGraphicsBuffer*, uint32_t /*width*/, uint32_t /*height*/) {}
     // Prepass visibility culling (SceneRenderer): a pass drawing into one
     // uint per pixel (a target the backend owns, cleared to 0) against the
     // scene depth. End copies it into a storage buffer, rows
@@ -462,6 +476,9 @@ public:
     // Contexts this factory creates can copy the scene depth (see
     // IGraphicsContext::CopySceneDepth).
     virtual bool SupportsSceneDepthCopy() const { return false; }
+    // Contexts this factory creates can copy the scene colour (see
+    // IGraphicsContext::CopySceneColor).
+    virtual bool SupportsSceneColorCopy() const { return false; }
     // IGraphicsContext::BeginSceneIdPass works on this device's scene
     // contexts (recorded packets ask before recording one).
     virtual bool SupportsSceneIdPass() const { return false; }

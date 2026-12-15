@@ -1,4 +1,4 @@
-#include "ParticleNeighborGrid.h"
+#include "Core/Components/Particles/ParticleNeighborGrid.h"
 #include <algorithm>
 #include <cmath>
 #include <functional>

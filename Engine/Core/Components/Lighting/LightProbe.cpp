@@ -1,4 +1,4 @@
-#include "LightProbe.h"
+#include "Core/Components/Lighting/LightProbe.h"
 #include "Core/Inspection/IInspectorUi.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"

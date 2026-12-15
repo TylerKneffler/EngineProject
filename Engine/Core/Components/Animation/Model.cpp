@@ -1,4 +1,4 @@
-#include "Model.h"
+#include "Core/Components/Animation/Model.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Inspection/IInspectorUi.h"

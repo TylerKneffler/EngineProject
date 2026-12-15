@@ -1,4 +1,4 @@
-#include "AnimationBone.h"
+#include "Core/Components/Animation/AnimationBone.h"
 
 #include "Core/Scene/Object.h"
 #include <cmath>

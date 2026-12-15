@@ -1,6 +1,6 @@
-#include "FbxModelDecoder.h"
-#include "AssetJobControl.h"
-#include "LegacyFbxModelDecoder.h"
+#include "Editor/Core/Importers/FbxModelDecoder.h"
+#include "Editor/Core/Importers/AssetJobControl.h"
+#include "Editor/Core/Importers/LegacyFbxModelDecoder.h"
 #include "Core/Serialization/Json.h"
 
 #include <assimp/Importer.hpp>

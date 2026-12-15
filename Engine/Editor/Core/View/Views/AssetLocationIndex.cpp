@@ -1,4 +1,4 @@
-#include "AssetLocationIndex.h"
+#include "Editor/Core/View/Views/AssetLocationIndex.h"
 #include "Core/Serialization/Json.h"
 #include "Core/AssetRecord.h"
 #include "Core/Threading/JobScheduler.h"

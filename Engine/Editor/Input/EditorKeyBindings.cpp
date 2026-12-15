@@ -1,4 +1,4 @@
-#include "Engine/Editor/Input/EditorKeyBindings.h"
+#include "Editor/Input/EditorKeyBindings.h"
 
 #include "Core/Serialization/Json.h"
 #include "imgui.h"

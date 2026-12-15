@@ -42,6 +42,10 @@ public:
     void Compose(ID3D12GraphicsCommandList* commandList,
         D3D12_CPU_DESCRIPTOR_HANDLE output);
     ID3D12Resource* GetSceneColor() const { return m_sceneColor.Get(); }
+    // The target the scene draws into, for IGraphicsContext::CopySceneColor;
+    // null with MSAA (a multisampled target cannot be copied to a buffer).
+    ID3D12Resource* GetSceneCopySource() const
+    { return m_samples > 1u ? nullptr : SceneTarget(); }
     // Scene depth (typeless D32_FLOAT_S8X24, resting in DEPTH_WRITE) for
     // temporal anti-aliasing; null leaves TAA off. Set before Compose.
     void SetSceneDepth(ID3D12Resource* depth);
@@ -60,9 +64,27 @@ private:
     // so bloom, exposure and compose read it unchanged.
     void RenderTemporal(ID3D12GraphicsCommandList* commandList,
         const Engine::Graphics::PostProcessSettings& settings);
+    // The shared shape of TAA, depth of field and motion blur: a full-screen
+    // pass reading table `table` into history target `target`, copied over
+    // the scene colour. The scene depth must already be in the pixel-shader
+    // resource state (Compose moves it once for all of them).
+    void RenderSceneToHistory(ID3D12GraphicsCommandList* commandList, ID3D12PipelineState* pipeline,
+        uint32_t table, uint32_t target, const Engine::Graphics::PostProcessConstants& constants);
+    // Auto focus easing (DofFocusPS) into the next 1x1 focus target; returns
+    // the depth of field table that reads it.
+    uint32_t RenderDofFocus(ID3D12GraphicsCommandList* commandList,
+        const Engine::Graphics::PostProcessSettings& settings);
+    // Camera motion blur (MotionBlurPS), the same shape as depth of field.
+    void RenderMotionBlur(ID3D12GraphicsCommandList* commandList,
+        const Engine::Graphics::PostProcessSettings& settings);
     // Creates the history targets on first use; (re)writes the temporal
     // tables' history and depth views.
     void PrepareTemporalResources();
+    // Depth of field (DepthOfFieldPS) from the scene colour and depth into
+    // the history target TAA no longer needs this frame, copied back over
+    // the scene colour. Needs single-sample depth.
+    void RenderDepthOfField(ID3D12GraphicsCommandList* commandList,
+        const Engine::Graphics::PostProcessSettings& settings);
     // Stretches the render-size scene into m_sceneColor (UpscalePS).
     void RenderUpscale(ID3D12GraphicsCommandList* commandList);
     // The single-sample target the scene renders into (or MSAA resolves
@@ -106,6 +128,14 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> m_exposureHistogramPipeline;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> m_exposureAdaptPipeline;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> m_temporalPipeline;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> m_depthOfFieldPipeline;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> m_motionBlurPipeline;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> m_dofFocusPipeline;
+    // Auto focus: two 1x1 targets alternating frames (r = eased focus
+    // distance), resting in the pixel-shader resource state.
+    Microsoft::WRL::ComPtr<ID3D12Resource> m_focus[2];
+    uint32_t m_focusIndex = 0;
+    bool m_focusValid = false;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> m_upscalePipeline;
     // TAA history, two targets alternating frames (pixel-shader resource
     // state between passes); created on first use.

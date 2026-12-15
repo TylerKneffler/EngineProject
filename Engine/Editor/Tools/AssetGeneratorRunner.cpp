@@ -1,5 +1,5 @@
 #include "pch.h"
-#include "Engine/Editor/Tools/AssetGeneratorRunner.h"
+#include "Editor/Tools/AssetGeneratorRunner.h"
 
 #include <algorithm>
 #include <fstream>

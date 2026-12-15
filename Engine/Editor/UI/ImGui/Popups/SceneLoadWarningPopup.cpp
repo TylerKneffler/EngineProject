@@ -1,7 +1,7 @@
 #include "pch.h"
-#include "SceneLoadWarningPopup.h"
+#include "Editor/UI/ImGui/Popups/SceneLoadWarningPopup.h"
 
-#include "Engine/Editor/State/EditorState.h"
+#include "Editor/State/EditorState.h"
 #include "imgui.h"
 
 namespace Engine::Editor

@@ -1,7 +1,7 @@
 #pragma once
 
-#include "AnimationClip.h"
-#include "HumanoidRig.h"
+#include "Core/Model/Animation/AnimationClip.h"
+#include "Core/Model/Animation/HumanoidRig.h"
 #include <glm/glm.hpp>
 #include <optional>
 #include <string>

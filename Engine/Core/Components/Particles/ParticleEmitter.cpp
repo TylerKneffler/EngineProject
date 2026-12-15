@@ -1,4 +1,4 @@
-#include "ParticleEmitter.h"
+#include "Core/Components/Particles/ParticleEmitter.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Components/Materials/Texture.h"

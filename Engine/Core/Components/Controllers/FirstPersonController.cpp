@@ -1,5 +1,5 @@
 #define GLM_ENABLE_EXPERIMENTAL
-#include "Scripts/Controllers/FirstPersonController.h"
+#include "Core/Components/Controllers/FirstPersonController.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Physics/PrimitiveObjectCollider.h"
 #include "Core/Components/Physics/RigidBody.h"
@@ -130,19 +130,6 @@ void FirstPersonController::ApplyMode(bool flying)
     m_flightVelocity = glm::vec3(0.f);
     m_modeApplied = true;
     m_appliedFlying = flying;
-}
-
-namespace
-{
-struct FirstPersonControllerRegistration
-{
-    FirstPersonControllerRegistration()
-    {
-        Engine::Serialization::RegisterComponentType<FirstPersonController>("FirstPersonController");
-    }
-};
-
-FirstPersonControllerRegistration g_registration;
 }
 
 void FirstPersonController::Start()

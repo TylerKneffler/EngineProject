@@ -1,8 +1,8 @@
 #pragma once
 
 #include "Core/Component.h"
-#include "ParticleSolver.h"
-#include "FluidParticleSolver.h"
+#include "Core/Components/Particles/ParticleSolver.h"
+#include "Core/Components/Particles/FluidParticleSolver.h"
 #include "Core/Graphics/IGraphicsBuffer.h"
 #include "Core/Graphics/IPipelineState.h"
 #include <glm/glm.hpp>
