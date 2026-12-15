@@ -75,7 +75,7 @@ yourself as part of the task, not later:
 
 - LandscapeCity (terrain, landscape, grass/foliage, city, apocalypse), NonEuclidean (portals, spatial
   warps) and MMD (PMX/VMD import, dances) are separate repositories named `EngineProject-<Name>`
-  (checked out at `C:/repos/EngineProject-<Name>`). Each holds this engine as the
+  (checked out beside this repository). Each holds this engine as the
   `EngineProject` submodule, its own `Assets/`, and an `Engine/` overlay that replaces or adds engine
   files at the same path (README, "Projects in their own repositories").
 - Engine changes that a project needs go here first. A generic fix or feature found in a project's overlay
@@ -83,6 +83,8 @@ yourself as part of the task, not later:
   project's overlay.
 - Keep includes rooted at `Engine/` (`"Core/Scene/Scene.h"`): an overlay only replaces a header that is
   included by that path. `python tools/normalize_engine_includes.py --check Engine` must report 0.
+- A project's submodule shows only the files listed in `cmake/submodule-files.txt` (sparse checkout, applied
+  when the project is configured). When a project build or tool needs another engine file, add it there.
 - Building a project against an engine checkout: configure the project with
   `-DENGINE_SOURCE_DIR=<this checkout>`.
 

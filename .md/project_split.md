@@ -140,6 +140,10 @@ their branches; city4's `.local/city` and `.local/cache` files missing from main
 Overlay size, for the extension-point candidates: NonEuclidean replaces 78 engine files, because portal
 hooks run through physics, scene, renderer and shaders. That is the largest maintenance cost of the split.
 
+Submodule contents (2026-12-14): configuring a project hides every engine file it does not use from its
+submodule (`cmake/TrimSubmodule.cmake`, list in `cmake/submodule-files.txt`). The capture tool moved from
+`.local/tests` to `tools/GameBackendCapture/`. The project checkouts now sit beside this repository.
+
 ## Open points
 
 - LFS: LandscapeCity's 8.6 GB of LFS objects are pushed again into a new repository; GitHub counts LFS
