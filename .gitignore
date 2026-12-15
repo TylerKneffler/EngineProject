@@ -36,7 +36,6 @@ build/
 !.local/tests/D3DShaderCacheTests.cpp
 !.local/tests/CpuSampler.h
 !.local/tests/CameraEffectsSettingsTests.cpp
-/Engine/Core/Assets/TerrainData/TerrainPerformance/BakedCells/
 
 !.local\tests\OakBackendCapture.cpp
 !.local/tests/RenderSpatialIndexTests.cpp
@@ -53,7 +52,3 @@ __pycache__/
 !.local/tests/BuildingAssemblyTests.cpp
 !.local/tests/TerrainVolumeTests.cpp
 
-# tools/city_kit_test.py output (regenerated; the city scene and its archive are untouched)
-Engine/Core/Assets/Scenes/City/manhattan_kits.scene
-Engine/Core/Assets/City/Manhattan/Terrain/world_kits.objects
-Engine/Core/Assets/Buildings/CityKitTest/

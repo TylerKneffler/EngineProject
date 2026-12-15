@@ -16,6 +16,13 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 if(MSVC)
     set(CMAKE_MSVC_DEBUG_INFORMATION_FORMAT
         "$<$<OR:$<CONFIG:Debug>,$<CONFIG:RelWithDebInfo>>:Embedded>")
+    # CMP0141 is read at the top-level project() call; a project that includes
+    # the engine without setting it gets /Zi and a shared compiler PDB again.
+    if(CMAKE_CXX_FLAGS_RELWITHDEBINFO MATCHES "/Zi")
+        message(WARNING "Engine: /Zi debug info (shared compiler PDB, corrupted by "
+            "incremental builds). Put cmake_policy(SET CMP0141 NEW) before project() "
+            "in the top-level CMakeLists.txt (see ProjectTemplate/CMakeLists.txt.in).")
+    endif()
 endif()
 # This CMake project can be built directly for engine development or consumed
 # by a generated game project via add_subdirectory(). Generated projects set

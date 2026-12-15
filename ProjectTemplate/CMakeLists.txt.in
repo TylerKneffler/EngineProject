@@ -1,4 +1,10 @@
 cmake_minimum_required(VERSION 3.21)
+# Debug info embedded in each object (/Z7), as the engine builds it: a shared
+# compiler PDB per target gets corrupted by incremental and parallel builds.
+# CMake reads this policy at the first project() call, so it is set here.
+if(POLICY CMP0141)
+    cmake_policy(SET CMP0141 NEW)
+endif()
 project({{PROJECT_NAME}} C CXX)
 
 set(ENGINE_PROJECT_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
