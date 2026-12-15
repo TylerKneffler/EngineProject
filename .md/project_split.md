@@ -88,10 +88,13 @@ shape. Candidates are listed per project below as they come up.
 
 ## Progress (2026-12-14)
 
-Work is uncommitted: engine in the `project-split` worktree (`C:/repos/EngineProject-split`, reset to
-`origin/base` 24eddf757), projects in `C:/repos/MMD`, `C:/repos/NonEuclidean`, `C:/repos/LandscapeCity`
-(no git yet). Each project has its own `build/` tree (a temporary exception to the one-build-tree rule,
-until the split is committed and the extra trees can go).
+Engine: `project-split` (d6d0408c8) merged into `main` as its whole tree (a4e3f8658); the old branches are
+tagged `archive/main-all-features`, `archive/terrain`, `archive/non-euclidean`, `archive/mmd`, `archive/base`.
+Projects (user, 2026-12-14: repositories named `EngineProject-<Name>`): `C:/repos/EngineProject-MMD`,
+`C:/repos/EngineProject-NonEuclidean`, `C:/repos/EngineProject-LandscapeCity`, each a git repository with
+the engine as the `EngineProject` submodule and its own `build/` tree. The old worktrees
+(`EngineProject-step3-9` ... `-step7`, `-city4`, `-city10c`; merged, untouched since 11-30) were removed with
+their branches; city4's `.local/city` and `.local/cache` files missing from main's `.local` were copied first.
 
 - Engine:
   - Includes normalized (`tools/normalize_engine_includes.py`, `--check` reports 0).
