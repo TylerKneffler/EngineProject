@@ -1671,4 +1671,5 @@ open items below were folded into it). Kept here as written.
 - [x] FirstPersonController: walk/run/jump speeds, a walk/flight toggle key, no-collision flight; the mode
   (gravity, collision) applies before the input gates; landing raycasts for the floor under the eye. Physics
   holds still while scripts hold the world loading (`Game.cpp`).
-
+- [x] Glass moved from LandscapeCity's overlay into the engine (2026-12-14): `Material::glassFresnel`, the
+  depth-writing glass pipelines and the Fresnel block in `ObjectSurface.hlsli`.

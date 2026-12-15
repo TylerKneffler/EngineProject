@@ -73,6 +73,7 @@ Material::Material()
     RegisterField("environmentDiffuseStrength", environmentDiffuseStrength, "PBR");
     RegisterField("occlusionStrength", occlusionStrength, "PBR");
     RegisterField("reflectionStrength", reflectionStrength, "Reflections");
+    RegisterField("glassFresnel", glassFresnel, "Reflections");
     RegisterField("interiorEnabled", interiorEnabled, "Interior");
     RegisterField("interiorRoomDepth", interiorRoomDepth, "Interior");
     RegisterField("interiorLitShare", interiorLitShare, "Interior");
@@ -366,6 +367,7 @@ bool Material::LoadFromFile(const std::string& path)
         if (root.Has("subsurfaceTransmission")) subsurfaceTransmission = root["subsurfaceTransmission"].AsFloat();
         if (root.Has("environmentDiffuseStrength")) environmentDiffuseStrength = root["environmentDiffuseStrength"].AsFloat();
         if (root.Has("reflectionStrength")) reflectionStrength = root["reflectionStrength"].AsFloat();
+        if (root.Has("glassFresnel")) glassFresnel = root["glassFresnel"].AsBool();
         if (root.Has("interiorEnabled")) interiorEnabled = root["interiorEnabled"].AsBool();
         if (root.Has("interiorRoomDepth")) interiorRoomDepth = root["interiorRoomDepth"].AsFloat();
         if (root.Has("interiorLitShare")) interiorLitShare = root["interiorLitShare"].AsFloat();
@@ -502,6 +504,7 @@ bool Material::SaveToFile(const std::string& path) const
     root.Set("subsurfaceTransmission", JsonValue(subsurfaceTransmission));
     root.Set("environmentDiffuseStrength", JsonValue(environmentDiffuseStrength));
     root.Set("reflectionStrength", JsonValue(reflectionStrength));
+    if (glassFresnel) root.Set("glassFresnel", JsonValue(glassFresnel));
     root.Set("interiorEnabled", JsonValue(interiorEnabled));
     root.Set("interiorRoomDepth", JsonValue(interiorRoomDepth));
     root.Set("interiorLitShare", JsonValue(interiorLitShare));

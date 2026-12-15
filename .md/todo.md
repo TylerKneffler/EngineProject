@@ -337,6 +337,5 @@ filtering, vsync), vsync in all three game renderers, anisotropic filtering from
 
 ## Project split leftovers (2026-12-14, project_split.md)
 
-- [ ] Glass (Material, ObjectSurface) is still in LandscapeCity's overlay; move it into the engine.
 - [ ] GitHub stores LandscapeCity's 8.6 GB of LFS objects twice, in its own repository and in the engine's
   history. Freeing the engine's copy means removing the old branches and archive tags (user decision).
