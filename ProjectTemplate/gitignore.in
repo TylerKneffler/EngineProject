@@ -3,6 +3,7 @@ build/
 .vscode/engine-attach-request.json
 .vscode/engine-last-code-file.txt
 editor-startup.log
+Assets/.assetlocations.json
 project-build.log
 export-build.log
 Export/
