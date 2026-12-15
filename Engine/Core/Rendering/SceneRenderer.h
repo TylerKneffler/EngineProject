@@ -1595,6 +1595,16 @@ private:
         bool valid = false;
     };
     std::unordered_map<const void*, TemporalViewState> m_temporalViews;
+    // Per camera: last frame's unjittered view-projection and time, for
+    // motion blur (with or without TAA) and the auto focus easing step.
+    struct CameraEffectsViewState
+    {
+        glm::dmat4 previousViewProjection{ 1.0 };
+        std::chrono::steady_clock::time_point time{};
+        uint32_t width = 0, height = 0;
+        bool valid = false;
+    };
+    std::unordered_map<const void*, CameraEffectsViewState> m_cameraEffectsViews;
     // Per camera: its smoothed speed, for the speed-scaled instanced LOD
     // fade band (SceneSettings::lodTransitionSeconds).
     struct LodFadeViewState

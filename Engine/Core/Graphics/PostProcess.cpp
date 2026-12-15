@@ -78,6 +78,36 @@ PostProcessConstants MakeDepthOfFieldConstants(const PostProcessSettings& settin
     constants.shadowTint[1] = settings.depthReconstruct[1];
     constants.shadowTint[2] = std::max(settings.dofSensorHeight, 1e-3f);
     constants.shadowTint[3] = static_cast<float>(std::clamp(settings.dofSamples, 8u, 128u));
+    // highlightTint: aperture blades (0 round), blade rotation (radians),
+    // auto focus reads the eased distance from t1 (1/0).
+    constants.highlightTint[0] = static_cast<float>(
+        settings.dofApertureBlades >= 3u ? std::min(settings.dofApertureBlades, 16u) : 0u);
+    constants.highlightTint[1] = settings.dofBladeRotation;
+    constants.highlightTint[2] = settings.dofFocusDistance <= 0.f ? 1.f : 0.f;
+    return constants;
+}
+
+PostProcessConstants MakeDofFocusConstants(const PostProcessSettings& settings, bool history)
+{
+    PostProcessConstants constants{};
+    constants.params0[0] = std::clamp(settings.dofFocusDeltaSeconds, 0.f, 1.f);
+    constants.params0[1] = std::max(settings.dofFocusSpeed, 0.f);
+    constants.params0[2] = history ? 1.f : 0.f;
+    constants.shadowTint[0] = settings.depthReconstruct[0];
+    constants.shadowTint[1] = settings.depthReconstruct[1];
+    return constants;
+}
+
+PostProcessConstants MakeMotionBlurConstants(const PostProcessSettings& settings, uint32_t height)
+{
+    PostProcessConstants constants{};
+    float* rows[4] = { constants.params0, constants.shadowTint, constants.highlightTint, constants.grade };
+    for (int row = 0; row < 4; ++row)
+        for (int column = 0; column < 4; ++column)
+            rows[row][column] = settings.motionReprojection[row * 4 + column];
+    constants.temporal[0] = std::clamp(settings.motionBlurScale, 0.f, 8.f);
+    constants.temporal[1] = std::clamp(settings.motionBlurMaxRadius, 0.f, 0.2f) * static_cast<float>(height);
+    constants.temporal[2] = static_cast<float>(std::clamp(settings.motionBlurSamples, 4u, 32u));
     return constants;
 }
 

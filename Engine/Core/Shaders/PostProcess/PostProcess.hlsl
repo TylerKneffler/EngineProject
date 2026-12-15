@@ -812,6 +812,53 @@ float DofInverseDepth(float2 uv, float2 depthSize)
     return max(depth - shadowTint.x, 0.0) / shadowTint.y;
 }
 
+// The view depth auto focus aims at: the nearest of five taps around the
+// screen centre, so a thin subject in front of a distant background keeps
+// the focus. 1e6 when the centre shows only sky.
+float DofCentreFocus(float2 depthSize)
+{
+    float inverse = DofInverseDepth(float2(0.5, 0.5), depthSize);
+    [unroll] for (int tap = 0; tap < 4; ++tap)
+    {
+        const float2 offset = float2(tap & 1 ? 0.02 : -0.02, tap & 2 ? 0.02 : -0.02);
+        inverse = max(inverse, DofInverseDepth(0.5 + offset, depthSize));
+    }
+    return inverse > 0.0 ? 1.0 / inverse : 1e6;
+}
+
+// Auto focus easing (1x1 target): eases the focus toward the centre depth
+// at params0.y per second over params0.x seconds, in inverse depth so a
+// pull from the sky to a near subject is as smooth as one between two near
+// ones. t1 holds last frame's result (r = focus distance).
+float4 DofFocusPS(VertexOutput input) : SV_Target
+{
+    float depthWidth, depthHeight;
+    exposureColor.GetDimensions(depthWidth, depthHeight);
+    const float target = DofCentreFocus(float2(depthWidth, depthHeight));
+    float focus = target;
+    [branch] if (params0.z > 0.5 && params0.y > 0.0)
+    {
+        const float previous = bloomColor.Load(int3(0, 0, 0)).r;
+        if (previous > 0.0)
+        {
+            const float blend = 1.0 - exp(-params0.x * params0.y);
+            focus = 1.0 / lerp(1.0 / previous, 1.0 / target, blend);
+        }
+    }
+    return float4(focus, target, 0.0, 1.0);
+}
+
+// Polygonal aperture (blades >= 3): the distance from the centre to the edge
+// of a regular polygon with circumradius 1 along `angle`, so a disc sample
+// at (angle, r) lands inside the polygon at r * PolygonRadius.
+float PolygonRadius(float angle, float blades, float rotation)
+{
+    const float sector = 6.2831853 / blades;
+    const float local = angle - rotation;
+    const float within = local - sector * floor(local / sector) - 0.5 * sector;
+    return cos(0.5 * sector) / cos(within);
+}
+
 float4 DepthOfFieldPS(VertexOutput input) : SV_Target
 {
     float width, height, depthWidth, depthHeight;
@@ -823,15 +870,11 @@ float4 DepthOfFieldPS(VertexOutput input) : SV_Target
     float focus = params0.x;
     [branch] if (focus <= 0.0)
     {
-        // Auto focus: the nearest of five taps around the centre, so a thin
-        // subject in front of a distant background keeps the focus.
-        float inverse = DofInverseDepth(float2(0.5, 0.5), depthSize);
-        [unroll] for (int tap = 0; tap < 4; ++tap)
-        {
-            const float2 offset = float2(tap & 1 ? 0.02 : -0.02, tap & 2 ? 0.02 : -0.02);
-            inverse = max(inverse, DofInverseDepth(0.5 + offset, depthSize));
-        }
-        focus = inverse > 0.0 ? 1.0 / inverse : 1e6;
+        // Auto focus: the eased distance DofFocusPS wrote (t1), or the
+        // centre depth itself when no focus target is bound.
+        focus = highlightTint.z > 0.5 ? bloomColor.Load(int3(0, 0, 0)).r : DofCentreFocus(depthSize);
+        if (!(focus > 0.0))
+            focus = DofCentreFocus(depthSize);
     }
     const float focalLength = params0.y;
     focus = max(focus, focalLength * 1.01);
@@ -854,22 +897,92 @@ float4 DepthOfFieldPS(VertexOutput input) : SV_Target
     float3 color = min(max(centre.rgb, 0.0), 32768.0);
     float total = 1.0;
     float radius = step;
+    // Aperture blades: each spiral sample moves onto the polygon (its
+    // angle advances by the golden angle, 2.39996 rad, per sample).
+    const float blades = highlightTint.x;
+    float angle = 0.0;
     [loop] for (uint i = 0u; i < 128u; ++i)
     {
         if (radius >= maxRadius || float(i) >= sampleCount * 1.5)
             break;
         direction = mul(turn, direction);
-        const float2 uv = input.uv + direction * (radius * texel);
+        angle += 2.3999632;
+        const float shape = blades >= 3.0 ? PolygonRadius(angle, blades, highlightTint.y) : 1.0;
+        const float2 uv = input.uv + direction * (radius * shape * texel);
         const float3 sampleColor = SampleSource(uv);
         const float sampleInverse = DofInverseDepth(uv, depthSize);
         float sampleSize = min(abs(cocScale - cocFocus * sampleInverse), maxRadius);
         // Behind the centre (smaller inverse depth): limited to twice its blur.
         if (sampleInverse < centreInverse)
             sampleSize = min(sampleSize, centreSize * 2.0);
+        // The offset lies inside the sample's own polygon of size sampleSize
+        // exactly when radius <= sampleSize (both scale by the same shape).
         const float weight = smoothstep(radius - 0.5, radius + 0.5, sampleSize);
         color += lerp(color / total, sampleColor, weight);
         total += 1.0;
         radius += step / radius;
+    }
+    return float4(color / total, centre.a);
+}
+
+// Camera motion blur (after TAA and depth of field). Each pixel's motion
+// since the last frame comes from its depth and the unjittered reprojection
+// (rows in params0/shadowTint/highlightTint/grade, as the temporal resolve
+// takes them); temporal = (share of that motion the shutter sees, max blur
+// radius in pixels, sample count). The gather runs along the motion,
+// centred on the pixel, jittered per pixel against banding. A nearer sample
+// only counts where its own blur reaches this pixel, so a sharp foreground
+// edge does not smear into the background behind it.
+float2 MotionPixels(float2 uv, float device, float2 size)
+{
+    const float4 clip = float4(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0, device, 1.0);
+    const float4 previous = float4(dot(params0, clip), dot(shadowTint, clip),
+        dot(highlightTint, clip), dot(grade, clip));
+    if (abs(previous.w) < 1e-6)
+        return 0.0;
+    const float2 previousUv = previous.xy / previous.w * float2(0.5, -0.5) + 0.5;
+    const float2 motion = (uv - previousUv) * size * temporal.x;
+    const float pixels = length(motion);
+    return pixels > temporal.y ? motion * (temporal.y / pixels) : motion;
+}
+
+float4 MotionBlurPS(VertexOutput input) : SV_Target
+{
+    float width, height, depthWidth, depthHeight;
+    sceneColor.GetDimensions(width, height);
+    exposureColor.GetDimensions(depthWidth, depthHeight);
+    const float2 size = float2(width, height);
+    const float2 depthSize = float2(depthWidth, depthHeight);
+    const float4 centre = sceneColor.SampleLevel(sceneSampler, input.uv, 0.0);
+    const int2 centrePixel = clamp(int2(input.uv * depthSize), int2(0, 0), int2(depthSize) - 1);
+    const float centreDevice = exposureColor.Load(int3(centrePixel, 0)).r;
+    const float2 motion = MotionPixels(input.uv, centreDevice, size);
+    const float motionLength = length(motion);
+    [branch] if (motionLength < 0.5)
+        return centre;
+    const float sampleCount = clamp(temporal.z, 4.0, 32.0);
+    // Interleaved gradient noise (Jimenez): one offset per pixel.
+    const float noise = frac(52.9829189 * frac(dot(input.position.xy, float2(0.06711056, 0.00583715))));
+    float3 color = min(max(centre.rgb, 0.0), 32768.0);
+    float total = 1.0;
+    [loop] for (float i = 0.0; i < sampleCount; i += 1.0)
+    {
+        const float t = (i + noise) / sampleCount - 0.5;
+        const float2 offset = motion * t;
+        const float2 uv = input.uv + offset / size;
+        if (any(uv < 0.0) || any(uv > 1.0))
+            continue;
+        const int2 pixel = clamp(int2(uv * depthSize), int2(0, 0), int2(depthSize) - 1);
+        const float device = exposureColor.Load(int3(pixel, 0)).r;
+        float weight = 1.0;
+        // Reverse Z: a larger device depth is nearer than the centre.
+        [branch] if (device > centreDevice * 1.02 + 1e-6)
+        {
+            const float reach = 0.5 * length(MotionPixels(uv, device, size));
+            weight = saturate(reach - length(offset) + 1.0);
+        }
+        color += SampleSource(uv) * weight;
+        total += weight;
     }
     return float4(color / total, centre.a);
 }

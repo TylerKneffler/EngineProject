@@ -43,6 +43,17 @@ private:
     // scene colour. Needs single-sample depth.
     void RenderDepthOfField(ID3D11DeviceContext* context,
         const Engine::Graphics::PostProcessSettings& settings);
+    // Camera motion blur (MotionBlurPS), the same shape as depth of field.
+    void RenderMotionBlur(ID3D11DeviceContext* context,
+        const Engine::Graphics::PostProcessSettings& settings);
+    // Full-screen pass (scene t0, `input1` t1, depth t2) into the free history
+    // target, copied back over the scene colour.
+    void RenderSceneToScratch(ID3D11DeviceContext* context, ID3D11PixelShader* shader,
+        const Engine::Graphics::PostProcessConstants& constants, ID3D11ShaderResourceView* input1);
+    // Auto focus easing (DofFocusPS) into the next 1x1 focus target; returns
+    // its view for depth of field.
+    ID3D11ShaderResourceView* RenderDofFocus(ID3D11DeviceContext* context,
+        const Engine::Graphics::PostProcessSettings& settings);
     // Creates the two history targets on first use (TAA, depth of field).
     void EnsureHistory(ID3D11DeviceContext* context);
 
@@ -84,6 +95,13 @@ private:
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_historySrv[2];
     Microsoft::WRL::ComPtr<ID3D11PixelShader> m_temporalShader;
     Microsoft::WRL::ComPtr<ID3D11PixelShader> m_depthOfFieldShader;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> m_motionBlurShader;
+    Microsoft::WRL::ComPtr<ID3D11PixelShader> m_dofFocusShader;
+    // Auto focus: two 1x1 targets alternating frames (r = eased focus distance).
+    Microsoft::WRL::ComPtr<ID3D11RenderTargetView> m_focusRtvs[2];
+    Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_focusSrvs[2];
+    uint32_t m_focusIndex = 0;
+    bool m_focusValid = false;
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_sceneDepth;
     uint32_t m_historyIndex = 0;
     bool m_historyValid = false;

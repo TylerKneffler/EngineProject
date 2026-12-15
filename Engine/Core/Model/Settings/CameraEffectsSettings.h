@@ -39,6 +39,19 @@ struct CameraEffectsSettings
     float sensorHeight = 24.f;  // millimetres (24 = full frame)
     // Largest blur radius, as a percentage of the image height.
     float maxBlur = 1.f;
+    // Auto focus eases toward the centre depth at this rate (1/s, like auto
+    // exposure's speeds); 0 snaps every frame.
+    float focusSpeed = 4.f;
+    // Bokeh shape: the number of aperture blades (0 = a round aperture,
+    // 3..16 a polygon) and their rotation in degrees.
+    int apertureBlades = 0;
+    float bladeRotation = 0.f;
+
+    // Motion blur: camera motion smeared over the time the shutter is open
+    // (1/shutterSpeed of a second), gathered after anti-aliasing and depth
+    // of field. Strength scales that length (1 = physical).
+    bool motionBlur = false;
+    float motionBlurStrength = 1.f;
 
     // Lens imperfections, in the final compose pass.
     float vignetteIntensity = 0.f; // 0 off .. 1 black corners
@@ -56,6 +69,10 @@ struct CameraEffectsSettings
         focusDistance = std::clamp(focusDistance, 0.05f, 100000.f);
         sensorHeight = std::clamp(sensorHeight, 1.f, 100.f);
         maxBlur = std::clamp(maxBlur, 0.f, 5.f);
+        focusSpeed = std::clamp(focusSpeed, 0.f, 100.f);
+        apertureBlades = apertureBlades < 3 ? 0 : std::min(apertureBlades, 16);
+        bladeRotation = std::clamp(bladeRotation, -360.f, 360.f);
+        motionBlurStrength = std::clamp(motionBlurStrength, 0.f, 4.f);
         vignetteIntensity = std::clamp(vignetteIntensity, 0.f, 1.f);
         vignetteFalloff = std::clamp(vignetteFalloff, 0.5f, 8.f);
         grainIntensity = std::clamp(grainIntensity, 0.f, 1.f);

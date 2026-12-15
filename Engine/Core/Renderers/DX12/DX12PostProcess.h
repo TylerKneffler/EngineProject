@@ -64,6 +64,19 @@ private:
     // so bloom, exposure and compose read it unchanged.
     void RenderTemporal(ID3D12GraphicsCommandList* commandList,
         const Engine::Graphics::PostProcessSettings& settings);
+    // The shared shape of TAA, depth of field and motion blur: a full-screen
+    // pass reading table `table` into history target `target`, copied over
+    // the scene colour. The scene depth must already be in the pixel-shader
+    // resource state (Compose moves it once for all of them).
+    void RenderSceneToHistory(ID3D12GraphicsCommandList* commandList, ID3D12PipelineState* pipeline,
+        uint32_t table, uint32_t target, const Engine::Graphics::PostProcessConstants& constants);
+    // Auto focus easing (DofFocusPS) into the next 1x1 focus target; returns
+    // the depth of field table that reads it.
+    uint32_t RenderDofFocus(ID3D12GraphicsCommandList* commandList,
+        const Engine::Graphics::PostProcessSettings& settings);
+    // Camera motion blur (MotionBlurPS), the same shape as depth of field.
+    void RenderMotionBlur(ID3D12GraphicsCommandList* commandList,
+        const Engine::Graphics::PostProcessSettings& settings);
     // Creates the history targets on first use; (re)writes the temporal
     // tables' history and depth views.
     void PrepareTemporalResources();
@@ -116,6 +129,13 @@ private:
     Microsoft::WRL::ComPtr<ID3D12PipelineState> m_exposureAdaptPipeline;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> m_temporalPipeline;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> m_depthOfFieldPipeline;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> m_motionBlurPipeline;
+    Microsoft::WRL::ComPtr<ID3D12PipelineState> m_dofFocusPipeline;
+    // Auto focus: two 1x1 targets alternating frames (r = eased focus
+    // distance), resting in the pixel-shader resource state.
+    Microsoft::WRL::ComPtr<ID3D12Resource> m_focus[2];
+    uint32_t m_focusIndex = 0;
+    bool m_focusValid = false;
     Microsoft::WRL::ComPtr<ID3D12PipelineState> m_upscalePipeline;
     // TAA history, two targets alternating frames (pixel-shader resource
     // state between passes); created on first use.

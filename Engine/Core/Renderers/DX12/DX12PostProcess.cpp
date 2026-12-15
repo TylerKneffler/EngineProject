@@ -26,7 +26,9 @@ constexpr uint32_t HistoryRtv(uint32_t index) { return ExposureRtv(4) + index; }
 // Output-size scene colour, written by the upscale pass when the scene
 // renders at a smaller size (RTV 0 is then the render-size target).
 constexpr uint32_t UpscaleRtv = HistoryRtv(2);
-constexpr uint32_t RtvCount = UpscaleRtv + 1u;
+// Auto focus targets (1x1, ExposureFormat).
+constexpr uint32_t FocusRtv(uint32_t index) { return UpscaleRtv + 1u + index; }
+constexpr uint32_t RtvCount = FocusRtv(2);
 // SRV heap: three-entry tables after the scene, bloom levels and two nulls.
 enum ExposureTableIndex : uint32_t
 {
@@ -38,7 +40,10 @@ enum ExposureTableIndex : uint32_t
     TemporalTable0,     // (scene target, history 0, depth): writes history 1
     TemporalTable1,     // (scene target, history 1, depth): writes history 0
     UpscaleTable,       // (scene target, null, null): writes the scene colour
-    DepthOfFieldTable,  // (scene, null, depth): writes the history TAA is done with
+    DepthOfFieldTable0, // (scene, focus 0, depth): writes the history TAA is done with
+    DepthOfFieldTable1, // (scene, focus 1, depth); table 0 also serves motion blur
+    FocusTable0,        // (scene, focus 1, depth): writes focus 0
+    FocusTable1,        // (scene, focus 0, depth): writes focus 1
     ExposureTableCount
 };
 constexpr uint32_t ExposureTable(uint32_t index)
@@ -172,24 +177,20 @@ void DX12PostProcess::PrepareTemporalResources()
         m_device->CreateShaderResourceView(m_history[table].Get(), &view, SrvSlot(base + 1));
         view.Format = DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
         m_device->CreateShaderResourceView(m_sceneDepth, &view, SrvSlot(base + 2));
-        if (table == 0)
+        for (const uint32_t depthTable : { DepthOfFieldTable0 + table, FocusTable0 + table })
             m_device->CreateShaderResourceView(m_sceneDepth, &view,
-                SrvSlot(ExposureTable(DepthOfFieldTable) + 2));
+                SrvSlot(ExposureTable(depthTable) + 2));
     }
     m_describedDepth = m_sceneDepth;
 }
 
-void DX12PostProcess::RenderTemporal(ID3D12GraphicsCommandList* list,
-    const Engine::Graphics::PostProcessSettings& settings)
+void DX12PostProcess::RenderSceneToHistory(ID3D12GraphicsCommandList* list,
+    ID3D12PipelineState* pipeline, uint32_t table, uint32_t target,
+    const Engine::Graphics::PostProcessConstants& constants)
 {
-    PrepareTemporalResources();
-    const uint32_t target = 1u - m_historyIndex;
-    D3D12_RESOURCE_BARRIER before[2] = {
-        Transition(m_sceneDepth, D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
-            D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE),
-        Transition(m_history[target].Get(), D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
-            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET) };
-    list->ResourceBarrier(2, before);
+    auto toTarget = Transition(m_history[target].Get(), D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+        D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    list->ResourceBarrier(1, &toTarget);
     const auto rtv = Rtv(HistoryRtv(target));
     list->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
     const D3D12_VIEWPORT viewport{ 0.f, 0.f, static_cast<float>(m_width),
@@ -197,11 +198,9 @@ void DX12PostProcess::RenderTemporal(ID3D12GraphicsCommandList* list,
     const D3D12_RECT scissor{ 0, 0, static_cast<LONG>(m_width), static_cast<LONG>(m_height) };
     list->RSSetViewports(1, &viewport);
     list->RSSetScissorRects(1, &scissor);
-    list->SetPipelineState(m_temporalPipeline.Get());
-    const auto values = Engine::Graphics::MakeTemporalConstants(settings, m_historyValid);
-    list->SetGraphicsRoot32BitConstants(0, ConstantCount, &values, 0);
-    list->SetGraphicsRootDescriptorTable(1,
-        SrvTable(ExposureTable(m_historyIndex ? TemporalTable1 : TemporalTable0)));
+    list->SetPipelineState(pipeline);
+    list->SetGraphicsRoot32BitConstants(0, ConstantCount, &constants, 0);
+    list->SetGraphicsRootDescriptorTable(1, SrvTable(table));
     list->DrawInstanced(3, 1, 0, 0);
     D3D12_RESOURCE_BARRIER toCopy[2] = {
         Transition(m_history[target].Get(), D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
@@ -210,57 +209,72 @@ void DX12PostProcess::RenderTemporal(ID3D12GraphicsCommandList* list,
             D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST) };
     list->ResourceBarrier(2, toCopy);
     list->CopyResource(m_sceneColor.Get(), m_history[target].Get());
-    D3D12_RESOURCE_BARRIER after[3] = {
+    D3D12_RESOURCE_BARRIER after[2] = {
         Transition(m_history[target].Get(), D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
             D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE),
         Transition(m_sceneColor.Get(), D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
-            D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE),
-        Transition(m_sceneDepth, D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
-            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_DEPTH_WRITE) };
-    list->ResourceBarrier(3, after);
+            D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE) };
+    list->ResourceBarrier(2, after);
+}
+
+void DX12PostProcess::RenderTemporal(ID3D12GraphicsCommandList* list,
+    const Engine::Graphics::PostProcessSettings& settings)
+{
+    PrepareTemporalResources();
+    const uint32_t target = 1u - m_historyIndex;
+    RenderSceneToHistory(list, m_temporalPipeline.Get(),
+        ExposureTable(m_historyIndex ? TemporalTable1 : TemporalTable0), target,
+        Engine::Graphics::MakeTemporalConstants(settings, m_historyValid));
     m_historyIndex = target;
     m_historyValid = true;
+}
+
+uint32_t DX12PostProcess::RenderDofFocus(ID3D12GraphicsCommandList* list,
+    const Engine::Graphics::PostProcessSettings& settings)
+{
+    const uint32_t target = 1u - m_focusIndex;
+    auto barrier = Transition(m_focus[target].Get(), D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+        D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+    list->ResourceBarrier(1, &barrier);
+    const auto rtv = Rtv(FocusRtv(target));
+    list->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
+    const D3D12_VIEWPORT viewport{ 0.f, 0.f, 1.f, 1.f, 0.f, 1.f };
+    const D3D12_RECT scissor{ 0, 0, 1, 1 };
+    list->RSSetViewports(1, &viewport);
+    list->RSSetScissorRects(1, &scissor);
+    list->SetPipelineState(m_dofFocusPipeline.Get());
+    const auto values = Engine::Graphics::MakeDofFocusConstants(settings, m_focusValid);
+    list->SetGraphicsRoot32BitConstants(0, ConstantCount, &values, 0);
+    list->SetGraphicsRootDescriptorTable(1, SrvTable(ExposureTable(target ? FocusTable1 : FocusTable0)));
+    list->DrawInstanced(3, 1, 0, 0);
+    barrier = Transition(m_focus[target].Get(), D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+        D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+    list->ResourceBarrier(1, &barrier);
+    m_focusIndex = target;
+    m_focusValid = true;
+    return ExposureTable(target ? DepthOfFieldTable1 : DepthOfFieldTable0);
 }
 
 void DX12PostProcess::RenderDepthOfField(ID3D12GraphicsCommandList* list,
     const Engine::Graphics::PostProcessSettings& settings)
 {
     PrepareTemporalResources();
+    uint32_t table = ExposureTable(DepthOfFieldTable0);
+    if (Engine::Graphics::DepthOfFieldAutoFocus(settings) && m_dofFocusPipeline && m_focus[0])
+        table = RenderDofFocus(list, settings);
+    else
+        m_focusValid = false;
     // The history TAA reads next frame is m_historyIndex; the other is free.
-    const uint32_t scratch = 1u - m_historyIndex;
-    D3D12_RESOURCE_BARRIER before[2] = {
-        Transition(m_sceneDepth, D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
-            D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE),
-        Transition(m_history[scratch].Get(), D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
-            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET) };
-    list->ResourceBarrier(2, before);
-    const auto rtv = Rtv(HistoryRtv(scratch));
-    list->OMSetRenderTargets(1, &rtv, FALSE, nullptr);
-    const D3D12_VIEWPORT viewport{ 0.f, 0.f, static_cast<float>(m_width),
-        static_cast<float>(m_height), 0.f, 1.f };
-    const D3D12_RECT scissor{ 0, 0, static_cast<LONG>(m_width), static_cast<LONG>(m_height) };
-    list->RSSetViewports(1, &viewport);
-    list->RSSetScissorRects(1, &scissor);
-    list->SetPipelineState(m_depthOfFieldPipeline.Get());
-    const auto values = Engine::Graphics::MakeDepthOfFieldConstants(settings);
-    list->SetGraphicsRoot32BitConstants(0, ConstantCount, &values, 0);
-    list->SetGraphicsRootDescriptorTable(1, SrvTable(ExposureTable(DepthOfFieldTable)));
-    list->DrawInstanced(3, 1, 0, 0);
-    D3D12_RESOURCE_BARRIER toCopy[2] = {
-        Transition(m_history[scratch].Get(), D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
-            D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE),
-        Transition(m_sceneColor.Get(), D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
-            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_COPY_DEST) };
-    list->ResourceBarrier(2, toCopy);
-    list->CopyResource(m_sceneColor.Get(), m_history[scratch].Get());
-    D3D12_RESOURCE_BARRIER after[3] = {
-        Transition(m_history[scratch].Get(), D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
-            D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE),
-        Transition(m_sceneColor.Get(), D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
-            D3D12_RESOURCE_STATE_COPY_DEST, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE),
-        Transition(m_sceneDepth, D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
-            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_DEPTH_WRITE) };
-    list->ResourceBarrier(3, after);
+    RenderSceneToHistory(list, m_depthOfFieldPipeline.Get(), table, 1u - m_historyIndex,
+        Engine::Graphics::MakeDepthOfFieldConstants(settings));
+}
+
+void DX12PostProcess::RenderMotionBlur(ID3D12GraphicsCommandList* list,
+    const Engine::Graphics::PostProcessSettings& settings)
+{
+    PrepareTemporalResources();
+    RenderSceneToHistory(list, m_motionBlurPipeline.Get(), ExposureTable(DepthOfFieldTable0),
+        1u - m_historyIndex, Engine::Graphics::MakeMotionBlurConstants(settings, m_height));
 }
 
 void DX12PostProcess::RenderUpscale(ID3D12GraphicsCommandList* list)
@@ -398,13 +412,18 @@ void DX12PostProcess::Create(ID3D12Device* device, uint32_t width, uint32_t heig
         create(ExposureBins, 1, HdrFormat, m_exposureHistogram);
         create(1, 1, ExposureFormat, m_exposure[0]);
         create(1, 1, ExposureFormat, m_exposure[1]);
+        create(1, 1, ExposureFormat, m_focus[0]);
+        create(1, 1, ExposureFormat, m_focus[1]);
         m_exposureState.Reset();
+        m_focusValid = false;
     }
     {
         ID3D12Resource* rtvTargets[4] = { m_exposureMap.Get(), m_exposureHistogram.Get(),
             m_exposure[0].Get(), m_exposure[1].Get() };
         for (uint32_t index = 0; index < 4; ++index)
             device->CreateRenderTargetView(rtvTargets[index], nullptr, Rtv(ExposureRtv(index)));
+        for (uint32_t index = 0; index < 2; ++index)
+            device->CreateRenderTargetView(m_focus[index].Get(), nullptr, Rtv(FocusRtv(index)));
         // Table entries: resource and format, nullptr for a null view.
         struct Entry { ID3D12Resource* resource; DXGI_FORMAT format; };
         const Entry none{ nullptr, HdrFormat };
@@ -415,6 +434,8 @@ void DX12PostProcess::Create(ID3D12Device* device, uint32_t width, uint32_t heig
         const Entry histogram{ m_exposureHistogram.Get(), HdrFormat };
         const Entry exposure0{ m_exposure[0].Get(), ExposureFormat };
         const Entry exposure1{ m_exposure[1].Get(), ExposureFormat };
+        const Entry focus0{ m_focus[0].Get(), ExposureFormat };
+        const Entry focus1{ m_focus[1].Get(), ExposureFormat };
         const Entry tables[ExposureTableCount][TableSize] = {
             { map, none, none },
             { histogram, exposure1, none },
@@ -425,8 +446,11 @@ void DX12PostProcess::Create(ID3D12Device* device, uint32_t width, uint32_t heig
             { sceneTarget, none, none },
             { sceneTarget, none, none },
             { sceneTarget, none, none },
-            // Its depth view is written by PrepareTemporalResources too.
-            { scene, none, none } };
+            // Their depth views are written by PrepareTemporalResources too.
+            { scene, focus0, none },
+            { scene, focus1, none },
+            { scene, focus1, none },
+            { scene, focus0, none } };
         for (uint32_t table = 0; table < ExposureTableCount; ++table)
             for (uint32_t entry = 0; entry < TableSize; ++entry)
             {
@@ -502,6 +526,14 @@ void DX12PostProcess::Create(ID3D12Device* device, uint32_t width, uint32_t heig
         const auto depthOfField = Compile(source, "DepthOfFieldPS", "ps_5_0");
         pso.PS = { depthOfField->GetBufferPointer(), depthOfField->GetBufferSize() };
         ThrowIfFailed(device->CreateGraphicsPipelineState(&pso, IID_PPV_ARGS(&m_depthOfFieldPipeline)));
+        const auto motionBlur = Compile(source, "MotionBlurPS", "ps_5_0");
+        pso.PS = { motionBlur->GetBufferPointer(), motionBlur->GetBufferSize() };
+        ThrowIfFailed(device->CreateGraphicsPipelineState(&pso, IID_PPV_ARGS(&m_motionBlurPipeline)));
+        const auto dofFocus = Compile(source, "DofFocusPS", "ps_5_0");
+        pso.RTVFormats[0] = ExposureFormat;
+        pso.PS = { dofFocus->GetBufferPointer(), dofFocus->GetBufferSize() };
+        ThrowIfFailed(device->CreateGraphicsPipelineState(&pso, IID_PPV_ARGS(&m_dofFocusPipeline)));
+        pso.RTVFormats[0] = HdrFormat;
         const auto upscale = Compile(source, "UpscalePS", "ps_5_0");
         pso.PS = { upscale->GetBufferPointer(), upscale->GetBufferSize() };
         ThrowIfFailed(device->CreateGraphicsPipelineState(&pso, IID_PPV_ARGS(&m_upscalePipeline)));
@@ -652,9 +684,25 @@ void DX12PostProcess::Compose(ID3D12GraphicsCommandList* list,
     ID3D12DescriptorHeap* heaps[] = { m_srvHeap.Get() }; list->SetDescriptorHeaps(1, heaps);
     list->SetGraphicsRootSignature(m_rootSignature.Get());
     list->IASetPrimitiveTopology(D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
-    // TAA needs single-sample depth (MSAA takes precedence).
-    if (settings.taa && m_samples == 1u && m_sceneDepth && m_temporalPipeline &&
-        m_sceneDepth->GetDesc().SampleDesc.Count == 1u)
+    // TAA, depth of field and motion blur need single-sample depth (MSAA
+    // takes precedence). The depth moves to the shader-read state once for
+    // all of them: each move of a compressed depth-stencil target out of the
+    // depth-write state costs a decompression.
+    const bool singleSampleDepth = m_samples == 1u && m_sceneDepth &&
+        m_sceneDepth->GetDesc().SampleDesc.Count == 1u;
+    const bool temporal = settings.taa && singleSampleDepth && m_temporalPipeline;
+    const bool depthOfField = Engine::Graphics::DepthOfFieldActive(settings) && singleSampleDepth &&
+        m_depthOfFieldPipeline;
+    const bool motionBlur = Engine::Graphics::MotionBlurActive(settings) && singleSampleDepth &&
+        m_motionBlurPipeline;
+    const bool readDepth = temporal || depthOfField || motionBlur;
+    if (readDepth)
+    {
+        const auto toRead = Transition(m_sceneDepth, D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+            D3D12_RESOURCE_STATE_DEPTH_WRITE, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE);
+        list->ResourceBarrier(1, &toRead);
+    }
+    if (temporal)
         RenderTemporal(list, settings);
     else
     {
@@ -662,9 +710,18 @@ void DX12PostProcess::Compose(ID3D12GraphicsCommandList* list,
         if (m_sceneColorRender)
             RenderUpscale(list);
     }
-    if (Engine::Graphics::DepthOfFieldActive(settings) && m_samples == 1u && m_sceneDepth &&
-        m_depthOfFieldPipeline && m_sceneDepth->GetDesc().SampleDesc.Count == 1u)
+    if (depthOfField)
         RenderDepthOfField(list, settings);
+    else
+        m_focusValid = false;
+    if (motionBlur)
+        RenderMotionBlur(list, settings);
+    if (readDepth)
+    {
+        const auto toWrite = Transition(m_sceneDepth, D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES,
+            D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+        list->ResourceBarrier(1, &toWrite);
+    }
     if (settings.bloomIntensity > 0.f && m_bloom)
         RenderBloom(list);
     else

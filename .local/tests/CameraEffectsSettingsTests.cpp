@@ -57,6 +57,11 @@ Engine::Model::CameraEffectsSettings SampleEffects()
     effects.grainIntensity = 0.2f;
     effects.grainSize = 2.f;
     effects.chromaticAberration = 0.35f;
+    effects.focusSpeed = 2.5f;
+    effects.apertureBlades = 6;
+    effects.bladeRotation = 15.f;
+    effects.motionBlur = true;
+    effects.motionBlurStrength = 0.75f;
     return effects;
 }
 
@@ -79,6 +84,11 @@ void RequireEffects(const Engine::Model::CameraEffectsSettings& read, const char
     check(Near(read.grainIntensity, expected.grainIntensity), "grainIntensity");
     check(Near(read.grainSize, expected.grainSize), "grainSize");
     check(Near(read.chromaticAberration, expected.chromaticAberration), "chromaticAberration");
+    check(Near(read.focusSpeed, expected.focusSpeed), "focusSpeed");
+    check(read.apertureBlades == expected.apertureBlades, "apertureBlades");
+    check(Near(read.bladeRotation, expected.bladeRotation), "bladeRotation");
+    check(read.motionBlur, "motionBlur");
+    check(Near(read.motionBlurStrength, expected.motionBlurStrength), "motionBlurStrength");
 }
 }
 
@@ -127,6 +137,18 @@ int main()
             "camera effects default off");
         Require(loaded.cameraEffects.vignetteIntensity == 0.f && loaded.cameraEffects.grainIntensity == 0.f &&
             loaded.cameraEffects.chromaticAberration == 0.f, "lens default off");
+        Require(!loaded.cameraEffects.motionBlur && loaded.cameraEffects.apertureBlades == 0,
+            "motion blur and bokeh blades default off");
+    }
+    // Blade counts below 3 mean a round aperture.
+    {
+        Engine::Model::CameraEffectsSettings effects;
+        effects.apertureBlades = 2;
+        effects.Clamp();
+        Require(effects.apertureBlades == 0, "two blades clamp to round");
+        effects.apertureBlades = 40;
+        effects.Clamp();
+        Require(effects.apertureBlades == 16, "blade count capped at 16");
     }
     // Camera component override fields.
     {
