@@ -6,9 +6,9 @@ namespace Engine::Editor
 // replacing this file in its Engine/ overlay (<project>/Engine/Editor/
 // ProjectEditorExtensions.cpp) and registering them here:
 //
-//   ImportExtensions::RegisterFormat({ ".pmx", "PMX model", ... });
+//   ImportExtensions::RegisterFormat({ ".xyz", "XYZ model", ... });
 //
-// The engine itself registers none.
+// The engine's own formats are registered before these (ImportExtensions::EnsureRegistered).
 void RegisterProjectEditorExtensions()
 {
 }

@@ -354,3 +354,8 @@ filtering, vsync), vsync in all three game renderers, anisotropic filtering from
   old apocalypse terrain versions found nowhere else). Deferred (user, 2026-12-14). It is in `main`'s own
   history, so removing branches and tags frees nothing: it takes a full backup, a history rewrite, and
   deleting and recreating the GitHub repository, then new engine pins in the projects.
+
+## MMD import (moved into the engine 2026-12-15)
+
+- [ ] Check the PMX import dialog by hand in the Assets panel (settings UI, validation). The command-line import
+  (`Editor.exe --import-model <file.pmx> <dest>` with `--pmx-*` flags) works.

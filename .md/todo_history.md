@@ -1698,3 +1698,6 @@ open items below were folded into it). Kept here as written.
 - [x] **Projects share one engine checkout** instead of an engine submodule each: `<EngineDirectory>` in the `.proj`
   file, read by the project's `CMakeLists.txt` (and LandscapeCity's `tools/engine_path.py`); a missing folder stops
   configure with the clone command. The submodule trimming (`cmake/TrimSubmodule.cmake`) is gone.
+- [x] **MMD importers in the engine:** the PMX/VMD decoders and importers, pose retargeter and dance binder moved from
+  EngineProject-MMD's overlay to `Engine/Editor/Core/Importers`, registered by `MmdImportFormats.cpp` before the
+  project's own extensions. Every project's editor imports `.pmx` and `.vmd`.

@@ -114,7 +114,8 @@ their branches; city4's `.local/city` and `.local/cache` files missing from main
   - README section "Projects in their own repositories"; AGENTS.md describes projects instead of branches.
   - Editor, Game and GameBackendCapture build.
 - MMD:
-  - 12 added files and 1 override (`Editor/ProjectEditorExtensions.cpp`).
+  - 12 added files and 1 override (`Editor/ProjectEditorExtensions.cpp`). Moved back into the engine on
+    2026-12-15 (`MmdImportFormats.cpp` registers them); the project has no overlay now.
   - Content paths rewritten (424).
   - The mmd.scene capture matches main's build. The character renders white and T-posed in both, so this
     was already true on main.
