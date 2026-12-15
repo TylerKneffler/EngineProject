@@ -7,15 +7,17 @@
 // ObjectResources.hlsli) and takes the colour where they hit.
 //
 // Runs after AmbientOcclusion.hlsl's CSMain, which writes the camera header and
-// the depth into the same buffer. With intensity 0 only the header is written
-// (reflections off for this frame).
+// the depth into the same buffer. With reflections and indirect light both off
+// only the headers are written. ScreenSpaceGI.hlsl gathers from the same colour.
 //
 // Output buffer layout after the AO and contact planes (AmbientOcclusion.hlsl;
 // N = half width * half height, uints):
 //   [20 + 2N .. 20 + 2N + 7]  header: intensity (0 = off), max roughness,
-//            max distance (m), thickness (m), ray steps, edge fade, 0, 0
-//            (floats as asuint)
+//            max distance (m), thickness (m), ray steps, edge fade, specular
+//            occlusion strength (AmbientOcclusionSettings), 0 (floats as asuint)
 //   [28 + 2N + y * width + x]  RGB9E5 colour
+//   [28 + 3N .. 28 + 3N + 3]  indirect light header (ScreenSpaceGI.hlsl):
+//            intensity (0 = off), 0, 0, 0
 //
 // Buffers: t0 scene colour (two uints per full-resolution pixel: f16 r | g << 16,
 // b | a << 16; row pitch extent.w pixels), u0 the AO output. Vulkan: binding 0 =
@@ -38,7 +40,8 @@ struct ReflectionColorConstants
 // extent: full width, full height, half width | half height << 16, colour row
 //         pitch (pixels)
 // params: intensity, max roughness, max distance (m), thickness (m)
-// params2: ray steps, edge fade, unused
+// params2: ray steps, edge fade, indirect light intensity (0 = off), specular
+//          occlusion strength
 cbuffer ReflectionColorCB : register(b0)
 {
     uint4 extent;
@@ -92,10 +95,15 @@ void CSMain(uint3 id : SV_DispatchThreadID)
         occlusionOutput[headerBase + 3u] = asuint(params.w);
         occlusionOutput[headerBase + 4u] = asuint(params2.x);
         occlusionOutput[headerBase + 5u] = asuint(params2.y);
-        occlusionOutput[headerBase + 6u] = 0u;
+        occlusionOutput[headerBase + 6u] = asuint(params2.w);
         occlusionOutput[headerBase + 7u] = 0u;
+        const uint indirectBase = headerBase + 8u + count;
+        occlusionOutput[indirectBase + 0u] = asuint(params2.z);
+        occlusionOutput[indirectBase + 1u] = 0u;
+        occlusionOutput[indirectBase + 2u] = 0u;
+        occlusionOutput[indirectBase + 3u] = 0u;
     }
-    if (!(params.x > 0.0) || id.x >= count)
+    if (!(params.x > 0.0 || params2.z > 0.0) || id.x >= count)
         return;
     const uint2 texel = uint2(id.x % halfWidth, id.x / halfWidth);
     const uint2 base = texel * 2u;

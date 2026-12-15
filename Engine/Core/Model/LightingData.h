@@ -56,6 +56,11 @@ namespace Engine::Model
         // redrew an extra cascade in 35-42 % of the city walk's frames, 2026-12-08).
         uint32_t contentRefreshFrames = 30;
         uint32_t farRegionRefreshFrames = 30;
+        // Frames between redraws of moving casters' shadows in the cached cascades (only the
+        // part of the cascade they cover). 2: together with the nearest cascade, so no frame
+        // draws shadows that would not anyway; 0: not redrawn until the cascade is. An object's
+        // Mesh::shadowUpdates can ask for every frame, or for none.
+        uint32_t movingRefreshFrames = 2;
         uint32_t pcfRadius = 1;
         float cascadeSplitLambda = 0.79f;
         float cascadeTransitionFraction = 0.1f;

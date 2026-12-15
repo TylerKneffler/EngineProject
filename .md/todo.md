@@ -12,11 +12,24 @@ Open work only, as checkboxes. Finished items go to todo_history.md; notes, rese
 - [ ] DX12 depth of field costs 2.5 ms against Vulkan's 0.45 ms on grass_test 1080p (RTX A2000 Laptop).
   Suspected cause: depth went to SRV and back per pass; Compose now transitions it once for TAA, DOF and
   motion blur (2026-12-14). Measure DX12 against Vulkan to confirm.
-- [ ] Motion blur from the camera's shutter speed: implemented 2026-12-14 on all three backends (camera
-  Motion Blur / Strength, project MotionBlur / MotionBlurSamples, reprojection prevVP x inverse(VP)).
-  Not captured yet: check on grass_test while turning (--look-yaw), and on DX11/DX12.
-- [ ] Depth of field auto focus easing (Focus Speed, 1x1 ping-pong focus target) and bokeh shape (Aperture
-  Blades, Blade Rotation): implemented 2026-12-14 on all three backends, not captured yet.
+- [ ] Screen-space indirect light, continue (first version in 2026-12-15, engine_notes.md): check on DX11, on
+  terrain and foliage, under camera and object motion (lag, noise), and the editor's inspector fields and undo.
+- [ ] Specular occlusion (in 2026-12-15) is not judged by eye: it needs a scene with environment reflections.
+  Captures show none: hdriLightingEnabled with a sky png or `river_alcove_4k.exr` leaves metal dark and draws
+  the default sky (hdri_showcase is affected too). Find out why first.
+- [ ] Depth of field drops small blurs when Max Blur is large: `DepthOfFieldPS` starts its spiral at
+  `maxRadius^2 / (2 x samples)` pixels (0.5 at the default 1 %, 9-14 at 4-5 % of 720p), so a 2-3 px circle of
+  confusion gets no samples and stays sharp. Belongs with the half-resolution, tile max-CoC version.
+- [ ] The shadow refresh blend is timed in frames (`ENGINE_SHADOW_BLEND_FRAMES`, 20): a quick jump at high frame
+  rates. Time it in seconds.
+- [ ] Moving shadows (history, 2026-12-15): bench the LandscapeCity streets with traffic and people, where many
+  casters move at once (`shadow_moving_regions`, `shadow_cpu_ms`; `ENGINE_SHADOW_MOVING_FRAMES=0` is the old
+  way).
+- [ ] `GameBackendCapture` on Vulkan stops after about 190 captures in a row (`--capture-every 1`, 640x360):
+  `vkAllocateMemory(scene capture)` returns -2. DX12 is fine.
+- [ ] SSR leaves thin bright streaks beside the cubes' reflections on a smooth metal floor (roughness 0.25,
+  lighting_showcase copy, 2026-12-15).
+- [ ] Local reflection probes (lighting.md 2), then contact-hardening shadows (lighting.md 4).
 
 ## Performance: the frame as a pipeline (full CPU and GPU use)
 

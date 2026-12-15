@@ -100,12 +100,11 @@ void SceneRendererDirectionalShadowSubmission::Submit(
         const uint32_t tile = renderer.m_directionalShadowCascadeTile[cascade];
         const uint32_t tileX = input.cascadeCount > 1u ? tile & 1u : 0u;
         const uint32_t tileY = input.cascadeCount > 1u ? tile >> 1u : 0u;
-        // The rectangle redrawn: the whole tile, or a far region refresh's
+        // The rectangle redrawn: the whole tile, or a region refresh's
         // texels (drawn through the matching cropped projection).
-        const bool region = input.farRegionRefresh && input.cascades.hasFarCascade &&
-            cascade + 1u == input.cascadeCount;
+        const bool region = (input.regionMask & (1u << cascade)) != 0u;
         const glm::uvec4 rect = region
-            ? input.farRegionPixels
+            ? input.regionPixels[cascade]
             : glm::uvec4(0u, 0u, tileResolution, tileResolution);
         const uint32_t left = tileX * tileResolution + rect.x;
         const uint32_t top = tileY * tileResolution + rect.y;
@@ -317,7 +316,7 @@ void SceneRendererDirectionalShadowSubmission::Submit(
     if (!input.cascadeCacheCommitted)
         CommitCascadeCache(renderer, input.quality, input.atlasResolution, input.cascades,
             input.cascadeCount, input.dirtyMask, input.shadowSelection, input.cameraPosition,
-            input.farRegionRefresh);
+            input.regionMask);
 
     // ENGINE_SHADOW_DUMP=<path>: the sun's shadow atlas as the shadows see it,
     // once, after ENGINE_SHADOW_DUMP_PASS shadow passes (default 600; a still
@@ -395,7 +394,7 @@ void SceneRendererDirectionalShadowSubmission::CommitCascadeCache(SceneRenderer&
     const SceneRendererShadows::ShadowCascadeSet& cascades, uint32_t cascadeCount,
     const std::array<uint8_t, 4>& dirtyMask,
     const Engine::Model::RealtimeShadowSelection& shadowSelection,
-    const glm::vec3& cameraPosition, bool farRegionRefresh)
+    const glm::vec3& cameraPosition, uint32_t regionMask)
 {
     auto& scene = renderer.GetScene();
     renderer.m_directionalShadowCacheValid = true;
@@ -415,8 +414,7 @@ void SceneRendererDirectionalShadowSubmission::CommitCascadeCache(SceneRenderer&
             continue;
         // A region refresh keeps the tile's square, age and revision: the
         // rest of the tile is still the earlier drawing.
-        if (farRegionRefresh && cascades.hasFarCascade &&
-            cascade + 1u == cascadeCount)
+        if (regionMask & (1u << cascade))
             continue;
         renderer.m_directionalShadowCachedViewProjections[cascade] =
             cascades.viewProjections[cascade];

@@ -223,6 +223,7 @@ Engine::Serialization::JsonValue SerializeSceneSettings(const Engine::Model::Sce
         occlusionValue.Set("radius", Engine::Serialization::JsonValue(occlusion.radius));
         occlusionValue.Set("intensity", Engine::Serialization::JsonValue(occlusion.intensity));
         occlusionValue.Set("temporalBlend", Engine::Serialization::JsonValue(occlusion.temporalBlend));
+        occlusionValue.Set("specularOcclusion", Engine::Serialization::JsonValue(occlusion.specularOcclusion));
         value.Set("ambientOcclusion", occlusionValue);
     }
     {
@@ -246,6 +247,18 @@ Engine::Serialization::JsonValue SerializeSceneSettings(const Engine::Model::Sce
         reflectionValue.Set("steps", Engine::Serialization::JsonValue(reflections.steps));
         reflectionValue.Set("edgeFade", Engine::Serialization::JsonValue(reflections.edgeFade));
         value.Set("screenSpaceReflections", reflectionValue);
+    }
+    {
+        const auto& indirect = settings.screenSpaceGI;
+        auto indirectValue = Engine::Serialization::JsonValue::MakeObject();
+        indirectValue.Set("enabled", Engine::Serialization::JsonValue(indirect.enabled));
+        indirectValue.Set("intensity", Engine::Serialization::JsonValue(indirect.intensity));
+        indirectValue.Set("radius", Engine::Serialization::JsonValue(indirect.radius));
+        indirectValue.Set("thickness", Engine::Serialization::JsonValue(indirect.thickness));
+        indirectValue.Set("steps", Engine::Serialization::JsonValue(indirect.steps));
+        indirectValue.Set("temporalBlend", Engine::Serialization::JsonValue(indirect.temporalBlend));
+        indirectValue.Set("maxBrightness", Engine::Serialization::JsonValue(indirect.maxBrightness));
+        value.Set("screenSpaceGI", indirectValue);
     }
     value.Set("cameraEffects", CameraEffectsToJson(settings.cameraEffects));
     value.Set("bloomEnabled", Engine::Serialization::JsonValue(settings.bloomEnabled));
@@ -468,7 +481,8 @@ void DeserializeSceneSettings(Engine::Model::SceneSettings& settings, const Engi
             occlusion.enabled = field->AsBool();
         const std::pair<const char*, float*> floats[] = {
             { "radius", &occlusion.radius }, { "intensity", &occlusion.intensity },
-            { "temporalBlend", &occlusion.temporalBlend } };
+            { "temporalBlend", &occlusion.temporalBlend },
+            { "specularOcclusion", &occlusion.specularOcclusion } };
         for (const auto& [key, target] : floats)
             if (const auto* field = FindField(*occlusionValue, key))
                 *target = field->AsFloat();
@@ -506,6 +520,23 @@ void DeserializeSceneSettings(Engine::Model::SceneSettings& settings, const Engi
             if (const auto* field = FindField(*reflectionValue, key))
                 *target = field->AsFloat();
         reflections.Normalize();
+    }
+    settings.screenSpaceGI = {};
+    if (const auto* indirectValue = FindField(value, "screenSpaceGI"))
+    {
+        auto& indirect = settings.screenSpaceGI;
+        if (const auto* field = FindField(*indirectValue, "enabled"))
+            indirect.enabled = field->AsBool();
+        if (const auto* field = FindField(*indirectValue, "steps"))
+            indirect.steps = field->AsInt();
+        const std::pair<const char*, float*> floats[] = {
+            { "intensity", &indirect.intensity }, { "radius", &indirect.radius },
+            { "thickness", &indirect.thickness }, { "temporalBlend", &indirect.temporalBlend },
+            { "maxBrightness", &indirect.maxBrightness } };
+        for (const auto& [key, target] : floats)
+            if (const auto* field = FindField(*indirectValue, key))
+                *target = field->AsFloat();
+        indirect.Normalize();
     }
     settings.cameraEffects = {};
     if (const auto* effectsValue = FindField(value, "cameraEffects"))

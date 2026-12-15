@@ -72,6 +72,8 @@ pyramid (`Shaders/DepthPyramid`) keeps steps low.
 
 ## 2. Local reflection probes
 
+**Status: not started; next.**
+
 Goal: interiors and streets reflect their surroundings instead of the sky; SSR's fallback off screen.
 
 Approach: a `ReflectionProbe` component (box extent, influence fade, resolution, bake on demand) that renders
@@ -86,6 +88,9 @@ lookups, blending across the fade band.
 - Check: an interior scene or a street canyon in road_test; save and reload keeps the bake.
 
 ## 3. Screen-space indirect light (SSGI)
+
+**Status (2026-12-15): first version in** (engine_notes.md "Screen-space indirect light"), as its own pass after
+the colour plane rather than inside the GTAO slices, with its own radius. Open: see todo.md.
 
 Goal: one bounce of light from what is on screen: sunlit ground warming walls and the undersides of objects,
 coloured light from a red facade.
@@ -114,6 +119,8 @@ capped per cascade. The sun's angular size comes from the existing sun disc sett
 - Watch: cost in the grass/foliage shadow lookups (keep the cheap path for grass), cascade seams.
 
 ## 5. Specular occlusion
+
+**Status (2026-12-15): in**, AO "Specular Occlusion" strength; not judged by eye yet (todo.md).
 
 Goal: creases, grass bases and under-car areas stop glinting with sky and HDRI reflection.
 
@@ -148,6 +155,8 @@ integrated front to back; surfaces and sky sample it by screen position and dept
 - Biggest item after SSR; keep the analytic fog as the off path.
 
 ## 8. Motion blur
+
+**Status (2026-12-15): in and checked** on Vulkan and DX12 (camera motion only, no tile max-velocity pass).
 
 Goal: camera and object motion blur sized by the camera's shutter (`CameraEffectsSettings::shutterSpeed`:
 blur length = motion per frame * frame rate / shutter speed).

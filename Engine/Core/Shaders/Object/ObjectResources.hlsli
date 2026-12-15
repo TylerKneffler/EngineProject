@@ -91,9 +91,11 @@ struct ObjectData
     // render size, so textures keep the output's sharpness; yzw reserved.
     float4 viewTextureParams;
     // Shadow atlas tiles: x = each cascade's tile (3 bits per cascade); y, z
-    // = refresh blend slots (cascade + 8 * previous tile, -1 idle); w = rows.
+    // = refresh blend slots (cascade + 8 * previous tile + 64 * the
+    // new image's weight in 1/1023, -1 idle); w = rows.
     float4 shadowAtlasTiles;
-    // Per blend slot: clip offset to the previous image (xyz), new weight (w).
+    // Per blend slot: clip offset to the previous image (xyz), the part of the
+    // tile that does not fade (w: x0, y0, x1, y1 in 1/63 of the tile, 6 bits each; 0 = none).
     float4 shadowRefreshBlend[2];
     // Near/far cell handover (Rendering/CellHandover.h): cells as packed uints;
     // grid and role in viewTextureParams.yzw.
@@ -492,6 +494,69 @@ float4 ScreenSpaceReflection(float3 worldPos, float3 n, float3 v, float roughnes
     const float rayEnd = 1.0 - smoothstep(0.8, 1.0, high);
     const float roughFade = 1.0 - smoothstep(maxRoughness * 0.8, maxRoughness, roughness);
     return float4(color, saturate(intensity * edge * rayEnd * roughFade * facing * confidence));
+}
+
+// Screen-space indirect light (ScreenSpaceGI.hlsl, the plane after the
+// reflection colour): light arriving from surfaces on screen, divided by pi, so
+// callers add albedo * this. A depth-matched 3x3 tent like
+// ScreenAmbientOcclusion (the same slice noise); 0 off screen, on
+// disocclusion, or when the effect is off.
+float3 ScreenIndirectLight(float3 worldPos)
+{
+    [branch] if (asfloat(screenOcclusion[11]) < 0.5)
+        return 0.0;
+    const uint packedExtent = screenOcclusion[15];
+    const int2 extent = int2(packedExtent & 0xFFFFu, packedExtent >> 16);
+    const uint indirectBase = 28u + 3u * uint(extent.x * extent.y);
+    const float intensity = asfloat(screenOcclusion[indirectBase]);
+    [branch] if (!(intensity > 0.0))
+        return 0.0;
+    const float3 offset = worldPos - asfloat(uint3(screenOcclusion[0], screenOcclusion[1],
+        screenOcclusion[2]));
+    const float w = dot(offset, asfloat(uint3(screenOcclusion[12], screenOcclusion[13],
+        screenOcclusion[14])));
+    if (w <= 0.05)
+        return 0.0;
+    const float2 ndc = float2(
+        asfloat(screenOcclusion[3]) * dot(offset, asfloat(uint3(screenOcclusion[4],
+            screenOcclusion[5], screenOcclusion[6]))),
+        asfloat(screenOcclusion[7]) * dot(offset, asfloat(uint3(screenOcclusion[8],
+            screenOcclusion[9], screenOcclusion[10])))) / w;
+    const float2 uv = ndc * float2(0.5, -0.5) + 0.5;
+    if (any(uv < 0.0) || any(uv > 1.0))
+        return 0.0;
+    const int2 base = int2(floor(uv * float2(extent)));
+    float3 light = 0.0;
+    float weight = 0.0;
+    [unroll] for (int dy = -1; dy <= 1; ++dy)
+    [unroll] for (int dx = -1; dx <= 1; ++dx)
+    {
+        const int2 coordinate = clamp(base + int2(dx, dy), int2(0, 0), extent - 1);
+        const uint index = uint(coordinate.y * extent.x + coordinate.x);
+        const float storedDepth = f16tof32(screenOcclusion[16u + index] >> 16);
+        const float tent = (dx == 0 ? 2.0 : 1.0) * (dy == 0 ? 2.0 : 1.0);
+        const float match = abs(storedDepth - w) <= 0.04 * w + 0.1 ? tent : 0.0;
+        light += match * DecodeRgb9e5(screenOcclusion[indirectBase + 4u + index]);
+        weight += match;
+    }
+    return weight > 0.05 ? light * (intensity / weight) : 0.0;
+}
+
+// How much of the environment's reflection reaches a surface whose ambient
+// occlusion is `occlusion`: the plain occlusion by default, or with
+// AmbientOcclusionSettings::specularOcclusion the share of the reflection lobe
+// that is open (Lagarde and de Rousiers 2014), which follows the view angle
+// and the roughness.
+float ScreenSpecularOcclusion(float occlusion, float nDotV, float roughness)
+{
+    [branch] if (asfloat(screenOcclusion[11]) < 0.5)
+        return occlusion;
+    const uint packedExtent = screenOcclusion[15];
+    const uint count = (packedExtent & 0xFFFFu) * (packedExtent >> 16);
+    const float strength = asfloat(screenOcclusion[26u + 2u * count]);
+    const float lobe = saturate(pow(max(saturate(nDotV) + occlusion, 1e-4),
+        exp2(-16.0 * roughness - 1.0)) - 1.0 + occlusion);
+    return lerp(occlusion, lobe, saturate(strength));
 }
 
 float SampleCookie(uint index, float2 uv)

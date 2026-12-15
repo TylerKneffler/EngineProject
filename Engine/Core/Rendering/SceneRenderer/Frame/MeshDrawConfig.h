@@ -80,6 +80,7 @@ struct MeshDrawConfig
         uint32_t activeMorphTargetCount = 0, morphDeltaStrideFloat4 = 0;
         uint32_t vertexCount = 0, indexCount = 0, vertexStride = 0;
         int fixedShadowLodBand = -1;
+        int shadowUpdates = 0;                       // Mesh::shadowUpdates, the owner's
         bool instanced = false;                      // Mesh::IsInstanced
         bool hasInstanceSource = false;              // Mesh::GetInstanceSource() != null
         bool surfaceFormat = false, terrainFormat = false;

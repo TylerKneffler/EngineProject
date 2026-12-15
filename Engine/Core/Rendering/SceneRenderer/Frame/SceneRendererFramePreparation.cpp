@@ -224,6 +224,8 @@ void SceneRendererFramePreparation::PrepareFrameItems(
     { return static_cast<size_t>(&lookup - frameComponentLookupScratch.data()); };
     std::unordered_map<const Engine::Components::Skeleton*,
         std::vector<glm::mat4>> jointSkinMatrices;
+    struct JointBox { glm::vec3 minimum{ 0.f }, maximum{ 0.f }; };
+    std::unordered_map<const Engine::Components::Skeleton*, JointBox> jointBoxes;
     bool boneDataChanged = false;
     // A reused item is copied from the cache, then refreshed every frame from
     // its object, mesh and material (values that change without invalidating
@@ -410,10 +412,20 @@ void SceneRendererFramePreparation::PrepareFrameItems(
                         for (size_t i = 0; i < std::min(joints.size(),
                                 matrices.size()); ++i)
                             if (auto* joint = joints[i])
-                                matrices[i] = (preparedTransforms ? renderer.SceneTransforms().ReadPreparedWorldMatrix(joint->transform):joint->transform.GetWorldMatrix()) *
+                            {
+                                const glm::mat4 jointWorld = preparedTransforms ? renderer.SceneTransforms().ReadPreparedWorldMatrix(joint->transform):joint->transform.GetWorldMatrix();
+                                matrices[i] = jointWorld *
                                     (i < skeleton->inverseBindMatrices.size()
                                         ? skeleton->inverseBindMatrices[i]
                                         : glm::mat4(1.f));
+                                const glm::vec3 position(jointWorld[3]);
+                                auto [box, first] = jointBoxes.try_emplace(skeleton, JointBox{ position, position });
+                                if (!first)
+                                {
+                                    box->second.minimum = glm::min(box->second.minimum, position);
+                                    box->second.maximum = glm::max(box->second.maximum, position);
+                                }
+                            }
                     }
                     sharedJoints = &found->second;
                 }
@@ -427,6 +439,23 @@ void SceneRendererFramePreparation::PrepareFrameItems(
                         throw std::runtime_error("Bone palette capacity changed during frame preparation");
                     item.skinPaletteOffset = boneMatrixOffset;
                     item.skinJointCount = static_cast<uint32_t>(count);
+                    // The surface reaches past the joints (head, hands,
+                    // clothes): a quarter of the skeleton's size.
+                    if (const auto box = jointBoxes.find(skeleton); box != jointBoxes.end())
+                    {
+                        const glm::vec3 margin(.25f * glm::length(box->second.maximum - box->second.minimum) +
+                            std::max(0.f, mesh ? mesh->deformationBoundsPadding : 0.f));
+                        item.skinBoundsMinimum = box->second.minimum - margin;
+                        item.skinBoundsMaximum = box->second.maximum + margin;
+                    }
+                    item.skinPose = 1469598103934665603ull;
+                    const auto* words = reinterpret_cast<const unsigned char*>(palette.data());
+                    for (size_t offset = 0; offset < count * sizeof(glm::mat4); offset += sizeof(uint64_t))
+                    {
+                        uint64_t word = 0;
+                        std::memcpy(&word, words + offset, sizeof(word));
+                        item.skinPose = (item.skinPose ^ word) * 1099511628211ull;
+                    }
                     std::memcpy(
                         static_cast<glm::mat4*>(renderer.m_boneDataMapped) +
                             item.skinPaletteOffset,

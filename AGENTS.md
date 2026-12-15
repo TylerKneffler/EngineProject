@@ -84,7 +84,8 @@ yourself as part of the task, not later:
 - Keep includes rooted at `Engine/` (`"Core/Scene/Scene.h"`): an overlay only replaces a header that is
   included by that path. `python tools/normalize_engine_includes.py --check Engine` must report 0.
 - A project's submodule shows only the files listed in `cmake/submodule-files.txt` (sparse checkout, applied
-  when the project is configured). When a project build or tool needs another engine file, add it there.
+  when the project is configured). When every project's build needs another engine file, add it there; a
+  file only one project's tools need goes in that project's `ENGINE_SUBMODULE_EXTRA_FILES` (`CMakeLists.txt`).
 - Building a project against an engine checkout: configure the project with
   `-DENGINE_SOURCE_DIR=<this checkout>`.
 

@@ -89,6 +89,10 @@ struct PostEffectsSettings
     bool screenSpaceReflections = true;
     // Scales each scene's reflection ray steps (0.5 faster, 2 finer).
     float reflectionStepScale = 1.f;
+    // Screen-space indirect light (SceneSettings::screenSpaceGI).
+    bool screenSpaceGI = true;
+    // Scales each scene's indirect light steps (0.5 faster, 2 finer).
+    float giStepScale = 1.f;
     // Camera effects (SceneSettings::cameraEffects and Camera overrides).
     bool depthOfField = true;
     // Samples each pixel's depth of field blur gathers: 24 fast, 48 balanced,
@@ -110,6 +114,7 @@ struct PostEffectsSettings
         gradingStrength = std::clamp(gradingStrength, 0.f, 2.f);
         contactShadowStepScale = std::clamp(contactShadowStepScale, 0.25f, 4.f);
         reflectionStepScale = std::clamp(reflectionStepScale, 0.25f, 4.f);
+        giStepScale = std::clamp(giStepScale, 0.25f, 4.f);
         depthOfFieldSamples = std::clamp(depthOfFieldSamples, 8, 128);
         motionBlurSamples = std::clamp(motionBlurSamples, 4, 32);
     }

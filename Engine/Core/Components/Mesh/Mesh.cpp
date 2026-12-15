@@ -119,6 +119,7 @@ Mesh::Mesh()
     RegisterField("foliageWindTree",foliageWindTree,"Foliage");
     RegisterField("deformationBoundsPadding",deformationBoundsPadding,"Rendering");
     RegisterField("useLightProbes",useLightProbes,"Lighting");
+    RegisterField("shadowUpdates",shadowUpdates,"Shadows");
     RegisterField("gpuLodSelection",gpuLodSelection,"LOD");
     RegisterField("gpuLod1Distance",gpuLod1Distance,"LOD");
     RegisterField("ownLodDistances",ownLodDistances,"LOD");

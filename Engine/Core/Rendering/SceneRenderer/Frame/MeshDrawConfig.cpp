@@ -79,6 +79,7 @@ void FillMeshDrawConfig(MeshDrawConfig& config, const Engine::Components::Mesh* 
         f.placementThinKeepWidth = drawn->placementThinKeepWidth;
     }
     if (!owner) owner = drawn;
+    config.front.shadowUpdates = owner->shadowUpdates;
     // A runtime LOD level carries no tag of its own: SceneRenderMode::Buildings colours it as
     // the object it draws for.
     if (config.front.debugCategory == 0) config.front.debugCategory = owner->debugCategory;

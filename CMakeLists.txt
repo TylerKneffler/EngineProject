@@ -688,6 +688,16 @@ if(ENGINE_VULKAN_ENABLED)
             -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
         DEPENDS "${SHADER_SOURCE}" VERBATIM)
     list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
+    # Screen-space indirect light, gathered from that colour plane.
+    set(SHADER_SOURCE "${ENGINE_ROOT}/Engine/Core/Shaders/ScreenSpaceGI/ScreenSpaceGI.hlsl")
+    set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/ScreenSpaceGI.CS.spv")
+    add_custom_command(OUTPUT "${SHADER_OUTPUT}"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
+        COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
+            -fvk-use-dx-layout -fspv-entrypoint-name=main -D VULKAN=1 -T cs_6_0 -E CSMain
+            -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
+        DEPENDS "${SHADER_SOURCE}" VERBATIM)
+    list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
     # GPU occlusion pyramid from the scene depth (DepthPyramid.hlsl).
     set(SHADER_SOURCE "${ENGINE_SHADER_ROOT}/DepthPyramid/DepthPyramid.hlsl")
     set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/DepthPyramid.CS.spv")
@@ -2270,6 +2280,20 @@ if(WIN32 AND ENGINE_LOCAL_TEST_ROOT AND
     target_compile_definitions(CameraEffectsSettingsTests PRIVATE NOMINMAX)
     add_test(NAME CameraEffectsSettings COMMAND CameraEffectsSettingsTests)
     set_tests_properties(CameraEffectsSettings PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 60)
+endif()
+
+if(WIN32 AND ENGINE_LOCAL_TEST_ROOT AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/MovingShadowCastersTests.cpp")
+    enable_testing()
+    add_executable(MovingShadowCastersTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/MovingShadowCastersTests.cpp")
+    target_link_libraries(MovingShadowCastersTests PRIVATE Engine)
+    target_include_directories(MovingShadowCastersTests PRIVATE
+        "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(MovingShadowCastersTests PRIVATE NOMINMAX)
+    add_test(NAME MovingShadowCasters COMMAND MovingShadowCastersTests)
+    set_tests_properties(MovingShadowCasters PROPERTIES
         WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 60)
 endif()
 

@@ -1,6 +1,7 @@
 #include "Core/Rendering/SceneRenderer.h"
 #include "Core/Rendering/SceneRenderer/Passes/SceneRendererShadows.h"
 
+#include "Core/Rendering/Visibility/MovingShadowCasters.h"
 #include "Core/Rendering/Visibility/StableShadowCascade.h"
 #include "Core/Rendering/Visibility/RenderSpatialIndex.h"
 #include "Core/Components/Camera/Camera.h"
@@ -187,6 +188,70 @@ bool FarShadowRegionRefresh()
     }();
     return enabled;
 }
+
+// ENGINE_SHADOW_MOVING_FRAMES overrides the project's movingRefreshFrames
+// (A/B runs; 0: moving shadows wait for their cascade's next redraw).
+uint32_t MovingShadowRefreshFrames(uint32_t configured)
+{
+    static const int override = [] {
+        const char* value = std::getenv("ENGINE_SHADOW_MOVING_FRAMES");
+        return value && *value ? std::max(0, std::atoi(value)) : -1;
+    }();
+    return override >= 0 ? uint32_t(override) : configured;
+}
+
+// This frame's casters against the last update's (item chunks on the jobs:
+// the items are large and mostly cache misses).
+template<class Items>
+void UpdateMovingShadowCasters(MovingShadowCasters& casters, const Items& items, uint32_t slotCount)
+{
+    constexpr size_t chunk = 128;
+    const size_t chunks = (items.size() + chunk - 1) / chunk;
+    std::vector<std::vector<MovingShadowCasters::Caster>> changed(chunks);
+    casters.BeginUpdate(slotCount);
+    RenderJobs::Get().For(chunks, 1, [&](size_t index)
+    {
+        const size_t end = std::min(items.size(), (index + 1) * chunk);
+        for (size_t i = index * chunk; i < end; ++i)
+        {
+            const auto& item = items[i];
+            // Instance blocks are world-space placements with a revision of
+            // their own (ShadowCascadeContent).
+            if (!item.castsShadows || !item.mesh || !item.hasBounds ||
+                item.meshState->usesInstanceBlocks) continue;
+            MovingShadowCasters::Caster caster;
+            caster.slot = item.objectSlot;
+            caster.object = item.object;
+            caster.mode = ShadowUpdateMode(std::clamp(item.meshConfig.front.shadowUpdates, 0, 2));
+            caster.world = item.world;
+            caster.pose = item.skinPose;
+            caster.worldBounds = item.skinJointCount != 0u;
+            caster.boundsMinimum = caster.worldBounds ? item.skinBoundsMinimum : item.boundsMinimum;
+            caster.boundsMaximum = caster.worldBounds ? item.skinBoundsMaximum : item.boundsMaximum;
+            casters.Observe(caster, changed[index]);
+        }
+    });
+    for (const auto& list : changed) casters.Apply(list);
+    casters.EndUpdate();
+}
+
+// The cached projection followed by a clip-space crop onto a rectangle of the
+// tile, which the viewport then maps back onto the same atlas texels (row 0 at
+// the top: v = 0.5 - 0.5 y on every backend).
+glm::mat4 CropToTileRegion(const glm::mat4& viewProjection, const glm::uvec4& pixels, uint32_t tileResolution)
+{
+    const float size = float(tileResolution);
+    const float x0 = pixels.x / size * 2.f - 1.f;
+    const float x1 = pixels.z / size * 2.f - 1.f;
+    const float yTop = 1.f - pixels.y / size * 2.f;
+    const float yBottom = 1.f - pixels.w / size * 2.f;
+    glm::mat4 crop(1.f);
+    crop[0][0] = 2.f / (x1 - x0);
+    crop[1][1] = 2.f / (yTop - yBottom);
+    crop[3][0] = -(x0 + x1) / (x1 - x0);
+    crop[3][1] = -(yTop + yBottom) / (yTop - yBottom);
+    return crop * viewProjection;
+}
 }
 using Scene = Engine::Scene::Scene;
 SceneRendererShadows::ShadowCascadeSet SceneRendererShadows::BuildCascades(
@@ -299,9 +364,10 @@ SceneRendererShadows::PrepareResult SceneRendererShadows::PrepareDirectionalShad
     bool renderMainDirectionalShadow = shadowSelection.valid;
     std::array<uint8_t, 4> directionalShadowDirtyMask{};
     bool preserveDirectionalShadowAtlas = false;
-    bool farRegionResult = false;
-    glm::uvec4 farRegionPixels{};
-    glm::mat4 farRegionViewProjection(1.f);
+    uint32_t regionMask = 0u;
+    std::array<glm::uvec4, 4> regionPixels{};
+    std::array<glm::mat4, 4> regionViewProjections{
+        glm::mat4(1.f), glm::mat4(1.f), glm::mat4(1.f), glm::mat4(1.f) };
     if (shadowSelection.valid)
     {
         // Counted once a frame: this runs for the shadow pass and again for the camera pass,
@@ -539,6 +605,58 @@ SceneRendererShadows::PrepareResult SceneRendererShadows::PrepareDirectionalShad
                     else directionalShadowDirtyMask[cascade]=0u;
                 }
             }
+            const uint32_t tileResolution = requestedShadowCascades.count > 1u
+                ? std::max(1u, renderer.m_directionalShadowResolution / 2u)
+                : renderer.m_directionalShadowResolution;
+            // Moving casters: a cached cascade redraws only the part of its
+            // tile their shadows cover, in the frames the nearest cascade is
+            // redrawn anyway (movingRefreshFrames), or every frame for the
+            // objects that ask for it (Mesh::shadowUpdates). Waiting for the
+            // cascade's own redraw left a rotating object's shadow still for
+            // two seconds, then faded it to the new position.
+            std::array<bool, 4> contentUnchanged{};
+            auto& movingCasters = renderer.m_movingShadowCasters;
+            if (const uint32_t movingFrames = MovingShadowRefreshFrames(
+                    renderer.m_realtimeShadowSettings.movingRefreshFrames);
+                movingFrames > 0u && Engine::Rendering::SteppedShadowCascades() &&
+                context->SupportsDepthRectangleClear())
+            {
+                bool anyDirty = false;
+                for (uint32_t cascade = 0; cascade < requestedShadowCascades.count; ++cascade)
+                    anyDirty = anyDirty || directionalShadowDirtyMask[cascade];
+                const uint64_t since = renderer.m_directionalShadowFrameCounter -
+                    renderer.m_directionalShadowMovingCheckFrame;
+                const bool due = since >= movingFrames ||
+                    (directionalShadowDirtyMask[0] && since + 1u >= movingFrames);
+                // Also before any redraw: it draws the casters where they are now.
+                if (due || anyDirty || movingCasters.HasEveryFrame())
+                    UpdateMovingShadowCasters(movingCasters, frameRenderItems,
+                        renderer.m_renderObjectSlotCount);
+                if (due) renderer.m_directionalShadowMovingCheckFrame =
+                    renderer.m_directionalShadowFrameCounter;
+                for (uint32_t cascade = 0; cascade < requestedShadowCascades.count; ++cascade)
+                {
+                    const bool farTile = requestedShadowCascades.hasFarCascade &&
+                        cascade + 1u == requestedShadowCascades.count;
+                    if (directionalShadowDirtyMask[cascade])
+                    {
+                        if (!farTile || !farRegionRefresh) movingCasters.CascadeDrawn(cascade);
+                        continue;
+                    }
+                    // The far tile's coarse texels follow only the objects
+                    // that ask for every frame, out where it is sampled.
+                    if (!cacheReusable || (!(due && !farTile) && !movingCasters.HasEveryFrame())) continue;
+                    const glm::mat4& cached = renderer.m_directionalShadowCachedViewProjections[cascade];
+                    if (!movingCasters.TakeRegion(cascade, cached, tileResolution, cameraPosition,
+                            due && !farTile, regionPixels[cascade],
+                            farTile ? requestedShadowCascades.splits[cascade - 1u] : 0.f)) continue;
+                    regionMask |= 1u << cascade;
+                    regionViewProjections[cascade] = CropToTileRegion(cached, regionPixels[cascade], tileResolution);
+                    directionalShadowDirtyMask[cascade] = 1u;
+                }
+                renderer.m_lastShadowCpuTiming.movingRegionMask = regionMask;
+            }
+            else movingCasters.Reset();
             uint32_t dirtyCascadeCount = 0;
             for (uint32_t cascade = 0; cascade < requestedShadowCascades.count; ++cascade)
                 dirtyCascadeCount += directionalShadowDirtyMask[cascade] ? 1u : 0u;
@@ -555,16 +673,23 @@ SceneRendererShadows::PrepareResult SceneRendererShadows::PrepareDirectionalShad
             if (Engine::Rendering::SteppedShadowCascades())
                 for (uint32_t cascade = 1u; cascade < requestedShadowCascades.count -
                         (requestedShadowCascades.hasFarCascade ? 1u : 0u); ++cascade)
-                    if (directionalShadowDirtyMask[cascade])
-                        renderer.m_directionalShadowCascadeContent[cascade] = ShadowCascadeContent(
+                    if (directionalShadowDirtyMask[cascade] && !(regionMask & (1u << cascade)))
+                    {
+                        const uint64_t content = ShadowCascadeContent(
                             frameRenderItems, requestedShadowCascades.viewProjections[cascade]);
+                        contentUnchanged[cascade] = cacheReusable &&
+                            content == renderer.m_directionalShadowCascadeContent[cascade] &&
+                            requestedShadowCascades.viewProjections[cascade] ==
+                                renderer.m_directionalShadowCachedViewProjections[cascade];
+                        renderer.m_directionalShadowCascadeContent[cascade] = content;
+                    }
             // The far cascade's region signatures: all of them after a whole
             // refresh (in its new light-space square), those inside the
             // rectangle after a region refresh (the others wait their turn).
             if (requestedShadowCascades.hasFarCascade)
             {
                 const uint32_t farCascade = requestedShadowCascades.count - 1u;
-                if (!directionalShadowDirtyMask[farCascade])
+                if (!directionalShadowDirtyMask[farCascade] || (regionMask & (1u << farCascade)))
                     farRegionRefresh = false;
                 else if (farRegionRefresh)
                 {
@@ -573,29 +698,14 @@ SceneRendererShadows::PrepareResult SceneRendererShadows::PrepareDirectionalShad
                         for (int c = farRegionCells.x; c <= farRegionCells.z; ++c)
                             renderer.m_directionalShadowFarRegionContent[size_t(r * grid + c)] =
                                 pendingFarRegionContent[size_t(r * grid + c)];
-                    const uint32_t tileResolution = requestedShadowCascades.count > 1u
-                        ? std::max(1u, renderer.m_directionalShadowResolution / 2u)
-                        : renderer.m_directionalShadowResolution;
                     const auto pixel = [&](int cell)
                     { return uint32_t(uint64_t(cell) * tileResolution / uint32_t(grid)); };
-                    farRegionPixels = { pixel(farRegionCells.x), pixel(farRegionCells.y),
+                    regionPixels[farCascade] = { pixel(farRegionCells.x), pixel(farRegionCells.y),
                         pixel(farRegionCells.z + 1), pixel(farRegionCells.w + 1) };
-                    // Same texels as the whole tile: the cached projection
-                    // followed by a clip-space crop onto the rectangle, which
-                    // the viewport then maps back onto the same atlas texels
-                    // (row 0 at the top: v = 0.5 - 0.5 y on every backend).
-                    const float size = float(tileResolution);
-                    const float x0 = farRegionPixels.x / size * 2.f - 1.f;
-                    const float x1 = farRegionPixels.z / size * 2.f - 1.f;
-                    const float yTop = 1.f - farRegionPixels.y / size * 2.f;
-                    const float yBottom = 1.f - farRegionPixels.w / size * 2.f;
-                    glm::mat4 crop(1.f);
-                    crop[0][0] = 2.f / (x1 - x0);
-                    crop[1][1] = 2.f / (yTop - yBottom);
-                    crop[3][0] = -(x0 + x1) / (x1 - x0);
-                    crop[3][1] = -(yTop + yBottom) / (yTop - yBottom);
-                    farRegionViewProjection = crop *
-                        renderer.m_directionalShadowCachedViewProjections[farCascade];
+                    regionMask |= 1u << farCascade;
+                    regionViewProjections[farCascade] = CropToTileRegion(
+                        renderer.m_directionalShadowCachedViewProjections[farCascade],
+                        regionPixels[farCascade], tileResolution);
                     renderer.m_lastShadowCpuTiming.farRegionCells = uint32_t(
                         (farRegionCells.z - farRegionCells.x + 1) * (farRegionCells.w - farRegionCells.y + 1));
                 }
@@ -637,7 +747,7 @@ SceneRendererShadows::PrepareResult SceneRendererShadows::PrepareDirectionalShad
                     const bool farTile = requestedShadowCascades.hasFarCascade &&
                         cascade + 1u == requestedShadowCascades.count;
                     // A region refresh draws into the tile it keeps.
-                    if (farTile && farRegionRefresh) continue;
+                    if (regionMask & (1u << cascade)) continue;
                     // Unstepped middle cascades follow the camera texel by
                     // texel; there is no step to hide.
                     if (!farTile && !Engine::Rendering::SteppedShadowCascades()) continue;
@@ -648,6 +758,10 @@ SceneRendererShadows::PrepareResult SceneRendererShadows::PrepareDirectionalShad
                     const glm::mat4& previous =
                         renderer.m_directionalShadowCachedViewProjections[cascade];
                     const glm::mat4& next = requestedShadowCascades.viewProjections[cascade];
+                    // The periodic redraw of the same casters in the same
+                    // square, with one of them moving: the previous image
+                    // would fade out as a second, still shadow of it.
+                    if (contentUnchanged[cascade] && movingCasters.MovesIn(next)) continue;
                     // The previous image is reached through the new
                     // projection plus a clip-space offset: only while the
                     // square moved without turning or scaling (stepped).
@@ -690,11 +804,13 @@ SceneRendererShadows::PrepareResult SceneRendererShadows::PrepareDirectionalShad
             // faded from) must survive: clear only the tiles drawn.
             preserveDirectionalShadowAtlas = cacheReusable &&
                 renderMainDirectionalShadow &&
-                (dirtyCascadeCount < requestedShadowCascades.count || farRegionRefresh ||
+                (dirtyCascadeCount < requestedShadowCascades.count || regionMask != 0u ||
                     blendAtlas);
             if (preserveDirectionalShadowAtlas)
                 for (uint32_t cascade = 0; cascade < requestedShadowCascades.count; ++cascade)
-                    if (!directionalShadowDirtyMask[cascade])
+                    // A region refresh keeps the tile's cached square; only
+                    // the drawing uses the cropped projection (PrepareResult).
+                    if (!directionalShadowDirtyMask[cascade] || (regionMask & (1u << cascade)))
                     {
                         mainShadowCascades.viewProjections[cascade] =
                             renderer.m_directionalShadowCachedViewProjections[cascade];
@@ -703,19 +819,11 @@ SceneRendererShadows::PrepareResult SceneRendererShadows::PrepareDirectionalShad
                         mainShadowCascades.radii[cascade] =
                             renderer.m_directionalShadowCachedCascadeRadii[cascade];
                     }
-            if (farRegionRefresh)
-            {
-                // The tile itself keeps its cached square; only the drawing
-                // uses the cropped projection (PrepareResult).
-                const uint32_t farCascade = requestedShadowCascades.count - 1u;
-                mainShadowCascades.viewProjections[farCascade] =
-                    renderer.m_directionalShadowCachedViewProjections[farCascade];
-                mainShadowCascades.centers[farCascade] =
-                    renderer.m_directionalShadowCachedCascadeCenters[farCascade];
-                mainShadowCascades.radii[farCascade] =
-                    renderer.m_directionalShadowCachedCascadeRadii[farCascade];
-            }
-            farRegionResult = farRegionRefresh;
+            for (auto& blend : blends)
+                blend.exclusion = blend.active
+                    ? movingCasters.FadeExclusion(blend.cascade,
+                        mainShadowCascades.viewProjections[blend.cascade], tileResolution, cameraPosition)
+                    : glm::vec4(0.f);
         }
         else if (renderer.m_directionalShadowCacheValid)
         {
@@ -745,8 +853,10 @@ SceneRendererShadows::PrepareResult SceneRendererShadows::PrepareDirectionalShad
             const auto& blend = renderer.m_directionalShadowBlends[slot];
             if (!blend.active) continue;
             mainShadowCascades.atlasTiles[int(slot) + 1] =
-                float(blend.cascade + 8u * blend.previousTile);
-            mainShadowCascades.refreshBlends[slot] = glm::vec4(blend.clipOffset, blend.weight);
+                float(blend.cascade + 8u * blend.previousTile +
+                    64u * uint32_t(std::lround(std::clamp(blend.weight, 0.f, 1.f) * 1023.f)));
+            mainShadowCascades.refreshBlends[slot] = glm::vec4(blend.clipOffset,
+                float(Engine::Rendering::MovingShadowCasters::PackExclusion(blend.exclusion)));
         }
     }
     PrepareResult result{};
@@ -754,9 +864,9 @@ SceneRendererShadows::PrepareResult SceneRendererShadows::PrepareDirectionalShad
     result.dirtyMask = directionalShadowDirtyMask;
     result.renderMainDirectionalShadow = renderMainDirectionalShadow;
     result.preserveDirectionalShadowAtlas = preserveDirectionalShadowAtlas;
-    result.farRegionRefresh = farRegionResult;
-    result.farRegionPixels = farRegionPixels;
-    result.farRegionViewProjection = farRegionViewProjection;
+    result.regionMask = regionMask;
+    result.regionPixels = regionPixels;
+    result.regionViewProjections = regionViewProjections;
     return result;
 }
 

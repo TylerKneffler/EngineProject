@@ -1357,6 +1357,13 @@ void PreferencesView::DrawRenderingSection(IEditorUi& ui)
         shadowEdited();
     }
     ui.Tooltip("Frames between checks of the far cascade for regions whose casters changed (each redraws part of it).");
+    if (ui.InputUInt("Moving Shadow Refresh Frames", &shadows.movingRefreshFrames))
+    {
+        shadows.movingRefreshFrames = std::min<uint32_t>(shadows.movingRefreshFrames, 600u);
+        shadowEdited();
+    }
+    ui.Tooltip("Moving objects' shadows beyond the nearest cascade are redrawn this often, in frames. 2: together with "
+        "the nearest cascade; 1: smoothest; 0: only when the whole cascade is redrawn. A mesh's Shadow Updates overrides it.");
     if (ui.InputUInt("Shadow PCF Radius", &shadows.pcfRadius))
     {
         shadows.pcfRadius = std::min<uint32_t>(shadows.pcfRadius, 4u);
@@ -1520,6 +1527,7 @@ void PreferencesView::DrawEffectsSection(IEditorUi& ui)
             post.bloom = false; post.bloomScale = 1.f; post.ambientOcclusion = false;
             post.contactShadows = false; post.contactShadowStepScale = .5f; post.depthOfFieldSamples = 24; post.motionBlurSamples = 8;
             post.screenSpaceReflections = false; post.reflectionStepScale = .5f;
+            post.screenSpaceGI = false; post.giStepScale = .5f;
         }
         else if (preset == 2)
         {
@@ -1530,6 +1538,7 @@ void PreferencesView::DrawEffectsSection(IEditorUi& ui)
             post.bloom = true; post.bloomScale = 1.f; post.ambientOcclusion = true;
             post.contactShadows = true; post.contactShadowStepScale = 1.f; post.depthOfFieldSamples = 48; post.motionBlurSamples = 12;
             post.screenSpaceReflections = true; post.reflectionStepScale = 1.f;
+            post.screenSpaceGI = true; post.giStepScale = 1.f;
         }
         else
         {
@@ -1539,10 +1548,11 @@ void PreferencesView::DrawEffectsSection(IEditorUi& ui)
             post.bloom = true; post.bloomScale = 1.f; post.ambientOcclusion = true;
             post.contactShadows = true; post.contactShadowStepScale = 2.f; post.depthOfFieldSamples = 96; post.motionBlurSamples = 24;
             post.screenSpaceReflections = true; post.reflectionStepScale = 2.f;
+            post.screenSpaceGI = true; post.giStepScale = 2.f;
         }
         changed();
     }
-    ui.Tooltip("Performance drops bloom, ambient occlusion, contact shadows and screen-space reflections and uses a fast FXAA; Quality catches fainter edges and traces finer contact shadows, reflections and depth of field.");
+    ui.Tooltip("Performance drops bloom, ambient occlusion, contact shadows, screen-space reflections and indirect light and uses a fast FXAA; Quality catches fainter edges and traces finer contact shadows, reflections, indirect light and depth of field.");
 
     ui.Separator();
     ui.Label("Anti-Aliasing");
@@ -1640,6 +1650,12 @@ void PreferencesView::DrawEffectsSection(IEditorUi& ui)
     if (ui.SliderFloat("Reflection Step Scale", &post.reflectionStepScale, .25f, 4.f)) changed();
     ui.Tooltip("Multiplies each scene's reflection ray steps: below 1 is faster with more missed hits, above 1 finer and slower.");
     if (!post.screenSpaceReflections) ui.EndDisabled();
+    if (ui.Checkbox("Screen-Space GI", &post.screenSpaceGI)) changed();
+    ui.Tooltip("Off disables screen-space indirect light in every scene. On uses each scene's Screen-Space Indirect Light settings.");
+    if (!post.screenSpaceGI) ui.BeginDisabled();
+    if (ui.SliderFloat("GI Step Scale", &post.giStepScale, .25f, 4.f)) changed();
+    ui.Tooltip("Multiplies each scene's indirect light steps: below 1 is faster and noisier, above 1 smoother and slower.");
+    if (!post.screenSpaceGI) ui.EndDisabled();
 
     ui.Separator();
     ui.Label("Camera Effects");
@@ -2143,6 +2159,8 @@ bool PreferencesView::SaveSettings()
                     effectsNode.append_attribute("ContactShadowStepScale").set_value(post.contactShadowStepScale);
                     effectsNode.append_attribute("ScreenSpaceReflections").set_value(post.screenSpaceReflections);
                     effectsNode.append_attribute("ReflectionStepScale").set_value(post.reflectionStepScale);
+                    effectsNode.append_attribute("ScreenSpaceGI").set_value(post.screenSpaceGI);
+                    effectsNode.append_attribute("GIStepScale").set_value(post.giStepScale);
                     effectsNode.append_attribute("DepthOfField").set_value(post.depthOfField);
                     effectsNode.append_attribute("DepthOfFieldSamples").set_value(post.depthOfFieldSamples);
                     effectsNode.append_attribute("MotionBlur").set_value(post.motionBlur);
@@ -2181,6 +2199,8 @@ bool PreferencesView::SaveSettings()
                     m_settings.realtimeShadows.contentRefreshFrames);
                 shadowNode.append_attribute("FarRegionRefreshFrames").set_value(
                     m_settings.realtimeShadows.farRegionRefreshFrames);
+                shadowNode.append_attribute("MovingRefreshFrames").set_value(
+                    m_settings.realtimeShadows.movingRefreshFrames);
                 shadowNode.append_attribute("PcfRadius").set_value(
                     m_settings.realtimeShadows.pcfRadius);
                 shadowNode.append_attribute("CascadeSplitLambda").set_value(

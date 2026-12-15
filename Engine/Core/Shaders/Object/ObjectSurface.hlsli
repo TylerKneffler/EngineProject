@@ -481,6 +481,7 @@ float4 ObjectSurfacePS(
             // (user, 2026-11-28). The boundary colour it narrowed is left to
             // the unified shading (todo.md "Unified terrain LOD", Phase 1).
             base.rgb *= TerrainSkyAmbient(objectData, surfaceNormal) * ScreenAmbientOcclusion(worldPos) * distantOcclusion +
+                ScreenIndirectLight(worldPos) * distantOcclusion +
                 objectData.bakedDirectional.rgb * (sunFacing * shadow * 0.31830988618);
             return float4(base.rgb + objectData.emissiveOcclusion.rgb, base.a);
         }
@@ -1107,6 +1108,7 @@ float4 ObjectSurfacePS(
         float3 diffuseLight = TerrainSkyAmbient(objectData, terrainNormal) * terrainOcclusion *
             ScreenAmbientOcclusion(worldPos) * lerp(1.0, CanopySkyVisibility(objectData, worldPos, terrainNormal),
                 smoothstep(0.72, 0.9, terrainNormal.y));
+        diffuseLight += ScreenIndirectLight(worldPos) * terrainOcclusion;
         float3 specularLight = 0.0;
         float3 sunDirection = objectData.bakedLightDirection.xyz;
         float sunFacing = FieldSunFacing(terrainNormal, sunDirection, g_fieldShare);
@@ -1569,6 +1571,10 @@ float4 ObjectSurfacePS(
     const float screenOcclusionFactor = glassFresnel ? 1.0 : ScreenAmbientOcclusion(worldPos);
     float3 ambient = objectData.ambientUnlit.rgb *
         (base.rgb * (1.0 - metallic) + f0 * 0.25) * occlusion * screenOcclusionFactor;
+    // Light from surfaces on screen arrives from the directions the screen's
+    // occlusion closed, so it is not scaled by it.
+    if (!glassFresnel)
+        ambient += ScreenIndirectLight(worldPos) * base.rgb * ((1.0 - metallic) * occlusion);
     float3 environment = 0.0;
     bool useEnvironmentDiffuse = objectData.environmentParams.x > 0.0 &&
         objectData.environmentParams.z > 0.0;
@@ -1593,6 +1599,8 @@ float4 ObjectSurfacePS(
         }
 
         float3 specularEnvironment = 0.0;
+        const float specularOcclusionFactor = glassFresnel ? 1.0 :
+            ScreenSpecularOcclusion(screenOcclusionFactor, dot(n, v), roughness);
         if (useEnvironmentReflection)
         {
             float3 reflectionDirection = reflect(-v, n);
@@ -1627,8 +1635,8 @@ float4 ObjectSurfacePS(
                 (f0 * integratedBrdf.x + integratedBrdf.y) *
                 reflectionStrength;
         }
-        environment = (diffuseEnvironment + specularEnvironment) * occlusion *
-            screenOcclusionFactor;
+        environment = (diffuseEnvironment * screenOcclusionFactor +
+            specularEnvironment * specularOcclusionFactor) * occlusion;
     }
     float3 litColor = ambient + environment + directLight + bakedDirect;
     if ((flags & 512u) || objectData.pmxParams.z >= 0.0)

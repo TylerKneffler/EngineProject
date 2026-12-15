@@ -110,6 +110,11 @@ void SceneRendererPipelines::BuildSkyboxPipeline(SceneRenderer& renderer)
         if (auto reflection = shaderCompiler->CompileFromFile(reflectionPath.c_str(), "CSMain",
                 Engine::Graphics::IShaderCompiler::CompileProfile::CS_5_0))
             renderer.m_reflectionColorPipeline = pipelineFactory->CreateComputePipeline(reflection.get());
+        // Screen-space indirect light, gathered from that colour plane.
+        const std::string indirectPath = EngineShaderPath("ScreenSpaceGI.hlsl");
+        if (auto indirect = shaderCompiler->CompileFromFile(indirectPath.c_str(), "CSMain",
+                Engine::Graphics::IShaderCompiler::CompileProfile::CS_5_0))
+            renderer.m_screenSpaceGIPipeline = pipelineFactory->CreateComputePipeline(indirect.get());
         const std::string pyramidPath = EngineShaderPath("DepthPyramid.hlsl");
         if (auto pyramid = shaderCompiler->CompileFromFile(pyramidPath.c_str(), "CSMain",
                 Engine::Graphics::IShaderCompiler::CompileProfile::CS_5_0))

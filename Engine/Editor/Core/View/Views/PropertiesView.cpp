@@ -773,6 +773,11 @@ void PropertiesView::DrawPanel(IEditorUi& ui)
                         &occlusion.temporalBlend, 0.01f, 0.02f, 1.f);
                     ui.Tooltip("Weight of each new frame against the accumulated history. "
                         "Lower is smoother but slower to follow moving objects.");
+                    occlusionChanged |= ui.DragFloat("Specular Occlusion",
+                        &occlusion.specularOcclusion, 0.01f, 0.f, 1.f);
+                    ui.Tooltip("How environment reflections are occluded: 0 darkens them like the "
+                        "ambient light, 1 by how much of the reflection the occlusion blocks at "
+                        "this view angle and roughness.");
                 }
                 if (occlusionChanged)
                 {
@@ -853,6 +858,46 @@ void PropertiesView::DrawPanel(IEditorUi& ui)
                 if (reflectionsChanged)
                 {
                     reflections.Normalize();
+                    if (OnComponentsChanged) OnComponentsChanged();
+                }
+            }
+
+            ui.Separator();
+            ui.Label("Screen-Space Indirect Light");
+            {
+                auto& indirect = m_scene->settings.screenSpaceGI;
+                bool indirectChanged = ui.Checkbox("Screen-Space GI", &indirect.enabled);
+                ui.Tooltip("Light bounced between the surfaces on screen: sunlit ground brightens "
+                    "the walls beside it, coloured and emissive surfaces tint their surroundings. "
+                    "What is off screen gives no light. Best with Screen-Space AO on, which removes "
+                    "the sky light this replaces. Lit views only; off with MSAA.");
+                if (indirect.enabled)
+                {
+                    indirectChanged |= ui.DragFloat("GI Intensity", &indirect.intensity, 0.01f, 0.f, 2.f);
+                    ui.Tooltip("Strength of the bounced light: 1 as computed, above exaggerates it.");
+                    indirectChanged |= ui.DragFloat("GI Radius (m)", &indirect.radius, 0.05f, 0.1f, 50.f);
+                    ui.Tooltip("How far away a surface can be and still give light. Larger reaches "
+                        "further but is noisier and misses small nearby surfaces.");
+                    indirectChanged |= ui.DragFloat("GI Thickness (m)", &indirect.thickness,
+                        0.01f, 0.02f, 10.f);
+                    ui.Tooltip("How far behind its visible face a surface is assumed to extend. "
+                        "Thin lets light pass behind poles and leaves; thick blocks it.");
+                    indirectChanged |= ui.SliderInt("GI Steps", &indirect.steps, 2,
+                        Engine::Model::ScreenSpaceGISettings::MaximumSteps);
+                    ui.Tooltip("Depth samples per direction (scaled by the project's GI Step Scale). "
+                        "More is smoother and costs more.");
+                    indirectChanged |= ui.DragFloat("GI Temporal Blend", &indirect.temporalBlend,
+                        0.005f, 0.02f, 1.f);
+                    ui.Tooltip("Weight of each new frame against the accumulated history. Lower is "
+                        "smoother but slower to follow moving objects and lights.");
+                    indirectChanged |= ui.DragFloat("GI Max Brightness", &indirect.maxBrightness,
+                        0.1f, 0.1f, 1000.f);
+                    ui.Tooltip("Brightest colour one sample can give. Lower it when small highlights "
+                        "or lamps make the bounced light sparkle.");
+                }
+                if (indirectChanged)
+                {
+                    indirect.Normalize();
                     if (OnComponentsChanged) OnComponentsChanged();
                 }
             }

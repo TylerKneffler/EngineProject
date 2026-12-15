@@ -1791,7 +1791,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             SceneRendererDirectionalShadowSubmission::CommitCascadeCache(*this, quality,
                 m_directionalShadowResolution, mainShadowCascades, shadowCascadeCount,
                 directionalShadowDirtyMask, shadowSelection, cameraPosition,
-                cascadePreparation.farRegionRefresh);
+                cascadePreparation.regionMask);
             cascadeCacheCommittedEarly = true;
         }
         shadowPrepared.Fire();
@@ -5111,13 +5111,14 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         m_shadowUploadCache.Prepare(size_t(m_shadowObjectDataBuffer->GetSize()/sizeof(ObjectGPUData)),sizeof(ObjectGPUData));
         slowRenderLog.Sub("s.cache");
         context->BeginGpuTiming(Engine::Graphics::GpuTimingStage::Shadow);
-        // The cascades as drawn: a far region refresh draws through the
+        // The cascades as drawn: a region refresh draws through the
         // cropped projection, so culling, records and batches see only the
         // casters over its rectangle.
         auto drawShadowCascades = mainShadowCascades;
-        if (cascadePreparation.farRegionRefresh)
-            drawShadowCascades.viewProjections[shadowCascadeCount - 1u] =
-                cascadePreparation.farRegionViewProjection;
+        for (uint32_t cascade = 0; cascade < shadowCascadeCount; ++cascade)
+            if (cascadePreparation.regionMask & (1u << cascade))
+                drawShadowCascades.viewProjections[cascade] =
+                    cascadePreparation.regionViewProjections[cascade];
         const auto& drawShadowViewProjections = drawShadowCascades.viewProjections;
         std::array<std::vector<uint8_t>,4> cascadeVisible;
         // Each cascade owns its visibility and receiver results. The spatial
@@ -5262,8 +5263,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             automaticGroups, lodSelection, geometrySubmission,
             submitAutomaticGroup, shadowRecordsEnd };
         shadowSubmission.drawViewProjections = drawShadowViewProjections;
-        shadowSubmission.farRegionRefresh = cascadePreparation.farRegionRefresh;
-        shadowSubmission.farRegionPixels = cascadePreparation.farRegionPixels;
+        shadowSubmission.regionMask = cascadePreparation.regionMask;
+        shadowSubmission.regionPixels = cascadePreparation.regionPixels;
         shadowSubmission.cascadeCacheCommitted = cascadeCacheCommittedEarly;
         // Hoisted shadow culls: every cascade's instanced groups record their
         // culls (tiles gathered on the workers), then one compute pass runs
