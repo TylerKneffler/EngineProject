@@ -1580,8 +1580,10 @@ float4 ObjectSurfacePS(
         objectData.environmentParams.z > 0.0;
     // environmentParams.w: the reflection strength, negative for glass (Material::glassFresnel).
     const float reflectionStrength = abs(objectData.environmentParams.w);
+    // reflectionEnvironmentParams.w: 2 when the map also holds reflection probes.
+    const bool probeReflection = objectData.reflectionEnvironmentParams.w > 1.5;
     const bool environmentReflection = reflectionStrength > 0.0 &&
-        (objectData.environmentParams.x > 0.0 ||
+        (objectData.environmentParams.x > 0.0 || probeReflection ||
             objectData.reflectionEnvironmentParams.z > 0.5);
     // Screen-space reflections also reflect in scenes without an environment
     // (black where the ray misses).
@@ -1607,6 +1609,9 @@ float4 ObjectSurfacePS(
             float3 reflectedRadiance = 0.0;
             if (!environmentReflection)
                 reflectedRadiance = 0.0;
+            else if (probeReflection)
+                reflectedRadiance = EvaluateProbeReflectionRadiance(
+                    objectData, worldPos, reflectionDirection, roughness);
             else if (objectData.reflectionEnvironmentParams.w > 0.5)
                 reflectedRadiance = EvaluateDirectReflectionRadiance(
                     objectData, reflectionDirection, roughness);

@@ -8,7 +8,8 @@ namespace Engine::Editor
 inline EditorUiObjectIcon ComponentIconForType(std::string_view type)
 {
     if (type == "Transform") return EditorUiObjectIcon::Transform;
-    if (type == "Light" || type == "LightProbe" || type == "LightProbeGroup")
+    if (type == "Light" || type == "LightProbe" || type == "LightProbeGroup" ||
+        type == "ReflectionProbe")
         return EditorUiObjectIcon::Light;
     if (type == "Camera" || type == "CameraTrack")
         return EditorUiObjectIcon::Camera;

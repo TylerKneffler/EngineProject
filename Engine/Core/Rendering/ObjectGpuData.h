@@ -47,7 +47,7 @@ struct ObjectGPUData
     glm::vec4 morphParams; // target count, vertex count, reserved, reserved
     glm::vec4 environmentParams; // intensity, rotation radians, diffuse, reflections
     glm::vec4 environmentSH[9]; // RGB radiance coefficients
-    glm::vec4 reflectionEnvironmentParams; // exposure scale, rotation, custom enabled, reserved
+    glm::vec4 reflectionEnvironmentParams; // exposure scale, rotation, custom enabled, map (1 cubemap, 2 with reflection probes)
     glm::vec4 reflectionEnvironmentSH[9];
     glm::mat4 shadowViewProjections[4];
     // depth bias, normal/slope bias, strength, PCF radius

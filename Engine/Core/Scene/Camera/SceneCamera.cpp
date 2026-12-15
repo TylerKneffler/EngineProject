@@ -96,6 +96,7 @@ void Scene::UpdateWorldReadyGate()
 
 Scene::Camera* Scene::FindGameCamera()
 {
+    if (viewCameraOverride) return viewCameraOverride;
     // The first active camera in object order. Cached: reused while the
     // structure is unchanged, it is still active and enabled, and no other
     // camera component (a short registry list) is active too; else rescan.

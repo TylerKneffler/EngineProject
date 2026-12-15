@@ -151,6 +151,74 @@ float3 EvaluateDirectReflectionRadiance(
         exposure;
 }
 
+// Reflection probes: environmentMap holds the sky and the probes as 3x2 face
+// blocks stacked downwards (ReflectionProbeAtlas.cpp packs it), block 0 the sky.
+float3 SampleReflectionBlock(float3 direction, uint block, float lod, float faceSize, float atlasHeight)
+{
+    // ceil: the smaller mip of the trilinear pair must stay inside its face too.
+    const float2 faces = CubeAtlasUv(direction, ceil(lod), (uint)(faceSize * 3.0)) * float2(3.0, 2.0);
+    const float2 uv = float2(faces.x / 3.0, (faces.y + 2.0 * block) * faceSize / atlasHeight);
+    return max(environmentMap.SampleLevel(materialSampler, uv, lod).rgb, 0.0);
+}
+
+// The probes around worldPos, smallest box first, each taking the share its
+// weight leaves; the sky takes the rest.
+float3 EvaluateProbeReflectionRadiance(
+    ObjectData objectData, float3 worldPos, float3 direction, float roughness)
+{
+    uint width = 0, height = 0, mipLevels = 1;
+    environmentMap.GetDimensions(0, width, height, mipLevels);
+    const float faceSize = width / 3.0;
+    const float lod = roughness * max((float)mipLevels - 1.0, 0.0);
+    const uint count = (uint)environmentMap.Load(int3(0, height - 1, 0)).x;
+    float3 radiance = 0.0;
+    float remaining = 1.0;
+    [loop]
+    for (uint probe = 0; probe < count && remaining > 0.001; ++probe)
+    {
+        const int row = (int)(height - 2 - probe);
+        const float4 centerFade = environmentMap.Load(int3(0, row, 0));
+        const float4 axisX = environmentMap.Load(int3(1, row, 0));
+        const float4 axisY = environmentMap.Load(int3(2, row, 0));
+        const float4 axisZ = environmentMap.Load(int3(3, row, 0));
+        const float3 halfSize = float3(axisX.w, axisY.w, axisZ.w);
+        const float3 offset = worldPos - centerFade.xyz;
+        const float3 local = float3(dot(offset, axisX.xyz), dot(offset, axisY.xyz), dot(offset, axisZ.xyz));
+        const float3 beyond = max(abs(local) - halfSize, 0.0);
+        const float outside = length(beyond);
+        const float weight = saturate(1.0 - outside / max(centerFade.w, 0.0001));
+        [branch] if (weight <= 0.0) continue;
+        const float4 captureIntensity = environmentMap.Load(int3(4, row, 0));
+        float3 sampleDirection = direction;
+        [branch] if (environmentMap.Load(int3(5, row, 0)).x > 0.5)
+        {
+            // Where the ray leaves the box, seen from the capture point.
+            float3 ray = float3(dot(direction, axisX.xyz), dot(direction, axisY.xyz), dot(direction, axisZ.xyz));
+            ray = float3(abs(ray.x) < 0.00001 ? 0.00001 : ray.x, abs(ray.y) < 0.00001 ? 0.00001 : ray.y,
+                abs(ray.z) < 0.00001 ? 0.00001 : ray.z);
+            // Around a point in the fade outside the box, the box grows to as far
+            // beyond the point: rays leaving at once would break the reflection.
+            const float3 walls = halfSize + beyond * 2.0;
+            const float3 exits = (float3(ray.x > 0.0 ? walls.x : -walls.x,
+                ray.y > 0.0 ? walls.y : -walls.y,
+                ray.z > 0.0 ? walls.z : -walls.z) - local) / ray;
+            const float3 hit = local + ray * max(min(exits.x, min(exits.y, exits.z)), 0.0);
+            sampleDirection = centerFade.xyz + axisX.xyz * hit.x + axisY.xyz * hit.y +
+                axisZ.xyz * hit.z - captureIntensity.xyz;
+            // On the capture point itself: any direction, but a finite one.
+            [flatten] if (dot(sampleDirection, sampleDirection) < 0.000001) sampleDirection = direction;
+        }
+        radiance += SampleReflectionBlock(sampleDirection, probe + 1, lod, faceSize, height) *
+            (captureIntensity.w * weight * remaining);
+        remaining *= 1.0 - weight;
+    }
+    [branch] if (remaining > 0.001 && objectData.environmentParams.x > 0.0)
+        radiance += SampleReflectionBlock(
+            RotateEnvironmentDirection(direction, objectData.environmentParams.y), 0, lod, faceSize, height) *
+            (objectData.environmentParams.x * remaining);
+    return radiance;
+}
+
 float3 EvaluateEnvironmentIrradiance(ObjectData objectData, float3 normal)
 {
     float basis[9];

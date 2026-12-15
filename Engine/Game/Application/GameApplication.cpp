@@ -74,6 +74,11 @@
 // The game camera's view mode for runs (renderMode, or the current renderModeCycle entry):
 // written by the main loop, read by recording.
 static std::atomic<int> g_benchmarkRenderMode{-1};
+// GameBenchmarkOptions::bakeReflectionProbes: set up before the simulation
+// thread starts, which bakes and reports back here.
+enum class ProbeBakeState { None, Wanted, Done, Failed };
+static std::atomic<ProbeBakeState> g_probeBake{ProbeBakeState::None};
+static std::filesystem::path g_probeBakeOutput;
 
 
 namespace
@@ -546,6 +551,7 @@ private:
                     if (m_flagOverlay) UpdateFlagOverlay();
                     if (m_performanceOverlay) m_performanceOverlay->Update(m_scene);
                     if (m_scene.GetGame()) m_scene.GetGame()->ProcessPendingSceneLoad();
+                    if (g_probeBake.load() == ProbeBakeState::Wanted) UpdateProbeBake();
                     m_timings.simulationUpdateMs = std::chrono::duration<double,
                         std::milli>(std::chrono::steady_clock::now() - updateStart).count();
                     m_timings.pipelined = m_pipelined;
@@ -664,6 +670,23 @@ private:
             done.wait(lock, [this] { return released; });
         }
     };
+    void UpdateProbeBake()
+    {
+        if (!m_probeBaker.IsRunning() && m_probeBaker.Status().empty())
+        {
+            // Once the world is in place (textures, streamed cells).
+            if (m_scene.ScriptsHeld() || ++m_probeBakeWait < 120) return;
+            if (m_probeBaker.Start(m_scene, g_probeBakeOutput / "probes")) return;
+        }
+        else m_probeBaker.Tick();
+        if (m_probeBaker.IsRunning()) return;
+        const bool saved = m_probeBaker.Succeeded() && Engine::Serialization::SceneSerializer::Save(
+            m_scene, (g_probeBakeOutput / "baked.scene").string());
+        std::printf("[Probes] %s\n", m_probeBaker.Status().c_str());
+        g_probeBake = saved ? ProbeBakeState::Done : ProbeBakeState::Failed;
+    }
+    Engine::Rendering::ReflectionProbeBaker m_probeBaker;
+    int m_probeBakeWait = 0;
     // A prepared frame: everything its recording needs, copied, so the next
     // update may replace the input and sizes meanwhile.
     struct PreparedFrame
@@ -1979,6 +2002,11 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
         settings.materialCache);
     if (benchmark) scene.SetUpdateProfilingEnabled(true);
     if (benchmark) g_benchmarkRenderMode = benchmark->renderMode;
+    if (benchmark && benchmark->bakeReflectionProbes)
+    {
+        g_probeBakeOutput = benchmark->output;
+        g_probeBake = ProbeBakeState::Wanted;
+    }
     // `Game.exe --scene <path>` opens that scene instead of the project's
     // default (runs and manual tests; the project setting is unchanged).
     // `Game.exe --prefab <file.prefab> [--prefab-yaw <deg>] [--prefab-pitch
@@ -2416,7 +2444,9 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
                     state.render.submittedTriangles &&
                     (!benchmark->requireTerrain || state.terrains) &&
                     (!benchmark->requireStreamedCells || state.loadedCells) &&
-                    state.farObjectsSettled && state.terrainReady;
+                    state.farObjectsSettled && state.terrainReady &&
+                    g_probeBake.load() != ProbeBakeState::Wanted;
+                if (g_probeBake.load() == ProbeBakeState::Failed) PostQuitMessage(2);
                 if (!benchmarkReady && residencyWaitMs >=
                     1000.0 * benchmark->residencyTimeoutSeconds)
                 {

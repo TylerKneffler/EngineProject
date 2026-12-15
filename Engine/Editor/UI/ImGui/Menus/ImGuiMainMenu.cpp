@@ -216,6 +216,9 @@ void ImGuiMainMenu::DrawRenderingMenu(
             state.BakeLighting();
         if (ImGui::MenuItem("Clear Baked Lighting", clearShortcut.c_str()))
             state.ClearBakedLighting();
+        if (ImGui::MenuItem(state.IsBakingReflectionProbes()
+                ? "Stop Baking Reflection Probes" : "Bake Reflection Probes"))
+            state.BakeReflectionProbes();
         if (disabled) ImGui::EndDisabled();
         ImGui::EndMenu();
     }

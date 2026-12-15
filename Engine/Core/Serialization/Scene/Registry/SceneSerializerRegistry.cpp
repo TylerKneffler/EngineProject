@@ -13,6 +13,7 @@
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Lighting/Light.h"
 #include "Core/Components/Lighting/LightProbe.h"
+#include "Core/Components/Lighting/ReflectionProbe.h"
 #include "Core/Components/Sprite/Sprite.h"
 #include "Core/Components/Audio/AudioSource.h"
 #include "Core/Components/Physics/PrimitiveObjectCollider.h"
@@ -197,6 +198,7 @@ void SceneSerializer::EnsureBuiltinsRegistered()
     RegisterComponentType<Engine::Components::Light>();
     RegisterComponentType<Engine::Components::LightProbe>();
     RegisterComponentType<Engine::Components::LightProbeGroup>();
+    RegisterComponentType<Engine::Components::ReflectionProbe>();
     RegisterComponentType<Engine::Components::Sprite>();
     RegisterComponentType<Engine::Components::AudioSource>();
     RegisterComponentType<Engine::Components::RigidBody>();

@@ -17,6 +17,7 @@
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Lighting/Light.h"
 #include "Core/Components/Lighting/LightProbe.h"
+#include "Core/Components/Lighting/ReflectionProbe.h"
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Materials/Texture.h"
 #include "Core/Prefab/PrefabAsset.h"
@@ -1379,7 +1380,8 @@ void EditorState::DrawGlobalToolbar(IEditorUi& ui, ToolbarSection section,
                 }
                 if (selected->GetComponent<Engine::Components::Mesh>() ||
                     selected->GetComponent<Engine::Components::Sprite>() ||
-                    selected->GetComponent<Engine::Components::LightProbeGroup>())
+                    selected->GetComponent<Engine::Components::LightProbeGroup>() ||
+                    selected->GetComponent<Engine::Components::ReflectionProbe>())
                     overlayItem("Object bounds", Engine::Editor::EditorViewState::BoundsOverlay);
                 if (selected->GetComponent<Engine::Components::Light>())
                     overlayItem("Light range or cone", Engine::Editor::EditorViewState::LightVolumeOverlay);

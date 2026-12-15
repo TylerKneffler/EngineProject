@@ -10,6 +10,7 @@
 #include "Core/Serialization/Json.h"
 #include "Core/Serialization/SceneSerializer.h"
 #include "Core/Renderers/IEditorRenderer.h"
+#include "Core/Rendering/Lighting/ReflectionProbeBaker.h"
 #include "Editor/UI/IEditorUi.h"
 #include "Editor/Core/Gizmos/EditorGizmoSystem.h"
 #include "Editor/Core/View/Templates/EditModes/Skeleton/WeightPaintSurface.h"
@@ -216,6 +217,10 @@ public:
     void CancelStageImport()
     { if (m_stageImportControl) m_stageImportControl->cancelled.store(true); }
     void ClearBakedLighting();
+    // Captures every enabled Reflection Probe through the Game view (again
+    // while running: stops).
+    void BakeReflectionProbes();
+    bool IsBakingReflectionProbes() const { return m_probeBaker.IsRunning(); }
     void ImportAsset();
     void OpenCodeEditor();
     bool RequestCodeEditorAttach(bool openWorkspace = false);
@@ -1076,6 +1081,9 @@ private:
         std::vector<BakeObjectResult> objects;
         std::filesystem::path outputRoot;
     };
+    bool PollReflectionProbeBake();
+    Engine::Rendering::ReflectionProbeBaker m_probeBaker;
+    uint64_t m_probeBakeGeneration = 0;
     std::future<BakeJobResult> m_bakeJob;
     std::shared_ptr<AssetJobControl> m_bakeJobControl;
     std::optional<BakeJobResult> m_bakePublication;

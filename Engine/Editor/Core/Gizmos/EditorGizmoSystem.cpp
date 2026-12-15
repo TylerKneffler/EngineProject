@@ -7,6 +7,7 @@
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Lighting/Light.h"
 #include "Core/Components/Lighting/LightProbe.h"
+#include "Core/Components/Lighting/ReflectionProbe.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Sprite/Sprite.h"
 #include "Core/Components/Particles/ParticleEmitter.h"
@@ -870,6 +871,11 @@ EditorGizmoResult EditorGizmoSystem::DrawAndHandle(
                 DrawWorldBox(ui,viewProjection,input.available,world,
                     -glm::abs(probes->size)*.5f,
                     glm::abs(probes->size)*.5f,color);
+            if (const auto* reflection=object->GetComponent<
+                    Engine::Components::ReflectionProbe>())
+                DrawWorldBox(ui,viewProjection,input.available,world,
+                    -glm::abs(reflection->size)*.5f,
+                    glm::abs(reflection->size)*.5f,color);
         }
         if ((overlays & Engine::Editor::EditorViewState::LightVolumeOverlay) ||
             EditorViewportSettings::AreLightVolumesVisible())
@@ -1452,7 +1458,9 @@ EditorGizmoResult EditorGizmoSystem::DrawAndHandle(
         const auto* probe=object->GetComponent<Engine::Components::LightProbe>();
         const auto* probeGroup=object->GetComponent<
             Engine::Components::LightProbeGroup>();
-        if (!hasLight && !hasCamera && !probe && !probeGroup)
+        const auto* reflectionProbe=object->GetComponent<
+            Engine::Components::ReflectionProbe>();
+        if (!hasLight && !hasCamera && !probe && !probeGroup && !reflectionProbe)
             continue;
 
         EditorUiVec2 center{};
@@ -1473,8 +1481,21 @@ EditorGizmoResult EditorGizmoSystem::DrawAndHandle(
         else if(hasCamera)
             DrawCameraIcon(ui, center, object == selected);
         else
-            DrawProbeIcon(ui,center,object==selected,probeGroup!=nullptr);
+            DrawProbeIcon(ui,center,object==selected,
+                probeGroup!=nullptr||reflectionProbe!=nullptr);
 
+        if(reflectionProbe&&object==selected)
+        {
+            const glm::vec3 half=glm::max(glm::abs(reflectionProbe->size)*.5f,
+                glm::vec3(.005f));
+            DrawWorldBox(ui,viewProjection,input.available,
+                object->transform.GetWorldMatrix(),-half,half,
+                {.35f,.8f,1.f,.9f});
+            EditorUiVec2 capture{};
+            if(ProjectPoint(viewProjection,reflectionProbe->CapturePosition(),
+                input.available,capture))
+                ui.DrawViewportCircle(capture,4.f,{1.f,.78f,.18f,.9f},true);
+        }
         if(probeGroup&&object==selected)
         {
             const glm::mat4 world=object->transform.GetWorldMatrix();

@@ -273,17 +273,24 @@ void SceneRendererPipelines::BuildParticlePipeline(SceneRenderer& renderer)
 
 void SceneRendererPipelines::UpdateEnvironmentLighting(SceneRenderer& renderer, const Engine::Components::Texture* texture)
 {
+    // Only HDRI lighting reads it, and building one takes a while.
+    if (!renderer.FrameSettings().hdriLightingEnabled) texture = nullptr;
     const std::string path = texture ? texture->GetFilePath() : std::string{};
     auto environment = texture ? Engine::Rendering::EnvironmentMap::Acquire(*texture) : nullptr;
-    if (path == renderer.m_environmentLightingPath && environment == renderer.m_environmentMap)
+    // With reflection probes, one texture holds them and the sky.
+    auto probes = renderer.reflectionProbes.Update(renderer.GetScene(), environment);
+    if (path == renderer.m_environmentLightingPath && environment == renderer.m_skyEnvironmentMap &&
+        (probes ? probes : environment) == renderer.m_environmentMap)
         return;
 
     renderer.m_environmentLightingPath = path;
-    renderer.m_environmentMap = std::move(environment);
-    if (renderer.m_environmentMap)
-        renderer.m_environmentMap->Prepare(renderer.m_graphicsProvider);
-    renderer.m_environmentSH = renderer.m_environmentMap
-        ? renderer.m_environmentMap->GetRadianceSH() : std::array<glm::vec4, 9>{};
+    renderer.m_skyEnvironmentMap = std::move(environment);
+    if (renderer.m_skyEnvironmentMap)
+        renderer.m_skyEnvironmentMap->Prepare(renderer.m_graphicsProvider);
+    if (probes) probes->Prepare(renderer.m_graphicsProvider);
+    renderer.m_environmentMap = probes ? std::move(probes) : renderer.m_skyEnvironmentMap;
+    renderer.m_environmentSH = renderer.m_skyEnvironmentMap
+        ? renderer.m_skyEnvironmentMap->GetRadianceSH() : std::array<glm::vec4, 9>{};
 }
 
 std::shared_ptr<Engine::Rendering::EnvironmentMap> SceneRendererPipelines::ResolveReflectionEnvironment(

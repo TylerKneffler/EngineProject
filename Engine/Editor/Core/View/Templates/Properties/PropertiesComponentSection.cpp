@@ -20,6 +20,7 @@ size_t ComponentCategory(const std::string& type,
     if (type == "Mesh" || type == "Terrain" || type == "TerrainManager" || type == "Material" ||
         type == "MaterialPropertyMorph" || type == "Camera" ||
         type == "Light" || type == "LightProbe" || type == "LightProbeGroup" ||
+        type == "ReflectionProbe" ||
         type == "Sprite" || type == "ParticleEmitter" ||
         type == "BakedLightingData") return 0;
     if (type == "RigidBody" || type == "PrimitiveObjectCollider" ||

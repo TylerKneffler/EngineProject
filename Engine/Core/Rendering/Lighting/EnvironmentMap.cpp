@@ -5,6 +5,7 @@
 #include "Core/Memory/CacheStore.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstring>
 #include <filesystem>
@@ -50,51 +51,6 @@ glm::vec3 ReadSourcePixel(const Engine::Components::Texture& source,
     return glm::vec3(value[0], value[1], value[2]) / 255.f;
 }
 
-glm::vec3 SamplePanorama(const Engine::Components::Texture& source,
-    const glm::vec3& direction)
-{
-    float u = 0.5f + std::atan2(direction.z, direction.x) / kTwoPi;
-    u -= std::floor(u);
-    const float v = std::acos(std::clamp(direction.y, -1.f, 1.f)) / kPi;
-    const float px = u * source.GetWidth() - 0.5f;
-    const float py = v * source.GetHeight() - 0.5f;
-    const int x0 = static_cast<int>(std::floor(px));
-    const int y0 = static_cast<int>(std::floor(py));
-    const float tx = px - std::floor(px);
-    const float ty = py - std::floor(py);
-    const auto wrapX = [&source](int x)
-    {
-        const int width = static_cast<int>(source.GetWidth());
-        return static_cast<uint32_t>((x % width + width) % width);
-    };
-    const auto clampY = [&source](int y)
-    {
-        return static_cast<uint32_t>(std::clamp(y, 0,
-            static_cast<int>(source.GetHeight()) - 1));
-    };
-    const glm::vec3 a = glm::mix(ReadSourcePixel(source, wrapX(x0), clampY(y0)),
-        ReadSourcePixel(source, wrapX(x0 + 1), clampY(y0)), tx);
-    const glm::vec3 b = glm::mix(ReadSourcePixel(source, wrapX(x0), clampY(y0 + 1)),
-        ReadSourcePixel(source, wrapX(x0 + 1), clampY(y0 + 1)), tx);
-    return glm::mix(a, b, ty);
-}
-
-// Face order/layout: +X -X +Y / -Y +Z -Z.
-glm::vec3 CubeDirection(uint32_t face, float u, float v)
-{
-    const float x = u * 2.f - 1.f;
-    const float y = 1.f - v * 2.f;
-    switch (face)
-    {
-    case 0: return glm::normalize(glm::vec3(1.f, y, -x));
-    case 1: return glm::normalize(glm::vec3(-1.f, y, x));
-    case 2: return glm::normalize(glm::vec3(x, 1.f, -y));
-    case 3: return glm::normalize(glm::vec3(x, -1.f, y));
-    case 4: return glm::normalize(glm::vec3(x, y, 1.f));
-    default:return glm::normalize(glm::vec3(-x, y, -1.f));
-    }
-}
-
 void WriteAtlasPixel(std::vector<uint8_t>& pixels, size_t mipOffset,
     uint32_t faceSize, uint32_t face, uint32_t x, uint32_t y,
     const glm::vec3& color)
@@ -136,12 +92,107 @@ uint32_t FloorPowerOfTwo(uint32_t value)
         result *= 2u;
     return result;
 }
+
+std::atomic<uint64_t> s_sourceRevision{ 0 };
+}
+
+glm::vec3 EnvironmentMap::SamplePanorama(const Engine::Components::Texture& source,
+    const glm::vec3& direction)
+{
+    float u = 0.5f + std::atan2(direction.z, direction.x) / kTwoPi;
+    u -= std::floor(u);
+    const float v = std::acos(std::clamp(direction.y, -1.f, 1.f)) / kPi;
+    const float px = u * source.GetWidth() - 0.5f;
+    const float py = v * source.GetHeight() - 0.5f;
+    const int x0 = static_cast<int>(std::floor(px));
+    const int y0 = static_cast<int>(std::floor(py));
+    const float tx = px - std::floor(px);
+    const float ty = py - std::floor(py);
+    const auto wrapX = [&source](int x)
+    {
+        const int width = static_cast<int>(source.GetWidth());
+        return static_cast<uint32_t>((x % width + width) % width);
+    };
+    const auto clampY = [&source](int y)
+    {
+        return static_cast<uint32_t>(std::clamp(y, 0,
+            static_cast<int>(source.GetHeight()) - 1));
+    };
+    const glm::vec3 a = glm::mix(ReadSourcePixel(source, wrapX(x0), clampY(y0)),
+        ReadSourcePixel(source, wrapX(x0 + 1), clampY(y0)), tx);
+    const glm::vec3 b = glm::mix(ReadSourcePixel(source, wrapX(x0), clampY(y0 + 1)),
+        ReadSourcePixel(source, wrapX(x0 + 1), clampY(y0 + 1)), tx);
+    return glm::mix(a, b, ty);
+}
+
+// Face order/layout: +X -X +Y / -Y +Z -Z.
+glm::vec3 EnvironmentMap::CubeDirection(uint32_t face, float u, float v)
+{
+    const float x = u * 2.f - 1.f;
+    const float y = 1.f - v * 2.f;
+    switch (face)
+    {
+    case 0: return glm::normalize(glm::vec3(1.f, y, -x));
+    case 1: return glm::normalize(glm::vec3(-1.f, y, x));
+    case 2: return glm::normalize(glm::vec3(x, 1.f, -y));
+    case 3: return glm::normalize(glm::vec3(x, -1.f, y));
+    case 4: return glm::normalize(glm::vec3(x, y, 1.f));
+    default:return glm::normalize(glm::vec3(-x, y, -1.f));
+    }
+}
+
+uint32_t EnvironmentMap::CubeFace(const glm::vec3& direction, float& u, float& v)
+{
+    const glm::vec3 a = glm::abs(direction);
+    uint32_t face;
+    float x, y, major;
+    if (a.x >= a.y && a.x >= a.z)
+    {
+        face = direction.x >= 0.f ? 0u : 1u;
+        x = direction.x >= 0.f ? -direction.z : direction.z;
+        y = direction.y;
+        major = a.x;
+    }
+    else if (a.y >= a.z)
+    {
+        face = direction.y >= 0.f ? 2u : 3u;
+        x = direction.x;
+        y = direction.y >= 0.f ? -direction.z : direction.z;
+        major = a.y;
+    }
+    else
+    {
+        face = direction.z >= 0.f ? 4u : 5u;
+        x = direction.z >= 0.f ? direction.x : -direction.x;
+        y = direction.y;
+        major = a.z;
+    }
+    u = x / major * 0.5f + 0.5f;
+    v = 0.5f - y / major * 0.5f;
+    return face;
+}
+
+uint64_t EnvironmentMap::SourceRevision()
+{
+    return s_sourceRevision.load(std::memory_order_relaxed);
+}
+
+std::shared_ptr<EnvironmentMap> EnvironmentMap::CreateProbeAtlas(uint32_t faceSize,
+    uint32_t height, uint32_t mipLevels, uint32_t probeCount, std::vector<uint8_t> pixels)
+{
+    std::shared_ptr<EnvironmentMap> result(new EnvironmentMap());
+    result->m_faceSize = faceSize;
+    result->m_atlasHeight = height;
+    result->m_mipLevels = mipLevels;
+    result->m_probeCount = probeCount;
+    result->m_specularPixels = std::move(pixels);
+    return result;
 }
 
 std::shared_ptr<EnvironmentMap> EnvironmentMap::Acquire(
     const Engine::Components::Texture& source)
 {
-    if (!source.HasPixels() || !source.GetWidth() || !source.GetHeight())
+    if (!source.GetWidth() || !source.GetHeight())
         return nullptr;
     const std::string key = Engine::Memory::CacheStore::PathKey(
         source.GetFilePath(), "cubemap-v1");
@@ -157,6 +208,7 @@ std::shared_ptr<EnvironmentMap> EnvironmentMap::Acquire(
 
 void EnvironmentMap::Invalidate(const std::string& sourcePath)
 {
+    s_sourceRevision.fetch_add(1, std::memory_order_relaxed);
     Engine::Memory::CacheStore::Get().Erase("Lighting.EnvironmentMap",
         Engine::Memory::CacheStore::PathKey(sourcePath, "cubemap-v1"));
 }
@@ -170,11 +222,14 @@ EnvironmentMap::EnvironmentMap(const Engine::Components::Texture& source)
 
 bool EnvironmentMap::Build(const Engine::Components::Texture& source)
 {
-    if (!source.HasPixels() || !source.GetWidth() || !source.GetHeight())
+    // An 8-bit sky drops its CPU pixels once uploaded; GetPixels decodes it
+    // again (without that such skies lit nothing and reflected black).
+    if (source.GetPixels().empty() || !source.GetWidth() || !source.GetHeight())
         return false;
 
     // A panorama normally has four horizontal texels per cube-face texel.
     m_faceSize = std::clamp(FloorPowerOfTwo(source.GetWidth() / 4u), 1u, 256u);
+    m_atlasHeight = m_faceSize * 2u;
     m_irradianceFaceSize = std::min(32u, m_faceSize);
     for (uint32_t size = m_faceSize; ; size = std::max(1u, size / 2u))
     {
@@ -308,14 +363,22 @@ bool EnvironmentMap::Prepare(
     if (!graphicsProvider || !m_faceSize)
         return false;
     if (m_preparedProvider == graphicsProvider && m_specularTexture &&
-        m_irradianceTexture)
+        (m_irradianceTexture || m_probeCount))
         return true;
+    if (m_specularPixels.empty())
+        return false;
     auto* factory = graphicsProvider->GetTextureFactory();
     if (!factory)
         return false;
     m_specularTexture = factory->CreateTexture2D(
-        m_faceSize * 3u, m_faceSize * 2u, m_specularPixels.data(),
+        m_faceSize * 3u, m_atlasHeight, m_specularPixels.data(),
         m_mipLevels, Engine::Graphics::GraphicsTextureFormat::Rgba32Float, false);
+    if (m_probeCount)
+    {
+        m_preparedProvider = m_specularTexture ? graphicsProvider : nullptr;
+        if (m_specularTexture) std::vector<uint8_t>().swap(m_specularPixels);
+        return m_preparedProvider != nullptr;
+    }
     m_irradianceTexture = factory->CreateTexture2D(
         m_irradianceFaceSize * 3u, m_irradianceFaceSize * 2u,
         m_irradiancePixels.data(), 1u,
