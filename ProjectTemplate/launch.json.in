@@ -5,7 +5,7 @@
       "name": "Debug {{PROJECT_NAME}} Editor",
       "type": "cppvsdbg",
       "request": "launch",
-      "program": "${workspaceFolder}/build/Debug/Engine/Debug/Editor.exe",
+      "program": "${workspaceFolder}/build/Debug/Debug/Editor.exe",
       "args": ["${workspaceFolder}/{{PROJECT_NAME}}.proj"],
       "cwd": "${workspaceFolder}",
       "stopAtEntry": false,

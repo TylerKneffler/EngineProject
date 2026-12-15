@@ -1,7 +1,7 @@
 #include "pch.h"
 #if defined(ENGINE_VULKAN_ENABLED)
-#include "VulkanGraphicsBuffer.h"
-#include "VulkanQueueMutex.h"
+#include "Core/Renderers/Vulkan/VulkanGraphicsBuffer.h"
+#include "Core/Renderers/Vulkan/VulkanQueueMutex.h"
 
 
 namespace Engine::Renderers

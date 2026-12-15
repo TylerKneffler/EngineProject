@@ -1,10 +1,10 @@
 #include "pch.h"
 #include "Core/Graphics/DepthConvention.h"
 #if defined(ENGINE_VULKAN_ENABLED)
-#include "VulkanPostProcess.h"
-#include "VulkanRenderCore.h"
-#include "VulkanRenderPassScope.h"
-#include "VulkanGraphicsTexture.h"
+#include "Core/Renderers/Vulkan/VulkanPostProcess.h"
+#include "Core/Renderers/Vulkan/VulkanRenderCore.h"
+#include "Core/Renderers/Vulkan/VulkanRenderPassScope.h"
+#include "Core/Renderers/Vulkan/VulkanGraphicsTexture.h"
 
 #ifndef ENGINE_VULKAN_SHADER_PATH
 #define ENGINE_VULKAN_SHADER_PATH "VulkanShaders/"

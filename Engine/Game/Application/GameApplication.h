@@ -79,16 +79,6 @@ struct GameBenchmarkOptions
     // whose pose the game camera takes before the scene starts; applied
     // before cameraPosition/cameraTarget, which can still refine it.
     std::string viewpoint;
-    // Name of the object whose PathCamera flies the run (it takes the view on
-    // Play; every other PathCamera stays off). Empty: the scene's own choice
-    // (its PathCameras with takeOverOnPlay).
-    std::string pathCamera;
-    // Benchmark tour: the scene's PathCameras with a tourOrder above 0 fly
-    // the run one after another, in that order, each for its tourFrames
-    // measured frames (frames becomes their sum). At each stop the run waits
-    // for residency again with the camera held at the path's start, as at the
-    // first; frame records carry the stop as tour_stop.
-    bool tour = false;
     // Name of a scene object with a SplinePath (e.g. "ForestTrailWalk") the
     // game camera walks instead of holding W: it starts at the route's first
     // point (warm-up included) and, for driveForwardFrames measured frames
@@ -98,22 +88,6 @@ struct GameBenchmarkOptions
     // until the run ends). Replaces viewpoint / cameraPosition /
     // cameraTarget; past the end it stays there.
     std::string route;
-    // Shot list: the scene loads once and the game camera visits each pose in
-    // turn (the first from the load on). At each new pose the run waits for
-    // residency again (as at the start), holds shotFrames counted frames and
-    // captures the last one as shot_<name>.ppm. Measured frames are
-    // shots x shotFrames. Replaces viewpoint / cameraPosition / cameraTarget / route.
-    struct Shot { std::string name; std::array<double, 3> eye{}, target{}; };
-    std::vector<Shot> shots;
-    uint32_t shotFrames = 60;
-    // The shot shown on counted frame `frame` (warmup frames show the first).
-    size_t ShotAt(uint64_t frame) const
-    {
-        if (shots.empty() || frame < warmup) return 0;
-        const uint64_t each = shotFrames ? shotFrames : 1u;
-        const size_t index = size_t((frame - warmup) / each);
-        return index < shots.size() ? index : shots.size() - 1;
-    }
     float routeSpeed = 6.f;
     float routeLookAhead = 12.f;
     // Route walks: the gaze swings left and right by this many degrees (a

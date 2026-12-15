@@ -2,7 +2,7 @@
 #if defined(ENGINE_VULKAN_ENABLED)
 
 #include "Core/Graphics/IGraphicsTexture.h"
-#include "VulkanCommon.h"
+#include "Core/Renderers/Vulkan/VulkanCommon.h"
 
 #include <array>
 #include <functional>

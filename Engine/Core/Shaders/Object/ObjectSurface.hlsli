@@ -159,23 +159,8 @@ float4 ObjectSurfacePS(
     uint flags = (uint)objectData.materialParams.w;
     float materialDetail = objectData.textureLodParams.w > 1.5
         ? 1.0 - TextureLodBlend(objectData, worldPos) : 1.0;
-    // Glass (Material::glassFresnel: a negative reflection strength) stays glass however far.
-    const bool glassFresnel = objectData.environmentParams.w < 0.0;
     objectData.environmentParams.w *= materialDetail;
 
-    // Split traversal instances retain their own chart clipping even while
-    // they are drawn through another portal view. This must be separate from
-    // the destination aperture plane below; overwriting either reveals both
-    // halves of a crossing object or hides the connected scene.
-    if (dot(objectData.traversalClipPlane.xyz, objectData.traversalClipPlane.xyz) > 0.0 &&
-        dot(float4(worldPos, 1.0), objectData.traversalClipPlane) < 0.0)
-        clip(-1.0);
-    // Portal views keep only the connected side of the target aperture. This
-    // avoids geometry from behind the destination plane appearing through a
-    // stencil-correct but spatially invalid portal view.
-    if (dot(objectData.portalClipPlane.xyz, objectData.portalClipPlane.xyz) > 0.0 &&
-        dot(float4(worldPos, 1.0), objectData.portalClipPlane) < 0.0)
-        clip(-1.0);
     // Material::vertexAlphaMasksTextures (flag 1024): vertex alpha is how much
     // of the textures a surface shows (kit wall bodies 1, trims 0), not opacity.
     const bool alphaMasksTextures = (flags & 1056u) == 1024u;   // not impostors (1024 + 32)
@@ -1312,21 +1297,6 @@ float4 ObjectSurfacePS(
             grime = saturate(grime + 0.6 * max(worn.x, worn.y));
         }
     }
-    // Road markings (Material::roadMarkings: bridge decks' roadbeds): the
-    // road's paint at the mesh's road-space UV (metres along the road, across
-    // it) for the record in uv1.x; the trails in slot 3, terrainTrailGrid.w
-    // -1 (SceneRendererDrawPreparation::PrepareTerrainMaterial).
-    const float2 roadUvDx = ddx(uv), roadUvDy = ddy(uv);
-    [branch] if ((flags & (32u | 2048u | 32768u)) == 0u && objectData.terrainTrailGrid.w < 0.0 &&
-        objectData.terrainTrailKeys.w != 0u)
-    {
-        const float2 footprint = min(float2(max(abs(roadUvDx.y), abs(roadUvDy.y)),
-            max(abs(roadUvDx.x), abs(roadUvDy.x))), 16.0);
-        float3 paintColour;
-        const float paint = TerrainRoadPaintAt(objectData.terrainTrailKeys.w, uint(uv1.x + 0.5), uv.x, uv.y,
-            float2(0.0, 0.0), footprint, worldPos.xz, 1.0, paintColour);
-        base.rgb = lerp(base.rgb, paintColour, saturate(paint));
-    }
     float subsurfaceThickness = objectData.subsurfaceRadiusThickness.w;
     if ((flags & 128u) && objectData.subsurfaceColorWeight.w > 0.0)
         subsurfaceThickness *= subsurfaceThicknessMap.SampleBias(
@@ -1591,16 +1561,13 @@ float4 ObjectSurfacePS(
             bakedBrdf = lerp(base.rgb * (1.0 - metallic) / PI, bakedBrdf, leaf.specular);
         bakedDirect = bakedBrdf * objectData.bakedDirectional.rgb * saturate(dot(n, bakedDirection));
     }
-    // Glass writes no depth: the screen's ambient occlusion is the room behind it, and it printed
-    // the floor slabs onto the reflection (2026-12-09, review scene: floors "clear as day" through
-    // glass at 0.98 opacity, gone with ambient occlusion off).
-    const float screenOcclusionFactor = glassFresnel ? 1.0 : ScreenAmbientOcclusion(worldPos);
+    const float screenOcclusionFactor = ScreenAmbientOcclusion(worldPos);
     float3 ambient = objectData.ambientUnlit.rgb *
         (base.rgb * (1.0 - metallic) + f0 * 0.25) * occlusion * screenOcclusionFactor;
     float3 environment = 0.0;
     bool useEnvironmentDiffuse = objectData.environmentParams.x > 0.0 &&
         objectData.environmentParams.z > 0.0;
-    // environmentParams.w: the reflection strength, negative for glass (Material::glassFresnel).
+    // environmentParams.w: the reflection strength.
     const float reflectionStrength = abs(objectData.environmentParams.w);
     const bool environmentReflection = reflectionStrength > 0.0 &&
         (objectData.environmentParams.x > 0.0 ||
@@ -1653,7 +1620,7 @@ float4 ObjectSurfacePS(
                 float2(saturate(dot(n, v)), roughness), 0.0).rg;
             specularEnvironment = reflectedRadiance *
                 (f0 * integratedBrdf.x + integratedBrdf.y) *
-                reflectionStrength;
+                objectData.environmentParams.w;
         }
         environment = (diffuseEnvironment + specularEnvironment) * occlusion *
             screenOcclusionFactor;
@@ -1680,17 +1647,6 @@ float4 ObjectSurfacePS(
         ObjectData heat = objectData;
         heat.morphParams.z = -1.0 - saturate(parallaxHit.fetches / 32.0);
         return PerformanceHeatColor(heat, worldPos, geometryNormal, true, base.a);
-    }
-    // Glass: what shows through is (1 - opacity) less the Fresnel reflectance, and the surface's
-    // own light (mostly reflection) is drawn whole, not scaled by the opacity: the blend
-    // (source alpha) multiplies the colour back by the coverage written.
-    [branch] if (glassFresnel)
-    {
-        const float3 fresnel = f0 + (1.0 - f0) * pow(1.0 - saturate(dot(n, v)), 5.0);
-        const float seen = saturate(1.0 - base.a) *
-            (1.0 - saturate(dot(fresnel, float3(0.2126, 0.7152, 0.0722))));
-        const float coverage = max(1.0 - seen, 1e-3);
-        return float4((litColor + emissive) / coverage, coverage);
     }
     return float4(litColor + emissive, base.a);
 }

@@ -1,5 +1,5 @@
 #include "pch.h"
-#include "Engine/Editor/Tools/MeshCombineWindow.h"
+#include "Editor/Tools/MeshCombineWindow.h"
 #include "imgui.h"
 
 namespace Engine::Editor

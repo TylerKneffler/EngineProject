@@ -1,11 +1,11 @@
 #include "pch.h"
-#include "DX11GraphicsContext.h"
+#include "Core/Renderers/DX11/DX11GraphicsContext.h"
 #include "Core/Model/Settings/GraphicsQualitySettings.h"
 #include <d3dcompiler.h>
 #include <d3d11_2.h>
-#include "DX11GraphicsBuffer.h"
-#include "DX11PipelineStateBuilder.h"
-#include "DX11GraphicsTexture.h"
+#include "Core/Renderers/DX11/DX11GraphicsBuffer.h"
+#include "Core/Renderers/DX11/DX11PipelineStateBuilder.h"
+#include "Core/Renderers/DX11/DX11GraphicsTexture.h"
 
 namespace Engine::Renderers
 {

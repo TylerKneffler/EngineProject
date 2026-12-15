@@ -1,8 +1,8 @@
 #pragma once
 #if defined(ENGINE_VULKAN_ENABLED)
-#include "../IView.h"
-#include "VulkanCommon.h"
-#include "VulkanPostProcess.h"
+#include "Core/Renderers/IView.h"
+#include "Core/Renderers/Vulkan/VulkanCommon.h"
+#include "Core/Renderers/Vulkan/VulkanPostProcess.h"
 
 namespace Engine::Renderers
 {

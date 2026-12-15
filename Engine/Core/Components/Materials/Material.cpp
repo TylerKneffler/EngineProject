@@ -1,10 +1,8 @@
-#include "Material.h"
+#include "Core/Components/Materials/Material.h"
 #include "Core/Components/Mesh/Lod/LodPathListEditor.h"
 #include "Core/Serialization/PrefabLod.h"
 #include "Core/Components/Materials/Texture.h"
 #include "Core/Components/Mesh/Mesh.h"
-#include "Core/Components/Mesh/Impostor.h"
-#include "Core/Scene/Object.h"
 #include "Core/Serialization/Json.h"
 #include "Core/Inspection/IInspectorUi.h"
 #include <algorithm>
@@ -45,7 +43,6 @@ Material::Material()
     RegisterField("facadeTintVariation", facadeTintVariation, "PBR");
     RegisterField("vertexAlphaMasksTextures", vertexAlphaMasksTextures, "PBR");
     RegisterField("weathering", weathering, "PBR");
-    RegisterField("roadMarkings", roadMarkings, "PBR");
     RegisterField("foliageColorVariation", foliageColorVariation, "Alpha");
     RegisterField("foliageTranslucency", foliageTranslucency, "Alpha");
     RegisterField("foliageCrownScatter", foliageCrownScatter, "Alpha");
@@ -76,7 +73,6 @@ Material::Material()
     RegisterField("environmentDiffuseStrength", environmentDiffuseStrength, "PBR");
     RegisterField("occlusionStrength", occlusionStrength, "PBR");
     RegisterField("reflectionStrength", reflectionStrength, "Reflections");
-    RegisterField("glassFresnel", glassFresnel, "Reflections");
     RegisterField("interiorEnabled", interiorEnabled, "Interior");
     RegisterField("interiorRoomDepth", interiorRoomDepth, "Interior");
     RegisterField("interiorLitShare", interiorLitShare, "Interior");
@@ -370,7 +366,6 @@ bool Material::LoadFromFile(const std::string& path)
         if (root.Has("subsurfaceTransmission")) subsurfaceTransmission = root["subsurfaceTransmission"].AsFloat();
         if (root.Has("environmentDiffuseStrength")) environmentDiffuseStrength = root["environmentDiffuseStrength"].AsFloat();
         if (root.Has("reflectionStrength")) reflectionStrength = root["reflectionStrength"].AsFloat();
-        if (root.Has("glassFresnel")) glassFresnel = root["glassFresnel"].AsBool();
         if (root.Has("interiorEnabled")) interiorEnabled = root["interiorEnabled"].AsBool();
         if (root.Has("interiorRoomDepth")) interiorRoomDepth = root["interiorRoomDepth"].AsFloat();
         if (root.Has("interiorLitShare")) interiorLitShare = root["interiorLitShare"].AsFloat();
@@ -407,7 +402,6 @@ bool Material::LoadFromFile(const std::string& path)
             ? std::clamp(root["facadeTintVariation"].AsFloat(), 0.f, .5f) : 0.f;
         vertexAlphaMasksTextures = root.Has("vertexAlphaMasksTextures") && root["vertexAlphaMasksTextures"].AsBool();
         weathering = root.Has("weathering") ? std::clamp(root["weathering"].AsFloat(), 0.f, 2.f) : 0.f;
-        roadMarkings = root.Has("roadMarkings") && root["roadMarkings"].AsBool();
         foliageColorVariation = root.Has("foliageColorVariation")
             ? std::clamp(root["foliageColorVariation"].AsFloat(), 0.f, 1.f) : 0.f;
         foliageTranslucency = root.Has("foliageTranslucency")
@@ -508,7 +502,6 @@ bool Material::SaveToFile(const std::string& path) const
     root.Set("subsurfaceTransmission", JsonValue(subsurfaceTransmission));
     root.Set("environmentDiffuseStrength", JsonValue(environmentDiffuseStrength));
     root.Set("reflectionStrength", JsonValue(reflectionStrength));
-    if (glassFresnel) root.Set("glassFresnel", JsonValue(glassFresnel));
     root.Set("interiorEnabled", JsonValue(interiorEnabled));
     root.Set("interiorRoomDepth", JsonValue(interiorRoomDepth));
     root.Set("interiorLitShare", JsonValue(interiorLitShare));
@@ -545,7 +538,6 @@ bool Material::SaveToFile(const std::string& path) const
     if (facadeTintVariation > 0.f) root.Set("facadeTintVariation", JsonValue(facadeTintVariation));
     if (vertexAlphaMasksTextures) root.Set("vertexAlphaMasksTextures", JsonValue(true));
     if (weathering > 0.f) root.Set("weathering", JsonValue(weathering));
-    if (roadMarkings) root.Set("roadMarkings", JsonValue(true));
     if (foliageColorVariation > 0.f)
         root.Set("foliageColorVariation", JsonValue(foliageColorVariation));
     if (foliageTranslucency > 0.f)
@@ -934,11 +926,6 @@ bool Material::DrawProperties(Engine::Core::IInspectorUi& ui)
 
 Material* Material::GetLodMaterial(int lod)
 {
-    // The level an Impostor installed on this object (Mesh::PrepareAuthoredLods).
-    if (lod > 0 && Owner)
-        if (auto* impostor = Owner->GetComponent<Impostor>(); impostor && impostor->InstalledLevel() == lod)
-            if (auto* material = impostor->LevelMaterial())
-                return material;
     if (lod <= 0 || static_cast<size_t>(lod) > lodMaterials.size()) return this;
     const std::string& path = lodMaterials[static_cast<size_t>(lod) - 1];
     if (path.empty()) return this;

@@ -1,22 +1,22 @@
 #include "pch.h"
-#include "Engine/Editor/State/EditorState.h"
-#include "Core/Animation/AnimationDocumentAccess.h"
-#include "Core/Animation/AnimationTimelineVisuals.h"
-#include "Core/Animation/AnimationPropertySearch.h"
-#include "Engine/Editor/Diagnostics/FrameActivity.h"
-#include "Core/Animation/AnimationClipEditing.h"
-#include "Core/Animation/AnimationClipMapping.h"
-#include "Core/Animation/AnimationRigSelection.h"
-#include "Core/Animation/AnimationEditorSource.h"
-#include "Core/Importers/MmdDanceAssetBinder.h"
-#include "Core/View/ViewFactory.h"
-#include "Core/View/Views/AnimationView.h"
-#include "Core/View/Views/GameView.h"
-#include "Core/View/Views/HierarchyView.h"
-#include "Core/View/Views/PropertiesView.h"
-#include "Core/View/Views/ConsoleView.h"
-#include "Engine/Editor/UI/EditorIcons.h"
-#include "Core/Animation/SkeletonBindPose.h"
+#include "Editor/State/EditorState.h"
+#include "Editor/Core/Animation/AnimationDocumentAccess.h"
+#include "Editor/Core/Animation/AnimationTimelineVisuals.h"
+#include "Editor/Core/Animation/AnimationPropertySearch.h"
+#include "Editor/Diagnostics/FrameActivity.h"
+#include "Editor/Core/Animation/AnimationClipEditing.h"
+#include "Editor/Core/Animation/AnimationClipMapping.h"
+#include "Editor/Core/Animation/AnimationRigSelection.h"
+#include "Editor/Core/Animation/AnimationEditorSource.h"
+#include "Editor/Core/Importers/AnimationPrefabBinder.h"
+#include "Editor/Core/View/ViewFactory.h"
+#include "Editor/Core/View/Views/AnimationView.h"
+#include "Editor/Core/View/Views/GameView.h"
+#include "Editor/Core/View/Views/HierarchyView.h"
+#include "Editor/Core/View/Views/PropertiesView.h"
+#include "Editor/Core/View/Views/ConsoleView.h"
+#include "Editor/UI/EditorIcons.h"
+#include "Editor/Core/Animation/SkeletonBindPose.h"
 #include "Core/Components/Animation/AnimationBone.h"
 #include "Core/Components/Animation/AnimationManager.h"
 #include "Core/Components/Animation/RigConstraints.h"
@@ -202,7 +202,7 @@ bool EditorState::AddAnimationToDocument(AnimationDocument& document,
         Engine::Components::AnimationManager mapped;
         mapped.Owner = document.sourceManager->Owner;
         mapped.modelReference = document.sourceManager->modelReference;
-        if (!MmdDanceAssetBinder::ApplyForPrefab(document.path, path, mapped, document.error)) return false;
+        if (!AnimationPrefabBinder::ApplyForPrefab(document.path, path, mapped, document.error)) return false;
         incoming = std::move(mapped.clips);
         layers = std::move(mapped.layers);
         if (mapped.baseAnimationEnabled || mapped.timelinePlayback) incomingPrimary = mapped.clip;
@@ -211,7 +211,7 @@ bool EditorState::AddAnimationToDocument(AnimationDocument& document,
     {
         Engine::Model::AnimationClipAsset prepared;
         bool rebound = false;
-        if (!MmdDanceAssetBinder::LoadClipForPrefab(document.path, path, prepared, rebound, document.error))
+        if (!AnimationPrefabBinder::LoadClipForPrefab(document.path, path, prepared, rebound, document.error))
             return false;
         const auto* asset = &prepared;
         auto rig = Engine::Model::RigAsset::Capture(*document.sourceScene, *track->sourceSkeleton);

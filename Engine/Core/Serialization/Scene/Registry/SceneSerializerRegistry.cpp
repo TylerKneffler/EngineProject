@@ -9,17 +9,6 @@
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Mesh/MeshInstanceLayer.h"
 #include "Core/Components/Mesh/MeshLodProfile.h"
-#include "Core/Components/Mesh/Impostor.h"
-#include "Core/Components/Terrain/Terrain.h"
-#include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
-#include "Core/Components/Terrain/TerrainManager.h"
-#include "Core/Components/Buildings/BuildingAssembly.h"
-#include "Core/Components/Buildings/BuildingKit.h"
-#include "Core/Components/Buildings/Door.h"
-#include "Core/Components/Buildings/BuildingFarMeshes.h"
-#include "Core/Components/Buildings/BuildingStandIn.h"
-#include "Core/Components/Terrain/Roads/RoadKit.h"
-#include "Core/Components/Terrain/Volume/VolumeTerrain.h"
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Lighting/Light.h"
@@ -58,13 +47,15 @@
 #include "Core/Components/Constraints/Subconstraints/ParentConstraint.h"
 #include "Core/Components/Constraints/Subconstraints/PositionConstraint.h"
 #include "Core/Components/Constraints/Subconstraints/RotationConstraint.h"
-#include "Core/Components/Physics/SpatialManipulator.h"
 #include "Core/Components/Path/SplinePath.h"
 #include "Core/Components/Path/SplineGeometry.h"
-#include "Core/Components/Decals/Decal.h"
 #include "Core/Components/Path/SplineInstancePlacementProvider.h"
 #include "Core/Components/Path/SplineFollower.h"
 #include "Core/Components/Cinematics/CameraTrack.h"
+#include "Core/Components/Controllers/FirstPersonController.h"
+#include "Core/Components/Controllers/PathCamera.h"
+#include "Core/Components/Utilities/PerformanceOverlayView.h"
+#include "Core/Components/Utilities/Rotate.h"
 #include "Core/Rendering/Lighting/BakedLightingData.h"
 #include <pugixml.hpp>
 #include <fstream>
@@ -201,17 +192,6 @@ void SceneSerializer::EnsureBuiltinsRegistered()
     RegisterComponentType<Engine::Components::Mesh>();
     RegisterComponentType<Engine::Components::MeshInstanceLayer>();
     RegisterComponentType<Engine::Components::MeshLodProfile>();
-    RegisterComponentType<Engine::Components::Impostor>();
-    RegisterComponentType<Engine::Components::Terrain>();
-    RegisterComponentType<Engine::Components::TerrainObjectLayer>();
-    RegisterComponentType<Engine::Components::TerrainManager>();
-    RegisterComponentType<Engine::Components::BuildingKit>();
-    RegisterComponentType<Engine::Components::BuildingAssembly>();
-    RegisterComponentType<Engine::Components::Door>();
-    RegisterComponentType<Engine::Components::BuildingFarMeshes>();
-    RegisterComponentType<Engine::Components::BuildingStandIn>();
-    RegisterComponentType<Engine::Components::RoadKit>();
-    RegisterComponentType<Engine::Components::VolumeTerrain>();
     RegisterComponentType<Engine::Components::Material>();
     RegisterComponentType<Engine::Components::Camera>();
     RegisterComponentType<Engine::Components::Light>();
@@ -251,13 +231,15 @@ void SceneSerializer::EnsureBuiltinsRegistered()
     RegisterComponentType<Engine::Components::ParentConstraint>();
     RegisterComponentType<Engine::Components::PositionConstraint>();
     RegisterComponentType<Engine::Components::RotationConstraint>();
-    RegisterComponentType<Engine::Components::SpatialManipulator>();
     RegisterComponentType<SplinePath>();
     RegisterComponentType<SplineGeometry>();
-    RegisterComponentType<Engine::Components::Decal>();
     RegisterComponentType<SplineInstancePlacementProvider>();
     RegisterComponentType<SplineFollower>();
     RegisterComponentType<CameraTrack>();
+    RegisterComponentType<FirstPersonController>("FirstPersonController");
+    RegisterComponentType<PathCamera>("PathCamera");
+    RegisterComponentType<PerformanceOverlayView>("PerformanceOverlayView");
+    RegisterComponentType<Rotate>("Rotate");
     RegisterComponentType<Engine::Rendering::BakedLightingData>();
 }
 

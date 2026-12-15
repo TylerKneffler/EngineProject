@@ -1,4 +1,4 @@
-#include "SkeletonBindPose.h"
+#include "Editor/Core/Animation/SkeletonBindPose.h"
 #include "Core/Components/Animation/Skeleton.h"
 #include "Core/Components/Animation/Model.h"
 #include "Core/Components/Animation/SkinnedMesh.h"

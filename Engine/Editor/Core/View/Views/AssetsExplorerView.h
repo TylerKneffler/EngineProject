@@ -2,12 +2,12 @@
 #include "pch.h"
 #include <functional>
 #include <vector>
-#include "View/IEditorPanel.h"
-#include "Engine/Editor/Core/View/Templates/Assets/AssetPreviewCache.h"
-#include "AssetLocationIndex.h"
+#include "Editor/Core/View/IEditorPanel.h"
+#include "Editor/Core/View/Templates/Assets/AssetPreviewCache.h"
+#include "Editor/Core/View/Views/AssetLocationIndex.h"
 #include "Core/IO/DirectorySnapshotCache.h"
 #include "Core/Model/ImportedModel.h"
-#include "Engine/Editor/Core/Importers/AssetJobControl.h"
+#include "Editor/Core/Importers/AssetJobControl.h"
 #include <deque>
 #include <future>
 

@@ -502,7 +502,7 @@ void PerformanceOverlay::UpdateBars(Engine::Scene::Scene& scene)
             gpu(Stage::Terrain), gpu(Stage::Grass),
             gpu(Stage::TreeBark) + gpu(Stage::TreeLeaves) + gpu(Stage::FoliageDepth),
             gpu(Stage::Transparent), gpu(Stage::Sky) + gpu(Stage::Clouds), gpu(Stage::AmbientOcclusion),
-            gpu(Stage::Portal) + gpu(Stage::SyntheticLoad),
+            gpu(Stage::SyntheticLoad),
             std::max(frame - gpuSum, 0.0) };
     }
     const double busy[3] = { mainBusy, a[AvgShadow], gpuSum };

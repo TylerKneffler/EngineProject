@@ -1,5 +1,5 @@
-#include "PerformanceRecording.h"
-#include "Diagnostics/PerformanceProvenance.h"
+#include "Editor/Core/View/Views/PerformanceRecording.h"
+#include "Editor/Diagnostics/PerformanceProvenance.h"
 #include <chrono>
 #include <ctime>
 #include <iomanip>

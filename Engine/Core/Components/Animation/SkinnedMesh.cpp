@@ -1,5 +1,5 @@
-#include "SkinnedMesh.h"
-#include "Skeleton.h"
+#include "Core/Components/Animation/SkinnedMesh.h"
+#include "Core/Components/Animation/Skeleton.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Inspection/IInspectorUi.h"

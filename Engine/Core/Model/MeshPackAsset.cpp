@@ -1,4 +1,4 @@
-#include "MeshPackAsset.h"
+#include "Core/Model/MeshPackAsset.h"
 #include <algorithm>
 #include <array>
 #include <cstdint>

@@ -11,7 +11,6 @@ build/
 !.local/tests/StreamedPrefabBenchmark.cpp
 !.local/tests/DX12DeferredUploadTests.cpp
 !.local/tests/GameBackendCapture.cpp
-!.local/tests/DecalTests.cpp
 !.local/tests/TerrainFieldTests.cpp
 !.local/tests/DrawBatchPreparationTests.cpp
 !.local/tests/JobSchedulerTests.cpp
@@ -33,10 +32,10 @@ build/
 !.local/tests/GraphicsProfileTests.cpp
 !.local/tests/TerrainEditingToolsTests.cpp
 !.local/tests/AtmosphereFogSettingsTests.cpp
-!.local/tests/CameraEffectsSettingsTests.cpp
 !.local/tests/DetailBudgetTests.cpp
 !.local/tests/D3DShaderCacheTests.cpp
 !.local/tests/CpuSampler.h
+!.local/tests/CameraEffectsSettingsTests.cpp
 /Engine/Core/Assets/TerrainData/TerrainPerformance/BakedCells/
 
 !.local\tests\OakBackendCapture.cpp
@@ -58,7 +57,3 @@ __pycache__/
 Engine/Core/Assets/Scenes/City/manhattan_kits.scene
 Engine/Core/Assets/City/Manhattan/Terrain/world_kits.objects
 Engine/Core/Assets/Buildings/CityKitTest/
-
-# Far building meshes: build output, baked when a scene starts (BuildingFarMeshes::rebuildOnStart)
-*.farmesh
-**/FarBuildings/bake.stamp

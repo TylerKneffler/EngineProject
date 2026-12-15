@@ -2,7 +2,6 @@
 
 #include "Core/Scene/Scene.h"
 #include <glm/glm.hpp>
-#include "SceneRoadTool.h"
 #include <cstdint>
 #include <string>
 #include <unordered_map>
@@ -22,16 +21,6 @@ struct EditorUiViewportInput;
 // click the ground to append a point, Ctrl-click to insert one into the
 // nearest segment, drag a point along the ground, Delete removes the
 // selected point. Points sit SplinePath::groundOffset above the ground.
-// A road's (SceneRoadTool.h) first and last points snap to another road's
-// end or centre line, so roads join; a ring shows where a click would snap.
-// Dragging a road's point carries the other roads' ends joined to it: those
-// on the point move with it, those ending on the road (T) follow its curve.
-// Dropping a road's end on another road's end makes them one road (same
-// lanes; RoadTool::JoinRoads): two T roads across a street become one road
-// crossing it, a 4-way junction.
-// Heights (bridge decks, Road::decks): Shift-drag a point to raise or lower
-// it; a point standing above the ground (a deck's) keeps its height while
-// dragged along.
 // Every edit is reported as a scene edit (one undo step per click or drag).
 class SceneSplineTool
 {
@@ -82,17 +71,7 @@ private:
 
     bool m_enabled = false;
     Engine::Scene::Scene::ObjectId m_dragPoint = 0;
-    // Other roads' ends moving with the dragged point (RoadTool::FindAttachments).
-    std::vector<RoadTool::Attachment> m_attachments;
-    std::vector<const Engine::Core::Object*> m_attachedRoads;
-    // The drag's start: the point's height and the mouse's y (Shift-drag
-    // moves it up and down), and whether it stood above the ground (it keeps
-    // its height while dragged along).
-    double m_dragHeight = 0.0;
-    float m_dragMouseY = 0.f;
-    bool m_dragRaised = false;
-    bool m_dragVertical = false;
-    // A short note in the viewport (roads joined, or why not), for a few seconds.
+    // A short note in the viewport, for a few seconds.
     std::string m_message;
     int m_messageFrames = 0;
     // Ground revision each followed path last saw.

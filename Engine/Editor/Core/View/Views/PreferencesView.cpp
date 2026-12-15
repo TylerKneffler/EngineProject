@@ -1,10 +1,10 @@
 #include "Core/Rendering/Lod/DetailBudget.h"
 #include "Core/Rendering/Textures/MaterialCachePolicy.h"
-#include "Engine/Editor/Core/View/Views/PreferencesView.h"
-#include "Engine/Editor/CodeEditorLink.h"
-#include "Engine/Editor/UI/IEditorUi.h"
-#include "Engine/Editor/Input/EditorKeyBindings.h"
-#include "Engine/Editor/UI/ImGui/Themes/ImGuiThemeManager.h"
+#include "Editor/Core/View/Views/PreferencesView.h"
+#include "Editor/CodeEditorLink.h"
+#include "Editor/UI/IEditorUi.h"
+#include "Editor/Input/EditorKeyBindings.h"
+#include "Editor/UI/ImGui/Themes/ImGuiThemeManager.h"
 #include "Core/Renderers/RendererFactory.h"
 #include <pugixml.hpp>
 #include <algorithm>
@@ -639,14 +639,6 @@ void PreferencesView::DrawDiagnosticsSection(IEditorUi& ui)
     if (ui.Checkbox("Log hierarchy interactions", &m_settings.debugHierarchyInteractions))
         NotifyChanged();
     ui.Tooltip("Logs hierarchy selection, dragging, target zones, drops, moves, and cancellations to Console.");
-
-    if (ui.Checkbox("Enable spatial rendering debug visuals",
-            &m_spatialDebugVisuals))
-    {
-        if (OnSpatialDebugVisualsChanged)
-            OnSpatialDebugVisualsChanged(m_spatialDebugVisuals);
-    }
-    ui.Tooltip("Shows editor-only yellow portal/warp points and connection lines for the active scene. This is saved with that scene and never appears in the game view.");
 }
 
 void PreferencesView::DrawEditorSection(IEditorUi& ui)
@@ -1378,46 +1370,6 @@ void PreferencesView::DrawRenderingSection(IEditorUi& ui)
             &shadows.cascadeTransitionFraction, 0.f, 0.3f))
         shadowEdited();
     ui.Tooltip("Wider transitions hide seams but sample two cascades over a larger screen region.");
-    const char* portalShadowPolicies[] = {
-        "Reuse Main Atlas", "Budgeted View Atlases", "Atlas Per Portal View" };
-    int portalShadowPolicy = static_cast<int>(shadows.portalPolicy);
-    if (ui.Combo("Portal Shadow Policy", &portalShadowPolicy,
-        portalShadowPolicies, 3))
-    {
-        shadows.portalPolicy = static_cast<Engine::Model::PortalShadowPolicy>(
-            std::clamp(portalShadowPolicy, 0, 2));
-        shadowEdited();
-    }
-    if (shadows.portalPolicy != Engine::Model::PortalShadowPolicy::ReuseMain)
-    {
-        if (ui.InputUInt("Portal Atlas Resolution",
-            &shadows.portalAtlasResolution))
-        {
-            shadows.portalAtlasResolution = std::clamp<uint32_t>(
-                shadows.portalAtlasResolution, 256u, 4096u);
-            shadowEdited();
-        }
-        if (ui.InputUInt("Portal Shadow Cascades",
-            &shadows.portalCascadeCount))
-        {
-            shadows.portalCascadeCount = std::clamp<uint32_t>(
-                shadows.portalCascadeCount, 1u, 4u);
-            shadowEdited();
-        }
-    }
-    if (shadows.portalPolicy == Engine::Model::PortalShadowPolicy::Budgeted &&
-        ui.InputUInt("Portal Shadow View Budget", &shadows.portalViewBudget))
-    {
-        shadows.portalViewBudget = std::clamp<uint32_t>(
-            shadows.portalViewBudget, 1u, 64u);
-        shadowEdited();
-    }
-    if (shadows.portalPolicy == Engine::Model::PortalShadowPolicy::ReuseMain)
-        ui.DisabledLabel("Lowest cost. Transformed or distant portal views may sample an inaccurate main-view atlas.");
-    else if (shadows.portalPolicy == Engine::Model::PortalShadowPolicy::Budgeted)
-        ui.DisabledLabel("Recommended. Shallow, large on-screen portals receive view-specific atlases first.");
-    else
-        ui.DisabledLabel("Highest quality and cost. Every scheduled recursive portal view receives an atlas.");
     ui.DisabledLabel("One cascade uses the full atlas; two to four cascades use 2x2 tiles on DirectX 11, DirectX 12, and Vulkan.");
 
     ui.Separator();
@@ -1629,16 +1581,6 @@ void PreferencesView::DrawEffectsSection(IEditorUi& ui)
     ui.Tooltip("Higher is smoother and steadier; lower reacts faster to motion with less trailing.");
     if (ui.SliderFloat("TAA Sharpening", &aa.taaSharpen, 0.f, 1.f)) changed();
     ui.Tooltip("Restores the detail TAA softens, most visible while the camera moves. 0 is off.");
-    if (ui.SliderFloat("TAA History Weight (Still)", &aa.taaStillFeedback, .75f, .98f)) changed();
-    ui.Tooltip("History kept by pixels that do not move. Higher steadies thin detail on a still camera; "
-        "moving pixels use the weights above.");
-    if (ui.SliderFloat("TAA Still Clamp Floor", &aa.taaStillFloor, 0.f, .5f)) changed();
-    ui.Tooltip("Smallest change a still pixel keeps its history through, as a share of its brightness: thin "
-        "detail on a flat background (a tower's edge on the sky) stops blinking. Too high softens animated things "
-        "seen from a still camera. 0 is off.");
-    if (ui.SliderFloat("TAA Still Clamp", &aa.taaStillClip, 1.f, 8.f)) changed();
-    ui.Tooltip("How much history a still pixel keeps against this frame. Higher stops thin detail (window "
-        "frames, sills, leaves) blinking on a still camera; too high lets animated things trail. 1.25 is the old behaviour.");
     if (ui.Checkbox("TAA Fast Settle", &aa.taaFastSettle)) changed();
     ui.Tooltip("Pixels that just came into view (the leading edge of a turn) settle in a few frames "
         "instead of about ten, and their first frame is softened so dithered fades and jagged edges do not show.");
@@ -2188,9 +2130,6 @@ bool PreferencesView::SaveSettings()
                     effectsNode.append_attribute("TaaMotionFeedback").set_value(aa.taaMotionFeedback);
                     effectsNode.append_attribute("TaaSharpen").set_value(aa.taaSharpen);
                     effectsNode.append_attribute("TaaFastSettle").set_value(aa.taaFastSettle);
-                    effectsNode.append_attribute("TaaStillClip").set_value(aa.taaStillClip);
-                    effectsNode.append_attribute("TaaStillFeedback").set_value(aa.taaStillFeedback);
-                    effectsNode.append_attribute("TaaStillFloor").set_value(aa.taaStillFloor);
                     effectsNode.append_attribute("GrassMinimumWidth").set_value(aa.grassMinimumWidth);
                     effectsNode.append_attribute("GrassMinimumPixels").set_value(aa.grassMinimumPixels);
                     effectsNode.append_attribute("Bloom").set_value(post.bloom);
@@ -2248,15 +2187,6 @@ bool PreferencesView::SaveSettings()
                     m_settings.realtimeShadows.cascadeSplitLambda);
                 shadowNode.append_attribute("CascadeTransitionFraction").set_value(
                     m_settings.realtimeShadows.cascadeTransitionFraction);
-                shadowNode.append_attribute("PortalPolicy").set_value(
-                    static_cast<uint32_t>(
-                        m_settings.realtimeShadows.portalPolicy));
-                shadowNode.append_attribute("PortalAtlasResolution").set_value(
-                    m_settings.realtimeShadows.portalAtlasResolution);
-                shadowNode.append_attribute("PortalCascades").set_value(
-                    m_settings.realtimeShadows.portalCascadeCount);
-                shadowNode.append_attribute("PortalViewBudget").set_value(
-                    m_settings.realtimeShadows.portalViewBudget);
 
                 auto distanceNode = prop.child("DistanceLighting");
                 if (!distanceNode)

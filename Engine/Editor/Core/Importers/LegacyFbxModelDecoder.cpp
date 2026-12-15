@@ -1,4 +1,4 @@
-#include "LegacyFbxModelDecoder.h"
+#include "Editor/Core/Importers/LegacyFbxModelDecoder.h"
 
 #include <ufbx.h>
 

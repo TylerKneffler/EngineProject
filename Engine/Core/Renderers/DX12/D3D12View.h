@@ -1,11 +1,11 @@
 #pragma once
-#include "../IView.h"
+#include "Core/Renderers/IView.h"
 #include <wrl/client.h>
 #include <d3d12.h>
 #include <functional>
 #include <memory>
 #include <vector>
-#include "DX12PostProcess.h"
+#include "Core/Renderers/DX12/DX12PostProcess.h"
 
 using Microsoft::WRL::ComPtr;
 

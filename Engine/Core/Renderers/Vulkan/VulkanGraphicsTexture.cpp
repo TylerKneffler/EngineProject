@@ -1,9 +1,9 @@
 #include "pch.h"
 #if defined(ENGINE_VULKAN_ENABLED)
-#include "VulkanGraphicsTexture.h"
+#include "Core/Renderers/Vulkan/VulkanGraphicsTexture.h"
 #include "Core/Model/Settings/GraphicsQualitySettings.h"
-#include "VulkanGraphicsBuffer.h"
-#include "VulkanQueueMutex.h"
+#include "Core/Renderers/Vulkan/VulkanGraphicsBuffer.h"
+#include "Core/Renderers/Vulkan/VulkanQueueMutex.h"
 #include "Core/Rendering/Textures/MaterialCachePolicy.h"
 
 

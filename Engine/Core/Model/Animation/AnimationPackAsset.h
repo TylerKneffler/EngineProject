@@ -1,7 +1,7 @@
 #pragma once
 
-#include "AnimationClip.h"
-#include "AnimationClipAsset.h"
+#include "Core/Model/Animation/AnimationClip.h"
+#include "Core/Model/Animation/AnimationClipAsset.h"
 #include "Core/Serialization/Json.h"
 #include <optional>
 #include <string>

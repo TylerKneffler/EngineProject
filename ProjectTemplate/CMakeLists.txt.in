@@ -1,7 +1,18 @@
-cmake_minimum_required(VERSION 3.20)
+cmake_minimum_required(VERSION 3.21)
 project({{PROJECT_NAME}} C CXX)
 
 set(ENGINE_PROJECT_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
 set(ENGINE_PROJECT_FILE "${CMAKE_CURRENT_SOURCE_DIR}/{{PROJECT_NAME}}.proj")
-add_subdirectory("{{ENGINE_ROOT}}" "${CMAKE_BINARY_DIR}/Engine")
+# The engine: an EngineProject git submodule in this folder when there is one
+# (a project with its own repository), else the engine checkout that created
+# the project. Engine work against another checkout: -DENGINE_SOURCE_DIR=<path>.
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/EngineProject/CMakeLists.txt")
+    set(_engine_default "${CMAKE_CURRENT_SOURCE_DIR}/EngineProject")
+else()
+    set(_engine_default "{{ENGINE_ROOT}}")
+endif()
+set(ENGINE_SOURCE_DIR "${_engine_default}" CACHE PATH "Engine checkout")
+# Files under Engine/ in this folder replace or add to the engine's files at the
+# same path (see the engine README, "Projects").
+add_subdirectory("${ENGINE_SOURCE_DIR}" "${CMAKE_BINARY_DIR}/Engine")
 set_property(DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}" PROPERTY VS_STARTUP_PROJECT Editor)

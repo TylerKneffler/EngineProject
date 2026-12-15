@@ -4,7 +4,6 @@ A C++17 game engine and editor for Windows x64. It includes scene editing and se
 
 Skeletal animations are saved as individual `.anim` assets. A `.rig` records the skeleton and paths to the animations it can use; prefabs choose the active clip through `AnimationManager`. Double-click an animation asset, or select it and choose **Open Animation Editor**, to edit it with its preview rig. In the Animation Editor, use **Add to rig** to reference a compatible animation asset from another rig. Animation assets include a lightweight base skeleton without mesh weights for standalone asset previews.
 
-For terrain code ownership and authored versus generated data, see [Terrain architecture](terrain-architecture.md).
 
 ## Start with a packaged build
 
@@ -37,9 +36,43 @@ The Project Hub creates or opens a project and provides a shortcut in each gener
 ```powershell
 cmake --preset debug
 cmake --build --preset debug --parallel
-.\build\Debug\Engine\Debug\Editor.exe
-.\build\Debug\Engine\Debug\Game.exe
+.\build\Debug\Debug\Editor.exe
+.\build\Debug\Debug\Game.exe
 ```
+
+### Projects in their own repositories
+
+A larger project keeps its own git repository with the engine as a submodule. LandscapeCity, NonEuclidean and MMD are set up this way:
+
+| Path | What |
+| --- | --- |
+| `EngineProject/` | This engine, as a git submodule pinned to an engine commit |
+| `<Name>.proj`, `CMakeLists.txt`, `CMakePresets.json` | Project settings and build; `CMakeLists.txt` adds the engine with `add_subdirectory` |
+| `Assets/` | The project's content and scripts. `Assets/...` paths resolve from the project first, then from the engine's `Engine/Core/Assets` |
+| `Engine/` | Engine overlay, with the same layout as this repository's `Engine/` folder |
+| `Engine/overrides.json` | The engine commit and hash of every engine file the overlay replaces |
+
+Overlay rules:
+- A file under the project's `Engine/` that has the same path as an engine file replaces it in the build. Any other file is added to the engine targets.
+- Includes in the engine and in overlays are rooted at `Engine/` (`"Core/Scene/Scene.h"`), so a replaced header is found first. `tools/normalize_engine_includes.py --check` finds sibling includes that would bypass an override.
+- Shader files are merged into `build/MergedShaders` over the engine's shaders at configure time.
+- Material shaders in a project's `Assets/` include engine shaders by a path from the shader root (`#include "Object/Object.hlsl"`) and engine material shaders by a path from the engine's asset root (`#include "Shaders/Foliage.hlsl"`), never by a relative path into the engine's folders.
+- `pch.h` and `Core/Renderers/GpuFailureHook.h` cannot be replaced.
+
+Extension points, so that a project rarely has to replace an engine file:
+- Component types register with `RegisterComponentType` (in the overlay's `SceneSerializerRegistry.cpp`, or from a script's own `.cpp`).
+- Import formats and motion retargeters register through `Editor/Core/Importers/ImportExtensions.h`, from the project's `Editor/ProjectEditorExtensions.cpp`.
+- Extra Vulkan compute shaders go in the CMake list `ENGINE_PROJECT_VULKAN_COMPUTE_SHADERS`.
+
+`tools/engine_override.py` manages the overlay:
+- `add <path>` copies an engine file into the overlay and records it.
+- `status` lists overrides whose engine original changed since they were recorded. Configure prints the same warning.
+- `merge <path>` merges the engine's change into the override.
+- `refresh` re-records the hashes.
+
+`tools/project_asset_paths.py` rewrites engine-rooted asset paths (`Engine/Core/Assets/...`) in content that moved into a project to portable `Assets/...` paths.
+
+Executables of a project build land in `build/<config>/`, as in an engine build.
 
 ### Edit and debug scripts in VS Code
 
@@ -155,9 +188,6 @@ The standalone game renders every frame. The editor updates the scene only in Pl
 [Step Scene Physics]
            |
            v
-[Process Portal Traversal After Physics]
-           |
-           v
 [Flush Pending Object Changes]
 ```
 
@@ -183,7 +213,7 @@ The standalone game renders every frame. The editor updates the scene only in Pl
      [Present Frame]
 ```
 
-Core scene and component code lives in `Engine/Core/`; the editor, standalone game, and built-in demo scripts live in `Engine/Editor/`, `Engine/Game/`, and `Engine/Core/Assets/Scripts/`. See the [feature list](FEATURE_LIST.md) and [terrain work](todo.md).
+Core scene and component code lives in `Engine/Core/`; the editor, standalone game, and built-in demo scripts live in `Engine/Editor/`, `Engine/Game/`, and `Engine/Core/Assets/Scripts/`. See the [feature list](FEATURE_LIST.md) and [open work](todo.md).
 
 ## Third-party libraries and includes
 

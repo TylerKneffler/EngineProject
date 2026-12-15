@@ -10,6 +10,9 @@ namespace Engine::Renderers
 {
 // Resolve every nested include beside the file that included it. The standard
 // D3D handler otherwise resolves asset -> engine -> header chains incorrectly.
+// An include not found there resolves against the engine shader root, then
+// the engine's built-in assets, so a project's material shaders can write
+// #include "Object/Object.hlsl" or #include "Shaders/Foliage.hlsl".
 class HlslFileInclude final : public ID3DInclude
 {
 public:
@@ -26,6 +29,22 @@ public:
             File file;
             file.path = (directory / std::filesystem::path(name)).lexically_normal();
             std::ifstream stream(file.path, std::ios::binary | std::ios::ate);
+#ifdef ENGINE_SHADERS_PATH
+            if (!stream)
+            {
+                file.path = (std::filesystem::path(ENGINE_SHADERS_PATH) /
+                    std::filesystem::path(name)).lexically_normal();
+                stream.open(file.path, std::ios::binary | std::ios::ate);
+            }
+#endif
+#ifdef ENGINE_ASSETS_PATH
+            if (!stream)
+            {
+                file.path = (std::filesystem::path(ENGINE_ASSETS_PATH) /
+                    std::filesystem::path(name)).lexically_normal();
+                stream.open(file.path, std::ios::binary | std::ios::ate);
+            }
+#endif
             if (!stream) return E_FAIL;
             const auto length = stream.tellg();
             if (length < 0 || static_cast<uint64_t>(length) > (std::numeric_limits<UINT>::max)())

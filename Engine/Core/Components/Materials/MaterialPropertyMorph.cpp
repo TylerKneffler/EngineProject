@@ -1,4 +1,4 @@
-#include "MaterialPropertyMorph.h"
+#include "Core/Components/Materials/MaterialPropertyMorph.h"
 
 #include "Core/Components/Materials/Material.h"
 #include "Core/Scene/Object.h"

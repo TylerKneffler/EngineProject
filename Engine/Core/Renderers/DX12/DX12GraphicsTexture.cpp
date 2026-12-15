@@ -1,7 +1,7 @@
 #include "pch.h"
 #include "Core/Graphics/DepthConvention.h"
-#include "DX12GraphicsTexture.h"
-#include "DX12QueueMutex.h"
+#include "Core/Renderers/DX12/DX12GraphicsTexture.h"
+#include "Core/Renderers/DX12/DX12QueueMutex.h"
 
 
 

@@ -1,6 +1,6 @@
 #include "pch.h"
-#include "WindowFocusHandler.h"
-#include "Engine/Editor/Core/View/IEditorPanel.h"
+#include "Editor/Core/View/Focus/WindowFocusHandler.h"
+#include "Editor/Core/View/IEditorPanel.h"
 
 namespace Engine::Editor
 {

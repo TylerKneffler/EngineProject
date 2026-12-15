@@ -1,9 +1,9 @@
 #include "pch.h"
-#include "ImGuiEditorUi.h"
-#include "Layout/ImGuiDockspace.h"
-#include "Engine/Editor/Core/View/IEditorPanel.h"
-#include "Engine/Editor/Core/PrimitiveObjectFactory.h"
-#include "Engine/Editor/Input/EditorKeyBindings.h"
+#include "Editor/UI/ImGui/ImGuiEditorUi.h"
+#include "Editor/UI/ImGui/Layout/ImGuiDockspace.h"
+#include "Editor/Core/View/IEditorPanel.h"
+#include "Editor/Core/PrimitiveObjectFactory.h"
+#include "Editor/Input/EditorKeyBindings.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 
@@ -1256,12 +1256,6 @@ EditorUiContextMenuResult ImGuiEditorUi::ContextMenu(const void* id,const char* 
                     if(ImGui::BeginMenu("Lighting")){
                         result.addLightProbeRequested=ImGui::MenuItem("Light Probe");
                         result.addLightProbeGroupRequested=ImGui::MenuItem("Light Probe Volume");
-                        ImGui::EndMenu();
-                    }
-                    if(ImGui::BeginMenu("Terrain")){
-                        result.addRoadRequested=ImGui::MenuItem("Road");
-                        if(ImGui::IsItemHovered())
-                            ImGui::SetTooltip("A road on the scene's terrain: click the ground to place its points.");
                         ImGui::EndMenu();
                     }
                     ImGui::EndMenu();

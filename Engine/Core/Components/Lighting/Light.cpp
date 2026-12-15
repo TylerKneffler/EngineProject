@@ -1,4 +1,4 @@
-#include "Light.h"
+#include "Core/Components/Lighting/Light.h"
 #include "Core/Inspection/IInspectorUi.h"
 #include <algorithm>
 #include <cstring>

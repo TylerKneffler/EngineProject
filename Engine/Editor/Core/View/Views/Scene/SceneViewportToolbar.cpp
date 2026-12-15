@@ -1,7 +1,7 @@
-#include "Engine/Editor/State/EditorViewState.h"
-#include "SceneViewportToolbar.h"
+#include "Editor/State/EditorViewState.h"
+#include "Editor/Core/View/Views/Scene/SceneViewportToolbar.h"
 
-#include "SceneCameraController.h"
+#include "Editor/Core/View/Views/Scene/SceneCameraController.h"
 #include "Core/Scene/Object.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Physics/RigidBody.h"

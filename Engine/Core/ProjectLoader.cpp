@@ -1,4 +1,4 @@
-#include "ProjectLoader.h"
+#include "Core/ProjectLoader.h"
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -333,17 +333,6 @@ void ProjectLoader::ParseRendering(const pugi::xml_node& projectNode, ProjectSet
             settings.realtimeShadows.cascadeTransitionFraction = std::clamp(
                 realtimeShadows.attribute("CascadeTransitionFraction").as_float(0.1f),
                 0.f, 0.3f);
-            settings.realtimeShadows.portalPolicy = static_cast<
-                Engine::Model::PortalShadowPolicy>(std::min<uint32_t>(
-                    realtimeShadows.attribute("PortalPolicy").as_uint(0u), 2u));
-            settings.realtimeShadows.portalAtlasResolution = std::clamp<uint32_t>(
-                realtimeShadows.attribute("PortalAtlasResolution").as_uint(1024u),
-                256u, 4096u);
-            settings.realtimeShadows.portalCascadeCount = std::clamp<uint32_t>(
-                realtimeShadows.attribute("PortalCascades").as_uint(2u), 1u, 4u);
-            settings.realtimeShadows.portalViewBudget = std::clamp<uint32_t>(
-                realtimeShadows.attribute("PortalViewBudget").as_uint(2u), 1u,
-                64u);
         }
 
         if (auto effects = prop.child("RenderingEffects"))
@@ -358,9 +347,6 @@ void ProjectLoader::ParseRendering(const pugi::xml_node& projectNode, ProjectSet
             aa.taaMotionFeedback = effects.attribute("TaaMotionFeedback").as_float(aa.taaMotionFeedback);
             aa.taaSharpen = effects.attribute("TaaSharpen").as_float(aa.taaSharpen);
             aa.taaFastSettle = effects.attribute("TaaFastSettle").as_bool(aa.taaFastSettle);
-            aa.taaStillClip = effects.attribute("TaaStillClip").as_float(aa.taaStillClip);
-            aa.taaStillFeedback = effects.attribute("TaaStillFeedback").as_float(aa.taaStillFeedback);
-            aa.taaStillFloor = effects.attribute("TaaStillFloor").as_float(aa.taaStillFloor);
             aa.grassMinimumWidth = effects.attribute("GrassMinimumWidth").as_bool(aa.grassMinimumWidth);
             aa.grassMinimumPixels = effects.attribute("GrassMinimumPixels").as_float(aa.grassMinimumPixels);
             auto& post = settings.renderingEffects.postEffects;

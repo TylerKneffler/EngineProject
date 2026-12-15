@@ -1,6 +1,6 @@
 #include "pch.h"
-#include "Engine/Editor/UI/ImGui/EditorUI.h"
-#include "Engine/Editor/State/EditorState.h"
+#include "Editor/UI/ImGui/EditorUI.h"
+#include "Editor/State/EditorState.h"
 #include "imgui.h"
 #include <algorithm>
 
@@ -62,54 +62,8 @@ void EditorUI::Render(PlayState playState)
                 m_state->GetPendingImportDirectory().c_str(), _TRUNCATE);
             if (ImGui::InputText("Assets directory", directory, sizeof(directory)))
                 m_state->SetPendingImportDirectory(directory);
-            if (m_state->IsPendingPmxImport())
-            {
-                ImGui::Separator();
-                ImGui::TextUnformatted("PMX parameters");
-                float scale = m_state->GetPendingPmxUnitScaleToMeters();
-                if (ImGui::InputFloat("Meters per PMX unit", &scale,
-                        0.01f, 0.1f, "%.6g"))
-                    m_state->SetPendingPmxUnitScaleToMeters(scale);
-                ImGui::TextWrapped("PMX does not specify a physical unit. This scales the generated prefab root; the source geometry and skeleton retain their original coordinates.");
-                bool morphs = m_state->GetPendingPmxImportMorphs();
-                if (ImGui::Checkbox("Morphs", &morphs))
-                    m_state->SetPendingPmxImportMorphs(morphs);
-                ImGui::TextDisabled("Vertex/UV targets and bone/material controls.");
-                bool constraints = m_state->GetPendingPmxImportRigConstraints();
-                if (ImGui::Checkbox("Append and IK constraints", &constraints))
-                    m_state->SetPendingPmxImportRigConstraints(constraints);
-                bool colliders = m_state->GetPendingPmxImportFollowBoneColliders();
-                if (ImGui::Checkbox("Follow-bone colliders", &colliders))
-                    m_state->SetPendingPmxImportFollowBoneColliders(colliders);
-                bool dynamicPhysics = m_state->GetPendingPmxImportDynamicPhysics();
-                if (ImGui::Checkbox("Dynamic rigid bodies (experimental)",
-                        &dynamicPhysics))
-                    m_state->SetPendingPmxImportDynamicPhysics(dynamicPhysics);
-                ImGui::TextDisabled("Dynamic bodies and supported PMX joints drive bones.");
-                if (dynamicPhysics)
-                {
-                    int quality = m_state->GetPendingPmxPhysicsQuality();
-                    const char* qualities[] = { "High - full PMX physics",
-                        "Medium - spring hair and ears", "Low - spring secondary bones" };
-                    if (ImGui::Combo("Physics quality", &quality, qualities, 3))
-                        m_state->SetPendingPmxPhysicsQuality(quality);
-                    ImGui::TextWrapped("With colliders enabled, High keeps all PMX bodies and joints for export. Medium replaces hair and ear dynamics with springs. Low replaces eligible secondary dynamics with springs. Springs follow animation but do not collide.");
-                }
-                int colliderMode = m_state->GetPendingPmxColliderMode();
-                const char* colliderModes[] = { "Hull", "Primitive", "None" };
-                if (ImGui::Combo("PMX colliders", &colliderMode,
-                        colliderModes, 3))
-                {
-                    m_state->SetPendingPmxColliderMode(colliderMode);
-                    m_state->SetPendingPmxWeightFittedColliders(
-                        colliderMode == 0);
-                }
-                ImGui::TextWrapped(colliderMode == 0
-                    ? "Fit convex hulls to weighted mesh vertices. Bodies without enough vertices use their PMX primitive."
-                    : colliderMode == 1
-                    ? "Use the PMX sphere, box, or capsule shapes."
-                    : "Import no PMX collision bodies, regardless of physics quality. Animated secondary bones use springs when dynamic physics is enabled; they will not collide.");
-            }
+            if (const auto* format = m_state->GetPendingImportFormat(); format && format->drawSettings)
+                format->drawSettings(m_state->GetPendingImportSettings());
             if (m_state->IsPendingImportIntoScene())
             {
                 ImGui::Separator();

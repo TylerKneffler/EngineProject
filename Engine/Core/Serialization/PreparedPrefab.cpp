@@ -1,4 +1,4 @@
-#include "PreparedPrefab.h"
+#include "Core/Serialization/PreparedPrefab.h"
 #include "Core/Serialization/SceneSerializer.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Materials/Material.h"

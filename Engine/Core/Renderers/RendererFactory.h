@@ -1,7 +1,7 @@
 #pragma once
-#include "IRenderer.h"
-#include "IEditorRenderer.h"
-#include "IGameRenderer.h"
+#include "Core/Renderers/IRenderer.h"
+#include "Core/Renderers/IEditorRenderer.h"
+#include "Core/Renderers/IGameRenderer.h"
 #include "Core/Model/RendererData.h"
 #include "Core/Model/Settings/ProjectSettings.h"
 #include <memory>

@@ -1,6 +1,6 @@
-#include "DX12GraphicsBuffer.h"
-#include "DX12QueueMutex.h"
-#include "DX12DredDiagnostics.h"
+#include "Core/Renderers/DX12/DX12GraphicsBuffer.h"
+#include "Core/Renderers/DX12/DX12QueueMutex.h"
+#include "Core/Renderers/DX12/DX12DredDiagnostics.h"
 #include "Core/Serialization/PrefabLoadProfile.h"
 #include <cstring>
 #include <cstdlib>

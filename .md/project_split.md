@@ -63,14 +63,14 @@ shape. Candidates are listed per project below as they come up.
 
 ### A. Engine (branch `project-split`, worktree `C:/repos/EngineProject-split`)
 
-- [ ] A1. Normalize engine includes to root-relative; configure check for sibling includes. Build.
-- [ ] A2. Project `Engine/` overlay in CMake: add/replace sources, include order, merged shaders,
+- [x] A1. Normalize engine includes to root-relative; configure check for sibling includes. Build.
+- [x] A2. Project `Engine/` overlay in CMake: add/replace sources, include order, merged shaders,
       `overrides.json` staleness warnings, configure summary.
 - [ ] A3. Engine content: `base` plus the generic work main gained after the 2026-12-09 sync (lighting,
       core fixes, editor performance, controller, glass; changes identical in every theme branch).
-- [ ] A4. MMD importers out of the engine: an importer registration hook so the MMD project only adds
+- [x] A4. MMD importers out of the engine: an importer registration hook so the MMD project only adds
       files.
-- [ ] A5. Template and README: project layout, the `Engine/` folder, submodule.
+- [x] A5. Template and README: project layout, the `Engine/` folder, submodule.
 
 ### B. Projects (each: fresh repo, submodule, content, `Engine/` folder, builds, capture check)
 
@@ -85,6 +85,52 @@ shape. Candidates are listed per project below as they come up.
 - [ ] C1. Engine repository: `main` holds the engine only; theme branches archived (tags), AGENTS.md and
       notes per repository.
 - [ ] C2. GitHub: create the three repositories, push (asked first).
+
+## Progress (2026-12-14)
+
+Work is uncommitted: engine in the `project-split` worktree (`C:/repos/EngineProject-split`, reset to
+`origin/base` 24eddf757), projects in `C:/repos/MMD`, `C:/repos/NonEuclidean`, `C:/repos/LandscapeCity`
+(no git yet). Each project has its own `build/` tree (a temporary exception to the one-build-tree rule,
+until the split is committed and the extra trees can go).
+
+- Engine:
+  - Includes normalized (`tools/normalize_engine_includes.py`, `--check` reports 0).
+  - Overlay CMake (`cmake/ProjectOverlay.cmake`, `cmake/MergeShaders.cmake`) and
+    `tools/engine_override.py`.
+  - Lighting work (198669f58..65b1f546e) and the shared core from `mmd` (`SpatialUpdate.h`) ported.
+  - MMD code out of the engine behind `ImportExtensions` and `AnimationPrefabBinder`.
+  - `FirstPersonController`, `PathCamera`, `PerformanceOverlayView` and `Rotate` moved from the asset
+    scripts to `Engine/Core/Components/{Controllers,Utilities}`, registered in `SceneSerializerRegistry`,
+    so every project has them.
+  - Executables land in `build/<config>/` in project builds too.
+  - Vulkan compute shaders of a project: `ENGINE_PROJECT_VULKAN_COMPUTE_SHADERS`.
+  - `tools/project_asset_paths.py` rewrites engine-rooted asset paths in moved content.
+  - README section "Projects in their own repositories"; AGENTS.md describes projects instead of branches.
+  - Editor, Game and GameBackendCapture build.
+- MMD:
+  - 12 added files and 1 override (`Editor/ProjectEditorExtensions.cpp`).
+  - Content paths rewritten (424).
+  - The mmd.scene capture matches main's build. The character renders white and T-posed in both, so this
+    was already true on main.
+  - `mmd_fbx.scene` and `dancing_mmd.json` point at a `Mococo Dance` prefab and `Mococo Abyssgard/` clips
+    that were never committed (already dangling on origin/mmd).
+- NonEuclidean:
+  - 22 added files and 78 overrides (6 comment-only overrides dropped; the EditorApplication override was
+    only a registration the script does itself).
+  - The 15 portal and spatial scenes with their scripts.
+  - Builds. The portal_traversal_demo capture matches main's build.
+- LandscapeCity:
+  - 140 added files and 72 overrides from `origin/terrain`, which already holds main's city work (merged
+    12-14).
+  - The controller changes were merged onto the moved components; `PathCameraPoint` is registered in the
+    overlay registry.
+  - 7,024 content files (4.67 GiB) copied, with 10,778 paths rewritten to `Assets/`.
+  - 96 Python tools moved into `tools/` with their paths rewritten (not run yet).
+  - 17 notes moved into `.md/`.
+  - Glass (Material, ObjectSurface) stays in this overlay for now; candidate for the engine.
+
+Overlay size, for the extension-point candidates: NonEuclidean replaces 78 engine files, because portal
+hooks run through physics, scene, renderer and shaders. That is the largest maintenance cost of the split.
 
 ## Open points
 

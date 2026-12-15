@@ -1,6 +1,6 @@
 #pragma once
 
-// Every depth buffer the engine renders (camera views, portal views and shadow
+// Every depth buffer the engine renders (camera views and shadow
 // maps) uses reverse-Z: the near plane maps to depth 1, the far plane to 0,
 // buffers clear to 0 and nearer surfaces pass with GREATER. With a D32F buffer
 // this keeps depth steps roughly proportional to distance instead of

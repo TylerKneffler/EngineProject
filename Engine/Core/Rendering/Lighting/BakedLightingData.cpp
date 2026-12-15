@@ -1,4 +1,4 @@
-#include "BakedLightingData.h"
+#include "Core/Rendering/Lighting/BakedLightingData.h"
 #include "Core/Inspection/IInspectorUi.h"
 
 namespace Engine::Rendering

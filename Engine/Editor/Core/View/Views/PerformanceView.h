@@ -1,7 +1,7 @@
 #pragma once
 #include "pch.h"
-#include "View/IEditorPanel.h"
-#include "Engine/Editor/UI/IEditorUi.h"
+#include "Editor/Core/View/IEditorPanel.h"
+#include "Editor/UI/IEditorUi.h"
 #include <array>
 #include <chrono>
 #include <deque>
@@ -9,8 +9,8 @@
 #include <mutex>
 #include <thread>
 #include "Core/Rendering/Diagnostics/RenderPerformance.h"
-#include "Engine/Editor/Diagnostics/PerformanceMetrics.h"
-#include "Engine/Editor/Diagnostics/EditorFrameProfiler.h"
+#include "Editor/Diagnostics/PerformanceMetrics.h"
+#include "Editor/Diagnostics/EditorFrameProfiler.h"
 #include "Core/Graphics/IGraphicsContext.h"
 
 namespace Engine::Scene { class Scene; }

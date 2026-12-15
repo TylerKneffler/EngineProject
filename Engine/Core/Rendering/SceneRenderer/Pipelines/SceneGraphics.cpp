@@ -10,12 +10,7 @@
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Materials/Material.h"
-#include "Core/Components/Terrain/Terrain.h"
-#include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
 #include "Core/Components/Path/SplineGeometry.h"
-#include "Core/Components/Terrain/TerrainManager.h"
-#include "Core/Components/Terrain/Objects/TerrainBatchAppearance.h"
-#include "Core/Components/Physics/SpatialManipulator.h"
 #include "Core/Components/Sprite/Sprite.h"
 #include "Core/Components/Animation/SkinnedMesh.h"
 #include "Core/Components/Animation/Skeleton.h"
@@ -24,7 +19,6 @@
 #include "Core/Rendering/Lighting/BakedLightingData.h"
 #include "Core/Rendering/Lighting/EnvironmentMap.h"
 #include "Core/Components/Lighting/LightProbe.h"
-#include "Core/Rendering/Portal/PortalRenderPolicy.h"
 #include "Core/Model/LightingData.h"
 #include "Core/Graphics/IGraphicsProvider.h"
 #include "Core/Graphics/IShader.h"
@@ -207,12 +201,9 @@ void SceneRenderer::RecordGpuParticleSimulation(IGraphicsContext* context)
 }
 
 void SceneRenderer::RenderParticles(IGraphicsContext* context,
-    const glm::mat4& viewProjection, const glm::mat4& view,
-    const Object* contentScopeRoot, const glm::vec4& clipPlane,
-    bool portalView)
+    const glm::mat4& viewProjection, const glm::mat4& view)
 {
-    SceneRendererParticles::Render(*this, context,
-        viewProjection, view, contentScopeRoot, clipPlane, portalView);
+    SceneRendererParticles::Render(*this, context, viewProjection, view);
 }
 
 SceneRenderer::MaterialShaderFuture SceneRenderer::QueueMaterialShaderBytecode(

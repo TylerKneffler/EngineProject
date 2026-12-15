@@ -1,30 +1,29 @@
-#include "Engine/Editor/Startup/EditorStartupSettings.h"
+#include "Editor/Startup/EditorStartupSettings.h"
 #include "Core/Inspection/ComponentInspector.h"
 #include "Core/Rendering/RenderSystem.h"
 #include "Core/Rendering/SceneRenderer.h"
-#include "Core/Components/Terrain/Editing/TerrainPlacementHandle.h"
 #include "Core/Rendering/Lod/DetailBudget.h"
 #include "Core/Rendering/Textures/MaterialCachePolicy.h"
 #include "Core/Rendering/RenderingEffects.h"
 #include "Core/Graphics/IGraphicsContext.h"
 #include "pch.h"
-#include "Engine/Editor/State/EditorViewState.h"
-#include "Engine/Editor/State/EditorState.h"
-#include "Engine/Editor/Diagnostics/FrameActivity.h"
+#include "Editor/State/EditorViewState.h"
+#include "Editor/State/EditorState.h"
+#include "Editor/Diagnostics/FrameActivity.h"
 #include "Core/Rendering/RenderJobs.h"
-#include "Engine/Editor/CodeEditorLink.h"
-#include "Core/View/ViewFactory.h"
-#include "Core/View/IEditorPanel.h"
-#include "Core/View/View.h"
-#include "Core/View/Views/PreferencesView.h"
-#include "Core/View/Views/ConsoleView.h"
-#include "Core/View/Views/PropertiesView.h"
-#include "Core/View/Views/HierarchyView.h"
-#include "Core/View/Views/SceneView.h"
-#include "Core/View/Views/GameView.h"
-#include "Core/View/Templates/EditModes/ViewportModeTemplate.h"
-#include "Core/View/Views/AssetDocumentView.h"
-#include "Core/View/Views/AssetsExplorerView.h"
+#include "Editor/CodeEditorLink.h"
+#include "Editor/Core/View/ViewFactory.h"
+#include "Editor/Core/View/IEditorPanel.h"
+#include "Editor/Core/View/View.h"
+#include "Editor/Core/View/Views/PreferencesView.h"
+#include "Editor/Core/View/Views/ConsoleView.h"
+#include "Editor/Core/View/Views/PropertiesView.h"
+#include "Editor/Core/View/Views/HierarchyView.h"
+#include "Editor/Core/View/Views/SceneView.h"
+#include "Editor/Core/View/Views/GameView.h"
+#include "Editor/Core/View/Templates/EditModes/ViewportModeTemplate.h"
+#include "Editor/Core/View/Views/AssetDocumentView.h"
+#include "Editor/Core/View/Views/AssetsExplorerView.h"
 #include "Core/Window.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Physics/Physics.h"
@@ -36,13 +35,13 @@
 #include "Core/Components/Animation/Skeleton.h"
 #include "Core/Components/Transform.h"
 #include "Core/AssetRecord.h"
-#include "Core/Importers/ModelImporter.h"
+#include "Editor/Core/Importers/ModelImporter.h"
 
 #ifndef ENGINE_ROOT_PATH
 #define ENGINE_ROOT_PATH "."
 #endif
 
-#include "EditorStateSupport.h"
+#include "Editor/State/EditorStateSupport.h"
 
 namespace Engine::Editor
 {
@@ -130,8 +129,6 @@ void EditorState::InitializePanels()
 
     OutputDebugStringA("[EditorState::InitializePanels] Calling preferences->Init\n");
     m_preferences->Init(m_projectSettings, m_projectFilePath);
-    m_preferences->SetSpatialDebugVisuals(
-        m_scene && m_scene->settings.portalDebugVisuals);
     Engine::Graphics::SetGpuWorkloadCounters(m_projectSettings.editorCountGpuWorkload);
     m_preferences->OnSettingsChanged = [this]() {
         m_projectSettings = m_preferences->GetSettings();
@@ -161,14 +158,6 @@ void EditorState::InitializePanels()
                 hierarchy->SetDebugInteractionLogging(
                     m_projectSettings.debugHierarchyInteractions);
     };
-    m_preferences->OnSpatialDebugVisualsChanged = [this](bool enabled) {
-        if (!m_scene)
-            return;
-        m_scene->settings.portalDebugVisuals = enabled;
-        MarkSceneEdited();
-        if (m_renderer)
-            m_renderer->MarkDirty();
-    };
 
     OutputDebugStringA("[EditorState::InitializePanels] Checking view factory\n");
     if (m_viewFactory)
@@ -194,8 +183,7 @@ void EditorState::InitializePanels()
                     if (!ui.BeginViewportHeader("##SceneEditMode", 230.f))
                         return false;
                     int mode = m_mainSkeletonEdit.enabled ? 2
-                        : m_mainMeshEdit.enabled ? 1
-                        : mainSceneView->GetEditMode() == SceneEditMode::Terrain ? 3 : 0;
+                        : m_mainMeshEdit.enabled ? 1 : 0;
                     const ViewportModeControl controls = DrawViewportModeControl(ui, mode);
                     if (controls.changed)
                     {
@@ -207,8 +195,6 @@ void EditorState::InitializePanels()
                         if (mode == 2)
                             SetSkeletonEditMode(m_scene.get(), m_mainSkeletonEdit,
                                 m_mainMeshEdit, true);
-                        if (mode == 3)
-                            mainSceneView->SetEditMode(SceneEditMode::Terrain);
                     }
                     if (m_mainMeshEdit.enabled)
                         SyncMeshEditSelection(m_scene.get(), m_mainMeshEdit);
@@ -661,21 +647,6 @@ void EditorState::WireupCallbacks()
         SelectObject(obj);
     };
     m_viewFactory->OnDeleteSelectionRequested = [this]() {
-        // A selected terrain placement is a record in its layer, not an
-        // object: delete the record and drop the selection proxy with it.
-        if (Engine::Scene::Scene* scene = GetActiveDocumentScene())
-            if (auto* selected = Engine::Editor::EditorViewState::For(*scene).selectedObject)
-                if (auto* handle = selected->GetComponent<
-                        Engine::Components::TerrainPlacementHandle>())
-                {
-                    if (handle->RemovePlacement())
-                    {
-                        m_hasUnsavedChanges = true;
-                        MarkSceneEdited();
-                    }
-                    SelectObject(nullptr);
-                    return;
-                }
         if (m_prefabDocumentFocused)
         {
             if (m_primaryHierarchy)
@@ -886,10 +857,7 @@ void EditorState::WireupCallbacks()
                 std::string extension = std::filesystem::path(path).extension().string();
                 std::transform(extension.begin(), extension.end(), extension.begin(),
                     [](unsigned char value) { return static_cast<char>(std::tolower(value)); });
-                if (extension == ".vmd" || extension == ".fbx" || extension == ".pmx" ||
-                    extension == ".gltf" || extension == ".glb" ||
-                    extension == ".obj" || extension == ".spriteanim" ||
-                    extension == ".prefab")
+                if (ImportExtensions::IsImportDialogSource(extension) || extension == ".prefab")
                 {
                     StartObjectImport(path, overScene);
                     continue;

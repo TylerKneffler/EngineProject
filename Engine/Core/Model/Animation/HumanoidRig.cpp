@@ -1,4 +1,4 @@
-#include "HumanoidRig.h"
+#include "Core/Model/Animation/HumanoidRig.h"
 #include <algorithm>
 #include <cmath>
 #include <cctype>

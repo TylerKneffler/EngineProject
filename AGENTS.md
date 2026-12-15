@@ -1,8 +1,8 @@
 # Agent instructions
 
 C++17 game engine and editor for Windows x64 (DX11, DX12 and Vulkan renderers, scene editor, C++ scene
-scripts, terrain/foliage/grass systems, a Manhattan city scene, portals and spatial warps, MMD assets;
-`main` holds every feature, see Git below). `README.md` covers the user-facing build;
+scripts). Larger work lives in project repositories that use this engine as a submodule (see Projects
+below). `README.md` covers the user-facing build;
 this file is what an agent needs on top of the code. Read the task guide that matches your task (bottom)
 before starting it.
 
@@ -21,11 +21,9 @@ before starting it.
 
 ## Check scenes and captures
 
-- Check rendering changes in these scenes: `Scenes/terrain/grass_test.scene` (terrain, grass,
-  foliage), `Scenes/terrain/landscape_demo.scene` with `--viewpoint ForestEdge` (or another saved
-  viewpoint: Vista, ForestFloor, Trail, Cliffs; the whole landscape with forests, trees at every LOD and
-  impostors), `Scenes/Roads/road_test.scene` view "City excerpt" (city roads, curbs, paint). grass_test is
-  generated: rebuild it with `tools/build_grass_test_scene.py` when missing.
+- Check rendering changes in these scenes: `Scenes/Showcases/lighting_showcase.scene` (lights, shadows,
+  materials), `Scenes/Showcases/animation_showcase.scene` (skinned animation),
+  `Scenes/Showcases/particle_showcase.scene` (particles).
 - Run captures with `--backend vulkan`. DX11 recompiles `Object.hlsl` with fxc at startup (minutes per entry
   point after a shader edit) and looks hung at "loading scene".
 - Performance numbers measured here count (this PC is a target-class machine); state the GPU next to every
@@ -68,40 +66,44 @@ yourself as part of the task, not later:
 
 ## Git
 
-- Commit only when asked, on the branch that owns the work (no new feature branch unless the user asks):
-  `base` is the lean starter engine (blank scenes, animation, cinematics, lighting, physics, particles, UI);
-  `terrain` holds terrain, landscape, grass/foliage and all city work (buildings, roads, apocalypse);
-  `non-euclidean` holds portals and spatial warps; `mmd` holds the MMD assets (the MMD code is on `base`);
-  `main` holds every feature together. Core fixes go on `base` and are merged into the theme branches and
-  `main`; never merge `main` or a theme branch into `base` or into another theme branch (user rule,
-  2026-12-09).
-- Batch: one commit when every requested stage is done, not one per step. Ask before pushing.
+- Commit only when asked. Batch: one commit when every requested stage is done, not one per step. Ask
+  before pushing.
 - The working tree often carries the user's own uncommitted changes: never revert or reformat them; stage
   only your files.
 
+## Projects (user decision, 2026-12-14)
+
+- LandscapeCity (terrain, landscape, grass/foliage, city, apocalypse), NonEuclidean (portals, spatial
+  warps) and MMD (PMX/VMD import, dances) are separate repositories. Each holds this engine as the
+  `EngineProject` submodule, its own `Assets/`, and an `Engine/` overlay that replaces or adds engine
+  files at the same path (README, "Projects in their own repositories").
+- Engine changes that a project needs go here first. A generic fix or feature found in a project's overlay
+  belongs in the engine; prefer adding an extension point (registration, hook, CMake list) over growing a
+  project's overlay.
+- Keep includes rooted at `Engine/` (`"Core/Scene/Scene.h"`): an overlay only replaces a header that is
+  included by that path. `python tools/normalize_engine_includes.py --check Engine` must report 0.
+- Building a project against an engine checkout: configure the project with
+  `-DENGINE_SOURCE_DIR=<this checkout>`.
+
 ## Notes and todo (`.md/`)
 
-- `todo.md`: open work as checkboxes. Finished items move to `todo_history.md` (an archive of 5,700+
-  lines: search it, never read it whole).
-- Topic notes: `engine_notes.md`, `landscape_notes.md`, `landscape_detail_process.md`, `foliage_notes.md`,
-  `grass_notes.md`, `city_notes.md`, `road.md` (open road work and progress), `buildings_notes.md`,
-  `apocalypse_notes.md`, `impostor_notes.md`.
-- Research write-ups: `*_research.md`, `parallel_recording.md`. `ATTRIBUTION.md` is generated, do not edit.
+- `todo.md`: open engine work as checkboxes. Finished items move to `todo_history.md` (search it, never
+  read it whole). Project work is tracked in each project's own `.md/`.
+- `ATTRIBUTION.md` is generated, do not edit.
 - Open only the file your task needs.
 
 ## Components and scene scripts
 
 - Keep reusable mechanics in `Engine/Core/Components`. A component may appear in only one bundled scene and still be reusable; judge its behavior, not its use count.
-- Self-contained features built on the base systems (grass today) live in `Engine/Core/Assets/<Name>` (grass: `Engine/Core/Assets/Grass`; moved from `Engine/Core/Features` on 2026-11-18), with the feature's components, renderer helpers and stats together. Base systems (`Components`, `Rendering`, `Scene`, `Runtime`) must not include a feature's folder; they reach a feature through hooks or registered type names. Only the composition points may: `SceneSerializerRegistry.cpp` (register feature components there; the Engine is a static library, so self-registering statics can be dropped by the linker), the applications and editor, and scene scripts. Renderer mechanisms a feature merely uses (vegetation bend capsules, foliage wind, the ground-cover shadow budget) stay in `Rendering`. Per-scene feature state lives with the feature (e.g. `GrassStats`), not on `SceneRenderer`.
-- Content such as asset paths and tuned presets belongs to scene scripts, not engine code (for example `Scripts/Grass/MeadowGrass`, applied through `TerrainManager::SetObjectLayerSetup`).
+- Self-contained features built on the base systems (grass, in the LandscapeCity project) live in `Assets/<Name>`, with the feature's components, renderer helpers and stats together. Base systems (`Components`, `Rendering`, `Scene`, `Runtime`) must not include a feature's folder; they reach a feature through hooks or registered type names. Only the composition points may: `SceneSerializerRegistry.cpp` (register feature components there; the Engine is a static library, so self-registering statics can be dropped by the linker), the applications and editor, and scene scripts. Renderer mechanisms a feature merely uses (vegetation bend capsules, foliage wind, the ground-cover shadow budget) stay in `Rendering`. Per-scene feature state lives with the feature (e.g. `GrassStats`), not on `SceneRenderer`.
+- Content such as asset paths and tuned presets belongs to scene scripts, not engine code (for example a scene script that sets a component's tuned values).
 - Put scene-specific timing, animation-to-IK transitions, object choreography, and demo triggers in `Engine/Core/Assets/Scripts`, grouped by feature.
-- Portal and warp demo timing belongs in `Engine/Core/Assets/Scripts/Portals` and `Engine/Core/Assets/Scripts/Spatial`. Keep `SpatialManipulator` focused on reusable portal and warp mechanics.
 - Preserve compatibility components such as `CameraTrack` when they maintain serialized scene behavior, even if only one bundled asset uses them.
 
 ## Editor-first content and settings (user rule, 2026-11-25)
 
 - Every change to content or a scene must be something a user could also make by hand in the editor. A script or
-  tool may do it today (e.g. `tools/build_landscape_demo.py`, a scene script), but the result is ordinary,
+  tool may do it today (e.g. a `tools/` script or a scene script), but the result is ordinary,
   serialized scene data (objects, components, properties, assets) that the editor shows and edits, not state
   that only exists while the script runs.
 - Every setting or tunable parameter (distances, densities, strengths, thresholds, toggles) is reachable as a
@@ -110,17 +112,6 @@ yourself as part of the task, not later:
   property's default.
 - Environment variables (`ENGINE_*`) are for A/B runs, debugging and captures only. They may override a
   property for a run, never be the only way to set it.
-- New terrain editing features go into brush settings (`.brush` sections), not standalone tools.
-
-## Terrain data is authored, not generated (user rule, 2026-11-25)
-
-- The terrain's saved data is the single source of truth. Height-derived data (distant colour map, canopy,
-  far grid, rock class) rebuilds from the sculpted/painted surface, so manual edits change it.
-- Forests and props are painted with the rule-based paint tool and saved as placements; nothing is generated
-  at load. A script may drive the same tool to simulate a user painting.
-- A script that changes terrain (heights, erosion, paint, objects, trails) is a one-off authoring step: check
-  its result meets the goal, bake it into the saved data (archive, cell files, scene objects), then remove the
-  runtime path that produced it.
 
 ## Task guides (read the one that matches before starting)
 

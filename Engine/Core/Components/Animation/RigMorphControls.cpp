@@ -1,5 +1,5 @@
-#include "RigMorphControls.h"
-#include "RigController.h" // legacy scene data conversion
+#include "Core/Components/Animation/RigMorphControls.h"
+#include "Core/Components/Animation/RigController.h" // legacy scene data conversion
 #include "Core/Components/Animation/Model.h"
 #include "Core/Components/Materials/MaterialPropertyMorph.h"
 #include "Core/Components/Mesh/Mesh.h"

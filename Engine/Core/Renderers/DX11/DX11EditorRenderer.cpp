@@ -1,8 +1,8 @@
 #include "Core/Rendering/Lod/DetailBudget.h"
 #include "pch.h"
 #include "Core/Renderers/GraphicsDebugLayer.h"
-#include "DX11EditorRenderer.h"
-#include "D3D11View.h"
+#include "Core/Renderers/DX11/DX11EditorRenderer.h"
+#include "Core/Renderers/DX11/D3D11View.h"
 #include "Core/Renderers/GraphicsDeviceName.h"
 
 namespace Engine::Renderers
