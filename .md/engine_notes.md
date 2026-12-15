@@ -21,6 +21,22 @@ images, and six in `first-set/`) are variants to reach afterwards: water with re
 only when set; children are static through their parent). Code: `Engine/Core/Scene/StaticObjects.{h,cpp}`, called
 from `Game::Start` and `Game::Update`.
 
+On Play, two or more qualifying static instances of a prefab (rules in `StaticObjects.h`) go to a batch builder
+(2026-12-15; before that only LandscapeCity baked). The default, `StaticObjectBatches.cpp`, makes one instanced
+mesh per prefab mesh, detail level and square of the scene setting Static Batch Size; instances with colliders
+stay as objects without their mesh and material. LandscapeCity installs its own with `SetBatchBuilder`
+(`TerrainStaticBatches`, placements on a `TerrainObjectLayer`). Off: scene setting Batch Static Objects, or
+`ENGINE_STATIC_BAKE=0` for one run. How batches differ from the objects they replace:
+- Detail levels dissolve instead of switching, at a distance jittered by up to 8 % and divided by the
+  instance's scale with screen coverage on (the rules of every instanced band).
+- The full mesh casts the shadow at every distance (`fixedShadowLodBand` 0). Left to switch, a band's shadow
+  changes level at 30 % of the mesh's switch distance.
+- Unevenly scaled curved meshes are shaded correctly; ordinary objects transform normals by the world matrix
+  (`ObjectVertex.hlsli`, `worldNormal`), which is wrong for them.
+- A scene with light probes is not batched: probes light each object by its own position.
+Test: `StaticObjectBatchTests`. 1,602 instances of two prefabs, 1280x720, Vulkan, RTX A2000 Laptop: median frame
+10.7 ms as objects, 7.2 ms batched (one run each; 7.8 against 7.2 from a nearer view).
+
 ## D1 GPU-driven submission
 
 Plan item D1 (todo.md "Performance: the frame as a pipeline"). Written 2026-12-06 from the code and the

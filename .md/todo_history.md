@@ -706,6 +706,9 @@ Completed items, in the order and under the headings they had in todo.md.
 
 ### Static objects (2026-11-20)
 
+- [x] **Baking in the engine** (2026-12-15): moved from LandscapeCity's overlay, with instanced meshes as the
+      default batches and a hook for the project's terrain placements (`engine_notes.md`, "Static objects").
+
 - [x] **Bake at play start**: static prefab instances that are plain geometry (Mesh, Material,
       PrimitiveObjectCollider, Static RigidBody; no blended material; no prefab overrides; rotation + uniform
       scale; two or more of the prefab; not named by another component's field) are removed from the scene and

@@ -2293,6 +2293,20 @@ if(WIN32 AND ENGINE_LOCAL_TEST_ROOT AND
         WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 60)
 endif()
 
+if(WIN32 AND ENGINE_LOCAL_TEST_ROOT AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/StaticObjectBatchTests.cpp")
+    enable_testing()
+    add_executable(StaticObjectBatchTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/StaticObjectBatchTests.cpp")
+    target_link_libraries(StaticObjectBatchTests PRIVATE Engine)
+    target_include_directories(StaticObjectBatchTests PRIVATE
+        "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(StaticObjectBatchTests PRIVATE NOMINMAX)
+    add_test(NAME StaticObjectBatch COMMAND StaticObjectBatchTests)
+    set_tests_properties(StaticObjectBatch PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 60)
+endif()
+
 if(NOT ENGINE_PROJECT_DIR AND
    EXISTS "${ENGINE_LOCAL_TEST_ROOT}/PhysicalAtmosphereTests.cpp")
     enable_testing()

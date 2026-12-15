@@ -325,6 +325,10 @@ Engine::Serialization::JsonValue SerializeSceneSettings(const Engine::Model::Sce
         Engine::Serialization::JsonValue(settings.lodTransitionFraction));
     value.Set("waitForWorldBeforePlay",
         Engine::Serialization::JsonValue(settings.waitForWorldBeforePlay));
+    value.Set("batchStaticObjects",
+        Engine::Serialization::JsonValue(settings.batchStaticObjects));
+    value.Set("staticBatchSize",
+        Engine::Serialization::JsonValue(settings.staticBatchSize));
     return value;
 }
 
@@ -683,5 +687,9 @@ void DeserializeSceneSettings(Engine::Model::SceneSettings& settings, const Engi
         settings.lodTransitionFraction = std::clamp(lodFraction->AsFloat(), 0.f, 1.f);
     if (const auto* waitForWorld = FindField(value, "waitForWorldBeforePlay"))
         settings.waitForWorldBeforePlay = waitForWorld->AsBool();
+    if (const auto* batchStatic = FindField(value, "batchStaticObjects"))
+        settings.batchStaticObjects = batchStatic->AsBool();
+    if (const auto* batchSize = FindField(value, "staticBatchSize"))
+        settings.staticBatchSize = std::clamp(batchSize->AsFloat(), 1.f, 4096.f);
 }
 }

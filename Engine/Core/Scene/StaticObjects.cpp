@@ -1,13 +1,21 @@
 #include "pch.h"
 #include "Core/Scene/StaticObjects.h"
 
+#include "Core/Components/Materials/Material.h"
+#include "Core/Components/Mesh/Mesh.h"
+#include "Core/Components/Physics/PrimitiveObjectCollider.h"
 #include "Core/Components/Physics/RigidBody.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
+#include "Core/Serialization/SceneSerializer.h"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
+#include <cstdlib>
+#include <map>
 #include <mutex>
+#include <unordered_set>
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -26,6 +34,12 @@ using Engine::Core::Object;
 std::mutex g_sinkMutex;
 std::function<void(const std::string&)> g_sink;
 
+BatchBuilder& Builder()
+{
+    static BatchBuilder builder = InstancedMeshBatches();
+    return builder;
+}
+
 // Components that drive their owner's transform (or its bones) every frame.
 // Matched by type name so this file does not depend on every such component;
 // anything missing here is still caught while playing by MotionWatch.
@@ -33,6 +47,12 @@ const char* const MovingComponents[] = {
     "FirstPersonController", "SplineFollower", "TransformConstraint",
     "AnimationManager", "Skeleton", "IKBone", "ChainIK", "TwoBoneIK",
     "GroundedFootIK", "CameraTrack", "SceneCameraLightTrack", "Cloth", "PathCamera"};
+
+// Components whose serialized state is large and holds no object names;
+// skipped when looking for references by name.
+const char* const DataComponents[] = {
+    "Mesh", "Material", "Terrain", "TerrainObjectLayer", "GrassField",
+    "MeshInstanceLayer", "BakedLightingData"};
 
 template<size_t N>
 bool Listed(const char* const (&names)[N], const std::string& type)
@@ -68,6 +88,159 @@ void AppendContradictions(const Object& object, std::vector<Note>& notes)
     }
 }
 
+void CollectHierarchy(const Object& object, std::vector<const Object*>& output)
+{
+    output.push_back(&object);
+    for (const Object* child : object.Children)
+        if (child) CollectHierarchy(*child, output);
+}
+
+// Whether a world matrix is a rotation with a positive scale per axis.
+bool IsBatchableTransform(const glm::mat4& matrix, std::string& reason)
+{
+    const glm::vec3 axes[3] = {glm::vec3(matrix[0]), glm::vec3(matrix[1]), glm::vec3(matrix[2])};
+    const float lengths[3] = {glm::length(axes[0]), glm::length(axes[1]), glm::length(axes[2])};
+    if (!(std::min({lengths[0], lengths[1], lengths[2]}) > 1.e-6f) ||
+        !std::isfinite(std::max({lengths[0], lengths[1], lengths[2]})))
+    {
+        reason = "its scale is zero or invalid";
+        return false;
+    }
+    const glm::mat3 rotation(axes[0] / lengths[0], axes[1] / lengths[1], axes[2] / lengths[2]);
+    if (glm::determinant(rotation) < 0.f)
+    {
+        reason = "it is mirrored (negative scale)";
+        return false;
+    }
+    if (std::abs(glm::dot(rotation[0], rotation[1])) > 2.e-3f ||
+        std::abs(glm::dot(rotation[0], rotation[2])) > 2.e-3f ||
+        std::abs(glm::dot(rotation[1], rotation[2])) > 2.e-3f)
+    {
+        reason = "its world transform is sheared (rotated under a non-uniformly scaled parent)";
+        return false;
+    }
+    return true;
+}
+
+struct Candidate
+{
+    bool considered = false;   // a static prefab instance root with geometry
+    bool bakeable = false;
+    Severity severity = Severity::Info;
+    std::string reason;        // why it stays a scene object
+    std::string prefab;
+};
+
+Candidate Evaluate(const Object& object)
+{
+    Candidate result;
+    if (!object.Prefab || !object.IsStaticInHierarchy()) return result;
+    // An instance nested inside another prefab instance is the outer one's.
+    if (object.Parent && object.Parent->GetPrefabInstanceRoot()) return result;
+    std::vector<const Object*> hierarchy;
+    CollectHierarchy(object, hierarchy);
+    std::string blocking;
+    bool geometry = false, transparent = false, movingBody = false;
+    for (const Object* member : hierarchy)
+        for (const Component* component : member->Components)
+        {
+            if (!component) continue;
+            if (dynamic_cast<const Engine::Components::Mesh*>(component)) geometry = true;
+            else if (const auto* material =
+                dynamic_cast<const Engine::Components::Material*>(component))
+                transparent |= material->alphaMode == "Blend";
+            else if (const auto* body =
+                dynamic_cast<const Engine::Components::RigidBody*>(component))
+                movingBody |= body->bodyType != "Static";
+            else if (!dynamic_cast<const Engine::Components::PrimitiveObjectCollider*>(component) &&
+                blocking.empty())
+                blocking = component->GetTypeName();
+        }
+    if (!geometry) return result; // not geometry: a light, an emitter, a marker
+    result.considered = true;
+    result.prefab = object.Prefab->GetPath();
+    if (!blocking.empty())
+    {
+        result.reason = "the prefab has a " + blocking +
+            " component, so it stays a scene object";
+        return result;
+    }
+    if (transparent)
+    {
+        result.reason = "it has a blended (transparent) material, so it stays a scene object";
+        return result;
+    }
+    if (movingBody)
+    {
+        result.reason = "its rigid body is not Static"; // reported as a contradiction
+        return result;
+    }
+    if (!object.IsEnabledInHierarchy())
+    {
+        result.reason = "it is disabled";
+        return result;
+    }
+    result.severity = Severity::Warning;
+    if (!IsBatchableTransform(object.transform.GetWorldMatrix(), result.reason))
+    {
+        result.reason = "not batched: " + result.reason;
+        return result;
+    }
+    if (Engine::Serialization::SceneSerializer::HasPrefabOverrides(object, false))
+    {
+        result.reason = "not batched: this instance has prefab overrides; "
+            "revert them or apply them to the prefab";
+        return result;
+    }
+    result.severity = Severity::Info;
+    if (Builder().reject) result.reason = Builder().reject(object);
+    result.bakeable = result.reason.empty();
+    return result;
+}
+
+void CollectStrings(const Engine::Serialization::JsonValue& value,
+    std::unordered_set<std::string>& output)
+{
+    if (value.IsString())
+    {
+        if (!value.AsString().empty()) output.insert(value.AsString());
+    }
+    else if (value.IsArray())
+        for (size_t index = 0; index < value.ArraySize(); ++index)
+            CollectStrings(value.ArrayAt(index), output);
+    else if (value.IsObject())
+        for (size_t index = 0; index < value.ObjectSize(); ++index)
+            CollectStrings(value.ObjectValue(index), output);
+}
+
+// Every string stored in a component field anywhere in the scene, except in
+// the given objects' own hierarchies: the names components may look up.
+std::unordered_set<std::string> ReferencedStrings(const Engine::Scene::Scene& scene,
+    const std::unordered_set<const Object*>& excludedRoots)
+{
+    std::unordered_set<std::string> strings;
+    for (const auto& owned : scene.GetObjects())
+    {
+        const Object* object = owned.get();
+        if (!object || object->runtimeOnly) continue;
+        bool excluded = false;
+        for (const Object* current = object; current && !excluded; current = current->Parent)
+            excluded = excludedRoots.count(current) > 0;
+        if (excluded) continue;
+        for (const Component* component : object->Components)
+        {
+            if (!component || Listed(DataComponents, component->GetTypeName())) continue;
+            try { CollectStrings(component->Serialize(), strings); }
+            catch (...) {}
+        }
+    }
+    return strings;
+}
+}
+
+void SetBatchBuilder(BatchBuilder builder)
+{
+    Builder() = builder.build ? std::move(builder) : InstancedMeshBatches();
 }
 
 void SetWarningSink(std::function<void(const std::string&)> sink)
@@ -99,7 +272,17 @@ std::vector<Note> Describe(const Engine::Core::Object& object)
     std::vector<Note> notes;
     if (!object.IsStaticInHierarchy()) return notes;
     AppendContradictions(object, notes);
-    if (!object.isStatic)
+    const Candidate candidate = Evaluate(object);
+    if (candidate.bakeable && object.GetScene() &&
+        !object.GetScene()->settings.batchStaticObjects)
+        notes.push_back({Severity::Info, "The scene's Batch Static Objects setting is off, "
+            "so it stays a scene object."});
+    else if (candidate.bakeable)
+        notes.push_back({Severity::Info, "Drawn in an instanced batch while playing, "
+            "together with the other static instances of this prefab (needs at least two)."});
+    else if (candidate.considered)
+        notes.push_back({candidate.severity, candidate.reason});
+    else if (!object.isStatic)
         notes.push_back({Severity::Info, "Static through its parent."});
     return notes;
 }
@@ -112,6 +295,8 @@ BakeResult BakeForPlay(Engine::Scene::Scene& scene)
         result.warnings.push_back(Label(object) + ": " + text + ".");
         Warn(result.warnings.back());
     };
+    struct Pending { Object* object; Candidate candidate; };
+    std::vector<Pending> pending;
     for (const auto& owned : scene.GetObjects())
     {
         Object* object = owned.get();
@@ -120,7 +305,50 @@ BakeResult BakeForPlay(Engine::Scene::Scene& scene)
         std::vector<Note> notes;
         AppendContradictions(*object, notes);
         for (const Note& note : notes) warn(*object, note.text);
+        Candidate candidate = Evaluate(*object);
+        if (candidate.bakeable)
+            pending.push_back({object, std::move(candidate)});
+        else if (candidate.considered && candidate.severity == Severity::Warning)
+            warn(*object, candidate.reason);
     }
+    const char* setting = std::getenv("ENGINE_STATIC_BAKE");
+    if (pending.empty() || !scene.settings.batchStaticObjects ||
+        (setting && setting[0] == '0')) return result;
+
+    // Objects that some component names stay scene objects: a lookup by name
+    // at runtime must keep finding them.
+    std::unordered_set<const Object*> roots;
+    for (const Pending& entry : pending) roots.insert(entry.object);
+    const auto referenced = ReferencedStrings(scene, roots);
+    std::map<std::string, std::vector<Object*>> byPrefab;
+    for (const Pending& entry : pending)
+    {
+        if (!entry.object->name.empty() && referenced.count(entry.object->name))
+        {
+            warn(*entry.object, "not batched: a component in the scene refers to the name '" +
+                entry.object->name + "'");
+            continue;
+        }
+        byPrefab[entry.candidate.prefab].push_back(entry.object);
+    }
+
+    std::vector<PrefabBatch> batches;
+    for (auto& [prefab, instances] : byPrefab)
+        // A single instance gains nothing from the instanced path.
+        if (instances.size() >= 2) batches.push_back({prefab, std::move(instances)});
+    if (batches.empty()) return result;
+    result.bakedObjects = Builder().build(scene, batches);
+    if (!result.bakedObjects) return result;
+    result.bakedPrefabs = batches.size();
+    // Not a warning: stderr and the debugger only.
+    char summary[160];
+    std::snprintf(summary, sizeof(summary),
+        "[Static] %zu static prefab instances of %zu prefabs drawn in instanced batches\n",
+        result.bakedObjects, result.bakedPrefabs);
+    std::fputs(summary, stderr);
+#ifdef _WIN32
+    OutputDebugStringA(summary);
+#endif
     return result;
 }
 
