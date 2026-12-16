@@ -71,10 +71,16 @@ yourself as part of the task, not later:
 
 ## Projects (user decision, 2026-12-14)
 
-- LandscapeCity (terrain, landscape, grass/foliage, city, apocalypse), NonEuclidean (portals, spatial
+- LandscapeCity (landscape content, grass feature, city, apocalypse), NonEuclidean (portals, spatial
   warps) and MMD (characters, dances; the PMX/VMD importers are in the engine) are separate repositories
   named `EngineProject-<Name>` (checked out beside this repository). Each has its own `Assets/` and an `Engine/` overlay that replaces or adds engine
   files at the same path (README, "Projects in their own repositories").
+- The landscaping base is in the engine (user decision, 2026-12-16): terrain, its streaming, volume and paint
+  tools, object layers, decals and impostors. Trails, roads, water, GPU grass blades, vegetation bending and the
+  city are project code in LandscapeCity (`Assets/<Name>` or its overlay), as are all assets and scene scripts.
+  A class only one feature uses does not go in the engine: the engine gets a hook, the project the class.
+- A project connects through `Core/ProjectEngineExtensions.cpp` and `Editor/ProjectEditorExtensions.cpp` in its
+  overlay (README, "Extension points"). Engine code must not name a project's classes.
 - Engine changes that a project needs go here first. A generic fix or feature found in a project's overlay
   belongs in the engine; prefer adding an extension point (registration, hook, CMake list) over growing a
   project's overlay.
@@ -95,7 +101,7 @@ yourself as part of the task, not later:
 ## Components and scene scripts
 
 - Keep reusable mechanics in `Engine/Core/Components`. A component may appear in only one bundled scene and still be reusable; judge its behavior, not its use count.
-- Self-contained features built on the base systems (grass, in the LandscapeCity project) live in `Assets/<Name>`, with the feature's components, renderer helpers and stats together. Base systems (`Components`, `Rendering`, `Scene`, `Runtime`) must not include a feature's folder; they reach a feature through hooks or registered type names. Only the composition points may: `SceneSerializerRegistry.cpp` (register feature components there; the Engine is a static library, so self-registering statics can be dropped by the linker), the applications and editor, and scene scripts. Renderer mechanisms a feature merely uses (vegetation bend capsules, foliage wind, the ground-cover shadow budget) stay in `Rendering`. Per-scene feature state lives with the feature (e.g. `GrassStats`), not on `SceneRenderer`.
+- Self-contained features built on the base systems (grass, in the LandscapeCity project) live in `Assets/<Name>`, with the feature's components, renderer helpers and stats together. Base systems (`Components`, `Rendering`, `Scene`, `Runtime`) must not include a feature's folder; they reach a feature through hooks or registered type names. Only the composition points may: `SceneSerializerRegistry.cpp` (register feature components there; the Engine is a static library, so self-registering statics can be dropped by the linker), the applications and editor, and scene scripts. Renderer mechanisms a feature merely uses (`GpuInstanceGenerator`, `VertexBendData`, foliage wind, the ground-cover shadow budget) stay in `Rendering`. Per-scene feature state lives with the feature (e.g. `GrassStats`), not on `SceneRenderer`.
 - Content such as asset paths and tuned presets belongs to scene scripts, not engine code (for example a scene script that sets a component's tuned values).
 - Put scene-specific timing, animation-to-IK transitions, object choreography, and demo triggers in `Engine/Core/Assets/Scripts`, grouped by feature.
 - Preserve compatibility components such as `CameraTrack` when they maintain serialized scene behavior, even if only one bundled asset uses them.

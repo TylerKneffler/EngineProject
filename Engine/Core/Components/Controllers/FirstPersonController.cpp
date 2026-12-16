@@ -3,6 +3,7 @@
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Physics/PrimitiveObjectCollider.h"
 #include "Core/Components/Physics/RigidBody.h"
+#include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Input/NativeInputSnapshot.h"
@@ -49,6 +50,7 @@ FirstPersonController::FirstPersonController()
     RegisterField("lockCursor", lockCursor);
     RegisterField("flightMode", flightMode);
     RegisterField("flightResponse", flightResponse);
+    RegisterField("flightGroundClearance", flightGroundClearance);
     RegisterField("flightMinimumHeight", flightMinimumHeight);
     RegisterField("flightCollides", flightCollides);
     RegisterField("toggleFlightKey", toggleFlightKey);
@@ -90,8 +92,9 @@ void FirstPersonController::ApplyMode(bool flying)
     }
     else if (body && !flying && wasFlying)
     {
-        // Landing out of a no-collision flight inside a floor: the collider's foot
-        // back on top of it (a capsule left sunk in it is pushed out downwards).
+        // Landing out of a no-collision flight inside the ground or a floor: the
+        // collider's foot back on top of it. (The eye 1 m above the terrain left
+        // the 1.65 m capsule sunk in the street, and it was pushed out downwards.)
         if (body->IsCollisionSuspended())
         {
             if (auto* scene = Owner->GetScene())
@@ -109,14 +112,20 @@ void FirstPersonController::ApplyMode(bool flying)
                 }
                 const glm::dvec3 position = Owner->transform.GetWorldPositionD();
                 const double foot = position.y + footOffset;
-                // The first surface facing up from the eye down past the foot (a floor, not
-                // the floor above).
+                // The first surface facing up from the eye down past the foot (street,
+                // curb, building floor, bridge deck; not the floor above); else the terrain.
                 std::optional<double> ground;
                 const auto hits = scene->GetPhysics().RaycastAll(glm::vec3(position),
                     glm::vec3(0.f, -1.f, 0.f), .5f - static_cast<float>(footOffset));
                 for (const auto& hit : hits)
                     if (hit.object != Owner && hit.rigidBody != body && hit.normal.y > .45f)
                     { ground = hit.point.y; break; }
+                if (!ground)
+                    for (auto* manager : scene->GetComponents<Engine::Components::TerrainManager>())
+                    {
+                        double height = 0.0;
+                        if (manager->TryGetHeightAtWorldPosition(position, height)) { ground = height; break; }
+                    }
                 constexpr double kLandingGap = .05;
                 if (ground && foot < *ground + kLandingGap)
                     Owner->transform.position.y += *ground + kLandingGap - foot;
@@ -429,7 +438,23 @@ void FirstPersonController::UpdateFlight(float deltaTime)
         Owner->transform.position += glm::dvec3(m_flightVelocity * deltaTime);
         return;
     }
-    // Stay above the minimum height (for example a water surface).
+    // Ground clearance from the streamed terrain, independent of colliders.
+    if (auto* scene = Owner->GetScene())
+        for (auto* manager : scene->GetComponents<Engine::Components::TerrainManager>())
+        {
+            const glm::dvec3 next = Owner->transform.GetWorldPositionD() +
+                glm::dvec3(m_flightVelocity) * static_cast<double>(deltaTime);
+            double ground = 0.0;
+            if (!manager->TryGetHeightAtWorldPosition(next, ground)) continue;
+            // Climb back to the clearance within this step (physics owns the
+            // transform when there is a rigid body, so steer by velocity).
+            const double floor = ground + flightGroundClearance;
+            if (next.y < floor && deltaTime > 0.f)
+                m_flightVelocity.y = static_cast<float>(
+                    (floor - Owner->transform.GetWorldPositionD().y) / deltaTime);
+            break;
+        }
+    // Stay above the minimum height (water) as well as the ground.
     if (deltaTime > 0.f)
     {
         const double current = Owner->transform.GetWorldPositionD().y;

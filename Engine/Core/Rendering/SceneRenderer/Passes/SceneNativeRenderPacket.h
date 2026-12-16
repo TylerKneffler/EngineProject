@@ -6,7 +6,7 @@ namespace Engine::Rendering
 {
 struct SceneRenderer::NativeRenderPacket
 {
-    std::vector<Engine::Rendering::VegetationBendCapsule> grassCapsules;
+    std::shared_ptr<const void> vertexBend;   // VertexBendSource::capture
     std::vector<FrameRenderItem> items;
     std::vector<uint32_t> renderSlotItemOffsets;
     std::vector<uint32_t> renderSlotItems;
@@ -21,6 +21,9 @@ struct SceneRenderer::NativeRenderPacket
     // (todo.md A5).
     std::vector<std::shared_ptr<const MaterialRenderRecord>> materialRecords;
     std::vector<std::shared_ptr<Engine::Graphics::IGraphicsTexture>> textureOwners;
+    // The terrain items' TerrainDrawRecords, each once (m_frameTerrainRecords),
+    // with their layer arrays and paint maps (todo.md A6).
+    std::vector<std::shared_ptr<const TerrainDrawRecord>> terrainRecords;
     // The camera occluders' CPU geometry, each once (m_frameOccluders): the
     // occlusion build reads these, not the meshes (todo.md B2b).
     std::vector<std::shared_ptr<const OccluderGeometry>> occluders;

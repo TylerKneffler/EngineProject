@@ -1,4 +1,5 @@
 #include "Core/Scene/Settings/SceneSettingsSerialization.h"
+#include "Core/EngineExtensions.h"
 #include <algorithm>
 #include <cctype>
 #include <utility>
@@ -341,8 +342,12 @@ Engine::Serialization::JsonValue SerializeSceneSettings(const Engine::Model::Sce
         Engine::Serialization::JsonValue(settings.prefabUploadsPerFrame));
     value.Set("runtimeBuildBudgetMs",
         Engine::Serialization::JsonValue(settings.runtimeBuildBudgetMs));
-    value.Set("doorSpawnBudgetMs",
-        Engine::Serialization::JsonValue(settings.doorSpawnBudgetMs));
+    for (const auto& setting : Engine::EngineExtensions::SceneSettings())
+    {
+        const float current = Engine::EngineExtensions::SceneSetting(settings, setting.key);
+        value.Set(setting.key, setting.toggle ? Engine::Serialization::JsonValue(current > .5f)
+            : Engine::Serialization::JsonValue(current));
+    }
     value.Set("lodTransitionSeconds",
         Engine::Serialization::JsonValue(settings.lodTransitionSeconds));
     value.Set("lodTransitionFraction",
@@ -710,8 +715,10 @@ void DeserializeSceneSettings(Engine::Model::SceneSettings& settings, const Engi
         settings.prefabUploadsPerFrame = std::clamp(uploads->AsInt(), 1, 64);
     if (const auto* runtimeBudget = FindField(value, "runtimeBuildBudgetMs"))
         settings.runtimeBuildBudgetMs = std::clamp(runtimeBudget->AsFloat(), 0.5f, 50.f);
-    if (const auto* doorBudget = FindField(value, "doorSpawnBudgetMs"))
-        settings.doorSpawnBudgetMs = std::clamp(doorBudget->AsFloat(), 0.1f, 50.f);
+    for (const auto& setting : Engine::EngineExtensions::SceneSettings())
+        if (const auto* field = FindField(value, setting.key.c_str()))
+            settings.projectValues[setting.key] = setting.toggle ? (field->AsBool() ? 1.f : 0.f)
+                : std::clamp(field->AsFloat(), setting.minimum, setting.maximum);
     if (const auto* lodTransition = FindField(value, "lodTransitionSeconds"))
         settings.lodTransitionSeconds = std::clamp(lodTransition->AsFloat(), 0.f, 2.f);
     if (const auto* lodFraction = FindField(value, "lodTransitionFraction"))

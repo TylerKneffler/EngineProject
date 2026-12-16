@@ -6,6 +6,7 @@ namespace Engine::Components { class Mesh; }
 namespace Engine::Graphics { class IGraphicsBuffer; }
 namespace Engine::Rendering
 {
+class GpuInstanceGenerator;
 
 // A drawn mesh's scalar render configuration for one prepared frame (todo.md
 // "frame as a pipeline", A4 step 3): what the back half of recording (screen
@@ -23,6 +24,8 @@ struct MeshDrawConfig
     // Mesh::GetRuntimeLodAggregateBounds, when hasLodBounds; computed only for
     // meshes that cull after their last level or choose levels by screen size.
     glm::vec3 lodBoundsMinimum{0.f}, lodBoundsMaximum{0.f};
+    // Mesh::instanceGenerator (the mesh keeps it alive).
+    GpuInstanceGenerator* instanceGenerator = nullptr;
     float deformationBoundsPadding = 0.f;
     float lodTransitionWidth = .25f;
     float finalLodCullDistance = 0.f;

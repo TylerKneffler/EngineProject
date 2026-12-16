@@ -3,6 +3,8 @@
 #include "Core/Serialization/PrefabLod.h"
 #include "Core/Components/Materials/Texture.h"
 #include "Core/Components/Mesh/Mesh.h"
+#include "Core/Components/Mesh/Impostor.h"
+#include "Core/Scene/Object.h"
 #include "Core/Serialization/Json.h"
 #include "Core/Inspection/IInspectorUi.h"
 #include <algorithm>
@@ -43,6 +45,7 @@ Material::Material()
     RegisterField("facadeTintVariation", facadeTintVariation, "PBR");
     RegisterField("vertexAlphaMasksTextures", vertexAlphaMasksTextures, "PBR");
     RegisterField("weathering", weathering, "PBR");
+    RegisterField("groundOverlayPaint", groundOverlayPaint, "PBR");
     RegisterField("foliageColorVariation", foliageColorVariation, "Alpha");
     RegisterField("foliageTranslucency", foliageTranslucency, "Alpha");
     RegisterField("foliageCrownScatter", foliageCrownScatter, "Alpha");
@@ -404,6 +407,7 @@ bool Material::LoadFromFile(const std::string& path)
             ? std::clamp(root["facadeTintVariation"].AsFloat(), 0.f, .5f) : 0.f;
         vertexAlphaMasksTextures = root.Has("vertexAlphaMasksTextures") && root["vertexAlphaMasksTextures"].AsBool();
         weathering = root.Has("weathering") ? std::clamp(root["weathering"].AsFloat(), 0.f, 2.f) : 0.f;
+        groundOverlayPaint = root.Has("groundOverlayPaint") && root["groundOverlayPaint"].AsBool();
         foliageColorVariation = root.Has("foliageColorVariation")
             ? std::clamp(root["foliageColorVariation"].AsFloat(), 0.f, 1.f) : 0.f;
         foliageTranslucency = root.Has("foliageTranslucency")
@@ -541,6 +545,7 @@ bool Material::SaveToFile(const std::string& path) const
     if (facadeTintVariation > 0.f) root.Set("facadeTintVariation", JsonValue(facadeTintVariation));
     if (vertexAlphaMasksTextures) root.Set("vertexAlphaMasksTextures", JsonValue(true));
     if (weathering > 0.f) root.Set("weathering", JsonValue(weathering));
+    if (groundOverlayPaint) root.Set("groundOverlayPaint", JsonValue(true));
     if (foliageColorVariation > 0.f)
         root.Set("foliageColorVariation", JsonValue(foliageColorVariation));
     if (foliageTranslucency > 0.f)
@@ -929,6 +934,11 @@ bool Material::DrawProperties(Engine::Core::IInspectorUi& ui)
 
 Material* Material::GetLodMaterial(int lod)
 {
+    // The level an Impostor installed on this object (Mesh::PrepareAuthoredLods).
+    if (lod > 0 && Owner)
+        if (auto* impostor = Owner->GetComponent<Impostor>(); impostor && impostor->InstalledLevel() == lod)
+            if (auto* material = impostor->LevelMaterial())
+                return material;
     if (lod <= 0 || static_cast<size_t>(lod) > lodMaterials.size()) return this;
     const std::string& path = lodMaterials[static_cast<size_t>(lod) - 1];
     if (path.empty()) return this;

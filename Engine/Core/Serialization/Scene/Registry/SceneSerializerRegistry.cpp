@@ -9,6 +9,12 @@
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Mesh/MeshInstanceLayer.h"
 #include "Core/Components/Mesh/MeshLodProfile.h"
+#include "Core/Components/Mesh/Impostor.h"
+#include "Core/Components/Terrain/Terrain.h"
+#include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
+#include "Core/Components/Terrain/TerrainManager.h"
+#include "Core/Components/Terrain/Volume/VolumeTerrain.h"
+#include "Core/EngineExtensions.h"
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Lighting/Light.h"
@@ -50,6 +56,7 @@
 #include "Core/Components/Constraints/Subconstraints/RotationConstraint.h"
 #include "Core/Components/Path/SplinePath.h"
 #include "Core/Components/Path/SplineGeometry.h"
+#include "Core/Components/Decals/Decal.h"
 #include "Core/Components/Path/SplineInstancePlacementProvider.h"
 #include "Core/Components/Path/SplineFollower.h"
 #include "Core/Components/Cinematics/CameraTrack.h"
@@ -193,6 +200,11 @@ void SceneSerializer::EnsureBuiltinsRegistered()
     RegisterComponentType<Engine::Components::Mesh>();
     RegisterComponentType<Engine::Components::MeshInstanceLayer>();
     RegisterComponentType<Engine::Components::MeshLodProfile>();
+    RegisterComponentType<Engine::Components::Impostor>();
+    RegisterComponentType<Engine::Components::Terrain>();
+    RegisterComponentType<Engine::Components::TerrainObjectLayer>();
+    RegisterComponentType<Engine::Components::TerrainManager>();
+    RegisterComponentType<Engine::Components::VolumeTerrain>();
     RegisterComponentType<Engine::Components::Material>();
     RegisterComponentType<Engine::Components::Camera>();
     RegisterComponentType<Engine::Components::Light>();
@@ -235,6 +247,7 @@ void SceneSerializer::EnsureBuiltinsRegistered()
     RegisterComponentType<Engine::Components::RotationConstraint>();
     RegisterComponentType<SplinePath>();
     RegisterComponentType<SplineGeometry>();
+    RegisterComponentType<Engine::Components::Decal>();
     RegisterComponentType<SplineInstancePlacementProvider>();
     RegisterComponentType<SplineFollower>();
     RegisterComponentType<CameraTrack>();
@@ -243,6 +256,8 @@ void SceneSerializer::EnsureBuiltinsRegistered()
     RegisterComponentType<PerformanceOverlayView>("PerformanceOverlayView");
     RegisterComponentType<Rotate>("Rotate");
     RegisterComponentType<Engine::Rendering::BakedLightingData>();
+    // The project's component types and runtime features.
+    Engine::EngineExtensions::EnsureRegistered();
 }
 
 Engine::Core::Component* SceneSerializer::CreateRegisteredComponent(const std::string& typeName)

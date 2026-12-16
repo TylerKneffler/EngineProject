@@ -430,32 +430,11 @@ float4 ObjectSurfacePS(
                     max(length(positionDx), length(positionDy)), canopyCover,
                     objectData.terrainMacroParams.w - 1.0);
         }
-        // Trails (TerrainTrailSample) at the far tiles' own resolution. Far
-        // tiles carry no paint: steep ground (where the near paint turns to
-        // rock) keeps the track off. Only where the tile is lit per pixel
-        // (base is albedo there; otherwise VSMain baked the light in).
+        // The ground overlay at the far tiles' own resolution. Only where the
+        // tile is lit per pixel (base is albedo there; otherwise VSMain baked
+        // the light in).
         [branch] if (objectData.terrainTrailKeys.w != 0u && (sunMap || macroMap))
-        {
-            const float3 trailDx = ddx(worldPos), trailDy = ddy(worldPos);
-            const TerrainTrailHit trail = TerrainTrailSample(objectData, worldPos, trailDx.xz, trailDy.xz);
-            const float share = trail.share * smoothstep(0.62, 0.78, surfaceNormal.y);
-            base.rgb = lerp(base.rgb, trail.farColor * objectData.baseColor.rgb, share);
-            // Sidewalks: their layer's measured colour.
-            // (Tiles without the layers' colours leave the ground as it is.)
-            [branch] if (trail.sidewalk > 0.0 && trail.sidewalkLayer < 6u &&
-                dot(objectData.terrainMacroColors[trail.sidewalkLayer].rgb, 1.0) > 0.0)
-                base.rgb = lerp(base.rgb, objectData.terrainMacroColors[trail.sidewalkLayer].rgb *
-                    objectData.baseColor.rgb, trail.sidewalk * smoothstep(0.62, 0.78, surfaceNormal.y));
-            // Road markings (TerrainTrailRoadPaint) as on the loaded cells:
-            // antialiased over the pixel footprint, so lines thin and fade
-            // with distance while crosswalks and wide bands stay (far tiles
-            // drew the bare roadbed past the loaded cells' edge).
-            float3 paintColour;
-            const float paint = TerrainTrailRoadPaint(objectData, trail, paintColour) *
-                smoothstep(0.62, 0.78, surfaceNormal.y);
-            [branch] if (paint > 0.0)
-                base.rgb = lerp(base.rgb, paintColour * objectData.baseColor.rgb, saturate(paint));
-        }
+            GroundOverlayFar(objectData, worldPos, surfaceNormal, base.rgb);
         // Lit per pixel whenever a map is bound (VSMain leaves the light out).
         [branch] if (sunMap || macroMap)
         {
@@ -610,45 +589,12 @@ float4 ObjectSurfacePS(
                     weights[layer] = weights[layer] * (1.0 - steep) + (layer == steepLayer ? steep : 0.0);
             }
         }
-        // Trails (TerrainTrailSample): the trail's layer takes over where the
-        // track runs, on the layers it may cross (not rock, snow or shore),
-        // as the CPU paint did at the vertices.
-        float pathShare = 0.0;
-        float3 pathFarColor = 0.0;
-        float roadPaint = 0.0;
-        float3 roadPaintColour = 0.0;
+        // The ground overlay: its layers take over where it runs.
+        GroundOverlayHit overlay;
+        overlay.share = 0.0; overlay.farColor = 0.0; overlay.paint = 0.0; overlay.paintColour = 0.0;
         [branch] if (!terrainVtUsed && objectData.terrainTrailKeys.w != 0u)
-        {
-            const TerrainTrailHit trail = TerrainTrailSample(objectData, worldPos,
-                worldDx.xz / gradientScale, worldDy.xz / gradientScale);
-            float crossable = 0.0, total = 0.0;
-            [unroll] for (uint layer = 0u; layer < 6u; ++layer)
-            {
-                total += weights[layer];
-                if (trail.crossable & (1u << layer)) crossable += weights[layer];
-            }
-            pathShare = total > 0.00001 ? trail.share * (crossable / total) : 0.0;
-            pathFarColor = trail.farColor;
-            // Road markings (TerrainTrailRoadPaint), over the crossable ground.
-            roadPaint = TerrainTrailRoadPaint(objectData, trail, roadPaintColour) *
-                (total > 0.00001 ? crossable / total : 0.0);
-            [branch] if (pathShare > 0.0)
-            {
-                [unroll] for (uint layer = 0u; layer < 6u; ++layer)
-                    weights[layer] = weights[layer] * (1.0 - pathShare) +
-                        (layer == trail.layer ? pathShare * total : 0.0);
-            }
-            // Sidewalks past the curb (a road's W lanes) over the crossable
-            // ground, after the roadbed: its soft edge stops at the curb on
-            // a side with a sidewalk.
-            const float sidewalkShare = total > 0.00001 ? trail.sidewalk * (crossable / total) : 0.0;
-            [branch] if (sidewalkShare > 0.0)
-            {
-                [unroll] for (uint layer = 0u; layer < 6u; ++layer)
-                    weights[layer] = weights[layer] * (1.0 - sidewalkShare) +
-                        (layer == trail.sidewalkLayer ? sidewalkShare * total : 0.0);
-            }
-        }
+            overlay = GroundOverlayLayers(objectData, worldPos, worldDx.xz / gradientScale,
+                worldDy.xz / gradientScale, weights);
         float originalWeightSum = 0.0;
         [unroll] for (uint layer = 0u; layer < 6u; ++layer)
             originalWeightSum += weights[layer];
@@ -946,14 +892,13 @@ float4 ObjectSurfacePS(
         }
         // Lush valley floors (Terrain::lushness, uvChannels1.w): each layer's
         // lush tint by its weight (TerrainLushTint), as the macro colour map
-        // gives the same ground far away. Not on a trail's or road's share:
-        // the default tint is green, and roads beside a lush park came out
-        // olive (city, 2026-12-01).
+        // gives the same ground far away. Not on the ground overlay's share
+        // (the default tint is green: roads beside a lush park came out olive).
         if (!terrainVtUsed && uvChannels1.w > 0.0)
             base.rgb *= lerp(float3(1.0, 1.0, 1.0), TerrainLushTint(objectData, weights),
-                saturate(uvChannels1.w) * (1.0 - saturate(pathShare)));
-        // Road markings over the road surface (after the weeds: paint stays paint).
-        if (roadPaint > 0.0) base.rgb = lerp(base.rgb, roadPaintColour, saturate(roadPaint));
+                saturate(uvChannels1.w) * (1.0 - saturate(overlay.share)));
+        // The overlay's paint over the ground (after the weeds: paint stays paint).
+        if (overlay.paint > 0.0) base.rgb = lerp(base.rgb, overlay.paintColour, saturate(overlay.paint));
         if (g_terrainVtDebugMiss) base.rgb = lerp(base.rgb, float3(0.0, 0.3, 1.0), 0.6);
         if (terrainVtDebugIneligible) base.rgb = lerp(base.rgb, float3(1.0, 1.0, 0.0), 0.6);
         // Virtual texture fill: the blended material ends here; ground cover
@@ -1087,10 +1032,10 @@ float4 ObjectSurfacePS(
         {
             const float macroAmount = smoothstep(objectData.terrainMacroParams.x,
                 objectData.terrainMacroParams.y, nearDistance) * (1.0 - terrainRockShare);
-            // The macro map carries no trails (they are shaded per pixel).
+            // The macro map carries no ground overlay (it is shaded per pixel).
             [branch] if (macroAmount > 0.0)
                 base.rgb = lerp(base.rgb, lerp(SampleTerrainMacroColor(objectData,
-                    worldPos, worldDx, worldDy).rgb, pathFarColor, pathShare),
+                    worldPos, worldDx, worldDy).rgb, overlay.farColor, overlay.share),
                     macroAmount);
         }
     }
@@ -1303,6 +1248,13 @@ float4 ObjectSurfacePS(
             grime = saturate(grime + 0.6 * max(worn.x, worn.y));
         }
     }
+    // The terrain's ground overlay on a mesh (Material::groundOverlayPaint):
+    // the overlay in slot 3, terrainTrailGrid.w -1
+    // (SceneRendererDrawPreparation::PrepareTerrainMaterial).
+    const float2 overlayUvDx = ddx(uv), overlayUvDy = ddy(uv);
+    [branch] if ((flags & (32u | 2048u | 32768u)) == 0u && objectData.terrainTrailGrid.w < 0.0 &&
+        objectData.terrainTrailKeys.w != 0u)
+        GroundOverlayMesh(objectData, worldPos, uv, uv1, overlayUvDx, overlayUvDy, base.rgb);
     float subsurfaceThickness = objectData.subsurfaceRadiusThickness.w;
     if ((flags & 128u) && objectData.subsurfaceColorWeight.w > 0.0)
         subsurfaceThickness *= subsurfaceThicknessMap.SampleBias(

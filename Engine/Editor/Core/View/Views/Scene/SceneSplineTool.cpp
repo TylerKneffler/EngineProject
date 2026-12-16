@@ -4,6 +4,8 @@
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Path/SplineGround.h"
 #include "Core/Components/Path/SplinePath.h"
+#include "Core/Components/Terrain/Terrain.h"
+#include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Scene/Object.h"
 #include "Editor/UI/IEditorUi.h"
 #include "imgui.h"
@@ -35,15 +37,40 @@ struct Projector
     }
 };
 
-// The ground under the mouse: the nearest mesh (its bounds) or the editor
-// grid plane, as for placing a prefab.
-bool PickGround(Engine::Scene::Scene& scene, const EditorUiViewportInput& input, glm::dvec3& hit)
+// The ground under the mouse: the path's Terrain Manager field (volume
+// edits included), else the scene's Terrain components.
+bool PickGround(Engine::Scene::Scene& scene, const SplinePath& path, const EditorUiViewportInput& input,
+    glm::dvec3& hit)
 {
-    glm::vec3 placement{};
-    if (!ScenePlacementAndPicking::FindPrefabPlacement(scene, nullptr,
-            input.mousePosInViewport, input.available, placement))
-        return false;
-    hit = glm::dvec3(placement);
+    if (auto* manager = Engine::Path::FindGroundManager(scene, path.groundObjectName))
+    {
+        glm::vec3 normal{};
+        return ScenePlacementAndPicking::FindFieldSurfaceHit(scene, *manager,
+            input.mousePosInViewport, input.available, hit, normal);
+    }
+    std::vector<const Engine::Core::Object*> roots;
+    for (const auto* terrain : scene.GetComponents<Engine::Components::Terrain>())
+    {
+        const Engine::Core::Object* root = terrain && terrain->Owner ? terrain->Owner : nullptr;
+        while (root && root->Parent) root = root->Parent;
+        if (root && std::find(roots.begin(), roots.end(), root) == roots.end()) roots.push_back(root);
+    }
+    for (const auto* root : roots)
+        if (ScenePlacementAndPicking::FindTerrainSurfaceHit(scene, root,
+                input.mousePosInViewport, input.available, hit))
+            return true;
+    return false;
+}
+
+// The ground straight under a world position (the path's Terrain Manager);
+// false without one.
+bool PickGroundUnder(Engine::Scene::Scene& scene, const SplinePath& path, const glm::dvec3& position,
+    glm::dvec3& hit)
+{
+    auto* manager = Engine::Path::FindGroundManager(scene, path.groundObjectName);
+    double height = 0.0;
+    if (!manager || !manager->TryGetHeightAtWorldPosition(position, height)) return false;
+    hit = {position.x, height, position.z};
     return true;
 }
 
@@ -117,8 +144,10 @@ SceneSplineTool::Result SceneSplineTool::Update(IEditorUi& ui, Engine::Scene::Sc
         result.consumedClick = buttonHovered;
         return result;
     }
-    ui.DrawViewportText({14.f, input.available.y - 58.f},
-        "Path: click ground to add a point, Ctrl-click to insert, drag points, Delete removes, P or Esc ends",
+    const IPathJoints* joints = EditorExtensions::FindPathJoints(*path);
+    ui.DrawViewportText({14.f, input.available.y - 58.f}, joints ? joints->HelpText()
+        : "Path: click ground to add a point, Ctrl-click to insert, drag points (Shift-drag: up and down), "
+          "Delete removes, P or Esc ends",
         {1.f, .8f, .35f, 1.f});
 
     Projector projector;
@@ -176,13 +205,61 @@ SceneSplineTool::Result SceneSplineTool::Update(IEditorUi& ui, Engine::Scene::Sc
                 IM_COL32(255, 190, 60, 255), 0, 1.5f);
         }
     }
+    // The next point (or the end being dragged) joining another path.
+    const bool navigatingNow = input.rightDown || input.middleDown || io.KeyAlt;
+    if (joints && projector.valid && input.hovered && !navigatingNow && hovered < 0 && !io.KeyCtrl)
+    {
+        bool endPoint = !m_dragPoint;
+        if (m_dragPoint)
+            if (auto* dragged = scene.FindObjectById(m_dragPoint))
+                endPoint = !points.empty() && (dragged == points.front() || dragged == points.back());
+        glm::dvec3 hit{};
+        if (endPoint && PickGround(scene, *path, input, hit) && joints->SnapEnd(scene, *path, hit))
+        {
+            glm::vec2 screen{};
+            if (projector.Project(hit, screen))
+            {
+                draw->AddCircle({screen.x, screen.y}, 9.f, IM_COL32(90, 220, 255, 255), 0, 2.f);
+                draw->AddCircleFilled({screen.x, screen.y}, 3.f, IM_COL32(90, 220, 255, 255));
+            }
+        }
+    }
     draw->PopClipRect();
 
     const bool navigating = input.rightDown || input.middleDown || io.KeyAlt;
     const bool click = input.rawLeftClicked && !navigating && !buttonHovered;
     if (!input.leftDown)
     {
+        // An end dropped on another path's end: the two become one
+        // (IPathJoints::Join), unless that path's end was already there
+        // when the drag began (it moved along with a junction node).
+        if (joints && allowEdit && m_dragPoint)
+            if (auto* dragged = scene.FindObjectById(m_dragPoint); dragged && dragged->Parent == path->Owner)
+            {
+                std::string reason;
+                const auto join = joints->FindEndJoin(scene, *path, *dragged, &reason);
+                const bool attached = join.other && std::find(m_attachedPaths.begin(), m_attachedPaths.end(),
+                    join.other) != m_attachedPaths.end();
+                if (join.other && !attached)
+                {
+                    const std::string name = join.other->name;
+                    if (joints->Join(scene, *path, join))
+                    {
+                        result.editActive = true;
+                        result.select = path->Owner;
+                        m_message = "Joined with " + name + ": one path now";
+                        m_messageFrames = 240;
+                    }
+                }
+                else if (!reason.empty() && !attached)
+                {
+                    m_message = reason;
+                    m_messageFrames = 240;
+                }
+            }
         m_dragPoint = 0;
+        m_attachments.clear();
+        m_attachedPaths.clear();
     }
     if (m_messageFrames > 0)
     {
@@ -195,16 +272,33 @@ SceneSplineTool::Result SceneSplineTool::Update(IEditorUi& ui, Engine::Scene::Sc
 
     if (click && hovered >= 0)
     {
-        // Pick a point and drag it.
+        // Pick a point and drag it (ends joined to it come along).
         result.select = points[static_cast<size_t>(hovered)];
         m_dragPoint = scene.GetObjectId(result.select);
+        const glm::dvec3 start = result.select->transform.GetWorldPositionD();
+        m_dragHeight = start.y;
+        m_dragMouseY = io.MousePos.y;
+        m_dragVertical = false;
+        // Standing clearly above the ground: keeps its height.
+        glm::dvec3 below{};
+        m_dragRaised = PickGroundUnder(scene, *path, start, below) && start.y - below.y > path->groundOffset + .5;
+        m_attachments.clear();
+        m_attachedPaths.clear();
+        if (joints)
+        {
+            m_attachments = joints->FindAttachments(scene, *path, *result.select);
+            for (const auto& attachment : m_attachments) m_attachedPaths.push_back(attachment.path);
+        }
     }
     else if (click)
     {
         glm::dvec3 hit{};
-        if (PickGround(scene, input, hit))
+        if (PickGround(scene, *path, input, hit))
         {
-            const glm::dvec3 position(hit.x, hit.y + path->groundOffset, hit.z);
+            glm::dvec3 position(hit.x, hit.y + path->groundOffset, hit.z);
+            // A new last point joins another path it lands on.
+            if (joints && !io.KeyCtrl && joints->SnapEnd(scene, *path, hit))
+                position = {hit.x, hit.y + path->groundOffset, hit.z};
             // Append, or with Ctrl insert into the segment nearest the click
             // (on the ground, x and z).
             size_t index = points.size();
@@ -228,15 +322,53 @@ SceneSplineTool::Result SceneSplineTool::Update(IEditorUi& ui, Engine::Scene::Sc
             }
         }
     }
+    else if (m_dragPoint && input.leftDown && !navigating && (io.KeyShift || m_dragVertical))
+    {
+        // Up and down (Shift held at any time during the drag): the mouse's
+        // travel scaled by the point's distance from the camera.
+        Engine::Core::Object* point = scene.FindObjectById(m_dragPoint);
+        if (point && point->Parent == path->Owner)
+        {
+            if (!m_dragVertical)
+            {
+                m_dragVertical = true;
+                m_dragHeight = point->transform.GetWorldPositionD().y;
+                m_dragMouseY = io.MousePos.y;
+            }
+            glm::dvec3 position = point->transform.GetWorldPositionD();
+            double metresPerPixel = .02;
+            if (auto* camera = scene.editorCamera.GetComponent<Engine::Components::Camera>())
+            {
+                const double distance = glm::length(position - scene.editorCamera.transform.GetWorldPositionD());
+                const double fov = glm::radians(double(camera->fov > 1.f ? camera->fov : 60.f));
+                metresPerPixel = 2.0 * distance * std::tan(fov * .5) / std::max(1.0, double(input.available.y));
+            }
+            position.y = m_dragHeight + double(m_dragMouseY - io.MousePos.y) * metresPerPixel;
+            if (std::abs(position.y - point->transform.GetWorldPositionD().y) > 1e-4)
+            {
+                SplinePath::SetPointWorldPosition(*point, position);
+                if (joints && !m_attachments.empty()) joints->MoveAttachments(scene, *path, m_attachments, position);
+            }
+            m_dragRaised = true;   // released and dragged along again: keeps the height set
+            result.editActive = true;
+        }
+    }
     else if (m_dragPoint && input.leftDown && !navigating)
     {
         Engine::Core::Object* point = scene.FindObjectById(m_dragPoint);
         glm::dvec3 hit{};
-        if (point && point->Parent == path->Owner && PickGround(scene, input, hit))
+        if (point && point->Parent == path->Owner && PickGround(scene, *path, input, hit))
         {
-            const glm::dvec3 position(hit.x, hit.y + path->groundOffset, hit.z);
+            // A first or last point joins another path it is dragged onto.
+            if (joints && !points.empty() && (point == points.front() || point == points.back()))
+                joints->SnapEnd(scene, *path, hit, &m_attachedPaths);
+            const double height = m_dragRaised ? point->transform.GetWorldPositionD().y : hit.y + path->groundOffset;
+            const glm::dvec3 position(hit.x, height, hit.z);
             if (glm::length(position - point->transform.GetWorldPositionD()) > 1e-4)
+            {
                 SplinePath::SetPointWorldPosition(*point, position);
+                if (joints && !m_attachments.empty()) joints->MoveAttachments(scene, *path, m_attachments, position);
+            }
             // In progress until the button is released: one undo step.
             result.editActive = true;
         }

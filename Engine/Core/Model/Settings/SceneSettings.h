@@ -6,6 +6,7 @@
 #include "Core/Model/Settings/CameraEffectsSettings.h"
 #include <glm/glm.hpp>
 #include <algorithm>
+#include <map>
 #include <string>
 
 namespace Engine::Model
@@ -409,15 +410,11 @@ struct SceneSettings
     // (waitForWorldBeforePlay) only the build budget limits uploads.
     int prefabUploadsPerFrame = 1;
     // Main-thread time per frame for components preparing their graphics while
-    // playing (assembled buildings coming near or going, their door objects,
-    // road kits). Work past it waits for the next frame; one component's own
+    // playing (generated geometry coming near or going). Work past it waits for the next frame; one component's own
     // build is not split. Single rebuilds took 30-200 ms in the city (2026-12-05).
     float runtimeBuildBudgetMs = 4.f;
-    // Main-thread time per frame for spawning assembled buildings' door objects (each a prefab
-    // instance). Door objects draw nothing (the building draws the leaves): a later one only
-    // means its collider and state arrive a few frames on. Spawning on the build budget
-    // was ~0.5 s of the Midtown walk in 2-5 ms frames (2026-12-08).
-    float doorSpawnBudgetMs = 1.f;
+    // The project's own settings, by key (EngineExtensions::RegisterSceneSetting): only those set.
+    std::map<std::string, float> projectValues;
     // Instanced LOD cross-fades (trees, shrubs, rocks) last about this long
     // whatever the camera's speed: the dissolve band either side of a switch
     // distance widens with the camera's (smoothed) speed, up to 12 % of
@@ -438,7 +435,8 @@ struct SceneSettings
     // On Play (editor and game), the player and cameras (components that
     // opt in: WaitsForWorld) wait until the world has loaded: every component ready for play
     // (terrain cells, their meshes and trees, far objects) and no texture
-    // uploads for half a second. Streaming and rendering run meanwhile. Once
+    // uploads for half a second. Streaming and rendering run meanwhile; physics
+    // does not step (bodies would fall through ground not yet loaded). Once
     // released it holds no more until the next Play; waitForWorldSeconds at
     // most (a dense city needs more than the 30 s that suit play).
     bool waitForWorldBeforePlay = true;

@@ -196,7 +196,9 @@ void Game::Update(float deltaTime)
         Scene& scene;
         ~UpdatingGuard() { scene.EndUpdatePass(); }
     } updatingGuard{m_scene};
-    const double physicsDelta = m_clock.IsFixedStep()
+    // While the world loads (Scene::UpdateWorldReadyGate) physics holds still: the ground's
+    // collision streams in meanwhile, and a falling body (the player's) went through it.
+    const double physicsDelta = m_scene.ScriptsHeld() ? 0.0 : m_clock.IsFixedStep()
         ? m_clock.GetFixedStep() : static_cast<double>(m_deltaTime);
     Clock::time_point afterObjects{}, afterConstraints{}, afterPose{}, afterPhysics{};
     const auto componentUpdates = [&]

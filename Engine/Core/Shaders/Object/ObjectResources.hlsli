@@ -82,9 +82,9 @@ struct ObjectData
     float4 groundCoverColor; // terrain: cover colour, tint strength
     float4 groundCoverRange; // terrain: fade start, fade end, layer mask, root shade
     float4 placementThin; // start, end, minimum share kept (instanced ground cover)
-    // Terrain trails (TerrainManager trails; TerrainTrailSample), texture slot 3.
-    float4 terrainTrailGrid;   // bin grid origin x, z (manager space), 1 / bin size, bins x
-    uint4 terrainTrailKeys;    // bins z, list offset, segment offset, texture width (0 = off)
+    // The terrain's ground overlay (ObjectGroundOverlay.hlsli), texture slot 3.
+    float4 terrainTrailGrid;   // the overlay's own
+    uint4 terrainTrailKeys;    // the overlay's own (w 0: none)
     float4 terrainTrailOffset; // xy: the manager's world position x, z
     float4 terrainSteep;       // volume chunks on a paint map: steep start, end, layer, on
     float4 terrainTrailReserved; // terrain virtual texture: level-0 texel (m), levels, texels per side, on
@@ -633,6 +633,11 @@ bool ResolveOcclusionMark(uint instanceId)
 #include "../GrassWind.hlsli"
 #include "../AtmosphereFog.hlsli"
 // ApplyObjectAtmosphereFog follows the directional shadow functions below.
-#ifdef GRASS_CAPSULE_INTERACTION
-#include "../GrassFootBend.hlsli"
+#ifdef MATERIAL_VERTEX_BEND
+// Implemented by a material shader that defines MATERIAL_VERTEX_BEND: bends a
+// vertex from its rest pose by the scene's bend data (VertexBendData; count
+// pairs used). root, up: the instance's foot and up axis; height above it, metres.
+void MaterialVertexBend(float4 data[8], uint count, float3 root, float3 up,
+    float height, float3 restPosition, float3 restNormal, float3 restTangent,
+    inout float3 position, inout float3 normal, inout float3 tangent);
 #endif

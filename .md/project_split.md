@@ -6,13 +6,16 @@ Complete (user, 2026-12-14): all three project editors build and open from the n
 Changed 2026-12-15 (user): the projects share one engine checkout, named in their `.proj`, instead of each
 having the engine as a submodule ("The shared engine" below).
 
+Changed 2026-12-16 (user): the landscaping base (terrain, streaming, paint tools, impostors, decals)
+moved from LandscapeCity into the engine ("Landscaping in the engine" below).
+
 The theme branches (`terrain`, `non-euclidean`, `mmd`, and `main` holding all of them) are replaced by
 separate project repositories built on the engine. Decisions (user, 2026-12-14):
 
 - Projects: **LandscapeCity** (terrain, landscape, grass/foliage, city, roads, buildings, apocalypse),
   **NonEuclidean** (portals, spatial warps), **MMD** (MMD assets; its importers moved back into the engine
   on 2026-12-15). No project holds every feature.
-- Feature code lives with its project, not in the engine.
+- Feature code lives with its project, not in the engine (except the landscaping base since 2026-12-16).
 - Each project uses the engine checkout its `.proj` names; the three projects share `../EngineProject`
   (2026-12-15; first a git submodule pinned to an engine commit).
 - Project repositories start fresh (no history); this repository keeps its history as the engine.
@@ -176,3 +179,21 @@ beside this repository (`C:/repos/EngineProject/`).
 Submodules replaced (2026-12-15): engine afc7b1d7e and one commit in each project. The submodule trimming
 (`cmake/TrimSubmodule.cmake`, `cmake/submodule-files.txt`) is removed, and new projects from `ProjectTemplate/`
 read `<EngineDirectory>` the same way.
+
+## Landscaping in the engine (2026-12-16)
+
+- Moved from LandscapeCity's overlay: terrain components with cell streaming, the volume terrain,
+  far tiles, object layers, brushes, paint and stamp tools, the landscape generator (editor window and
+  `LandscapeGenerate`), `Impostor` with its bake window and `tools/bake_octahedral_impostors.py`, `Decal`,
+  and the renderer and shader changes they need.
+- Project code in LandscapeCity (user: single-use features are not engine components): trails and roads
+  (`Assets/Roads`), `WaterBody` (`Assets/Water`), GPU grass blades and vegetation bending (`Assets/Grass`;
+  bending was in the engine before), static terrain batches and the city (buildings, interiors) in its
+  overlay. Assets and scene scripts did not move either.
+- They connect through extension points (README): `EngineExtensions` (component types, content preparers,
+  scene settings, foliage shaders, vertex bending), `TerrainGroundOverlay` (trails and roads),
+  `GpuInstanceGenerator` (grass blades), `TerrainCellContent` (buildings streamed with cells),
+  `EditorExtensions` (Scene View tools, Create entries, path joints).
+- LandscapeCity's overlay went from 70 overrides to 10.
+- Two defaults changed so the engine's own look stays as it was: the still-image TAA settings are neutral and
+  `TerrainManager::volumeRockMaterial` is empty. LandscapeCity sets both, in its `.proj` and its scenes.

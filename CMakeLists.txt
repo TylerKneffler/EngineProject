@@ -1202,6 +1202,14 @@ if(NOT ENGINE_PROJECT_DIR)
     target_include_directories(PropCook PRIVATE "${ENGINE_ROOT}/Engine")
     target_compile_features(PropCook PRIVATE cxx_std_20)
 
+    # LandscapeGenerate — command-line front end of the landscape generator
+    # (the editor's Tools > Terrain generator).
+    add_executable(LandscapeGenerate EXCLUDE_FROM_ALL "${ENGINE_ROOT}/Engine/Tools/LandscapeGenerate.cpp")
+    target_link_libraries(LandscapeGenerate PRIVATE Engine)
+    target_include_directories(LandscapeGenerate PRIVATE "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(LandscapeGenerate PRIVATE NOMINMAX
+        ENGINE_ASSETS_PATH="${ENGINE_COMPILED_ASSETS_PATH}")
+
 endif()
 
 # ---------------------------------------------------------------------------

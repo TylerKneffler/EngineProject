@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "Editor/Core/EditorExtensions.h"
 #include "Editor/UI/ImGui/ImGuiEditorUi.h"
 #include "Editor/UI/ImGui/Layout/ImGuiDockspace.h"
 #include "Editor/Core/View/IEditorPanel.h"
@@ -1257,6 +1258,15 @@ EditorUiContextMenuResult ImGuiEditorUi::ContextMenu(const void* id,const char* 
                         result.addLightProbeRequested=ImGui::MenuItem("Light Probe");
                         result.addLightProbeGroupRequested=ImGui::MenuItem("Light Probe Volume");
                         ImGui::EndMenu();
+                    }
+                    // The project's entries (EditorExtensions.h); BeginMenu appends to an open submenu of the same name.
+                    const auto& createItems=Engine::Editor::EditorExtensions::CreateItems();
+                    for(size_t i=0;i<createItems.size();++i){
+                        const auto& item=createItems[i];
+                        if(!item.menu.empty()&&!ImGui::BeginMenu(item.menu.c_str()))continue;
+                        if(ImGui::MenuItem(item.label.c_str()))result.createItem=int(i);
+                        if(!item.tooltip.empty()&&ImGui::IsItemHovered())ImGui::SetTooltip("%s",item.tooltip.c_str());
+                        if(!item.menu.empty())ImGui::EndMenu();
                     }
                     ImGui::EndMenu();
                 }

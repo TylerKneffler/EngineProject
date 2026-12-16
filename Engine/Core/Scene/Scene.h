@@ -23,6 +23,7 @@
 #include <future>
 #include <memory>
 #include <mutex>
+#include <map>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -540,6 +541,12 @@ public:
     SceneSettings settings;
 
     IGraphicsProvider* GetGraphicsProvider() const { return m_graphicsProvider; }
+
+    // Runtime state a component system keeps per scene and owns itself
+    // (Components::SharedPrefabParts). Never serialized.
+    std::shared_ptr<void> sharedPrefabParts;
+    // Likewise for a project's features (Core/EngineExtensions.h), by name.
+    std::map<std::string, std::shared_ptr<void>> extensionState;
 
 private:
     // Reads object memory and the transform hierarchy while preparing frames.

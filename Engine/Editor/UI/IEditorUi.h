@@ -102,6 +102,7 @@ struct EditorUiContextMenuResult
     bool addParticleEmitterRequested = false;
     bool addLightProbeRequested = false;
     bool addLightProbeGroupRequested = false;
+    int createItem = -1;             // a registered Create entry (EditorExtensions::CreateItems), -1: none
     std::string primitive3D;
     bool unpackRequested = false;
     bool combineRequested = false;   // Combine Into Mesh (EditorState::CombineSelectionIntoMesh)

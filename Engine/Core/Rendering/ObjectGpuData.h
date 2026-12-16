@@ -88,7 +88,7 @@ struct ObjectGPUData
     glm::vec4 grassAnimation{0.f}; // scene time, grass enabled, reserved
     glm::vec4 textureLodParams{0.f}; // near, far, maximum mip bias, enabled/shading tier
     glm::vec4 alphaLodParams{0.f};
-    glm::vec4 grassCapsules[8]{}; // four start/radius + end/reach pairs
+    glm::vec4 grassCapsules[8]{}; // VertexBendData (count: grassAnimation.w)
     // Height fog, packed by PackAtmosphereFog (AtmosphereFog.hlsli layout);
     // zero leaves fog disabled for editor/debug draws.
     glm::vec4 atmosphereFog[4]{};
@@ -110,11 +110,10 @@ struct ObjectGPUData
     // Instanced ground cover thinning (Mesh::placementThin*): start, end,
     // minimum share kept, w = 1 keeps survivors' width (no widening).
     glm::vec4 placementThin{0.f, 0.f, 1.f, 0.f};
-    // Terrain trails (TerrainManager::GetTrailGpuData, Object.hlsl
-    // TerrainTrailSample), read from texture slot 3: bin grid origin x, z,
-    // 1 / bin size, bins x; bins z, list offset, segment offset, texture
-    // width (0 = no trails); the manager's world position x, z (the grid is
-    // in manager space).
+    // The terrain's ground overlay (TerrainGroundOverlay::GpuData,
+    // ObjectGroundOverlay.hlsli), its texture in slot 3: the overlay's own
+    // constants (keys.w 0: none); the manager's world position x, z (the
+    // overlay is in manager space).
     glm::vec4 terrainTrailGrid{0.f};
     glm::uvec4 terrainTrailKeys{0u};
     glm::vec4 terrainTrailOffset{0.f};

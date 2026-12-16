@@ -2,6 +2,7 @@
 
 #include "Core/Scene/Scene.h"
 #include <glm/glm.hpp>
+#include "Editor/Core/EditorExtensions.h"
 #include <cstdint>
 #include <string>
 #include <unordered_map>
@@ -21,6 +22,14 @@ struct EditorUiViewportInput;
 // click the ground to append a point, Ctrl-click to insert one into the
 // nearest segment, drag a point along the ground, Delete removes the
 // selected point. Points sit SplinePath::groundOffset above the ground.
+// Paths whose component registers joints (EditorExtensions.h, IPathJoints;
+// e.g. a project's roads): the first and last points snap to another path's
+// end or line; a ring shows where a click would snap. Dragging a point
+// carries the other paths' ends joined to it: those on the point move with
+// it, those ending on the path follow its curve. Dropping an end on another
+// path's end makes them one path.
+// Heights: Shift-drag a point to raise or lower it; a point standing above
+// the ground keeps its height while dragged along.
 // Every edit is reported as a scene edit (one undo step per click or drag).
 class SceneSplineTool
 {
@@ -39,7 +48,7 @@ public:
 
     // True while the tool edits points: the Scene View hides its gizmo.
     bool IsActive(Engine::Core::Object* selected) const { return m_enabled && TargetPath(selected); }
-    // Switches the tool on or off (a new road starts with it on).
+    // Switches the tool on or off (a new path can start with it on).
     void SetEnabled(bool enabled) { m_enabled = enabled; m_dragPoint = 0; }
 
     // Each Scene View frame in Object mode: the toggle button, the path
@@ -71,7 +80,17 @@ private:
 
     bool m_enabled = false;
     Engine::Scene::Scene::ObjectId m_dragPoint = 0;
-    // A short note in the viewport, for a few seconds.
+    // Other paths' ends moving with the dragged point (IPathJoints::FindAttachments).
+    std::vector<IPathJoints::Attachment> m_attachments;
+    std::vector<const Engine::Core::Object*> m_attachedPaths;
+    // The drag's start: the point's height and the mouse's y (Shift-drag
+    // moves it up and down), and whether it stood above the ground (it keeps
+    // its height while dragged along).
+    double m_dragHeight = 0.0;
+    float m_dragMouseY = 0.f;
+    bool m_dragRaised = false;
+    bool m_dragVertical = false;
+    // A short note in the viewport (paths joined, or why not), for a few seconds.
     std::string m_message;
     int m_messageFrames = 0;
     // Ground revision each followed path last saw.
