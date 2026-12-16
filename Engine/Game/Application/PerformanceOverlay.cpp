@@ -581,7 +581,6 @@ void PerformanceOverlay::Update(Engine::Scene::Scene& scene)
         root = scene.AddObject("Performance overlay");
         root->runtimeOnly = true;
         auto* canvas = root->AddComponent<Canvas>();
-        canvas->referenceResolution = { 1920.f, 1080.f, 0.f };
         canvas->scaleMode = "ScaleWithScreen";
         canvas->matchWidthOrHeight = 1.f;
         canvas->sortingOrder = 1001;
@@ -590,6 +589,7 @@ void PerformanceOverlay::Update(Engine::Scene::Scene& scene)
         rootRect->anchorMax = { 1.f, 1.f, 0.f };
         rootRect->pivot = { 0.f, 0.f, 0.f };
         rootRect->sizeDelta = { 0.f, 0.f, 0.f };
+        canvas->referenceResolution = { 1920.f / m_scale, 1080.f / m_scale, 0.f };
 
         // Panel: top right (anchor x 1, y 0), near-opaque black.
         auto* panel = AddChild(scene, root, "Performance panel");

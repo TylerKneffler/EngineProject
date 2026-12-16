@@ -1751,7 +1751,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 m_physicalToSun, m_physicalSunIlluminance, m_physicalMultipleScattering)
             : Engine::Rendering::ViewLighting::PackAtmosphereFog(
                 FrameSettings().atmosphereFog, terrainSunDirection, terrainSunRadiance,
-                terrainSunIndex >= 0))
+                terrainSunIndex >= 0, FrameElapsedTime()))
         : std::array<glm::vec4, 4>{};
     if (!shadowOnly) m_viewAtmosphereFog = atmosphereFog;
     // Draws are prepared exactly as in Lit mode so the measured CPU cost and

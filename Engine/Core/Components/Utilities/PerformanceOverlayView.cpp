@@ -5,6 +5,7 @@
 PerformanceOverlayView::PerformanceOverlayView()
 {
     SetTypeName(COMPONENT_TYPE_NAME(PerformanceOverlayView));
+    RegisterField("scale", scale);
 }
 
 bool PerformanceOverlayView::DrawProperties(Engine::Core::IInspectorUi& ui)

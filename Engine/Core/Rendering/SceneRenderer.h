@@ -700,6 +700,8 @@ private:
     // Volumetric clouds (Shaders/Clouds/Clouds.hlsl): a compute march at half
     // resolution into m_cloudSamples, composited over the sky by m_cloudPipeline.
     std::unique_ptr<IPipelineState> m_cloudPipeline;
+    // Cloudy height fog over the sky and those clouds (Skybox.hlsl, fog only).
+    std::unique_ptr<IPipelineState> m_skyFogPipeline;
     std::unique_ptr<IPipelineState> m_cloudMarchPipeline;
     std::unique_ptr<IGraphicsBuffer> m_cloudSamples;
     uint64_t m_cloudSampleCapacity = 0;
@@ -1495,8 +1497,10 @@ private:
     // chunks and their GPU buffers had been generated successfully.
     static constexpr uint32_t kInitialObjectCapacity = 512;
     static constexpr uint32_t kInitialSkinnedObjectCapacity = 64;
-    // Sky constant ring: slot 0 the sky, then the volumetric cloud pass.
+    // Sky constant ring: slot 0 the sky, then the volumetric cloud pass and
+    // the fog over both.
     static constexpr uint32_t kCloudConstantSlot = 1u;
+    static constexpr uint32_t kSkyFogConstantSlot = 2u;
     static constexpr uint32_t kInitialBoneMatrixCapacity = kInitialSkinnedObjectCapacity * 256;
     static constexpr uint32_t kMaxLights =
         Engine::Model::MaxRealtimeLights;

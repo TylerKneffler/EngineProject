@@ -2185,6 +2185,9 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
         performanceOverlay.SetEnabled(overlayOverride ? overlayOverride[0] == '1'
             : controller ? controller->enabled
             : prefabArgument.empty() && settings.showPerformanceOverlay);
+        const char* scaleOverride = std::getenv("ENGINE_PERF_OVERLAY_SCALE");
+        const auto* view = controller ? controller->GetComponent<PerformanceOverlayView>() : nullptr;
+        performanceOverlay.SetScale(scaleOverride ? float(std::atof(scaleOverride)) : view ? view->scale : 1.f);
     }
     Engine::Graphics::SetGpuWorkloadCounters(settings.countGpuWorkload);
     RenderLoop renderLoop(*renderer, loadedScenePath, gameBenchmark.get(), benchmark);
@@ -2468,8 +2471,12 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
                 if (!benchmark->renderModeCycle.empty())
                 {
                     const auto now = std::chrono::steady_clock::now();
-                    if (benchmarkFrame == 0) renderModeCycleStart = now;
-                    const double seconds = std::chrono::duration<double>(now - renderModeCycleStart).count();
+                    const uint64_t cycleFrom = benchmark->renderModeStart;
+                    if (benchmarkFrame <= cycleFrom) renderModeCycleStart = now;
+                    // A recording's own time with ENGINE_FIXED_FPS, so that the views change on the same frames every run.
+                    static const double fixedFps = std::getenv("ENGINE_FIXED_FPS") ? std::atof(std::getenv("ENGINE_FIXED_FPS")) : 0.0;
+                    const double seconds = fixedFps >= 1.0 ? (benchmarkFrame > cycleFrom ? double(benchmarkFrame - cycleFrom) + 0.5 : 0.0) / fixedFps
+                        : std::chrono::duration<double>(now - renderModeCycleStart).count();
                     const size_t step = size_t(seconds / std::max(0.1, double(benchmark->renderModeSeconds)));
                     g_benchmarkRenderMode.store(benchmark->renderModeCycle[step % benchmark->renderModeCycle.size()],
                         std::memory_order_relaxed);

@@ -815,9 +815,6 @@ void SceneRendererLighting::PrepareSkyboxAndEnvironment(
         // prevents cancellation in the far - near ray math when the editor
         // camera is far from the world origin.
         ViewLighting::SetSkyboxRays(skyboxData, proj, glm::mat4(glm::mat3(view)));
-        if (!renderer.FrameMode2D())
-            ViewLighting::SetSkyboxFog(skyboxData, atmosphereFog,
-                renderer.FrameSettings().atmosphereFog.skyDistance, cameraPosition.y);
         // The physical panorama is world-space radiance: no HDRI exposure
         // or rotation, just its own intensity.
         const bool physicalSky = sky->physical;
@@ -828,7 +825,25 @@ void SceneRendererLighting::PrepareSkyboxAndEnvironment(
             physicalSky ? 0.f : glm::radians(renderer.FrameSettings().hdriRotation),
             // The physical panorama already holds the Mie aureole.
             physicalSky ? 0.f : std::max(renderer.FrameSettings().sunGlowIntensity, 0.f)};
+        if (!renderer.FrameMode2D())
+            ViewLighting::SetSkyboxFog(skyboxData, atmosphereFog,
+                renderer.FrameSettings().atmosphereFog.skyDistance, cameraPosition);
 
+        // Cloudy fog lies in front of the volumetric clouds too: the sky is
+        // drawn clear, and the fog once more over both (a negative exposure
+        // scale asks Skybox.hlsl for the fog alone).
+        const bool fogOverClouds = renderer.m_cloudsMarched && renderer.m_cloudPipeline &&
+            renderer.m_cloudSamples && renderer.m_skyFogPipeline &&
+            skyboxData.displayParams.x < -0.5f;
+        if (fogOverClouds)
+        {
+            ViewLighting::SkyboxConstants fogData = skyboxData;
+            fogData.displayParams.y = -1.f;
+            std::memcpy(static_cast<uint8_t*>(renderer.m_skyboxCBMapped) +
+                static_cast<uint64_t>(SceneRenderer::kSkyFogConstantSlot) * SceneRenderer::kCBStride,
+                &fogData, sizeof(fogData));
+            skyboxData.rayOrigin.w = 0.f;
+        }
         std::memcpy(renderer.m_skyboxCBMapped, &skyboxData, sizeof(skyboxData));
         context->SetPipeline(renderer.m_skyboxPipeline.get());
         context->SetConstantBuffer(0, renderer.m_skyboxConstantBuffer.get(), 0);
@@ -848,6 +863,14 @@ void SceneRendererLighting::PrepareSkyboxAndEnvironment(
             context->SetStructuredBuffer(6, renderer.m_cloudSamples.get());
             context->DrawInstanced(3, 1, 0, 0);
             context->SetStructuredBuffer(6, renderer.m_lightDataBuffer.get());
+        }
+        if (fogOverClouds)
+        {
+            context->SetPipeline(renderer.m_skyFogPipeline.get());
+            context->SetConstantBuffer(0, renderer.m_skyboxConstantBuffer.get(),
+                static_cast<uint64_t>(SceneRenderer::kSkyFogConstantSlot) * SceneRenderer::kCBStride);
+            context->SetTexture(0, skybox);
+            context->DrawInstanced(3, 1, 0, 0);
         }
         context->EndGpuTiming(Engine::Graphics::GpuTimingStage::Sky);
     }
