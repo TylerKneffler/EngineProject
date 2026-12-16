@@ -32,7 +32,10 @@
 // 21-22 paint weight range (none .. all), 23 tussock size (m), 24 pocket width
 // (tussock sizes from the border of two tussocks), 25 short blades thinned at
 // a border, 26 darkening there, 27 short height lost there, 28 paint samples
-// per side, 29 paint spacing (m): the paint grid is finer than the heights.
+// per side, 29 paint spacing (m): the paint grid is finer than the heights,
+// 30 height noise period (m), 31 height noise strength (0 none), 32 whether
+// each cell also has a grid of blade height scale (on the height samples) after
+// its paint: both scale the short and tall blades (1 = the ranges above).
 //
 // Record (48 bytes, read by Assets/Shaders/GrassBlades.hlsl):
 //  row0: object slot, root x, y, z (float bits)
@@ -151,6 +154,41 @@ float SamplePaint(Cell cell, float2 local)
         lerp(fieldData[row1], fieldData[row1 + 1u], f.x), f.y);
 }
 
+// Gradient (Perlin) noise, about -1 .. 1, without a visible lattice.
+float Perlin(float2 p, uint seed)
+{
+    const float2 base = floor(p), f = p - base;
+    const float2 t = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+    float corners[4];
+    [unroll] for (uint corner = 0u; corner < 4u; ++corner)
+    {
+        const float2 at = float2(corner & 1u, corner >> 1u);
+        const float angle = Unit(Hash3((int)(base.x + at.x), (int)(base.y + at.y), seed)) * 6.2831853;
+        corners[corner] = dot(float2(cos(angle), sin(angle)), f - at);
+    }
+    return lerp(lerp(corners[0], corners[1], t.x), lerp(corners[2], corners[3], t.x), t.y) * 1.414;
+}
+// Blade height here as a share of the header's ranges: the cell's own scale
+// (low along streets) times rolling noise in world space (no cell seams).
+float HeightScale(Cell cell, float2 local, float2 position, uint seed)
+{
+    float scale = 1.0;
+    if (fieldData[32] > 0.5)
+    {
+        const uint samples = (uint)fieldData[28];
+        cell.offset += cell.samples * cell.samples + samples * samples;
+        scale = SampleGrid(cell, 0u, local);
+    }
+    const float strength = fieldData[31];
+    if (strength > 0.0)
+    {
+        const float2 p = position / max(1.0, fieldData[30]);
+        const float noise = 0.7 * Perlin(p, seed ^ 0x1b873593u) + 0.3 * Perlin(p * 2.9, seed ^ 0xe6546b64u);
+        scale *= max(0.15, 1.0 + strength * clamp(noise * 1.6, -1.0, 1.0));
+    }
+    return scale;
+}
+
 // InstanceCull.hlsl IsBoxOccluded, unchanged.
 bool IsBoxOccluded(float3 center, float3 extent)
 {
@@ -232,7 +270,7 @@ void CSMain(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID)
         const float y = cell.baseY + SampleGrid(cell, 0u, at - cell.origin);
         lowY = min(lowY, y); highY = max(highY, y);
     }
-    const float tallest = max(fieldData[15], fieldData[17]) * 1.3;
+    const float tallest = max(fieldData[15], fieldData[17]) * 1.3 * (1.0 + fieldData[31]);
     const float3 boxCentre = float3(centre.x, (lowY + highY + tallest) * 0.5, centre.y);
     const float3 boxExtent = float3(patch * 0.5 + 0.3, (highY + tallest - lowY) * 0.5 + 0.1, patch * 0.5 + 0.3);
     float4 rows[4];
@@ -325,6 +363,7 @@ void CSMain(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID)
         const float heightRange = tall ? heightRandom : pow(heightRandom, 1.6);
         float height = (tall ? lerp(fieldData[16], fieldData[17], heightRange)
                              : lerp(fieldData[14], fieldData[15], heightRange)) * clumpScale * shrink *
+            HeightScale(cell, local, position, seed) *
             (tall ? 1.0 : 1.0 - fieldData[27] * pocket);
         // Measurement (draw flag 2): zero-height blades cost vertices but no pixels.
         if ((constants.draw.w & 2u) != 0u) height = 0.0;

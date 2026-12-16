@@ -181,6 +181,11 @@ Engine::Serialization::JsonValue SerializeSceneSettings(const Engine::Model::Sce
         fogValue.Set("sunGlowStrength", Engine::Serialization::JsonValue(fog.sunGlowStrength));
         fogValue.Set("sunGlowAnisotropy", Engine::Serialization::JsonValue(fog.sunGlowAnisotropy));
         fogValue.Set("skyDistance", Engine::Serialization::JsonValue(fog.skyDistance));
+        fogValue.Set("cloudiness", Engine::Serialization::JsonValue(fog.cloudiness));
+        fogValue.Set("cloudSize", Engine::Serialization::JsonValue(fog.cloudSize));
+        fogValue.Set("cloudDrift", Engine::Serialization::JsonValue(fog.cloudDrift));
+        fogValue.Set("groundMist", Engine::Serialization::JsonValue(fog.groundMist));
+        fogValue.Set("groundMistTop", Engine::Serialization::JsonValue(fog.groundMistTop));
         fogValue.Set("lightShafts", Engine::Serialization::JsonValue(fog.lightShafts));
         fogValue.Set("lightShaftSamples", Engine::Serialization::JsonValue(fog.lightShaftSamples));
         fogValue.Set("lightShaftStrength", Engine::Serialization::JsonValue(fog.lightShaftStrength));
@@ -344,6 +349,8 @@ Engine::Serialization::JsonValue SerializeSceneSettings(const Engine::Model::Sce
         Engine::Serialization::JsonValue(settings.lodTransitionFraction));
     value.Set("waitForWorldBeforePlay",
         Engine::Serialization::JsonValue(settings.waitForWorldBeforePlay));
+    value.Set("waitForWorldSeconds",
+        Engine::Serialization::JsonValue(settings.waitForWorldSeconds));
     value.Set("batchStaticObjects",
         Engine::Serialization::JsonValue(settings.batchStaticObjects));
     value.Set("staticBatchSize",
@@ -443,6 +450,11 @@ void DeserializeSceneSettings(Engine::Model::SceneSettings& settings, const Engi
         readFloat("sunGlowStrength", fog.sunGlowStrength);
         readFloat("sunGlowAnisotropy", fog.sunGlowAnisotropy);
         readFloat("skyDistance", fog.skyDistance);
+        readFloat("cloudiness", fog.cloudiness);
+        readFloat("cloudSize", fog.cloudSize);
+        readFloat("cloudDrift", fog.cloudDrift);
+        readFloat("groundMist", fog.groundMist);
+        readFloat("groundMistTop", fog.groundMistTop);
         if (const auto* shafts = FindField(*fogValue, "lightShafts"))
             fog.lightShafts = shafts->AsBool();
         if (const auto* samples = FindField(*fogValue, "lightShaftSamples"))
@@ -706,6 +718,8 @@ void DeserializeSceneSettings(Engine::Model::SceneSettings& settings, const Engi
         settings.lodTransitionFraction = std::clamp(lodFraction->AsFloat(), 0.f, 1.f);
     if (const auto* waitForWorld = FindField(value, "waitForWorldBeforePlay"))
         settings.waitForWorldBeforePlay = waitForWorld->AsBool();
+    if (const auto* waitSeconds = FindField(value, "waitForWorldSeconds"))
+        settings.waitForWorldSeconds = std::clamp(waitSeconds->AsFloat(), 1.f, 600.f);
     if (const auto* batchStatic = FindField(value, "batchStaticObjects"))
         settings.batchStaticObjects = batchStatic->AsBool();
     if (const auto* batchSize = FindField(value, "staticBatchSize"))

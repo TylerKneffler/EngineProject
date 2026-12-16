@@ -72,7 +72,8 @@ public:
         const Engine::Model::AtmosphereFogSettings& fog,
         const glm::vec3& sunDirection,
         const glm::vec3& sunRadiance,
-        bool hasSun);
+        bool hasSun,
+        double elapsedTime = 0.0); // drifts the fog's cloud cover
 
     // Physical aerial perspective for AtmosphereFog.hlsli (same fog0..fog3
     // slots; fog0.w >= 100 selects it). sunIlluminance is the sun reaching
@@ -121,10 +122,11 @@ public:
     static void SetSkyboxRays(SkyboxConstants& constants, const glm::mat4& proj,
         const glm::mat4& directionOnlyView);
     // Sky fog terms (ray-basis w, fogInscatter, fogSunGlow) for a camera at
-    // cameraHeight, from PackAtmosphereFog's output. Leaves the constants
-    // unfogged when the packed fog is off or skyDistance <= 0.
+    // cameraPosition, from PackAtmosphereFog's output. Leaves the constants
+    // unfogged when the packed fog is off or skyDistance <= 0. Cloudy fog
+    // also uses displayParams.x: call it after displayParams is set.
     static void SetSkyboxFog(SkyboxConstants& constants,
         const std::array<glm::vec4, 4>& atmosphereFog, float skyDistance,
-        float cameraHeight);
+        const glm::vec3& cameraPosition);
 };
 }

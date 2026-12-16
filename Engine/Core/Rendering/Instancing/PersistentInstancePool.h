@@ -50,7 +50,7 @@ class PersistentInstancePool
         std::unique_ptr<Graphics::IGraphicsBuffer> buffer;
         void* mapped=nullptr;
         // Old allocations can still be referenced by earlier passes this frame.
-        std::vector<std::unique_ptr<Graphics::IGraphicsBuffer>> retired;
+        std::vector<std::shared_ptr<Graphics::IGraphicsBuffer>> retired;
         std::vector<std::pair<uint32_t,uint32_t>> retiredRanges;
         // GPU-resident mode: this frame's staged changes (Upload memory).
         // shared: command packets that reference it keep it alive until replay.
@@ -274,7 +274,7 @@ public:
     }
     uint64_t ResidentBytes() const
     { uint64_t bytes=m_gpuPool ? m_gpuPool->GetSize() : 0; for(const auto& slot:m_slots) { if(slot.buffer) bytes+=slot.buffer->GetSize(); if(slot.staging) bytes+=slot.staging->GetSize(); for(const auto& retired:slot.retired) bytes+=retired->GetSize(); } return bytes; }
-    void Retire(std::unique_ptr<Graphics::IGraphicsBuffer> buffer)
+    void Retire(std::shared_ptr<Graphics::IGraphicsBuffer> buffer)
     { if(buffer) m_slots[m_currentSlot].retired.push_back(std::move(buffer)); }
     // GPU-resident mode: records the copies of the ranges Upload() collected,
     // before anything this view records reads the pool. A no-op otherwise.

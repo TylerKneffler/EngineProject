@@ -29,7 +29,8 @@ void SceneRendererPipelines::BuildSkyboxPipeline(SceneRenderer& renderer)
     if (!pixelShader)
         throw std::runtime_error("Failed to compile skybox pixel shader: " + shaderCompiler->GetLastError());
 
-    const auto buildSkyboxPipeline = [&](const char* description)
+    // blended: premultiplied alpha, for the fog-only draw over the clouds.
+    const auto buildSkyboxPipeline = [&](const char* description, bool blended)
     {
         auto builder = pipelineFactory->CreateBuilder();
         if (!builder)
@@ -40,7 +41,13 @@ void SceneRendererPipelines::BuildSkyboxPipeline(SceneRenderer& renderer)
             .SetCullMode(false)
             .SetFrontCounterClockwise(false)
             .SetDepthClipEnable(false)
-            .SetBlendEnable(false)
+            .SetBlendEnable(blended)
+            .SetSrcBlend(1)        // ONE: premultiplied
+            .SetDestBlend(5)       // INV_SRC_ALPHA
+            .SetBlendOp(0)
+            .SetSrcBlendAlpha(1)
+            .SetDestBlendAlpha(5)
+            .SetBlendOpAlpha(0)
             .SetDepthEnable(false)
             .SetDepthWriteEnable(false)
             .SetDepthFunc(Engine::Graphics::Depth::CompareAlways)
@@ -53,7 +60,8 @@ void SceneRendererPipelines::BuildSkyboxPipeline(SceneRenderer& renderer)
             throw std::runtime_error(std::string("Failed to build ") + description + " pipeline: " + builder->GetLastError());
         return pipeline;
     };
-    renderer.m_skyboxPipeline = buildSkyboxPipeline("skybox");
+    renderer.m_skyboxPipeline = buildSkyboxPipeline("skybox", false);
+    renderer.m_skyFogPipeline = buildSkyboxPipeline("sky fog", true);
 
     // Volumetric clouds: a fullscreen pass blended (premultiplied alpha)
     // over the sky before the scene's surfaces, so they hide it.
