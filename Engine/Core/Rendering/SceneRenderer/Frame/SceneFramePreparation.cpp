@@ -1,3 +1,4 @@
+#include "Core/Rendering/SceneRenderer/Frame/SceneTerrainFrame.h"
 #include "Core/Rendering/SceneRenderer/Frame/MaterialRenderRecord.h"
 #include "Core/Rendering/SceneRenderer/Passes/SceneRendererLighting.h"
 #include "Core/Rendering/SceneRenderer/Pipelines/SceneRendererMaterialShaders.h"
@@ -10,13 +11,20 @@
 #include "Core/Components/Animation/Skeleton.h"
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Materials/Texture.h"
+#include "Core/Components/Terrain/Objects/SharedPrefabParts.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Mesh/MeshRenderState.h"
 #include "Core/Rendering/SceneRenderer/Frame/OccluderGeometry.h"
 #include "Core/Components/Sprite/Sprite.h"
+#include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
+#include "Core/Components/Terrain/Terrain.h"
+#include "Core/Components/Terrain/Objects/TerrainBatchAppearance.h"
 #include "Core/Components/Path/SplineGeometry.h"
+#include "Core/Components/Decals/Decal.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Camera/CameraLateLatch.h"
+#include "Core/Components/Terrain/TerrainManager.h"
+#include "Core/EngineExtensions.h"
 #include "Core/Components/Path/SplineInstancePlacementProvider.h"
 #include "Core/Graphics/GraphicsCommandPacket.h"
 #include "Core/Graphics/IGraphicsBuffer.h"
@@ -64,6 +72,7 @@ std::shared_ptr<const SceneRenderer::NativeRenderPacket> SceneRenderer::TakeNati
             owned->meshStates.clear();
             owned->materialRecords.clear();
             owned->textureOwners.clear();
+            owned->terrainRecords.clear();
             owned->occluders.clear();
             owned->constants.sky = {};
             owned->constants.photometry.clear();
@@ -71,7 +80,7 @@ std::shared_ptr<const SceneRenderer::NativeRenderPacket> SceneRenderer::TakeNati
             std::lock_guard lock(recycler->mutex);
             if (recycler->free.size() < 4) recycler->free.push_back(std::move(owned));
         });
-    packet->grassCapsules = m_frameGrassCapsules;
+    packet->vertexBend = m_frameVertexBend;
     // The frame's items move to the packet; the recycled list (stale items,
     // trivially destructible) becomes the storage the next frame fills.
     packet->items.swap(m_frameRenderItems);
@@ -95,6 +104,28 @@ std::shared_ptr<const SceneRenderer::NativeRenderPacket> SceneRenderer::TakeNati
         packet->constants.frameSlot = factory->GetPreparedFrameSlot();
     }
     packet->constants.boneBuffer = m_boneDataBuffer.get();
+    if (!packet->constants.terrain)
+        packet->constants.terrain = std::make_shared<TerrainFrame>();
+    packet->constants.terrain->managers.clear();
+    {
+        // The terrain sun as view lighting picks it (SceneRendererLighting::
+        // ResolveViewLighting: the brightest directional light), for the
+        // long-range sun shadow map captured with the manager.
+        glm::vec3 sunDirection(0.f);
+        float sunRadiance = -1.f;
+        for (const auto& light : packet->constants.lights)
+        {
+            const auto& data = light.variant.data;
+            if (std::abs(data.params.y - 1.f) >= .25f) continue;
+            const float radiance = glm::length(glm::vec3(data.colorIntensity) * data.colorIntensity.w);
+            if (radiance <= sunRadiance) continue;
+            sunRadiance = radiance;
+            sunDirection = glm::normalize(glm::vec3(data.positionRange));
+        }
+        for (auto* manager : m_scene.GetComponents<Engine::Components::TerrainManager>())
+            packet->constants.terrain->managers.push_back(
+                TerrainManagerFrame::Capture(*manager, m_graphicsProvider, sunDirection));
+    }
     if (!packet->constants.particles)
         packet->constants.particles = std::make_shared<ParticleFrame>();
     Engine::Rendering::SceneRendererParticles::Snapshot(*this, *packet->constants.particles);
@@ -119,6 +150,9 @@ std::shared_ptr<const SceneRenderer::NativeRenderPacket> SceneRenderer::TakeNati
     m_frameMaterialRecords.clear();
     packet->textureOwners.swap(m_frameTextureOwners);
     m_frameTextureOwners.clear();
+    // The terrain items' draw records (A6), likewise.
+    packet->terrainRecords.swap(m_frameTerrainRecords);
+    m_frameTerrainRecords.clear();
     // The occluders' CPU geometry (B2b), likewise.
     packet->occluders.swap(m_frameOccluders);
     m_frameOccluders.clear();
@@ -452,14 +486,101 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     // frames publish on their simulation commit instead of scanning twice.
     m_scene.CommitPendingObjectChanges();
     const auto afterInitialCommit=PrepareClock::now();
-    m_scene.m_restorePrefabPrototypes.clear();
+    m_lastPrepareTimings.sceneCommitMs=std::chrono::duration<double,std::milli>(afterInitialCommit-afterAssetPublication).count();
+    const auto prefabBudgetStart = afterInitialCommit;
+    // 3 ms while any layer is still building (streaming, edits); once every
+    // layer is complete only the once-a-second re-checks remain, and those
+    // filled the whole budget every frame with several hundred layers
+    // (a constant 3 ms of the frame on the landscape). They get 0.75 ms.
+    // While building: the scene's budget (Properties > Visibility).
+    const auto prefabDeadline = prefabBudgetStart + (m_prefabPreparationSettled
+        ? std::chrono::microseconds(750)
+        : std::chrono::microseconds(static_cast<int64_t>(1000.0 * std::clamp(
+            // While Play waits for the world (Scene::ScriptsHeld) nothing
+            // moves: build at 12 ms a frame or more (the 1.5 ms play budget
+            // took 20+ s to prepare the trees around the viewer).
+            m_scene.ScriptsHeld() ? std::max(m_scene.settings.prefabBuildBudgetMs, 12.f) : m_scene.settings.prefabBuildBudgetMs,
+            .25f, 50.f))));
+    // One background re-stat of every prefab source a second (settled
+    // layers skip their own re-checks while nothing moved).
+    Engine::Components::TerrainObjectLayer::PollPrefabSources();
+    // Copy the registry view: deriving prefab batches adds scene components.
+    const auto objectLayers=m_scene.GetComponents<Engine::Components::TerrainObjectLayer>();
+    const auto afterPrefabRegistry=PrepareClock::now();
+    m_lastPrepareTimings.prefabRegistryMs=std::chrono::duration<double,std::milli>(
+        afterPrefabRegistry-afterInitialCommit).count();
+    size_t prefabVisited = 0;
+    const size_t prefabCount = objectLayers.size();
+    const size_t prefabStart = prefabCount ? m_prefabPreparationCursor % prefabCount : 0;
+    // Share the upload allowance across cells. The elapsed-time budget below
+    // cannot preempt a buffer creation once it has started.
+    bool prefabUploadAvailable = true;
+    // Layers that may upload geometry this frame (SceneSettings::prefabUploadsPerFrame).
+    // While Play waits for the world nothing moves, so only the build budget limits them:
+    // at one a frame a city's hundreds of distinct meshes outlasted the 30 s wait.
+    int prefabUploadsLeft = m_scene.ScriptsHeld() ? INT_MAX : std::max(1, m_scene.settings.prefabUploadsPerFrame);
+    const auto prefabNow = std::chrono::steady_clock::now();
+    for (; prefabVisited < prefabCount; ++prefabVisited)
+    {
+        auto* layer = objectLayers[(prefabStart + prefabVisited) % prefabCount];
+        if (!layer || !layer->IsPrefabPreparationDue(prefabNow)) continue;
+        const auto layerStarted = PrepareClock::now();
+        if (!prefabUploadAvailable && --prefabUploadsLeft > 0) prefabUploadAvailable = true;
+        layer->PreparePrefabInstances(m_graphicsProvider, &prefabUploadAvailable, prefabDeadline);
+        m_lastPrepareTimings.prefabMaxLayerMs = std::max(m_lastPrepareTimings.prefabMaxLayerMs,
+            std::chrono::duration<double,std::milli>(PrepareClock::now()-layerStarted).count());
+        const auto& prefabTimings=layer->GetLastPrefabPrepareTimings();
+        m_lastPrepareTimings.prefabSignatureMs+=prefabTimings.placementSignatureMs;
+        m_lastPrepareTimings.prefabSourceProbeMs+=prefabTimings.sourceProbeMs;
+        m_lastPrepareTimings.prefabPlacementAssetsMs+=prefabTimings.placementAssetsMs;
+        m_lastPrepareTimings.prefabLodProfilesMs+=prefabTimings.lodProfilesMs;
+        m_lastPrepareTimings.prefabSourceSetMs+=prefabTimings.sourceSetMs;
+        m_lastPrepareTimings.prefabValidationMs+=prefabTimings.validationMs;
+        m_lastPrepareTimings.prefabSourceLookupMs+=prefabTimings.sourceLookupMs;
+        m_lastPrepareTimings.prefabBuildMs+=prefabTimings.buildMs;
+        m_lastPrepareTimings.prefabMainBufferCreateMs+=prefabTimings.mainBufferCreateMs;
+        if (PrepareClock::now() >= prefabDeadline)
+        { ++prefabVisited; break; }
+    }
+    m_prefabPreparationCursor = prefabCount ? (prefabStart + prefabVisited) % prefabCount : 0;
+    m_lastPrepareTimings.prefabLayers = static_cast<double>(prefabCount);
+    m_lastPrepareTimings.prefabLayersVisited = static_cast<double>(prefabVisited);
+    // Shared prefab parts: this frame's attached, activated and released
+    // blocks reach their objects' meshes.
+    Engine::Components::SharedPrefabParts::Flush(m_scene);
+    m_prefabPreparationSettled = std::all_of(objectLayers.begin(), objectLayers.end(),
+        [&](const auto* layer) { return !layer || layer->IsPrefabPreparationComplete(m_graphicsProvider); });
+    if (!m_scene.m_restorePrefabPrototypes.empty() &&
+        std::all_of(objectLayers.begin(),objectLayers.end(),[&](const auto* layer) {
+            return !layer || layer->IsPrefabPreparationComplete(m_graphicsProvider);
+        }))
+        m_scene.m_restorePrefabPrototypes.clear();
     const auto afterPrefabInstances=PrepareClock::now();
+    m_lastPrepareTimings.prefabBudgetOverrunMs=std::max(0.0,
+        std::chrono::duration<double,std::milli>(afterPrefabInstances-prefabDeadline).count());
+    const auto contentStart=PrepareClock::now();
     const auto splineGeometry=m_scene.GetComponents<SplineGeometry>();
     for (auto* geometry:splineGeometry) geometry->PrepareGeometry(m_graphicsProvider);
+    // Decals (Decal): the surfaces in each box, clipped into its runtime mesh.
+    for (auto* decal:m_scene.GetComponents<Engine::Components::Decal>()) decal->PrepareGeometry(m_graphicsProvider);
+    const auto afterContent=PrepareClock::now();
+    m_lastPrepareTimings.contentGeometryMs=std::chrono::duration<double,std::milli>(afterContent-contentStart).count();
+    // A project's own geometry components (EngineExtensions.h).
+    const auto& preparers=Engine::EngineExtensions::ContentPreparers();
+    m_lastPrepareTimings.projectContentMs.assign(preparers.size(),0.0);
+    for (size_t index=0;index<preparers.size();++index)
+    {
+        const auto preparerStart=PrepareClock::now();
+        preparers[index].prepare(m_scene,m_graphicsProvider);
+        m_lastPrepareTimings.projectContentMs[index]=
+            std::chrono::duration<double,std::milli>(PrepareClock::now()-preparerStart).count();
+    }
     const auto splineInstanceProviders=m_scene.GetComponents<SplineInstancePlacementProvider>();
     for (auto* provider:splineInstanceProviders) provider->PreparePlacements();
+    const auto beforeFinalCommit=PrepareClock::now();
     m_scene.CommitPendingObjectChanges();
     const auto afterPrefabCommit=PrepareClock::now();
+    m_lastPrepareTimings.sceneCommitMs+=std::chrono::duration<double,std::milli>(afterPrefabCommit-beforeFinalCommit).count();
     m_scene.ProcessGraphicsPreparation(m_graphicsProvider);
     const auto afterGraphicsPreparation=PrepareClock::now();
     SelectNativeFrameBuffers();
@@ -482,6 +603,7 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     }
     m_frameMaterialRecords.clear();
     m_frameTextureOwners.clear();
+    m_frameTerrainRecords.clear();
     m_frameOccluders.clear();
     // Shader errors the last recording found: set on the materials this
     // preparation holds (HoldFrameMaterialRecord).
@@ -527,7 +649,9 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
             lookup.sprite=object->GetComponent<Engine::Components::Sprite>();
             lookup.material=object->GetComponent<Engine::Components::Material>();
             lookup.skinnedMesh=GetViewOverlays().meshEditPose ? nullptr:object->GetComponent<Engine::Components::SkinnedMesh>();
-            lookup.bakedLighting=object->GetComponent<Engine::Rendering::BakedLightingData>(); return lookup;
+            lookup.bakedLighting=object->GetComponent<Engine::Rendering::BakedLightingData>();
+            lookup.terrain=object->GetComponent<Engine::Components::Terrain>();
+            lookup.terrainBatch=object->GetComponent<Engine::Components::TerrainBatchAppearance>(); return lookup;
         };
         // Only objects that can draw (mesh, sprite) get an entry: the 4.4k component-less
         // spline points of the landscape's trails each cost a cache erase and
@@ -597,6 +721,8 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     Engine::Rendering::SceneRendererFramePreparation::PrepareFrameItems(*this, preparedTransforms);
     // Material records and sprite textures for recording (A5).
     HoldFrameMaterialRecords();
+    // Terrain draw records (A6).
+    HoldFrameTerrainRecords();
     // Camera occluders' CPU geometry (B2b), before the occlusion build starts.
     HoldFrameOccluders();
     m_lastPrepareTimings.transformsMs = transforms.totalMs + transformGatherMs;
@@ -614,7 +740,8 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     m_lastPrepareTimings.mainJobMs=double(completedJobs.callerNs-preparationJobs.callerNs)/1.e6;
     m_lastPrepareTimings.workerWaitMs=double(completedJobs.waitNs-preparationJobs.waitNs)/1.e6;
     m_lastPrepareTimings.workerQueueMs=double(completedJobs.queueNs-preparationJobs.queueNs)/1.e6;
-    m_frameGrassCapsules = Engine::Rendering::CaptureVegetationBendCapsules(m_scene);
+    if (const auto& bend = Engine::EngineExtensions::VertexBendSource(); bend.capture)
+        m_frameVertexBend = bend.capture(m_scene);
     m_renderFramePrepared = true;
     // The items are final: the game camera's occlusion buffer can start now.
     StartPreparedCameraOcclusion();

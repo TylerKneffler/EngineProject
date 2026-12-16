@@ -1,6 +1,7 @@
 #include "Editor/State/EditorViewState.h"
 #include "Core/Inspection/ComponentInspector.h"
 #include "Editor/Core/View/Views/HierarchyView.h"
+#include "Editor/Core/EditorExtensions.h"
 #include "Editor/Core/PrimitiveObjectFactory.h"
 #include "Editor/UI/IEditorUi.h"
 #include "Core/Scene/Scene.h"
@@ -182,16 +183,18 @@ void HierarchyView::DrawPanel(IEditorUi& ui)
     if (worldMenu.addRequested || !worldMenu.primitive3D.empty() ||
         worldMenu.addSpriteRequested || worldMenu.addParticleEmitterRequested ||
         worldMenu.addLightProbeRequested ||
-        worldMenu.addLightProbeGroupRequested)
+        worldMenu.addLightProbeGroupRequested || worldMenu.createItem >= 0)
     {
         m_pendingAddParent = nullptr;
-        m_pendingAddType = !worldMenu.primitive3D.empty() ? PendingAddType::Primitive3D
+        m_pendingAddType = worldMenu.createItem >= 0 ? PendingAddType::Item
+            : !worldMenu.primitive3D.empty() ? PendingAddType::Primitive3D
             : (worldMenu.addSpriteRequested ? PendingAddType::Sprite
             : (worldMenu.addParticleEmitterRequested ? PendingAddType::ParticleEmitter
             : (worldMenu.addLightProbeRequested ? PendingAddType::LightProbe
             : (worldMenu.addLightProbeGroupRequested
                 ? PendingAddType::LightProbeGroup : PendingAddType::Empty))));
         m_pendingPrimitive3D = worldMenu.primitive3D;
+        m_pendingCreateItem = worldMenu.createItem;
         m_hasPendingAdd = true;
     }
     const EditorUiHierarchyDropResult worldDrop = m_objectFilter
@@ -324,6 +327,12 @@ void HierarchyView::DrawPanel(IEditorUi& ui)
             {
                 created=m_scene->AddObject("Light Probe Volume");
                 created->AddComponent<Engine::Components::LightProbeGroup>();
+            }
+            else if (m_pendingAddType == PendingAddType::Item)
+            {
+                const CreateObjectItem& item = EditorExtensions::CreateItems().at(size_t(m_pendingCreateItem));
+                created = item.create(*m_scene);
+                if (!created) LogInteraction(item.failure);
             }
             else
             {
@@ -806,16 +815,18 @@ void HierarchyView::DrawObjectNode(
     }
     if (menu.addRequested || !menu.primitive3D.empty() || menu.addSpriteRequested ||
         menu.addParticleEmitterRequested ||
-        menu.addLightProbeRequested || menu.addLightProbeGroupRequested)
+        menu.addLightProbeRequested || menu.addLightProbeGroupRequested || menu.createItem >= 0)
     {
         m_pendingAddParent = obj;
-        m_pendingAddType = !menu.primitive3D.empty() ? PendingAddType::Primitive3D
+        m_pendingAddType = menu.createItem >= 0 ? PendingAddType::Item
+            : !menu.primitive3D.empty() ? PendingAddType::Primitive3D
             : (menu.addSpriteRequested ? PendingAddType::Sprite
             : (menu.addParticleEmitterRequested ? PendingAddType::ParticleEmitter
             : (menu.addLightProbeRequested ? PendingAddType::LightProbe
             : (menu.addLightProbeGroupRequested
                 ? PendingAddType::LightProbeGroup : PendingAddType::Empty))));
         m_pendingPrimitive3D = menu.primitive3D;
+        m_pendingCreateItem = menu.createItem;
         m_hasPendingAdd = true;
     }
     if (menu.deleteRequested)

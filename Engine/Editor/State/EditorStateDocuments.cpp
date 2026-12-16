@@ -161,7 +161,8 @@ void EditorState::OpenPrefabStageWithDocument(const std::string& path,
     {
         if (!ui.BeginViewportHeader("##PrefabEditMode", 230.f)) return false;
         int mode = m_prefabSkeletonEdit.enabled ? 2
-            : m_prefabMeshEdit.enabled ? 1 : 0;
+            : m_prefabMeshEdit.enabled ? 1
+            : m_prefabSceneView->GetEditMode() == SceneEditMode::Terrain ? 3 : 0;
         const ViewportModeControl controls = DrawViewportModeControl(ui, mode);
         if (controls.changed)
         {
@@ -172,6 +173,8 @@ void EditorState::OpenPrefabStageWithDocument(const std::string& path,
             if (mode == 2)
                 SetSkeletonEditMode(m_prefabScene.get(), m_prefabSkeletonEdit,
                     m_prefabMeshEdit, true);
+            if (mode == 3)
+                m_prefabSceneView->SetEditMode(SceneEditMode::Terrain);
         }
         if (m_prefabMeshEdit.enabled)
             SyncMeshEditSelection(m_prefabScene.get(), m_prefabMeshEdit);
@@ -792,7 +795,8 @@ void EditorState::ProcessPendingSceneAssetDocumentOpens()
                     return false;
                 }
                 int mode = raw->skeletonEdit.enabled ? 2
-                    : raw->meshEdit.enabled ? 1 : 0;
+                    : raw->meshEdit.enabled ? 1
+                    : raw->view->GetEditMode() == SceneEditMode::Terrain ? 3 : 0;
                 const ViewportModeControl controls = DrawViewportModeControl(ui, mode);
                 if (controls.changed)
                 {
@@ -803,6 +807,8 @@ void EditorState::ProcessPendingSceneAssetDocumentOpens()
                         SetSkeletonEditMode(raw->scene.get(), raw->skeletonEdit,
                             raw->meshEdit, true);
                     SetActiveSceneAssetDocument(raw, true);
+                    if (mode == 3)
+                        raw->view->SetEditMode(SceneEditMode::Terrain);
                 }
                 if (raw->meshEdit.enabled)
                     SyncMeshEditSelection(raw->scene.get(), raw->meshEdit);
@@ -828,7 +834,8 @@ void EditorState::ProcessPendingSceneAssetDocumentOpens()
                     return false;
                 }
                 int mode = raw->skeletonEdit.enabled ? 2
-                    : raw->meshEdit.enabled ? 1 : 0;
+                    : raw->meshEdit.enabled ? 1
+                    : raw->view->GetEditMode() == SceneEditMode::Terrain ? 3 : 0;
                 const ViewportModeControl controls = DrawViewportModeControl(ui, mode);
                 if (controls.changed)
                 {
@@ -839,6 +846,8 @@ void EditorState::ProcessPendingSceneAssetDocumentOpens()
                         SetSkeletonEditMode(raw->scene.get(), raw->skeletonEdit,
                             raw->meshEdit, true);
                     SetActiveSceneAssetDocument(raw, true);
+                    if (mode == 3)
+                        raw->view->SetEditMode(SceneEditMode::Terrain);
                 }
                 if (raw->meshEdit.enabled)
                     SyncMeshEditSelection(raw->scene.get(), raw->meshEdit);

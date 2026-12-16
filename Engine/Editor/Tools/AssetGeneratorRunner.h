@@ -35,6 +35,7 @@ public:
         std::string label;              // "Generate conifers"
         std::string summary;            // first line of the script's docstring
         std::vector<std::string> arguments; // passed after the script, each quoted
+        std::filesystem::path assets;   // the Assets folder it writes to (empty: the engine's)
     };
     struct Result
     {
@@ -56,6 +57,8 @@ public:
     void Rescan();
     const std::filesystem::path& EngineRoot() const { return m_engineRoot; }
     const std::filesystem::path& AssetsRoot() const { return m_assetsRoot; }
+    // The Assets folder this editor was built for: the project's, or the engine's.
+    std::filesystem::path ProjectAssetsRoot() const;
 
     bool Start(const Generator& generator, std::string* error = nullptr);
     bool IsRunning() const { return static_cast<bool>(m_run); }

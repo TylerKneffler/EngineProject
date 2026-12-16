@@ -2,7 +2,6 @@
 #include <mutex>
 #include "Core/Rendering/Instancing/PreparedInstanceDraw.h"
 #include "Core/Rendering/Atmosphere/PhysicalSky.h"
-#include "Core/Rendering/VegetationInteraction.h"
 #include "Core/Rendering/Visibility/OcclusionBuffer.h"
 #include "Core/Rendering/Visibility/RenderBoundsCache.h"
 #include "Core/Rendering/Instancing/DrawBatchPreparation.h"
@@ -31,6 +30,7 @@
 #include "Core/Components/Lighting/LightProbe.h"
 
 #include <array>
+#include "Core/Rendering/SceneRenderer/Passes/SceneTerrainVirtualTexture.h"
 #include "Core/Rendering/SceneRenderer/Frame/MeshDrawConfig.h"
 #include "Core/Rendering/Lod/CellHandover.h"
 #include <future>
@@ -52,7 +52,9 @@ namespace Engine::Components { struct MeshRenderState; }
 namespace Engine::Rendering
 {
 struct ParticleFrame;
+struct TerrainFrame;
 struct MaterialRenderRecord;
+struct TerrainDrawRecord;
 struct OccluderGeometry;
 class SceneInstanceBatching;
 class SceneRendererDebugPipelines;
@@ -167,6 +169,7 @@ public:
         std::vector<Engine::Rendering::RealtimeLightingPipeline::LightSource> lights;
         std::shared_ptr<ParticleFrame> particles;       // SceneRendererParticles.h
         Engine::Components::LightProbeSnapshot probes;
+        std::shared_ptr<TerrainFrame> terrain;          // Frame/SceneTerrainFrame.h
         // The graphics frame the packet was prepared for (A7): recording keys
         // per-frame-slot buffers and caches by these, not by the factory's
         // current values, which advance when the next frame is prepared.
@@ -261,6 +264,11 @@ public:
     {
         double assetPublicationMs=0,texturePublicationMs=0,shaderSourcePollMs=0,shaderPipelinePublicationMs=0;
         double objectCommitMs=0,prefabInstancesMs=0,prefabSignatureMs=0,prefabSourceProbeMs=0;
+        // objectCommitMs' parts: the engine's content components' PrepareGeometry (splines,
+        // decals), the project's content preparers (by index,
+        // EngineExtensions::ContentPreparers), and the two scene commits.
+        double contentGeometryMs=0,sceneCommitMs=0;
+        std::vector<double> projectContentMs;
         double prefabPlacementAssetsMs=0,prefabLodProfilesMs=0,prefabSourceSetMs=0;
         double prefabRegistryMs=0,prefabValidationMs=0,prefabSourceLookupMs=0;
         double prefabBuildMs=0,prefabMainBufferCreateMs=0;
@@ -524,6 +532,7 @@ private:
     // Fills a CameraSnapshot for TakeNativeRenderPacket (owner thread).
     CameraSnapshot CaptureCameraSnapshot(const Camera& camera) const;
     friend class SceneInstanceBatching;
+    friend class TerrainVirtualTexture;
     friend class SceneRendererDebugPipelines;
     friend class SceneRendererDirectionalShadowSubmission;
     friend class SceneRendererDrawPreparation;
@@ -777,6 +786,11 @@ private:
     std::unique_ptr<IPipelineState> m_objectDoubleSidedPipeline;
     // [doubleSided]: opaque materials with parallaxDepthOffset.
     std::array<std::unique_ptr<IPipelineState>, 2> m_objectParallaxDepthPipelines;
+    // Terrain virtual texture fill (Object.hlsl VS/PSTerrainVirtualTexture);
+    // null where the backend cannot build it (one colour target only).
+    std::unique_ptr<IPipelineState> m_terrainVirtualTexturePipeline;
+    std::unique_ptr<Engine::Rendering::TerrainVirtualTexture> m_terrainVirtualTexture;
+    uint64_t m_terrainVirtualTextureSerial = UINT64_MAX;
     std::array<std::unique_ptr<IPipelineState>, 2> m_foliageDepthPipelines;
     std::array<std::unique_ptr<IPipelineState>, 2> m_foliageEqualPipelines;
     // Prepass visibility culling (SceneSettings::prepassVisibilityCulling):
@@ -1131,6 +1145,10 @@ private:
         // material's MaterialRenderRecord this frame (A5; HoldFrameMaterialRecord);
         // recording reads it, not the live material. Null without a material.
         const MaterialRenderRecord* materialRecord = nullptr;
+        // A terrain surface's TerrainDrawRecord this frame (A6;
+        // HoldFrameTerrainRecords); recording reads it, not the Terrain,
+        // TerrainBatchAppearance or layer materials. Null for other items.
+        const TerrainDrawRecord* terrainRecord = nullptr;
         // A camera occluder's geometry this frame (B2b; HoldFrameOccluders):
         // the occlusion build reads it, not the mesh's CPU vectors. Null for
         // items that do not occlude.
@@ -1151,15 +1169,49 @@ private:
         uint64_t precomputedKey = 0);
     // Every frame item's materialRecord and sprite texture (end of PrepareRenderFrame).
     void HoldFrameMaterialRecords();
+    // Every terrain item's terrainRecord (A6): built from the object's
+    // components each frame, the previous record kept when nothing changed
+    // (one per mesh: an object's LOD meshes may differ in vertex format;
+    // entries of meshes no longer drawn are pruned). Held like the material
+    // records, then by the packet (terrainRecords).
+    struct TerrainRecordSlot
+    {
+        std::shared_ptr<const TerrainDrawRecord> record;
+        uint64_t stamp = 0;
+        // The item's components as last looked up (GetComponent is a
+        // dynamic_cast per component: ~1.8 us an item a frame in Midtown).
+        // Reused while the object, its parent and their component lists are
+        // unchanged (same counts, cached components still listed).
+        struct Components
+        {
+            const Engine::Core::Object* object = nullptr;
+            const Engine::Core::Object* parent = nullptr;
+            size_t objectCount = 0, parentCount = 0;
+            Engine::Core::Component* terrain = nullptr;        // Terrain on the object
+            Engine::Core::Component* batch = nullptr;          // TerrainBatchAppearance on the object
+            Engine::Core::Component* parentTerrain = nullptr;  // Terrain on the parent (volume chunk's cell)
+            Engine::Core::Component* parentVolume = nullptr;   // VolumeTerrain on the parent
+            // Their dynamic types when looked up (a listed pointer is live,
+            // but could be another component reusing the address).
+            const std::type_info* types[4] = {};
+        } components;
+    };
+    std::unordered_map<const void*, TerrainRecordSlot> m_terrainRecordCache;
+    std::vector<std::shared_ptr<const TerrainDrawRecord>> m_frameTerrainRecords;
     // Every camera occluder item's OccluderGeometry (B2b, end of
     // PrepareRenderFrame): one per mesh, copied again only when its geometry
     // changed; entries of meshes no longer drawn are pruned. Held like the
-    // material records, then by the packet (occluders).
+    // terrain records, then by the packet (occluders).
     void HoldFrameOccluders();
     struct OccluderSlot { std::shared_ptr<const OccluderGeometry> geometry; uint64_t stamp = 0; };
     std::unordered_map<const void*, OccluderSlot> m_occluderCache;
     std::vector<std::shared_ptr<const OccluderGeometry>> m_frameOccluders;
     uint64_t m_occluderStamp = 0, m_occluderBuilds = 0;
+    uint64_t m_terrainRecordStamp = 0, m_terrainRecordBuilds = 0;
+    void HoldFrameTerrainRecords();
+    // Fills `record` from the item's components; false: not a terrain draw.
+    static bool BuildTerrainDrawRecord(const FrameRenderItem& item, IGraphicsProvider* provider,
+        TerrainRecordSlot::Components& components, TerrainDrawRecord& record);
     // Material::shaderError found while recording (A5): recording reports it
     // here (any thread), the next preparation sets it on the held materials
     // (and clears it on those without one). Keys are never dereferenced.
@@ -1214,6 +1266,10 @@ private:
         Engine::Components::Material* material = nullptr;
         Engine::Components::SkinnedMesh* skinnedMesh = nullptr;
         const Engine::Rendering::BakedLightingData* bakedLighting = nullptr;
+        // Resolved with the rest so per-frame item preparation avoids two
+        // dynamic_cast scans per object.
+        Engine::Components::Terrain* terrain = nullptr;
+        const Engine::Components::TerrainBatchAppearance* terrainBatch = nullptr;
     };
     std::vector<FrameComponentLookup> m_frameComponentLookupScratch;
     struct OcclusionBufferResult
@@ -1411,6 +1467,8 @@ private:
     // buffer factory SupportsComputeArenaBinding (DX12).
     std::unique_ptr<Engine::Graphics::IPipelineState> m_instanceCullJobsPipeline;
     bool m_instanceCullAttempted = false;
+    // Instance generators' compute pipelines, by shader (GpuInstanceGenerator; null: failed to build).
+    std::unordered_map<std::string, std::unique_ptr<Engine::Graphics::IPipelineState>> m_instanceGeneratorPipelines;
     // Hardware simulation's synthetic GPU load (Shaders/GpuLoad).
     std::unique_ptr<Engine::Graphics::IPipelineState> m_gpuLoadPipeline;
     std::unique_ptr<IGraphicsBuffer> m_gpuLoadSeeds, m_gpuLoadSink;
@@ -1479,7 +1537,7 @@ private:
     ShadowDebugSnapshot m_shadowDebugSnapshot;
     ShadowCpuTiming m_lastShadowCpuTiming{};
     bool m_renderFramePrepared = false;
-    std::vector<Engine::Rendering::VegetationBendCapsule> m_frameGrassCapsules;
+    std::shared_ptr<const void> m_frameVertexBend;   // VertexBendSource::capture
     bool m_nativeRenderPacketTaken = false;
     std::shared_ptr<NativePacketRecycler> m_nativePacketRecycler;
     // Whether this thread is recording a native command packet (Render sets
@@ -1489,6 +1547,11 @@ private:
     bool m_diagnosticOpaqueDepthEqual = false;
     bool m_diagnosticOpaqueDepthEqualReady = true;
     PrepareTimings m_lastPrepareTimings{};
+    size_t m_prefabPreparationCursor = 0;
+    // No object layer had prefab work left after the last frame's pass: the
+    // next pass only needs to cycle the layers' periodic re-checks, on a
+    // quarter of the budget.
+    bool m_prefabPreparationSettled = false;
     const Engine::Rendering::SceneViewOverlays* m_viewOverlays = nullptr;
     PerformanceHeatMap m_performanceHeat;
 

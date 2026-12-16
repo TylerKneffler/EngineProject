@@ -1,6 +1,7 @@
 #include "Core/Rendering/Lod/LodPriority.h"
 #include "Core/Rendering/RenderingEffects.h"
 #include "Core/Rendering/Lod/CellHandover.h"
+#include "Core/Components/Terrain/TerrainEvents.h"
 #include "Core/Rendering/Lod/DetailBudget.h"
 #include "Core/Rendering/Lod/ScreenCoverage.h"
 #include "Core/Rendering/Visibility/OcclusionBuffer.h"
@@ -10,6 +11,8 @@
 #include "Core/Rendering/Visibility/StableShadowCascade.h"
 #include "Core/Rendering/RenderJobs.h"
 #include "Core/Rendering/Instancing/PreparedInstanceDraw.h"
+#include "Core/Rendering/Instancing/GpuInstanceGenerator.h"
+#include "Core/EngineExtensions.h"
 #include "Core/Rendering/Diagnostics/DebugDrawTags.h"
 #include "Core/Rendering/SceneRenderer.h"
 #include "Core/Rendering/SceneRenderer/Frame/RetainedDraws.h"
@@ -29,6 +32,11 @@
 #include "Core/Components/Mesh/MeshRenderState.h"
 #include "Core/Rendering/SceneRenderer/Frame/OccluderGeometry.h"
 #include "Core/Components/Materials/Material.h"
+#include "Core/Components/Terrain/Terrain.h"
+#include "Core/Components/Terrain/TerrainManager.h"
+#include "Core/Rendering/SceneRenderer/Frame/SceneTerrainFrame.h"
+#include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
+#include "Core/Components/Terrain/Objects/TerrainBatchAppearance.h"
 #include "Core/Components/Sprite/Sprite.h"
 #include "Core/Components/Animation/SkinnedMesh.h"
 #include "Core/Components/Animation/Skeleton.h"
@@ -613,12 +621,12 @@ void ApplyResolvedMaterialRecord(const ResolvedMaterialRecord& material,
 }
 
 static_assert(sizeof(DrawCBData) == 16, "Draw constants must remain small");
-static_assert(offsetof(ObjectGPUData, grassCapsules) == 1552, "Grass capsule data must follow the existing object fields");
+static_assert(offsetof(ObjectGPUData, grassCapsules) == 1552, "Vertex bend data must follow the existing object fields");
 static_assert(offsetof(ObjectGPUData, atmosphereFog) == 1680, "Fog data must follow the grass capsules");
 static_assert(offsetof(ObjectGPUData, terrainSunShadow) == 1744, "Terrain sun shadow data must follow the fog");
 static_assert(offsetof(ObjectGPUData, terrainMacroMap) == 1760, "Terrain macro map data must follow the sun shadow");
 static_assert(offsetof(ObjectGPUData, placementFade) == 1792, "Placement fade data must follow the terrain macro data");
-static_assert(offsetof(ObjectGPUData, terrainTrailGrid) == 1856, "Terrain trail data must follow the placement thinning");
+static_assert(offsetof(ObjectGPUData, terrainTrailGrid) == 1856, "Ground overlay data must follow the placement thinning");
 static_assert(sizeof(ObjectGPUData) == 2048, "Object buffer layout must match Object.hlsl");
 static_assert(sizeof(Engine::Model::LightData) == 128,
     "Light buffer layout must match Object.hlsl");
@@ -1281,6 +1289,11 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         // Review position (ScreenCoverage.h ReviewLodPosition): packed as
         // -(1 + position); Object.hlsl and InstanceCull.hlsl read it.
         if (reviewLod >= 0.f) lodFadeFraction = -(1.f + reviewLod);
+        if (!shadowOnly)
+        {
+            Engine::Components::TerrainEvents::cameraSpeed = static_cast<float>(fade.speed);
+            Engine::Components::TerrainEvents::lodFadeExtraWidth = lodFadeFraction;   // the share, for the record
+        }
     }
     {
         const auto temporal = Engine::Rendering::RenderingEffects::Get().Settings().antiAliasing;
@@ -1316,6 +1329,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             post.taaMotionFeedback = temporal.taaMotionFeedback;
             post.taaSharpen = temporal.taaSharpen;
             post.taaFastSettle = temporal.taaFastSettle;
+            post.taaStillClip = temporal.taaStillClip;
+            post.taaStillFeedback = temporal.taaStillFeedback;
+            post.taaStillFloor = temporal.taaStillFloor;
             // Pixels run downward while NDC y runs up.
             post.taaJitter[0] = jitterX;
             post.taaJitter[1] = -jitterY;
@@ -1571,8 +1587,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             // them by placement size tripled the full-detail plants.
             fade.w = 6.f + .4f * (1.f - std::clamp(fade.w - 2.f, 0.f, 1.f));
     };
-    const auto grassInteraction = Engine::Rendering::SelectVegetationBendCapsules(
-        nativePacket ? nativePacket->grassCapsules : m_frameGrassCapsules, cameraPosition);
+    Engine::Rendering::VertexBendData vertexBend;
+    if (const auto& captured = nativePacket ? nativePacket->vertexBend : m_frameVertexBend)
+        vertexBend = Engine::EngineExtensions::VertexBendSource().select(captured.get(), cameraPosition);
     const auto phaseMark_p3 = std::chrono::steady_clock::now();
     {
         const auto ms = [](auto a, auto b) { return std::chrono::duration<double, std::milli>(b - a).count(); };
@@ -2288,6 +2305,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     // of base pipeline variants. Resolve each variant once per view.
     std::map<std::pair<IPipelineState*, std::string>,
         std::pair<IPipelineState*, std::string>> foliagePipelines;
+    TerrainMaterialState terrainMaterialState;
 
     const auto materialStart = RenderClock::now();
     // Scene texture policy is identical for every draw in this view. Resolve
@@ -2785,14 +2803,14 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 mesh && mf.foliageWindStrength>0.f && !(mf.foliageWindTree && !TreeWindEnabled())
                     ? (mf.foliageWindTree ? 2.f : 1.f) : 0.f,
                 mesh && mf.foliageWindStrength>0.f ? std::clamp(mf.foliageWindStrength,0.f,1.f):1.f, 0.f};
-            objectData.grassAnimation.w = static_cast<float>(grassInteraction.count);
+            objectData.grassAnimation.w = static_cast<float>(vertexBend.count);
             // zw: grass minimum blade width in pixels, and the world size of one
             // pixel per unit of view depth (perspective only), for Object.hlsl.
             objectData.placementThin = mesh ? glm::vec4(mf.placementThinStart, mf.placementThinEnd,
                 mf.placementThinMinimum, mf.placementThinKeepWidth ? 1.f : 0.f) : glm::vec4(0.f, 0.f, 1.f, 0.f);
             objectData.placementFade = mesh ? glm::vec4(mf.placementFadeStart, mf.placementFadeEnd,
                 grassMinimumPixels, grassPixelSize) : glm::vec4(0.f);
-            std::copy(grassInteraction.data.begin(), grassInteraction.data.end(), objectData.grassCapsules);
+            std::copy(vertexBend.data.begin(), vertexBend.data.end(), objectData.grassCapsules);
         };
         // Raster state from the material's alpha mode and sidedness.
         const auto resolveDrawPipeline = [&](PreparedDraw& draw,
@@ -3270,6 +3288,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 cameraPosition, 0.5f);
         }
         section(4);
+        SceneRendererDrawPreparation::PrepareTerrainMaterial(
+            *this, *renderItem, preparedDraw, objectData, includeEditorVisuals,
+            forceUnlitMode, terrainMaterialState);
         materialLock.unlock();
         if (includeEditorVisuals && mesh == GetViewOverlays().weightPaintMesh &&
             GetViewOverlays().weightPaintBone >= 0)
@@ -3324,7 +3345,54 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         if (forceUnlitMode)
             objectData.ambientUnlit.w = 1.f;
 
-        const uint32_t qualityLightCount = beyondLightingDistance ? 0u :
+        // Static terrain's inexpensive directional pass must keep the sun
+        // through the detailed-to-far-field join. The generic lighting
+        // distance cap otherwise leaves an ambient-only dark ring before the
+        // unlit distant terrain starts.
+        const bool fastTerrainLighting =
+            (static_cast<uint32_t>(objectData.materialParams.w) & 8192u) != 0u &&
+            objectData.ambientUnlit.w < 0.5f;
+        const bool farTerrainVertexLighting =
+            (static_cast<uint32_t>(objectData.materialParams.w) & 16384u) != 0u;
+        if (fastTerrainLighting || farTerrainVertexLighting)
+        {
+            // w: shadowed sun index + 1. Distant tiles take far-cascade
+            // shadows too (Object.hlsl, flag 16384).
+            objectData.bakedDirectional = glm::vec4(terrainSunRadiance,
+                shadowSelection.valid && terrainSunIndex ==
+                    static_cast<int>(shadowSelection.lightIndex)
+                    ? static_cast<float>(terrainSunIndex + 1) : 0.f);
+            objectData.bakedLightDirection = glm::vec4(terrainSunDirection, 0.f);
+            // Long-range sun shadow from the far height grid. Terrain leaves
+            // material slots 0-5 empty, so the map borrows slot 4.
+            // The packet's map (captured in prepare for the frame's sun); the
+            // live manager only on the immediate paths.
+            Engine::Components::TerrainManager::SunShadowMap sunShadow;
+            if (terrainSunIndex >= 0 && renderItem->object)
+            {
+                if (const auto* constants = RecordingConstants(); constants && constants->terrain)
+                {
+                    if (const auto* managerFrame = constants->terrain->Find(renderItem->object))
+                        sunShadow = managerFrame->sunShadow;
+                }
+                else if (auto* manager = renderItem->object->GetComponentInParent<
+                        Engine::Components::TerrainManager>(); manager && manager->longRangeShadows)
+                {
+                    // Camera passes only (terrain lighting): the camera lock.
+                    std::lock_guard<std::recursive_mutex> sunShadowLock(m_cameraRecordingMutex);
+                    sunShadow = manager->GetSunShadowMap(m_graphicsProvider, terrainSunDirection);
+                }
+            }
+            {
+                if (sunShadow.texture)
+                {
+                    preparedDraw.textures[4] = sunShadow.texture;
+                    objectData.terrainSunShadow = sunShadow.mapping;
+                }
+            }
+        }
+        const uint32_t qualityLightCount = fastTerrainLighting
+            ? 0u : beyondLightingDistance ? 0u :
             (lightingBand
                 ? std::min(passFrameLightCount, lightingBand->maxRealtimeLights)
                 : passFrameLightCount);
@@ -3650,6 +3718,64 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     // Terrain virtual texture (camera views): configured from the scene's
     // terrain manager; the terrain draws it covers read it (Object.hlsl) and
     // are drawn into it at the start of submission (phase 9).
+    bool terrainVirtualTextureActive = false;
+    if (!shadowOnly && m_terrainVirtualTexturePipeline)
+    {
+        Engine::Rendering::TerrainVirtualTexture::Settings settings;
+        TerrainManagerFrame liveManager;
+        const TerrainManagerFrame* manager = nullptr;
+        if (const auto* constants = RecordingConstants(); constants && constants->terrain)
+            manager = constants->terrain->managers.empty() ? nullptr : &constants->terrain->managers.front();
+        else if (const auto& managers = m_scene.GetComponents<Engine::Components::TerrainManager>(); !managers.empty())
+        {
+            liveManager.virtualTexture = managers.front()->virtualTexture;
+            liveManager.virtualTextureLevels = managers.front()->virtualTextureLevels;
+            liveManager.virtualTextureResolution = managers.front()->virtualTextureResolution;
+            liveManager.virtualTextureTexelMillimetres = managers.front()->virtualTextureTexelMillimetres;
+            manager = &liveManager;
+        }
+        if (manager)
+        {
+            // ENGINE_TERRAIN_VIRTUAL_TEXTURE=0/1 overrides the property (A/B runs).
+            static const int overrideValue = [] {
+                const char* v = std::getenv("ENGINE_TERRAIN_VIRTUAL_TEXTURE");
+                return v ? (v[0] == '1' ? 1 : 0) : -1;
+            }();
+            settings.enabled = overrideValue >= 0 ? overrideValue == 1 : manager->virtualTexture;
+            settings.levels = uint32_t(std::max(manager->virtualTextureLevels, 1));
+            settings.resolution = uint32_t(std::max(manager->virtualTextureResolution, 64));
+            settings.texelSize = manager->virtualTextureTexelMillimetres * .001f;
+        }
+        if (!m_terrainVirtualTexture) m_terrainVirtualTexture = std::make_unique<Engine::Rendering::TerrainVirtualTexture>();
+        terrainVirtualTextureActive = m_terrainVirtualTexture->Configure(m_graphicsProvider, settings);
+        if (terrainVirtualTextureActive)
+        {
+            glm::vec4 constants = m_terrainVirtualTexture->ShaderConstants();
+            static const bool vtDebug = std::getenv("ENGINE_TERRAIN_VT_DEBUG") != nullptr;
+            static const int vtDebugLevel = vtDebug ? std::max(1, std::atoi(std::getenv("ENGINE_TERRAIN_VT_DEBUG"))) : 0;
+            if (vtDebug) constants.w = 1.f + float(vtDebugLevel);
+            const auto arrays = m_terrainVirtualTexture->Textures();
+            // Terrain draws bind through slot 26, and the submission loop then
+            // rebinds every slot up to the highest count bound so far from the
+            // next draw's own array: slots 16-23 hold the view's cookies and
+            // IES profiles (BindPhotometryTextures), so every draw carries them
+            // there, or the sun's cookie turns black for later draws (grass
+            // after terrain went dark).
+            std::array<const Engine::Graphics::IGraphicsTexture*, 8> photometry{};
+            for (size_t i = 0; i < photometryTextures.size() && i < photometry.size(); ++i)
+                photometry[i] = photometryTextures[i].get();
+            for (auto& draw : preparedDraws)
+            {
+                for (size_t i = 0; i < photometry.size(); ++i) draw.textures[16 + i] = photometry[i];
+                if (Engine::Rendering::TerrainVirtualTexture::Fills(draw))
+                {
+                    draw.objectData.terrainTrailReserved = constants;
+                    for (uint32_t i = 0; i < 3; ++i) draw.textures[24 + i] = arrays[i];
+                    draw.textureSlotCount = std::max(draw.textureSlotCount, 27u);
+                }
+            }
+        }
+    }
     // Render phase 6: apply screen LOD, upload object records, and build instance batches.
     slowRenderLog.Mark(6);
     if (MeshStateVerifyEnabled())
@@ -4563,13 +4689,41 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     uint64_t(sourceRange.vertexCount / 3u) * count;
                 if(!(replaySlot && replaySlot->lookedUp) && !std::is_sorted(tiles.begin(),tiles.end(),tileOrder))
                     std::sort(tiles.begin(),tiles.end(),tileOrder);
+                // Generated instances (GpuInstanceGenerator): its shader writes
+                // the visible list. Camera only.
+                auto* const generator=representative.meshConfig.instanceGenerator;
+                if(generator && (shadowOnly || !generator->data)) continue;
+                // Only with the carrier's own shader: until the material shader
+                // has compiled the default pipeline would read the records as
+                // pool indices (unbounded root SRV reads hang the GPU).
+                if(generator && !representative.surfaceShaderResolved) continue;
                 bool gpu=instanceLodDisplayOverride < 0 && gpuInstanceCulling &&
                     recordContext->SupportsIndirectDraws() &&
-                    (count>=32 || gpuLod || representative.meshConfig.instanceLodBand>=0);
+                    (count>=32 || gpuLod || representative.meshConfig.instanceLodBand>=0 || generator);
                 // The parallel replay runs only once the cull pipeline was tried
-                // (nothing below writes then).
+                // (nothing below writes then) and never for generated instances.
                 std::unique_lock<std::recursive_mutex> pipelineLock;
                 if(!parallelReplay) pipelineLock=LockRecordingShared();
+                const Engine::Graphics::IPipelineState* generatorPipeline=nullptr;
+                if(generator && gpu)
+                {
+                    const auto [entry,added]=m_instanceGeneratorPipelines.try_emplace(generator->Shader());
+                    if(added)
+                    {
+                        auto shader=m_graphicsProvider->GetShaderCompiler()->CompileFromFile(
+                            EngineShaderPath(generator->Shader()),"CSMain",Engine::Graphics::IShaderCompiler::CompileProfile::CS_5_0);
+                        if(shader) entry->second=m_graphicsProvider->GetPipelineStateFactory()->CreateComputePipeline(shader.get());
+                        else std::fprintf(stderr,"%s: %s\n",generator->Shader(),m_graphicsProvider->GetShaderCompiler()->GetLastError().c_str());
+                    }
+                    generatorPipeline=entry->second.get();
+                }
+                if(generator && !generatorPipeline)
+                {
+                    // Not drawable here (the editor's fixed-LOD view aside):
+                    // the owner draws another way.
+                    if(instanceLodDisplayOverride < 0) generator->unavailable=true;
+                    continue;
+                }
                 if(gpu && !m_instanceCullAttempted)
                 {
                     m_instanceCullAttempted=true;
@@ -4581,7 +4735,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                             EngineShaderPath("InstanceCullJobs.hlsl"),"CSJobs",Engine::Graphics::IShaderCompiler::CompileProfile::CS_5_0))
                             m_instanceCullJobsPipeline=m_graphicsProvider->GetPipelineStateFactory()->CreateComputePipeline(jobs.get());
                 }
-                gpu=gpu && m_instanceCullPipeline;
+                gpu=gpu && (m_instanceCullPipeline || generator);
                 // The lock covered the pipelines' first compile only; held to
                 // the end of the range it made the camera and shadow passes'
                 // batch loops take turns (todo.md C1). What the rest shares
@@ -4590,6 +4744,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 static const bool narrowBatchLock=ReadEnvFlag("ENGINE_NARROW_BATCH_LOCK",true);
                 if(narrowBatchLock && pipelineLock.owns_lock()) pipelineLock.unlock();
                 if(gpu && !deferCulls) gpu=recordContext->BeginComputePass();
+                if(generator && !gpu) continue;
                 DrawCBData constants=representative.drawData;
                 constants.objectIndex=objectBase; constants.flags|=(uint32_t(residentLod)<<21)|0x00080000u;
                 // A range with a shorter reach than its mesh (fine grass among shrubs).
@@ -4609,11 +4764,11 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 std::unique_lock<std::recursive_mutex> acquireLock;
                 if(!parallelReplay) acquireLock=LockRecordingShared();
                 // Two-phase occlusion for this batch (hoisted camera culls only).
-                const bool retestBatch=gpu && twoPhaseOcclusion && deferCulls && cullOcclusionFlag==4 &&
+                const bool retestBatch=gpu && twoPhaseOcclusion && deferCulls && !generator && cullOcclusionFlag==4 &&
                     !OcclusionProbe().active;
                 auto& batches=shadowOnly ? m_shadowPersistentBatches : m_persistentBatches;
                 auto& buffers=batches.Acquire(m_graphicsProvider,key,gpu,tiles,&constants,m_persistentInstances,PassTimings().changedUploadBytes,
-                    0u, shadowOnly ? Engine::Rendering::PersistentInstanceBatches::ShadowKeepFrames
+                    generator ? generator->capacity : 0u, shadowOnly ? Engine::Rendering::PersistentInstanceBatches::ShadowKeepFrames
                         : Engine::Rendering::PersistentInstanceBatches::SpareAfterFrames, retestBatch, prefetch,
                     parallelReplay ? &m_recordingMutex : nullptr);
                 bool retestRecorded=false;
@@ -4679,7 +4834,35 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 else if(buffers.modeChanged) ++storage.cacheMode;
                 else if(buffers.membershipChanged) ++storage.cacheMembership;
                 else if(buffers.metadataChanged) ++storage.cacheMetadata;
-                if(gpu)
+                if(gpu && generator)
+                {
+                    // Reset the draw arguments, then the generator's groups.
+                    recordContext->SetStructuredBuffer(45,m_emptyMorphDeltaBuffer.get());
+                    const auto dispatch=generator->Prepare({cullViewProjection,cameraPosition,tiles.front().range.z,
+                        sourceRange.vertexCount,cullOcclusionFlag && automaticOcclusion});
+                    auto* data=generator->data.get();
+                    if(deferCulls)
+                    {
+                        DeferredCull deferred{generatorPipeline,data,data,automaticOcclusion ? automaticOcclusion : data,buffers.output.get()};
+                        deferred.size=dispatch.constantSize; deferred.groups=dispatch.groups;
+                        deferred.reset=dispatch.reset; deferred.cull=dispatch.generate;
+                        deferredCulls.push_back(deferred); ++PassTimings().gpuBatches;
+                    }
+                    else
+                    {
+                    const auto run=[&](const std::array<uint8_t,128>& constants,uint32_t groups){
+                        recordContext->SetComputePipeline(generatorPipeline);
+                        recordContext->SetComputeReadBuffer(data); recordContext->SetComputeReadBuffer(data,1);
+                        recordContext->SetComputeReadBuffer(automaticOcclusion ? automaticOcclusion : data,2);
+                        recordContext->SetComputeWriteBuffer(buffers.output.get());
+                        recordContext->SetComputeConstants(constants.data(),dispatch.constantSize);
+                        recordContext->DispatchCompute(groups); recordContext->StorageBarrier(buffers.output.get());
+                    };
+                    run(dispatch.reset,1); run(dispatch.generate,dispatch.groups);
+                    recordContext->EndComputePass(); ++PassTimings().gpuBatches;
+                    }
+                }
+                else if(gpu)
                 {
                     ++PassTimings().gpuGrassBatches;
                     if(shadowOnly) ++(parallelReplay ? replay->shadowGpuGrassBatches : m_lastShadowCpuTiming.gpuGrassBatches);
@@ -4796,7 +4979,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                     retest.draw.compact = nullptr;
                     retest.drawReady = true;
                 }
-                if (prepassVisibility && gpu && buffers.output)
+                if (prepassVisibility && gpu && !generator && buffers.output)
                 {
                     const uint64_t bytes = buffers.output->GetSize();
                     if (!buffers.compact || buffers.compact->GetSize() < bytes)
@@ -5468,6 +5651,37 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     // Render phase 9: submit camera geometry and debug overlays.
     slowRenderLog.Mark(9);
     const auto submissionStart=RenderClock::now();
+    // Terrain virtual texture fill: once per prepared frame, before any
+    // terrain draw samples it.
+    if (terrainVirtualTextureActive)
+    {
+        const auto serial = FrameSerial();
+        static const bool skipFill = std::getenv("ENGINE_TERRAIN_VT_NOFILL") != nullptr; // diagnostics
+        static const bool uploadOnly = std::getenv("ENGINE_TERRAIN_VT_UPLOADONLY") != nullptr; // diagnostics
+        if (uploadOnly) ensureRecordsUploaded();
+        if (serial != m_terrainVirtualTextureSerial && !skipFill && !uploadOnly)
+        {
+            m_terrainVirtualTextureSerial = serial;
+            ensureRecordsUploaded();
+            const auto fillStart = RenderClock::now();
+            m_terrainVirtualTexture->Record(context, m_graphicsProvider, preparedDraws, cameraPosition,
+                m_terrainVirtualTexturePipeline.get(),
+                FrameSlot(),
+                [&](const PreparedDraw& draw) { geometrySubmission.SubmitGeometry(draw); },
+                VertexFormatPipeline(m_terrainVirtualTexturePipeline.get(), true) != m_terrainVirtualTexturePipeline.get()
+                    ? VertexFormatPipeline(m_terrainVirtualTexturePipeline.get(), true) : nullptr);
+            static const bool vtLog = std::getenv("ENGINE_TERRAIN_VT_LOG") != nullptr;
+            if (vtLog)
+            {
+                const auto& vt = m_terrainVirtualTexture->LastStatistics();
+                if (vt.rectangles)
+                    std::printf("[TerrainVT] %u rects, %u draws, %llu texels, %u full levels, %.2f ms record\n",
+                        vt.rectangles, vt.draws, static_cast<unsigned long long>(vt.texels), vt.fullLevels,
+                        std::chrono::duration<double, std::milli>(RenderClock::now() - fillStart).count());
+            }
+        }
+    }
+    slowRenderLog.Sub("c.vt");
     const double uploadBeforeSubmission=PassTimings().uploadMs;
     // Resolve coverage before expensive masked-surface lighting. Both passes
     // consume the SAME visibility/LOD output and constants, including editor
@@ -5873,19 +6087,31 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         // Editor views only: the selection test walks the draw's parents
         // (0.14 ms a game camera pass for nothing, 2026-12-06).
         if (!includeEditorVisuals) continue;
-        const bool selectedObject =
+        const uint64_t selectedPlacementId = GetViewOverlays().selectedPlacementId;
+        const auto* instanceData = draw.mesh && draw.meshState->geometry.instanced
+            ? draw.meshState->geometry.instanceData.get() : nullptr;
+        const auto* drawLayer = draw.object
+            ? draw.object->GetComponentInParent<
+                Engine::Components::TerrainObjectLayer>() : nullptr;
+        const bool selectedPlacement = selectedPlacementId != 0 &&
+            GetViewOverlays().selectedPlacementLayer && drawLayer &&
+            drawLayer->Owner == GetViewOverlays().selectedPlacementLayer && instanceData &&
+            std::find(instanceData->placementIds.begin(),
+                instanceData->placementIds.end(), selectedPlacementId) !=
+                    instanceData->placementIds.end();
+        const bool selectedObject = selectedPlacementId == 0 &&
             (GetViewOverlays().selectedMesh ? draw.mesh == GetViewOverlays().selectedMesh
                 : draw.object == GetViewOverlays().selectedObject);
         if (includeEditorVisuals && !draw.preview &&
             draw.mesh != GetViewOverlays().weightPaintMesh &&
-            selectedObject && m_objectOutlinePipeline)
+            (selectedPlacement || selectedObject) && m_objectOutlinePipeline)
         {
             context->SetPipeline(geometrySubmission.GeometryPipeline(
                 draw, m_objectOutlinePipeline.get()));
             context->SetConstantBuffer(
                 0, m_objectConstantBuffer.get(), draw.constantBufferOffset);
             geometrySubmission.SubmitGeometry(draw, false,
-                0);
+                selectedPlacement ? selectedPlacementId : 0);
         }
     }
     runRetests();   // no transparent draw this view

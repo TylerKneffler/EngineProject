@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Core/EngineExtensions.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Mesh/Mesh.h"
@@ -55,9 +56,8 @@ public:
             material->GetAlphaMode() == Engine::Components::MaterialAlphaMode::Blend)
             return false;
         return material->shader == "Assets/Shaders/Foliage.hlsl" ||
-            material->shader == "Assets/Shaders/GrassFootBend.hlsl" ||
-            material->shader == "Assets/Shaders/GrassBlades.hlsl" ||
-            material->shader == "Assets/Shaders/Diagnostics/FoliageAlphaMask.hlsl";
+            material->shader == "Assets/Shaders/Diagnostics/FoliageAlphaMask.hlsl" ||
+            Engine::EngineExtensions::IsFoliageShader(material->shader);
     }
 
     static bool ReadEnvFlag(const char* name, bool fallback)

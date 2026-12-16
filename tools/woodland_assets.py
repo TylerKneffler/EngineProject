@@ -34,6 +34,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "Engine" / "Core" / "Assets"
 WORK = ROOT / ".local" / "woodland-gen"
+ENGINE_ROOT = ROOT  # stays the engine when a tool points ROOT at a project
 
 NATIVE_MESH_MAGIC = 0x4853454D
 NATIVE_MESH_VERSION = 7
@@ -567,10 +568,11 @@ def load_material_texture(asset: str) -> "Texture | None":
 
 def find_texture_cook():
     for config in ("RelWithDebInfo", "Release", "Debug"):
-        for candidate in (ROOT / "build" / config / "TextureCook.exe",
-                          ROOT / "build" / "Debug" / config / "TextureCook.exe"):
-            if candidate.exists():
-                return candidate
+        for root in (ROOT, ENGINE_ROOT):
+            for candidate in (root / "build" / config / "TextureCook.exe",
+                              root / "build" / "Debug" / config / "TextureCook.exe"):
+                if candidate.exists():
+                    return candidate
     found = shutil.which("TextureCook")
     return Path(found) if found else None
 

@@ -38,11 +38,15 @@ public:
     bool flightMode = false;
     PROPERTY(Inspector, EditAnywhere, Category = "Flight", ClampMin = "0.5", ClampMax = "30")
     float flightResponse = 3.f;
+    // Kept above terrain (any TerrainManager in the scene) so fast flight
+    // cannot pass through ground whose colliders have not streamed in yet.
+    PROPERTY(Inspector, EditAnywhere, Category = "Flight", ClampMin = "0")
+    float flightGroundClearance = 1.5f;
     // Flight never goes below this world height (for example just above a
     // water surface). Very low values disable it.
     PROPERTY(Inspector, EditAnywhere, Category = "Flight")
     float flightMinimumHeight = -1.e9f;
-    // Flight collides with the world (pushed by colliders); off: no
+    // Flight collides with the world (pushed by colliders, kept above the terrain); off: no
     // collision at all (the body's collision is suspended while flying).
     PROPERTY(Inspector, EditAnywhere, Category = "Flight")
     bool flightCollides = true;

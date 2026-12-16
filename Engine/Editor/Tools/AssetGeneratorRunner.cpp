@@ -83,6 +83,15 @@ AssetGeneratorRunner::AssetGeneratorRunner()
     m_assetsRoot = m_engineRoot / "Engine" / "Core" / "Assets";
 }
 
+fs::path AssetGeneratorRunner::ProjectAssetsRoot() const
+{
+    // Relative (to the engine) in an engine build, absolute in a project's.
+    const fs::path compiled(ENGINE_ASSETS_PATH);
+    std::error_code error;
+    const fs::path root = fs::weakly_canonical(compiled.is_absolute() ? compiled : m_engineRoot / compiled, error);
+    return error ? m_assetsRoot : root;
+}
+
 AssetGeneratorRunner::~AssetGeneratorRunner()
 {
     if (!m_run) return;
@@ -196,7 +205,7 @@ bool AssetGeneratorRunner::Start(const Generator& generator, std::string* error)
     m_run->label = generator.label;
     m_run->started = std::chrono::steady_clock::now();
     m_run->startedOnDisk = fs::file_time_type::clock::now();
-    m_run->assetsRoot = m_assetsRoot;
+    m_run->assetsRoot = generator.assets.empty() ? m_assetsRoot : generator.assets;
     m_run->process = process.hProcess;
     m_run->output = readEnd;
     m_run->worker = std::thread([run = m_run.get()] { run->Work(); });

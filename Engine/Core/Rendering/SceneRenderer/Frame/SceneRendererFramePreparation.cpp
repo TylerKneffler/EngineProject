@@ -6,6 +6,8 @@
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Mesh/MeshRenderState.h"
 #include "Core/Components/Materials/Material.h"
+#include "Core/Components/Terrain/Terrain.h"
+#include "Core/Components/Terrain/Objects/TerrainBatchAppearance.h"
 #include "Core/Components/Animation/SkinnedMesh.h"
 #include "Core/Components/Animation/Skeleton.h"
 #include "Core/Components/Sprite/Sprite.h"
@@ -15,7 +17,6 @@
 #include "Core/Rendering/Lighting/BakedLightingData.h"
 #include "Core/Rendering/Visibility/RenderBoundsCache.h"
 #include "Core/Rendering/Visibility/RenderSpatialIndex.h"
-#include "Core/Rendering/VegetationInteraction.h"
 #include "Core/Rendering/Textures/TextureFootprint.h"
 
 #include <algorithm>
@@ -149,6 +150,8 @@ void SceneRendererFramePreparation::PrepareFrameItems(
         const SceneRenderer::StaticRenderItemCache& entry, uint64_t worldRevision)
     {
         const auto* mesh = lookup.mesh;
+        const bool terrainCell = lookup.terrain != nullptr;
+        const auto* terrainBatch = lookup.terrainBatch;
         return entry.item.mesh == mesh && entry.item.material == lookup.material &&
             entry.item.bakedLighting == lookup.bakedLighting &&
             entry.worldRevision == worldRevision &&
@@ -157,7 +160,10 @@ void SceneRendererFramePreparation::PrepareFrameItems(
             entry.instanceData == mesh->GetInstanceData().get() &&
             entry.instanceRevision == (mesh->GetInstanceData() ? mesh->GetInstanceData()->revision : 0) &&
             entry.instanceSource == mesh->GetInstanceSource() &&
-            entry.sourceGeometryRevision == (mesh->GetInstanceSource() ? mesh->GetInstanceSource()->GetAuthoredGeometryRevision() : 0);
+            entry.sourceGeometryRevision == (mesh->GetInstanceSource() ? mesh->GetInstanceSource()->GetAuthoredGeometryRevision() : 0) &&
+            entry.item.terrainCell == terrainCell &&
+            entry.item.terrainSurface == (terrainCell || terrainBatch) &&
+            (!terrainBatch || entry.item.completeTerrainFootprint == (terrainBatch->completeFootprint && !terrainBatch->distantVisual));
     };
     std::vector<const SceneRenderer::StaticRenderItemCache*> reusableItems(frameComponentLookupScratch.size(), nullptr);
     // Disabled objects keep their lookup entry (enabling one sends no
@@ -200,9 +206,10 @@ void SceneRendererFramePreparation::PrepareFrameItems(
             if (auto* material = lookup.material)
             {
                 material->Validate();
+                const bool terrain = lookup.terrain || lookup.terrainBatch;
                 materialWork[index] = uint8_t(
                     (material->NeedsTexturePreparation(provider) ? NeedsTextures : 0) |
-                    (material->NeedsShaderPrewarm(epoch, false) ? NeedsShaders : 0));
+                    (material->NeedsShaderPrewarm(epoch, terrain) ? NeedsShaders : 0));
             }
             auto* candidate = lookup.object;
             if (!candidate) return;
@@ -372,6 +379,13 @@ void SceneRendererFramePreparation::PrepareFrameItems(
         item.bakedLighting = lookup.bakedLighting;
         RefreshFrameItemValues(item);
         item.castsShadows = !lookup.material || lookup.material->castsShadows;
+        item.terrainCell = lookup.terrain != nullptr;
+        item.terrainSurface = item.terrainCell;
+        if (const auto* batch = lookup.terrainBatch)
+        {
+            item.terrainSurface = true;
+            item.completeTerrainFootprint = batch->completeFootprint && !batch->distantVisual;
+        }
         item.belongsToPreview = renderer.GetViewOverlays().previewObject && Engine::Rendering::IsObjectOrDescendant(candidate, renderer.GetViewOverlays().previewObject);
         glm::mat4 authoredWorld = preparedTransforms ? renderer.SceneTransforms().ReadPreparedWorldMatrix(candidate->transform) : candidate->transform.GetWorldMatrix();
         item.authoredWorld = authoredWorld;

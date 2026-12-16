@@ -53,6 +53,9 @@ struct PostProcessSettings
     float taaMotionFeedback = 0.6f; // RenderingEffectsSettings::taaMotionFeedback
     float taaSharpen = 0.f; // compose unsharp mask after TAA
     bool taaFastSettle = true; // RenderingEffectsSettings::taaFastSettle
+    float taaStillClip = 1.25f; // RenderingEffectsSettings::taaStillClip
+    float taaStillFeedback = 0.75f; // RenderingEffectsSettings::taaStillFeedback
+    float taaStillFloor = 0.f; // RenderingEffectsSettings::taaStillFloor
     float taaReprojection[16] = { 1.f, 0.f, 0.f, 0.f, 0.f, 1.f, 0.f, 0.f,
         0.f, 0.f, 1.f, 0.f, 0.f, 0.f, 0.f, 1.f };
     // This frame's sub-pixel jitter in render pixels (x right, y down): the

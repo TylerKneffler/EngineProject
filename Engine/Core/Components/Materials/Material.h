@@ -151,6 +151,12 @@ public:
     PROPERTY(Inspector, EditAnywhere, Category = "Material | PBR", Range = "0.0, 2.0")
     float weathering { 0.f };
 
+    // Draws the terrain's ground overlay (TerrainGroundOverlay) on this mesh,
+    // as ObjectGroundOverlay.hlsli GroundOverlayMesh reads its UVs. Uses the
+    // occlusion texture slot: the material's occlusion map is not drawn.
+    PROPERTY(Inspector, EditAnywhere, Category = "Material | PBR")
+    bool groundOverlayPaint { false };
+
     // Masked foliage: varies hue (yellow-green to blue-green) and value with
     // world-space noise at crown (~9 m) and stand (~70 m) scales, so forests
     // are not one flat green. Near leaf cards and card crowns

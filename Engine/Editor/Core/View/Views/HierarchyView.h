@@ -78,7 +78,7 @@ public:
 
 private:
     enum class PendingAddType { Empty, Primitive3D, Sprite, ParticleEmitter, LightProbe,
-        LightProbeGroup };
+        LightProbeGroup, Item };
     enum class PendingPrefabAction { None, Apply, ApplyAll, Revert, Unpack };
     void DrawObjectNode(IEditorUi& ui, Engine::Core::Object* obj, int depth,
         bool lastSibling, uint64_t ancestorGuideMask = 0);
@@ -108,6 +108,7 @@ private:
     PendingPrefabAction m_pendingPrefabAction = PendingPrefabAction::None;
     PendingAddType m_pendingAddType = PendingAddType::Empty;
     std::string m_pendingPrimitive3D;
+    int m_pendingCreateItem = -1;   // EditorExtensions::CreateItems
     bool m_hasPendingAdd = false;
     ::Engine::Scene::Scene::ObjectPlacement m_pendingPlacement = ::Engine::Scene::Scene::ObjectPlacement::AsChild;
     bool m_hasPendingMove = false;

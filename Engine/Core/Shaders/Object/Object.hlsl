@@ -11,6 +11,7 @@
 #include "ObjectMaterialSampling.hlsli"
 #include "ObjectShadowMaps.hlsli"
 #include "ObjectTerrainMacro.hlsli"
+#include "ObjectGroundOverlay.hlsli"
 #include "ObjectWeatheringFoliage.hlsli"
 #include "ObjectVisibility.hlsli"
 #include "ObjectTerrainLayers.hlsli"
