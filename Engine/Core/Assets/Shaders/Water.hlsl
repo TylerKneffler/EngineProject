@@ -5,7 +5,7 @@
 // Needs "shaderUsesTime": true in the material so ObjectData carries scene
 // time in grassAnimation.x.
 #define PSMain EngineSurfacePS
-#include "../../Shaders/Object/Object.hlsl"
+#include "Object/Object.hlsl"
 #undef PSMain
 
 float2 WaterHash2(float2 p)
@@ -127,7 +127,18 @@ float4 PSMain(
     const float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
     float3 reflected = reflect(-view, waveNormal);
     reflected.y = abs(reflected.y);
-    const float3 sky = WaterSkyColor(reflected);
+#ifdef WATER_REFLECTED_COLOR
+    // Covered water (CoveredWater.hlsl) reflects its enclosure, not the sky.
+    const float3 sky = WATER_REFLECTED_COLOR(reflected);
+#else
+    float3 sky = WaterSkyColor(reflected);
+    // Fog that thickens with height (atmosphereFog.heightFalloff below 0)
+    // hides the sky from the water too: it mirrors the fog.
+    if (objectData.atmosphereFog0.w < 99.5 && objectData.atmosphereFog0.y < 0.0)
+        sky = ApplyAtmosphereFog(sky, worldPos + reflected * 4000.0, worldPos,
+            objectData.atmosphereFog0, objectData.atmosphereFog1,
+            objectData.atmosphereFog2, objectData.atmosphereFog3);
+#endif
 
     const float3 color = surface.rgb + sky * (fresnel * 1.6);
     // Steep views show the lake bed through the material's alpha; grazing

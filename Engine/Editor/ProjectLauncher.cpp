@@ -9,7 +9,9 @@
 #include <commdlg.h>
 #include <shobjidl.h>
 #include <atomic>
+#include <fstream>
 #include <future>
+#include <set>
 
 #ifndef ENGINE_ROOT_PATH
 #define ENGINE_ROOT_PATH "."
@@ -190,6 +192,33 @@ void CreateEditorShortcut(const fs::path& projectRoot, const fs::path& projectFi
     }
 }
 
+// The engine's assets a new project starts with: all but those listed in
+// not_in_new_projects.txt (large demo content and asset features), which its
+// scenes still find in the engine (Mesh::ResolveFilePath).
+void CopyTemplateAssets(const fs::path& source, const fs::path& target)
+{
+    constexpr const char* ListName = "not_in_new_projects.txt";
+    std::set<std::string> skipped{ListName};
+    std::ifstream list(source / ListName);
+    for (std::string line; std::getline(list, line);)
+    {
+        while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '/')) line.pop_back();
+        if (!line.empty() && line.front() != '#') skipped.insert(line);
+    }
+    fs::create_directories(target);
+    for (auto entry = fs::recursive_directory_iterator(source); entry != fs::recursive_directory_iterator(); ++entry)
+    {
+        const fs::path relative = entry->path().lexically_relative(source);
+        if (skipped.count(relative.generic_string()))
+        {
+            entry.disable_recursion_pending();
+            continue;
+        }
+        if (entry->is_directory()) fs::create_directories(target / relative);
+        else fs::copy_file(entry->path(), target / relative);
+    }
+}
+
 std::string CreateProject(const std::string& name, const std::string& location,
     const std::shared_ptr<ProjectSetupProgress>& progress = {})
 {
@@ -214,8 +243,7 @@ std::string CreateProject(const std::string& name, const std::string& location,
         if (progress) progress->Set(0.10f, ProjectSetupStage::CreatingFolders);
         fs::create_directories(projectRoot / ".vscode");
         if (progress) progress->Set(0.18f, ProjectSetupStage::CopyingAssets);
-        fs::copy(fs::path(ENGINE_ASSETS_PATH), projectRoot / "Assets",
-            fs::copy_options::recursive);
+        CopyTemplateAssets(fs::path(ENGINE_ASSETS_PATH), projectRoot / "Assets");
         if (progress) progress->Set(0.35f, ProjectSetupStage::WritingProjectFiles);
         WriteTemplate(templateRoot / "CMakeLists.txt.in", projectRoot / "CMakeLists.txt", name);
         WriteTemplate(templateRoot / "CMakePresets.json.in", projectRoot / "CMakePresets.json", name);

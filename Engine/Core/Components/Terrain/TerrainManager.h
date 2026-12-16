@@ -513,6 +513,9 @@ public:
     const char* NotReadyReason() const override { return m_notReadyReason; }
     // When set, procedural brush edits are stored as independent sparse files.
     std::string cellDataDirectory;
+    // Where those files are: the project's folder, else the engine's assets
+    // (as Mesh::ResolveFilePath); empty without cellDataDirectory.
+    std::string CellDataFolder() const;
     // Persistent, distributable cells written by the inspector bake action.
     std::string runtimeBakeDirectory;
     // Require the authored bake in play mode; editor source data remains available for rebaking.

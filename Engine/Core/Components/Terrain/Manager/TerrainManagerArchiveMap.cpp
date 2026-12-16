@@ -556,7 +556,7 @@ std::function<std::vector<TerrainManager::MacroColorPatch>()> TerrainManager::Ma
             if (JsonValue savedLayers; GetSavedObjectLayers(cell, savedLayers)) (*saved)[cell] = std::move(savedLayers);
     const auto field = GetTerrainField();
     if (!field) return {};
-    const std::string dataDirectory = cellDataDirectory;
+    const std::string dataDirectory = CellDataFolder();
     const float origin = map.originX, originZ = map.originZ, spacing = map.spacing;
     const int side = map.width, sideZ = map.height;
     const int countX = cellsX, countY = cellsY;

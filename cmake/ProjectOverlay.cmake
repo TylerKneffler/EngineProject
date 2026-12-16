@@ -17,19 +17,66 @@
 # the engine file it was copied from; configure warns when the engine file has
 # changed since (tools/engine_override.py adds, lists and refreshes entries).
 #
-# Included twice from CMakeLists.txt:
+# Asset features: self-contained feature code among the engine's assets
+# (Engine/Core/Assets/<Name>/, e.g. Grass, Trails), marked by a feature.cmake.
+# The engine's own build uses all of them. A project compiles only those its
+# CMakeLists names before adding the engine:
+#   set(ENGINE_PROJECT_ASSET_FEATURES Grass Trails)
+# A feature folder holds
+#   *.cpp, *.h          compiled with the asset scripts
+#   EngineShaders/...   merged over Engine/Core/Shaders (under the project's)
+#   feature.cmake       included; e.g. appends its compute shaders to
+#                       ENGINE_PROJECT_VULKAN_COMPUTE_SHADERS
+#
+# Used from CMakeLists.txt:
+#   engine_asset_features()   after ASSET_SOURCES is globbed
 #   engine_overlay_setup()    before the build paths are set (shader root)
 #   engine_overlay_apply()    after the source globs, before any target
+
+macro(engine_asset_features)
+    set(ENGINE_FEATURE_SHADERS)
+    set(PROJECT_ASSET_SOURCES ${ASSET_SOURCES})  # the project's own, for source_group
+    set(_feature_files)
+    if(ENGINE_PROJECT_DIR)
+        foreach(_feature IN LISTS ENGINE_PROJECT_ASSET_FEATURES)
+            set(_feature_file "${ENGINE_ROOT}/Engine/Core/Assets/${_feature}/feature.cmake")
+            if(NOT EXISTS "${_feature_file}")
+                message(FATAL_ERROR "[Features] ${_feature}: no ${_feature_file}")
+            endif()
+            list(APPEND _feature_files "${_feature_file}")
+        endforeach()
+    else()
+        file(GLOB _feature_files CONFIGURE_DEPENDS "${ENGINE_ROOT}/Engine/Core/Assets/*/feature.cmake")
+    endif()
+    foreach(_feature_file IN LISTS _feature_files)
+        get_filename_component(_feature_dir "${_feature_file}" DIRECTORY)
+        if(ENGINE_PROJECT_DIR)
+            file(GLOB_RECURSE _feature_sources CONFIGURE_DEPENDS "${_feature_dir}/*.cpp")
+            list(APPEND ASSET_SOURCES ${_feature_sources})
+            source_group(TREE "${ENGINE_ROOT}" FILES ${_feature_sources})
+        endif()
+        if(IS_DIRECTORY "${_feature_dir}/EngineShaders")
+            list(APPEND ENGINE_FEATURE_SHADERS "${_feature_dir}/EngineShaders")
+        endif()
+        include("${_feature_file}")
+        message(STATUS "[Features] ${_feature_dir}")
+    endforeach()
+endmacro()
 
 function(engine_overlay_setup)
     set(ENGINE_OVERLAY_DIR "" PARENT_SCOPE)
     set(ENGINE_SHADER_ROOT "${ENGINE_ROOT}/Engine/Core/Shaders" PARENT_SCOPE)
     set(ENGINE_SHADER_MERGE OFF PARENT_SCOPE)
-    if(NOT ENGINE_PROJECT_DIR OR NOT IS_DIRECTORY "${ENGINE_PROJECT_DIR}/Engine")
-        return()
+    # Later folders win: the project's shaders over the features'.
+    set(_shader_overlays ${ENGINE_FEATURE_SHADERS})
+    if(ENGINE_PROJECT_DIR AND IS_DIRECTORY "${ENGINE_PROJECT_DIR}/Engine")
+        set(ENGINE_OVERLAY_DIR "${ENGINE_PROJECT_DIR}/Engine" PARENT_SCOPE)
+        if(IS_DIRECTORY "${ENGINE_PROJECT_DIR}/Engine/Core/Shaders")
+            list(APPEND _shader_overlays "${ENGINE_PROJECT_DIR}/Engine/Core/Shaders")
+        endif()
     endif()
-    set(ENGINE_OVERLAY_DIR "${ENGINE_PROJECT_DIR}/Engine" PARENT_SCOPE)
-    if(IS_DIRECTORY "${ENGINE_PROJECT_DIR}/Engine/Core/Shaders")
+    set(ENGINE_SHADER_OVERLAYS "${_shader_overlays}" PARENT_SCOPE)
+    if(_shader_overlays)
         set(ENGINE_SHADER_ROOT "${CMAKE_BINARY_DIR}/MergedShaders" PARENT_SCOPE)
         set(ENGINE_SHADER_MERGE ON PARENT_SCOPE)
     endif()
@@ -110,7 +157,6 @@ macro(engine_overlay_apply)
 
         _engine_overlay_check_includes()
         _engine_overlay_check_staleness()
-        _engine_overlay_merge_shaders()
 
         list(LENGTH ENGINE_OVERLAY_REPLACED _replaced_count)
         list(LENGTH ENGINE_OVERLAY_ADDED _added_count)
@@ -120,6 +166,7 @@ macro(engine_overlay_apply)
             message(STATUS "[Overlay]   replaces ${_rel}")
         endforeach()
     endif()
+    _engine_overlay_merge_shaders()
 endmacro()
 
 # An override only reaches includes written relative to Engine/. A sibling or
@@ -178,15 +225,16 @@ function(_engine_overlay_check_staleness)
     endif()
 endfunction()
 
-# Engine shaders with the project's on top, in the build tree. Configure fills
+# Engine shaders with the features' and the project's on top, in the build tree. Configure fills
 # it once (the shader globs read it); the ShaderMerge target keeps it current.
 function(_engine_overlay_merge_shaders)
     if(NOT ENGINE_SHADER_MERGE)
         return()
     endif()
+    list(JOIN ENGINE_SHADER_OVERLAYS "|" _overlays)
     set(_args
         -DENGINE_SHADERS=${ENGINE_ROOT}/Engine/Core/Shaders
-        -DOVERLAY_SHADERS=${ENGINE_OVERLAY_DIR}/Core/Shaders
+        "-DOVERLAY_SHADERS=${_overlays}"
         -DOUT=${ENGINE_SHADER_ROOT}
         -P "${ENGINE_ROOT}/cmake/MergeShaders.cmake")
     execute_process(COMMAND "${CMAKE_COMMAND}" ${_args} RESULT_VARIABLE _result)
@@ -195,7 +243,7 @@ function(_engine_overlay_merge_shaders)
     endif()
     add_custom_target(ShaderMerge
         COMMAND "${CMAKE_COMMAND}" ${_args}
-        COMMENT "Merging project shader overrides"
+        COMMENT "Merging feature and project shaders"
         VERBATIM)
 endfunction()
 

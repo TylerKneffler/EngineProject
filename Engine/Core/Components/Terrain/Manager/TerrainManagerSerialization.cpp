@@ -136,8 +136,8 @@ TerrainManager::JsonValue TerrainManager::Serialize() const
         for (const auto& [cell, foliage] : m_foliage)
             if (foliage && !foliage->Empty()) foliageCells.insert(cell);
         std::error_code error;
-        if (std::filesystem::is_directory(cellDataDirectory, error))
-            for (const auto& entry : std::filesystem::directory_iterator(cellDataDirectory, error))
+        if (std::filesystem::is_directory(CellDataFolder(), error))
+            for (const auto& entry : std::filesystem::directory_iterator(CellDataFolder(), error))
             {
                 int x = 0, z = 0;
                 if (entry.path().extension() == ".foliage" &&
@@ -986,7 +986,7 @@ bool TerrainManager::DrawProperties(Engine::Core::IInspectorUi& ui)
 std::string TerrainManager::CellDataGeneration() const
 {
     if (cellDataDirectory.empty()) return "0";
-    std::ifstream file(std::filesystem::path(cellDataDirectory) / "cell_data.generation");
+    std::ifstream file(std::filesystem::path(CellDataFolder()) / "cell_data.generation");
     std::string generation;
     if (!(file >> generation) || generation.empty()) return "0";
     return generation;

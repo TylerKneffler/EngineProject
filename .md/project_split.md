@@ -186,10 +186,11 @@ read `<EngineDirectory>` the same way.
   far tiles, object layers, brushes, paint and stamp tools, the landscape generator (editor window and
   `LandscapeGenerate`), `Impostor` with its bake window and `tools/bake_octahedral_impostors.py`, `Decal`,
   and the renderer and shader changes they need.
-- Project code in LandscapeCity (user: single-use features are not engine components): trails and roads
-  (`Assets/Roads`), `WaterBody` (`Assets/Water`), GPU grass blades and vegetation bending (`Assets/Grass`;
-  bending was in the engine before), static terrain batches and the city (buildings, interiors) in its
-  overlay. Assets and scene scripts did not move either.
+- Project code in LandscapeCity (user: single-use features are not engine components): roads (`Assets/Roads`),
+  `WaterBody` (`Assets/Water`), static terrain batches and the city (buildings, interiors) in its overlay.
+- Later that day `landscape_demo.scene` moved here as the landscaping's test scene, with the assets it names
+  (834 files, 670 MB). The grass and trails it uses came along as asset features (`Engine/Core/Assets/Grass`,
+  `Assets/Trails`; README), not as engine components. LandscapeCity compiles them from here.
 - They connect through extension points (README): `EngineExtensions` (component types, content preparers,
   scene settings, foliage shaders, vertex bending), `TerrainGroundOverlay` (trails and roads),
   `GpuInstanceGenerator` (grass blades), `TerrainCellContent` (buildings streamed with cells),

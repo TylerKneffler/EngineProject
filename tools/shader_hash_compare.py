@@ -2,7 +2,8 @@
 
 Compiles every built-in Object.hlsl entry point and every material shader under Engine/Core/Assets and
 ProjectTemplate to SPIR-V (Vulkan) and DXIL (DX12), plus the preprocessed text without #line markers,
-and records a hash of each. Run it before the change, then after with --against: identical hashes mean
+and records a hash of each. The engine shaders are read as the build merges them, with the asset features'
+(Engine/Core/Assets/*/EngineShaders) on top. Run it before the change, then after with --against: identical hashes mean
 identical compiled shaders. Needs the DXC that CMake downloads into build/_deps.
 
 Usage:
@@ -15,13 +16,16 @@ import argparse
 import hashlib
 import json
 import pathlib
+import shutil
 import subprocess
 import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DXC = ROOT / "build/_deps/dxc_spirv-src/bin/x64/dxc.exe"
-OBJECT = ROOT / "Engine/Core/Shaders/Object/Object.hlsl"
+SHADERS = ROOT / "Engine/Core/Shaders"
+ASSETS = ROOT / "Engine/Core/Assets"
+OBJECT = SHADERS / "Object/Object.hlsl"
 OBJECT_ENTRIES = {
     "VS": ["VSMain", "VSTerrainMain", "VSSurfaceMain", "VSTerrainVirtualTexture",
            "VSTerrainVirtualTextureSurface"],
@@ -35,13 +39,24 @@ def jobs():
     for stage, entries in OBJECT_ENTRIES.items():
         for entry in entries:
             yield OBJECT, stage, entry
-    for base in (ROOT / "Engine/Core/Assets", ROOT / "ProjectTemplate"):
+    for base in (ASSETS, ROOT / "ProjectTemplate"):
         for source in sorted(base.rglob("*.hlsl")):
+            if "EngineShaders" in source.parts:
+                continue
             for stage, entry in MATERIAL_ENTRIES:
                 yield source, stage, entry
 
 
+def merge_shaders(merged):
+    shutil.copytree(SHADERS, merged)
+    for feature in sorted(ASSETS.glob("*/EngineShaders")):
+        shutil.copytree(feature, merged, dirs_exist_ok=True)
+
+
 def compile_hash(source, stage, entry, mode, scratch):
+    merged = scratch / "MergedShaders"
+    if source.is_relative_to(SHADERS):
+        source = merged / source.relative_to(SHADERS)
     out = scratch / "out.bin"
     out.unlink(missing_ok=True)
     profile = ("vs" if stage == "VS" else "ps") + "_6_0"
@@ -52,6 +67,7 @@ def compile_hash(source, stage, entry, mode, scratch):
         args = [DXC, "-T", profile, "-E", entry, "-Qstrip_reflect", "-Qstrip_debug", "-Fo", out, source]
     else:
         args = [DXC, "-P", "-Fi", out, "-D", "VULKAN=1", source]
+    args[1:1] = ["-I", merged, "-I", ASSETS]  # as the build
     result = subprocess.run([str(a) for a in args], capture_output=True, text=True)
     if result.returncode != 0 or not out.exists():
         return "FAIL"
@@ -67,6 +83,7 @@ def snapshot():
     seen_pp = set()
     with tempfile.TemporaryDirectory() as folder:
         scratch = pathlib.Path(folder)
+        merge_shaders(scratch / "MergedShaders")
         for source, stage, entry in jobs():
             rel = source.relative_to(ROOT).as_posix()
             for mode in ("spirv", "dxil"):

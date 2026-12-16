@@ -1,0 +1,17 @@
+# Folders and files the Project Hub does not copy into a new project's Assets
+# (ProjectLauncher.cpp): the landscape demo and the asset features. Scenes still
+# find the assets here; a project compiles a feature by naming it in
+# ENGINE_PROJECT_ASSET_FEATURES (cmake/ProjectOverlay.cmake).
+Grass
+Trails
+Materials/Grass
+Materials/Terrain
+Mesh/Grass
+Models/Woodland
+Prefabs/Woodland
+Scenes/terrain
+Shaders/GrassBlades.hlsl
+Shaders/GrassFootBend.hlsl
+Shaders/GrassFootBend.hlsli
+TerrainData
+Textures/Terrain

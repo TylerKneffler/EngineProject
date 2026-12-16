@@ -56,7 +56,7 @@ A larger project keeps its own git repository, named `EngineProject-<Name>`, and
 Overlay rules:
 - A file under the project's `Engine/` that has the same path as an engine file replaces it in the build. Any other file is added to the engine targets.
 - Includes in the engine and in overlays are rooted at `Engine/` (`"Core/Scene/Scene.h"`), so a replaced header is found first. `tools/normalize_engine_includes.py --check` finds sibling includes that would bypass an override.
-- Shader files are merged into `build/MergedShaders` over the engine's shaders at configure time.
+- Shader files are merged into `build/MergedShaders` over the engine's shaders at configure time and before each shader build.
 - Material shaders in a project's `Assets/` include engine shaders by a path from the shader root (`#include "Object/Object.hlsl"`) and engine material shaders by a path from the engine's asset root (`#include "Shaders/Foliage.hlsl"`), never by a relative path into the engine's folders.
 - `pch.h` and `Core/Renderers/GpuFailureHook.h` cannot be replaced.
 
@@ -68,6 +68,12 @@ Extension points, so that a project rarely has to replace an engine file:
 - Scene View tools, Create menu entries and paths that join each other register through `Editor/Core/EditorExtensions.h`, from the project's `Editor/ProjectEditorExtensions.cpp`.
 - Import formats and motion retargeters register through `Editor/Core/Importers/ImportExtensions.h`, from the same file. The engine registers PMX and VMD itself (`MmdImportFormats.cpp`).
 - Extra Vulkan compute shaders go in the CMake list `ENGINE_PROJECT_VULKAN_COMPUTE_SHADERS`.
+
+Asset features are self-contained feature code among the engine's assets: `Engine/Core/Assets/Grass` (ground cover, GPU grass blades, vegetation bending) and `Engine/Core/Assets/Trails` (trails carved into the terrain, road paint and junction shapes; `Grass` needs it). `Scenes/terrain/landscape_demo.scene` uses both.
+- The engine's own build compiles all of them. A project names the ones it wants before adding the engine: `set(ENGINE_PROJECT_ASSET_FEATURES Grass Trails)`.
+- A feature folder holds its sources, a `feature.cmake` (it may add compute shaders) and, in `EngineShaders/`, files merged over `Engine/Core/Shaders`. The project's own shaders win over a feature's.
+- Scenes are opened from the project's own `Assets/`; only the files a scene names fall back to the engine's.
+- The Project Hub copies the engine's assets into a new project, except the entries in `Engine/Core/Assets/not_in_new_projects.txt` (the landscape demo's content and these features).
 
 `tools/engine_override.py` manages the overlay:
 - `add <path>` copies an engine file into the overlay and records it.

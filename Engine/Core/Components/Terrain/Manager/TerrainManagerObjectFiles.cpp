@@ -310,7 +310,7 @@ bool TerrainManager::UsesObjectFiles(Cell cell) const
 std::string TerrainManager::GetObjectFilePath(Cell cell) const
 {
     return cellDataDirectory.empty() ? std::string{} :
-        (std::filesystem::path(cellDataDirectory) /
+        (std::filesystem::path(CellDataFolder()) /
             (std::to_string(cell.first) + "_" + std::to_string(cell.second) + ".objects")).string();
 }
 
@@ -319,9 +319,9 @@ const std::set<TerrainManager::Cell>& TerrainManager::ObjectFileCells() const
     if (m_objectFileCells) return *m_objectFileCells;
     m_objectFileCells.emplace();
     std::error_code error;
-    if (cellDataDirectory.empty() || !std::filesystem::is_directory(cellDataDirectory, error))
+    if (cellDataDirectory.empty() || !std::filesystem::is_directory(CellDataFolder(), error))
         return *m_objectFileCells;
-    for (const auto& entry : std::filesystem::directory_iterator(cellDataDirectory, error))
+    for (const auto& entry : std::filesystem::directory_iterator(CellDataFolder(), error))
     {
         if (entry.path().extension() != ".objects") continue;
         int x = 0, z = 0;
@@ -543,7 +543,7 @@ void TerrainManager::RestoreObjectFiles(const JsonValue& listed)
         {
             const auto stem = std::filesystem::path(path).stem().string();
             int x = 0, z = 0;
-            if (std::filesystem::path(path).parent_path() == std::filesystem::path(cellDataDirectory) &&
+            if (std::filesystem::path(path).parent_path() == std::filesystem::path(CellDataFolder()) &&
                 std::sscanf(stem.c_str(), "%d_%d", &x, &z) == 2)
                 cells.insert({x, z});
         }

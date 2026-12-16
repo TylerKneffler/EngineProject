@@ -23,7 +23,9 @@ before starting it.
 
 - Check rendering changes in these scenes: `Scenes/Showcases/lighting_showcase.scene` (lights, shadows,
   materials), `Scenes/Showcases/animation_showcase.scene` (skinned animation),
-  `Scenes/Showcases/particle_showcase.scene` (particles).
+  `Scenes/Showcases/particle_showcase.scene` (particles), `Scenes/terrain/landscape_demo.scene` (terrain, grass,
+  trails, water, forests at every LOD) with `--viewpoint ForestEdge`, `Vista` or `Trail` and `--warmup 1200`:
+  trees and the far terrain arrive late, a shorter warm-up shows blobs and missing hills.
 - Run captures with `--backend vulkan`. DX11 recompiles `Object.hlsl` with fxc at startup (minutes per entry
   point after a shader edit) and looks hung at "loading scene".
 - When working through `.md/todo.md`, prefer implementable feature items over perf/profiling items.
@@ -76,8 +78,9 @@ yourself as part of the task, not later:
   named `EngineProject-<Name>` (checked out beside this repository). Each has its own `Assets/` and an `Engine/` overlay that replaces or adds engine
   files at the same path (README, "Projects in their own repositories").
 - The landscaping base is in the engine (user decision, 2026-12-16): terrain, its streaming, volume and paint
-  tools, object layers, decals and impostors. Trails, roads, water, GPU grass blades, vegetation bending and the
-  city are project code in LandscapeCity (`Assets/<Name>` or its overlay), as are all assets and scene scripts.
+  tools, object layers, decals and impostors. Grass (with GPU blades and vegetation bending) and trails are asset
+  features here (`Engine/Core/Assets/Grass`, `Assets/Trails`), with `landscape_demo.scene` and what it uses (user
+  decision the same day). Roads, water bodies and the city are project code in LandscapeCity.
   A class only one feature uses does not go in the engine: the engine gets a hook, the project the class.
 - A project connects through `Core/ProjectEngineExtensions.cpp` and `Editor/ProjectEditorExtensions.cpp` in its
   overlay (README, "Extension points"). Engine code must not name a project's classes.
@@ -101,7 +104,7 @@ yourself as part of the task, not later:
 ## Components and scene scripts
 
 - Keep reusable mechanics in `Engine/Core/Components`. A component may appear in only one bundled scene and still be reusable; judge its behavior, not its use count.
-- Self-contained features built on the base systems (grass, in the LandscapeCity project) live in `Assets/<Name>`, with the feature's components, renderer helpers and stats together. Base systems (`Components`, `Rendering`, `Scene`, `Runtime`) must not include a feature's folder; they reach a feature through hooks or registered type names. Only the composition points may: `SceneSerializerRegistry.cpp` (register feature components there; the Engine is a static library, so self-registering statics can be dropped by the linker), the applications and editor, and scene scripts. Renderer mechanisms a feature merely uses (`GpuInstanceGenerator`, `VertexBendData`, foliage wind, the ground-cover shadow budget) stay in `Rendering`. Per-scene feature state lives with the feature (e.g. `GrassStats`), not on `SceneRenderer`.
+- Self-contained features built on the base systems (grass, trails) live in `Assets/<Name>`, with the feature's components, renderer helpers and stats together. In the engine such a folder has a `feature.cmake`; a project compiles only the ones in its `ENGINE_PROJECT_ASSET_FEATURES` (README, "Asset features"). Base systems (`Components`, `Rendering`, `Scene`, `Runtime`) must not include a feature's folder; they reach a feature through hooks or registered type names. Only the composition points may: `SceneSerializerRegistry.cpp` (register feature components there; the Engine is a static library, so self-registering statics can be dropped by the linker), the applications and editor, and scene scripts. Renderer mechanisms a feature merely uses (`GpuInstanceGenerator`, `VertexBendData`, foliage wind, the ground-cover shadow budget) stay in `Rendering`. Per-scene feature state lives with the feature (e.g. `GrassStats`), not on `SceneRenderer`.
 - Content such as asset paths and tuned presets belongs to scene scripts, not engine code (for example a scene script that sets a component's tuned values).
 - Put scene-specific timing, animation-to-IK transitions, object choreography, and demo triggers in `Engine/Core/Assets/Scripts`, grouped by feature.
 - Preserve compatibility components such as `CameraTrack` when they maintain serialized scene behavior, even if only one bundled asset uses them.
