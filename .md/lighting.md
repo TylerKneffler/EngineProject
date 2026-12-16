@@ -197,19 +197,10 @@ Done 2026-12-15 on DX11, DX12 and Vulkan; details in `engine_notes.md`.
   1 % Max Blur and +0.7 ms at 4 % (old pass +2.3 and +2.2 ms), +0.9 ms at 10 %; lens flare +0.4 ms, dirt under
   0.05 ms.
 
-## 10. Skin subsurface scattering
+## 10. subsurface scattering including skin or foliage matirials with lighting interaction through their surfaces
 
 Goal: soft skin for the MMD characters (light bleeding through ears and nose, no hard terminator).
 
 Check first what `subsurface` in `ObjectSurface.hlsli` / `ObjectVisibility.hlsli` already does (it may be
 foliage translucency only). Then a pre-integrated skin BRDF (curvature from normals, a lookup texture) and
 shadow-map thickness for transmission, opted in per material; no screen-space blur pass (forward renderer).
-
-## Verifying each feature
-
-- Build the touched targets, compile shaders with dxc (SPIR-V and DXIL) and fxc (DX11 runtime compile).
-- A/B captures on Vulkan in the check scenes (grass_test, landscape_demo `--viewpoint ForestEdge`, road_test
-  "City street view"), then DX12 and DX11. Scene copies with the setting on go under `.local/lighting/`.
-- GPU cost from `frames.jsonl` (`gpu_frame_ms`, stage timings) at 1080p over 300 frames, with a second
-  baseline run to measure drift; state the GPU next to every number.
-- Settings round trip in `.local/tests/CameraEffectsSettingsTests.cpp` (or a sibling test).
