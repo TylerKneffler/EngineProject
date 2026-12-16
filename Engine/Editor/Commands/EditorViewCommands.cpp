@@ -230,6 +230,7 @@ CommandOutcome Pick(EditorCommandContext& context, const CommandArguments& argum
     if (x < 0. || y < 0. || x >= width || y >= height)
         return CommandResult::Failure("The pixel is outside the image, " + NumberText(width) + "x" + NumberText(height) +
             ". Give the size of the image you read it from with --width and --height.", UsageError);
+    ShowPointer(context, *target.view, static_cast<float>((x + .5) / width), static_cast<float>((y + .5) / height), false, true);
     uint64_t placement = 0;
     Object* object = ScenePlacementAndPicking::PickObjectInViewport(*target.scene,
         { static_cast<float>(x) + .5f, static_cast<float>(y) + .5f },

@@ -42,6 +42,8 @@ struct ProjectSettings
     // A running editor takes commands from the `engine` terminal program
     // (same Windows user, this computer only). Editor/Commands.
     bool commandAccess = true;
+    // A red dot where commands click and drag (Editor/Commands/CommandPointer.h).
+    bool commandPointer = true;
     std::vector<std::string> leftPanelTabs;
     std::vector<std::string> centerPanelTabs;
     std::vector<std::string> rightPanelTabs;

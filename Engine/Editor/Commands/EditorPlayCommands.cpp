@@ -84,15 +84,15 @@ bool ReadInput(EditorCommandContext& context, const CommandArguments& arguments,
         }
     press.mouseX = arguments.Integer("mouse-x");
     press.mouseY = arguments.Integer("mouse-y");
+    for (const auto& panel : context.state.GetPanels())
+        if (auto* view = dynamic_cast<GameView*>(panel.get()))
+        { press.viewWidth = view->GetWidth(); press.viewHeight = view->GetHeight(); break; }
     if (arguments.Has("pointer"))
     {
         const std::string pointer = arguments.String("pointer");
         char extra = 0;
         if (sscanf_s(pointer.c_str(), "%f,%f%c", &press.pointerX, &press.pointerY, &extra, 1u) != 2)
         { error = "--pointer needs two numbers from 0 to 1, such as 0.5,0.25."; return false; }
-        for (const auto& panel : context.state.GetPanels())
-            if (auto* view = dynamic_cast<GameView*>(panel.get()))
-            { press.viewWidth = view->GetWidth(); press.viewHeight = view->GetHeight(); break; }
         if (!press.viewWidth || !press.viewHeight)
         { error = "--pointer needs the Game view to be open."; return false; }
         press.hasPointer = true;

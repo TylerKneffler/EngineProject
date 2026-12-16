@@ -1377,6 +1377,7 @@ void SceneView::DrawPanel(IEditorUi& ui)
     if (m_scene && (input.hovered || input.viewportDragActive))
         ScenePlacementAndPicking::PrepareSkinnedGeometry(*m_scene);
     RequestRenderSize(input.available.x, input.available.y);
+    SetScreenRect(input.screenMin, input.screenMax);
     m_viewportScreenMin = input.screenMin;
     m_viewportScreenMax = input.screenMax;
     bool terrainConsumedClick = false;

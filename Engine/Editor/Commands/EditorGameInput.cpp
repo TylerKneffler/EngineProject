@@ -16,6 +16,16 @@ void EditorGameInput::Start(Press press)
     m_press = std::move(press);
     m_remaining = std::max(1u, m_press.ticks) + 1u;     // the last one releases
     m_first = true;
+    m_mouse = {};
+    m_mouseUsed = false;
+}
+
+std::optional<EditorGameInput::Mouse> EditorGameInput::TakeMouse()
+{
+    if (!m_mouseUsed) return std::nullopt;
+    const Mouse mouse = m_mouse;
+    m_mouse.pressed = m_mouseUsed = false;
+    return mouse;
 }
 
 void EditorGameInput::Apply(Engine::Scene::Scene& scene, Engine::Core::NativeInputSnapshot& input)
@@ -46,6 +56,20 @@ void EditorGameInput::Apply(Engine::Scene::Scene& scene, Engine::Core::NativeInp
     input.hasRawMouse = true;
     input.rawMouseX = released ? 0 : m_press.mouseX;
     input.rawMouseY = released ? 0 : m_press.mouseY;
+    const bool hasButton = std::any_of(m_press.keys.begin(), m_press.keys.end(),
+        [](int key) { return key == VK_LBUTTON || key == VK_RBUTTON || key == VK_MBUTTON; });
+    if (hasButton || m_press.hasPointer || m_press.mouseX || m_press.mouseY)
+    {
+        m_mouseUsed = true;
+        m_mouse.down = hasButton && !released;
+        m_mouse.pressed |= hasButton && m_first;
+        if (m_press.hasPointer) { m_mouse.x = m_press.pointerX; m_mouse.y = m_press.pointerY; }
+        else if (m_press.viewWidth && m_press.viewHeight)
+        {
+            m_mouse.x = std::clamp(m_mouse.x + static_cast<float>(input.rawMouseX) / m_press.viewWidth, 0.f, 1.f);
+            m_mouse.y = std::clamp(m_mouse.y + static_cast<float>(input.rawMouseY) / m_press.viewHeight, 0.f, 1.f);
+        }
+    }
     m_first = false;
     --m_remaining;
 }

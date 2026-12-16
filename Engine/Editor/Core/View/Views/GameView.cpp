@@ -64,6 +64,7 @@ void GameView::DrawPanel(IEditorUi& ui)
         const auto input = ui.Viewport(GetUiTextureHandle(), targetAspect,
             {m_letterboxColor.r,m_letterboxColor.g,m_letterboxColor.b,m_letterboxColor.a});
         RequestRenderSize(input.available.x, input.available.y);
+        SetScreenRect(input.screenMin, input.screenMax);
         if (m_scene && focused)
         {
             m_scene->SetGameplayInputAnchor({

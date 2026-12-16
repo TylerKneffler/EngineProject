@@ -32,6 +32,7 @@ before starting it.
   several open, pass `--instance <process id>`.
 - A new editor feature gets a command in `Engine/Editor/Commands` (`RegisterEditorCommand`; a project registers its own
   in `ProjectEditorExtensions.cpp`), calling the same function as its button or shortcut.
+  One that uses the mouse shows it with the red dot: `ShowPointer` for a view, else `EditorState::GetCommandPointer`.
 
 ### Logs and helper commands (user rule, 2026-12-16)
 

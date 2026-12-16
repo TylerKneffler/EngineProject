@@ -1,6 +1,7 @@
 #pragma once
 #include "Core/Renderers/IView.h"
 #include "Editor/Core/View/IEditorPanel.h"
+#include "Editor/UI/IEditorUi.h"
 #include <memory>
 #include <functional>
 
@@ -57,6 +58,9 @@ public:
     // Keep benchmark targets independent of dock layout and window resizing.
     // Pass zero dimensions to resume normal viewport sizing.
     void SetFixedRenderSize(void* device, uint32_t width, uint32_t height);
+    // Where the panel drew the image last, in desktop pixels.
+    struct ScreenRect { float left = 0.f, top = 0.f, right = 0.f, bottom = 0.f; };
+    const ScreenRect& GetScreenRect() const { return m_screenRect; }
 
     // Render to offscreen target with custom drawing function
     // cmdList: opaque graphics command list handle
@@ -110,6 +114,8 @@ protected:
     void ApplyInternalRenderScale()
     { if (RendersLikeGame() && m_viewBackend) m_viewBackend->SetRenderScale(EffectiveRenderScale()); }
     void RequestRenderSize(float width, float height);
+    void SetScreenRect(const EditorUiVec2& minimum, const EditorUiVec2& maximum)
+    { m_screenRect = { minimum.x, minimum.y, maximum.x, maximum.y }; }
     void SetPanelVisible(bool visible)
     {
         if (m_panelVisible != visible) m_visibilityChanged = true;
@@ -122,6 +128,7 @@ private:
     uint32_t m_requestedWidth = 0;
     uint32_t m_requestedHeight = 0;
     bool m_renderSizeChanged = false;
+    ScreenRect m_screenRect;
     uint32_t m_freeWidth = 0, m_freeHeight = 0;     // the last size asked for without a fixed one
     uint32_t m_fixedWidth = 0;
     uint32_t m_fixedHeight = 0;

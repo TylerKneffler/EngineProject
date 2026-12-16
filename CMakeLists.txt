@@ -1508,6 +1508,7 @@ if(NOT ENGINE_PROJECT_DIR AND WIN32 AND
         "${ENGINE_ROOT}/Engine/Core/Commands/CommandRegistry.cpp"
         "${ENGINE_ROOT}/Engine/Core/Serialization/BinaryAsset.cpp"
         "${ENGINE_ROOT}/Engine/Core/Serialization/Json.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Commands/CommandPointer.cpp"
         "${ENGINE_ROOT}/Engine/Editor/Commands/EditorCommandText.cpp"
         "${ENGINE_ROOT}/Engine/Editor/Commands/ImageCompare.cpp"
         "${ENGINE_ROOT}/Engine/Editor/Commands/SceneChanges.cpp"

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -34,10 +35,17 @@ public:
     // Play stopped: the scene it was for is gone.
     void Cancel() { m_remaining = 0; m_forced = false; }
 
+    // What the mouse did since the last call, for the person watching; empty
+    // when it was not used. Mouse-look starts in the middle of the view.
+    struct Mouse { float x = .5f, y = .5f; bool down = false, pressed = false; };
+    std::optional<Mouse> TakeMouse();
+
 private:
     Press m_press;
     unsigned m_remaining = 0;
     bool m_first = false;
+    bool m_mouseUsed = false;
+    Mouse m_mouse;
     bool m_forced = false;          // gameplay input was enabled for this
     bool m_previousEnabled = false;
 };

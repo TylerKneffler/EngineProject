@@ -4,8 +4,10 @@
 #include "Core/Renderers/IEditorRenderer.h"
 #include "Core/Window.h"
 #include "Editor/Commands/EditorCommandContext.h"
+#include "Editor/Commands/EditorCommandScene.h"
 #include "Editor/Core/Importers/ImportExtensions.h"
 #include "Editor/Core/View/Views/ConsoleView.h"
+#include "Editor/Core/View/Views/GameView.h"
 #include "Editor/Core/View/Views/PreferencesView.h"
 #include "Editor/State/EditorState.h"
 
@@ -305,9 +307,14 @@ void EditorCommandHost::Update()
         if (!request.changesData)
         {
             // Nobody waits for the answer, and there is nothing else to it.
-            std::lock_guard lock(m_mutex);
-            if (request.abandoned)
+            bool abandoned = false;
             {
+                std::lock_guard lock(m_mutex);
+                abandoned = request.abandoned;
+            }
+            if (abandoned)
+            {
+                request.poll = nullptr;
                 m_running.erase(m_running.begin() + static_cast<std::ptrdiff_t>(index));
                 continue;
             }
@@ -318,7 +325,11 @@ void EditorCommandHost::Update()
         Finish(request, std::move(*result));
         m_running.erase(m_running.begin() + static_cast<std::ptrdiff_t>(index));
     }
-    if (!queue.empty() || !m_running.empty())
+    if (const auto mouse = m_context.input.TakeMouse())
+        for (const auto& panel : m_context.state.GetPanels())
+            if (const auto* view = dynamic_cast<const GameView*>(panel.get()))
+            { ShowPointer(m_context, *view, mouse->x, mouse->y, mouse->down, mouse->pressed); break; }
+    if (!queue.empty() || !m_running.empty() || m_context.state.GetCommandPointer().IsVisible())
         if (auto* renderer = m_context.state.GetRenderer()) renderer->MarkDirty();
     UpdateAccess();
 }
@@ -382,6 +393,9 @@ void EditorCommandHost::ForwardLog(Request& request)
 
 void EditorCommandHost::Finish(Request& request, CommandResult result)
 {
+    // What the command holds cleans up here: the connection thread may be the
+    // last to release the request, and views and scenes are main thread only.
+    request.poll = nullptr;
     const double milliseconds = std::chrono::duration<double, std::milli>(Clock::now() - request.begin).count();
     m_context.history.push_back({ std::chrono::system_clock::now(), request.line, result.error,
         result.exitCode, milliseconds });
