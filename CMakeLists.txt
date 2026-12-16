@@ -1169,6 +1169,7 @@ endif()
 # once and a project's build gets its own beside the editor.
 if(WIN32)
     add_executable(EngineCli
+        "${ENGINE_ROOT}/Engine/Tools/EditorBuild.cpp"
         "${ENGINE_ROOT}/Engine/Tools/EngineCli.cpp"
         "${ENGINE_ROOT}/Engine/Core/Commands/CommandPipe.cpp"
         "${ENGINE_ROOT}/Engine/Core/Commands/CommandRegistry.cpp"
@@ -1231,15 +1232,6 @@ if(NOT ENGINE_PROJECT_DIR)
     target_link_libraries(PropCook PRIVATE Engine ufbx comctl32.lib)
     target_include_directories(PropCook PRIVATE "${ENGINE_ROOT}/Engine")
     target_compile_features(PropCook PRIVATE cxx_std_20)
-
-    # LandscapeGenerate — command-line front end of the landscape generator
-    # (the editor's Tools > Terrain generator).
-    add_executable(LandscapeGenerate EXCLUDE_FROM_ALL "${ENGINE_ROOT}/Engine/Tools/LandscapeGenerate.cpp")
-    target_link_libraries(LandscapeGenerate PRIVATE Engine)
-    target_include_directories(LandscapeGenerate PRIVATE "${ENGINE_ROOT}/Engine")
-    target_compile_definitions(LandscapeGenerate PRIVATE NOMINMAX
-        ENGINE_ASSETS_PATH="${ENGINE_COMPILED_ASSETS_PATH}")
-
 endif()
 
 # ---------------------------------------------------------------------------
@@ -1517,7 +1509,8 @@ if(NOT ENGINE_PROJECT_DIR AND WIN32 AND
         "${ENGINE_ROOT}/Engine/Editor/Commands/EditorCommandText.cpp"
         "${ENGINE_ROOT}/Engine/Editor/Commands/ImageCompare.cpp"
         "${ENGINE_ROOT}/Engine/Editor/Commands/SceneChanges.cpp"
-        "${ENGINE_ROOT}/Engine/Editor/Core/AssetReferences.cpp")
+        "${ENGINE_ROOT}/Engine/Editor/Core/AssetReferences.cpp"
+        "${ENGINE_ROOT}/Engine/Tools/EditorBuild.cpp")
     target_include_directories(CommandRegistryTests PRIVATE "${ENGINE_ROOT}/Engine")
     target_link_libraries(CommandRegistryTests PRIVATE advapi32.lib)
     add_test(NAME CommandRegistry COMMAND CommandRegistryTests)

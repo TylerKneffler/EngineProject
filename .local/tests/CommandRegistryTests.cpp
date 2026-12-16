@@ -5,6 +5,7 @@
 #include "Editor/Commands/ImageCompare.h"
 #include "Editor/Commands/SceneChanges.h"
 #include "Editor/Core/AssetReferences.h"
+#include "Tools/EditorBuild.h"
 
 #include <Windows.h>
 #include <cstdio>
@@ -246,6 +247,29 @@ static void TestPointer()
     CHECK(pointer.Trail().size() == 3 && pointer.Trail().back().x == 9.f);
 }
 
+static void TestScript()
+{
+    const auto lines = SplitCommandScript("\xEF\xBB\xBF# look\r\nengine scene open \"my level.scene\"\r\n\r\n"
+        "  object select #12  \r\nanimation key-set --keys [{\\\"time\\\":0}]");
+    CHECK(lines.size() == 3);
+    CHECK(lines[0].number == 2 && lines[0].words.size() == 3 && lines[0].words[2] == "my level.scene");
+    CHECK(lines[1].number == 4 && lines[1].words.back() == "#12");
+    CHECK(lines[2].words.back() == "[{\"time\":0}]");
+    CHECK(SplitCommandScript("").empty() && SplitCommandScript("# only\n\n").empty());
+}
+
+static void TestBuildErrors()
+{
+    const auto errors = Engine::Tools::BuildErrors(
+        "  Object.cpp\r\nC:\\a b\\x.cpp(3,5): error C2065: 'y': undeclared identifier [C:\\build\\Engine.vcxproj]\r\n"
+        "C:\\a b\\x.cpp(3,5): error C2065: 'y': undeclared identifier [C:\\build\\Engine.vcxproj]\r\n"
+        "LINK : fatal error LNK1104: cannot open file 'Editor.exe' [C:\\build\\Editor.vcxproj]\n"
+        "  errors.cpp\nx.cpp(1): warning C4100: an error here\nCMake Error at CMakeLists.txt:3 (add):");
+    CHECK(errors.size() == 3);
+    CHECK(errors[0] == "C:\\a b\\x.cpp(3,5): error C2065: 'y': undeclared identifier");
+    CHECK(errors[1] == "LINK : fatal error LNK1104: cannot open file 'Editor.exe'");
+}
+
 int main()
 {
     TestParsing();
@@ -257,6 +281,8 @@ int main()
     TestImageCompare();
     TestAssetPaths();
     TestPointer();
+    TestScript();
+    TestBuildErrors();
     std::printf(failures ? "%d checks failed\n" : "All command tests passed\n", failures);
     return failures ? 1 : 0;
 }

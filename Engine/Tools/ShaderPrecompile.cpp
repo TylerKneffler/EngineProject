@@ -32,6 +32,11 @@ using Engine::Renderers::D3DShaderCache;
 
 int main(int argc, char** argv)
 {
+    if (argc > 1 && std::strcmp(argv[1], "--help") == 0)
+    {
+        std::printf("usage: ShaderPrecompile [--list]\n--list shows what it would compile.\n");
+        return 0;
+    }
     char skip[8]{};
     if (GetEnvironmentVariableA("ENGINE_SHADER_PRECOMPILE", skip, sizeof(skip)) > 0 && skip[0] == '0')
         return 0;

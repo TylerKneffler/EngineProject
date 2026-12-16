@@ -1,6 +1,8 @@
 #include "pch.h"
 #include "Editor/Commands/EditorCommandScene.h"
 
+#include "Core/Components/Materials/Material.h"
+#include "Core/Components/Materials/Texture.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Renderers/IEditorRenderer.h"
 #include "Core/Scene/Object.h"
@@ -8,7 +10,10 @@
 #include "Editor/Commands/EditorCommandTerrain.h"
 #include "Editor/Commands/EditorCommandText.h"
 #include "Editor/Core/Mesh/MeshEditGeometry.h"
+#include "Editor/Core/Paint/ImagePaint.h"
+#include "Editor/Core/Paint/MaterialPaintSlot.h"
 #include "Editor/Core/Paint/MeshUvUnwrap.h"
+#include "Editor/Core/Paint/SurfaceTextureStroke.h"
 #include "Editor/Core/Paint/VertexColorStroke.h"
 #include "Editor/Core/View/Views/ConsoleView.h"
 #include "Editor/GameBuildManager.h"
@@ -22,7 +27,7 @@
 #include <numeric>
 
 // Mesh mode: selecting vertices, edges and faces, the modelling tools, UV
-// unwrap and vertex colours. Positions are in the mesh's own space. Elements
+// unwrap, vertex colours and texture paint. Positions are in the mesh's own space. Elements
 // are numbered from 0, as in Mesh mode's Element slider.
 namespace Engine::Editor
 {
@@ -76,8 +81,16 @@ struct MeshEditing
         return mode == 0 ? mesh->GetVertices().size() : mode == 1 ? Edges().size() : corners / 3;
     }
     const std::vector<std::pair<uint32_t, uint32_t>>& Edges() const { return state.CachedMeshEdges(*session, *mesh); }
+    // Undo steps back texture strokes while Mesh mode paints textures.
+    void LeaveTexturePaint() const
+    {
+        if (!session->vertexPaintMode || session->paintTarget != 1) return;
+        state.FinishTexturePaintStroke(*session);
+        session->vertexPaintMode = false;
+    }
     void Select(int mode, std::vector<uint32_t> elements) const
     {
+        LeaveTexturePaint();
         session->selectionMode = mode;
         session->selectedElement = elements.empty() ? 0 : elements.front();
         session->selectedElements = std::move(elements);
@@ -86,7 +99,29 @@ struct MeshEditing
         session->toolError.clear();
         if (auto* renderer = state.GetRenderer()) renderer->MarkDirty();
     }
-    bool Apply(MeshEditGeometry&& geometry) const { return state.ApplyMeshEditGeometry(*session, std::move(geometry)); }
+    bool Apply(MeshEditGeometry&& geometry) const { LeaveTexturePaint(); return state.ApplyMeshEditGeometry(*session, std::move(geometry)); }
+    // The material slot's texture, its pixels in the session; null with the
+    // reason in the session's toolError.
+    std::shared_ptr<Engine::Components::Texture> OpenTexture(int slot, int& uvSet) const
+    {
+        state.FinishVertexPaintStroke(*session);
+        state.FinishTexturePaintStroke(*session);
+        session->toolError.clear();
+        const int last = std::exchange(session->textureSlot, slot);
+        auto texture = state.OpenPaintTexture(*session, *mesh, uvSet);
+        if (!texture) session->textureSlot = last;
+        return texture;
+    }
+    // Saves the painted pixels as one stroke. False with the reason in toolError.
+    bool FinishTexture(std::vector<uint8_t>&& before) const
+    {
+        session->vertexPaintMode = true;
+        session->paintTarget = 1;
+        session->texturePainting = session->textureStrokeChanged = true;
+        session->textureStrokeBefore = std::move(before);
+        state.FinishTexturePaintStroke(*session);
+        return session->toolError.empty();
+    }
     bool Save() const { return state.SaveMeshEditSession(*session); }
     void Leave() const { state.SetMeshEditMode(scene, *session, false); }
 };
@@ -186,28 +221,6 @@ CommandOutcome Close(EditorCommandContext& context, const CommandArguments& argu
 
 // ---- Selecting -------------------------------------------------------------------
 
-// "3" or "4-9"
-bool ReadIds(const std::vector<std::string>& texts, size_t count, std::vector<uint32_t>& ids, std::string& error)
-{
-    for (const auto& text : texts)
-    {
-        char* end = nullptr;
-        const unsigned long first = std::strtoul(text.c_str(), &end, 10);
-        unsigned long last = first;
-        bool valid = end != text.c_str();
-        if (valid && *end == '-')
-        {
-            const char* second = end + 1;
-            last = std::strtoul(second, &end, 10);
-            valid = end != second;
-        }
-        if (!valid || *end || last < first) { error = "'" + text + "' is not a number or a range like 4-9."; return false; }
-        if (last >= count) { error = "There is no element " + std::to_string(last) + "; the last is " + std::to_string(count ? count - 1 : 0) + "."; return false; }
-        for (unsigned long id = first; id <= last; ++id) ids.push_back(static_cast<uint32_t>(id));
-    }
-    return true;
-}
-
 CommandOutcome Select(EditorCommandContext& context, const CommandArguments& arguments)
 {
     const MeshEditing target(context, arguments);
@@ -218,7 +231,7 @@ CommandOutcome Select(EditorCommandContext& context, const CommandArguments& arg
     std::string error;
     std::vector<uint32_t> found;
     const bool listed = arguments.Has("ids");
-    if (!ReadIds(arguments.Strings("ids"), count, found, error)) return CommandResult::Failure(error, UsageError);
+    if (!ReadRanges(arguments.Strings("ids"), count, found, error)) return CommandResult::Failure(error, UsageError);
 
     std::vector<double> box, sphere;
     glm::dvec3 facing(0.);
@@ -467,13 +480,9 @@ CommandOutcome PaintColors(EditorCommandContext& context, const CommandArguments
     brush.falloff = std::max(0, IndexOf({ "hard", "linear", "smooth" }, arguments.Has("falloff") ? arguments.String("falloff") : "smooth"));
     brush.mirrorX = arguments.Flag("mirror-x");
     if (!(brush.radius > 0.f)) return CommandResult::Failure("--radius is above 0.", UsageError);
+    std::string error;
     std::vector<glm::vec3> points;
-    for (const auto& text : arguments.Strings("points"))
-    {
-        glm::dvec3 point;
-        if (!ParseVector(text, point)) return CommandResult::Failure("'" + text + "' is not a point. Write x,y,z in the mesh's space.", UsageError);
-        points.emplace_back(point);
-    }
+    if (!ParsePoints(arguments.Strings("points"), points, error)) return CommandResult::Failure(error, UsageError);
     const bool masked = points.empty() || arguments.Flag("selected");
     auto geometry = MeshEditGeometry::FromMesh(*target.mesh);
     std::vector<char> mask;
@@ -488,6 +497,159 @@ CommandOutcome PaintColors(EditorCommandContext& context, const CommandArguments
         : "No vertex is within --radius of the stroke" + std::string(masked ? " and selected." : "."));
     if (!target.Apply(std::move(geometry))) return CommandResult::Failure("The colours could not be set on this mesh.");
     return Finish(target, "Painted " + Elements(painted, 0) + ".");
+}
+
+// ---- Texture paint ---------------------------------------------------------------
+
+const std::vector<std::string> Slots{ "base-color", "metallic-roughness", "normal", "occlusion", "emissive", "height" };
+
+CommandOutcome ListTextures(EditorCommandContext& context, const CommandArguments& arguments)
+{
+    const MeshEditing target(context, arguments);
+    if (!target.Ok()) return CommandResult::Failure(target.error);
+    const auto* material = target.mesh->Owner ? target.mesh->Owner->GetComponent<Engine::Components::Material>() : nullptr;
+    if (!material) return CommandResult::Failure("The mesh's object has no Material.");
+    std::string text;
+    JsonValue list = JsonValue::MakeArray();
+    for (size_t slot = 0; slot < Slots.size(); ++slot)
+    {
+        int uvSet = 0;
+        const auto texture = Paint::PaintTextureForSlot(*material, static_cast<int>(slot), uvSet);
+        const std::string file = texture ? texture->GetFilePath() : std::string();
+        const bool paintable = std::filesystem::path(file).extension() == ".png" && (uvSet == 0 || uvSet == 1);
+        JsonValue item = JsonValue::MakeObject();
+        item.Set("slot", JsonValue(Slots[slot]));
+        item.Set("file", JsonValue(file));
+        item.Set("uvSet", JsonValue(uvSet));
+        item.Set("paintable", JsonValue(paintable));
+        text += (text.empty() ? "" : "\n") + Slots[slot] + std::string(20 - Slots[slot].size(), ' ') + (file.empty() ? "(none)" : file + "  UV " + std::to_string(uvSet));
+        if (paintable && texture->Load())
+        {
+            item.Set("width", JsonValue(static_cast<int>(texture->GetWidth())));
+            item.Set("height", JsonValue(static_cast<int>(texture->GetHeight())));
+            text += "  " + std::to_string(texture->GetWidth()) + " x " + std::to_string(texture->GetHeight());
+        }
+        else if (!file.empty()) text += "  (not paintable: painting needs a PNG and UV 0 or 1)";
+        list.Push(std::move(item));
+    }
+    JsonValue data = JsonValue::MakeObject();
+    data.Set("textures", std::move(list));
+    data.Set("undoSteps", JsonValue(static_cast<int>(target.session->textureUndo.size())));
+    return CommandResult::Success(text, std::move(data));
+}
+
+CommandOutcome PaintTexture(EditorCommandContext& context, const CommandArguments& arguments)
+{
+    const MeshEditing target(context, arguments);
+    if (!target.Ok()) return CommandResult::Failure(target.error);
+    const bool erase = arguments.Flag("erase"), fill = arguments.Flag("fill");
+    std::vector<double> channels;
+    if (!erase && !ReadNumbers(arguments.String("color"), 4, channels) && !ReadNumbers(arguments.String("color"), 3, channels))
+        return CommandResult::Failure("--color needs r,g,b or r,g,b,a from 0 to 1; or use --erase.", UsageError);
+    Paint::SurfaceTextureBrush brush;
+    for (size_t channel = 0; channel < channels.size(); ++channel)
+        brush.color[channel] = static_cast<uint8_t>(std::lround(std::clamp(channels[channel], 0., 1.) * 255.));
+    brush.radius = static_cast<float>(arguments.Number("radius", .1));
+    brush.strength = static_cast<float>(std::clamp(arguments.Number("strength", 1.), 0., 1.));
+    brush.hardness = static_cast<float>(std::clamp(arguments.Number("hardness", .5), 0., 1.));
+    brush.falloff = std::max(0, IndexOf({ "hard", "linear", "smooth" }, arguments.Has("falloff") ? arguments.String("falloff") : "smooth"));
+    brush.erase = erase;
+    brush.alphaLock = arguments.Flag("alpha-lock");
+    if (!(brush.radius > 0.f)) return CommandResult::Failure("--radius is above 0.", UsageError);
+    std::string error;
+    std::vector<glm::vec3> points;
+    if (!ParsePoints(arguments.Strings("points"), points, error)) return CommandResult::Failure(error, UsageError);
+    if (fill && (erase || brush.alphaLock || arguments.Flag("mirror-x") || points.empty()))
+        return CommandResult::Failure("--fill needs points, and goes without --erase, --alpha-lock and --mirror-x.", UsageError);
+
+    auto& session = *target.session;
+    std::vector<char> mask;
+    if (points.empty() || arguments.Flag("selected"))
+    {
+        if (session.selectionMode != 2 || session.selectedElements.empty())
+            return CommandResult::Failure("Without points, and with --selected, the selected faces are painted. 'engine mesh select face' chooses.");
+        mask.assign(target.Count(2), 0);
+        for (const uint32_t id : session.selectedElements) if (id < mask.size()) mask[id] = 1;
+    }
+    const int slot = arguments.Has("slot") ? IndexOf(Slots, arguments.String("slot")) : session.textureSlot;
+    const auto texture = target.OpenTexture(slot, brush.uvSet);
+    if (!texture) return CommandResult::Failure(session.toolError + " 'engine mesh textures' lists them.");
+    auto& pixels = session.texturePaintPixels;
+    std::vector<uint8_t> before = pixels;
+    const uint32_t width = session.texturePaintWidth, height = session.texturePaintHeight;
+    const Paint::TextureFaces<Mesh::Vertex> faces{ target.mesh->GetVertices(), target.mesh->GetIndices(), brush.uvSet };
+    bool touched = points.empty(), changed = false;
+    if (fill)
+        for (const glm::vec3& point : points)
+        {
+            const auto surface = Paint::NearestSurface(faces, point, brush.radius);
+            if (!surface || (!mask.empty() && !mask[surface->face])) continue;
+            const size_t texel = Paint::TexelAt(surface->uv, width, height);
+            touched = true;
+            changed |= Paint::Fill(pixels, width, height, static_cast<uint32_t>(texel % width), static_cast<uint32_t>(texel / width),
+                static_cast<float>(arguments.Number("tolerance", .05)), brush.color);
+        }
+    else
+    {
+        std::unordered_map<size_t, float> coverage;
+        if (points.empty()) Paint::CoverTextureFaces(faces, width, height, brush, mask, coverage);
+        else touched = Paint::CoverTextureStroke(faces, width, height, points, brush, mask, coverage);
+        if (arguments.Flag("mirror-x"))
+        {
+            for (glm::vec3& point : points) point.x = -point.x;
+            touched = Paint::CoverTextureStroke(faces, width, height, points, brush, mask, coverage) || touched;
+        }
+        changed = Paint::BlendTextureCoverage(pixels, coverage, brush.color, brush.erase, brush.alphaLock);
+    }
+    if (!touched) return CommandResult::Failure("No point is within --radius of the mesh. Points are in its own space: 'engine mesh list' shows where elements are.");
+    if (!changed) return CommandResult::Failure("No pixel changed: they have that colour already, or the stroke is smaller than one.");
+    size_t count = 0;
+    for (size_t offset = 0; offset < pixels.size(); offset += 4) count += std::memcmp(&pixels[offset], &before[offset], 4) != 0;
+    if (!target.FinishTexture(std::move(before))) return CommandResult::Failure(session.toolError);
+    const std::string text = "Painted " + std::to_string(count) + " of " + std::to_string(pixels.size() / 4) + " pixels of " + session.texturePaintPath +
+        " (" + Slots[static_cast<size_t>(slot)] + ") and saved it.";
+    if (auto* console = context.state.GetConsole()) console->AddLog(ConsoleView::Level::Info, "[Mesh] " + text);
+    JsonValue data = JsonValue::MakeObject();
+    data.Set("file", JsonValue(session.texturePaintPath));
+    data.Set("slot", JsonValue(Slots[static_cast<size_t>(slot)]));
+    data.Set("pixels", JsonValue(static_cast<double>(count)));
+    data.Set("undoSteps", JsonValue(static_cast<int>(session.textureUndo.size())));
+    return CommandResult::Success(text + " 'engine edit undo' takes it back.", std::move(data));
+}
+
+CommandOutcome TextureColor(EditorCommandContext& context, const CommandArguments& arguments)
+{
+    const MeshEditing target(context, arguments);
+    if (!target.Ok()) return CommandResult::Failure(target.error);
+    std::string error, text;
+    std::vector<glm::vec3> points;
+    if (!ParsePoints(arguments.Strings("points"), points, error)) return CommandResult::Failure(error, UsageError);
+    auto& session = *target.session;
+    int uvSet = 0;
+    const int slot = arguments.Has("slot") ? IndexOf(Slots, arguments.String("slot")) : session.textureSlot;
+    if (!target.OpenTexture(slot, uvSet)) return CommandResult::Failure(session.toolError + " 'engine mesh textures' lists them.");
+    const Paint::TextureFaces<Mesh::Vertex> faces{ target.mesh->GetVertices(), target.mesh->GetIndices(), uvSet };
+    JsonValue list = JsonValue::MakeArray();
+    for (const glm::vec3& point : points)
+    {
+        const auto surface = Paint::NearestSurface(faces, point, INFINITY);
+        if (!surface) return CommandResult::Failure("The mesh has no face with UVs.");
+        const size_t texel = Paint::TexelAt(surface->uv, session.texturePaintWidth, session.texturePaintHeight);
+        JsonValue color = JsonValue::MakeArray(), item = JsonValue::MakeObject();
+        for (size_t channel = 0; channel < 4; ++channel) color.Push(JsonValue(std::round(session.texturePaintPixels[texel * 4 + channel] / 255. * 1e3) / 1e3));
+        item.Set("point", Vector(glm::dvec3(point)));
+        item.Set("face", JsonValue(static_cast<int>(surface->face)));
+        item.Set("x", JsonValue(static_cast<int>(texel % session.texturePaintWidth)));
+        item.Set("y", JsonValue(static_cast<int>(texel / session.texturePaintWidth)));
+        text += (text.empty() ? "" : "\n") + ValueText(item["point"]) + "  colour " + ValueText(color) + "  face " + std::to_string(surface->face) +
+            ", pixel " + std::to_string(item["x"].AsInt()) + "," + std::to_string(item["y"].AsInt());
+        item.Set("color", std::move(color));
+        list.Push(std::move(item));
+    }
+    JsonValue data = JsonValue::MakeObject();
+    data.Set("file", JsonValue(session.texturePaintPath));
+    data.Set("points", std::move(list));
+    return CommandResult::Success(text, std::move(data));
 }
 
 void Add(const char* name, const char* help, std::vector<CommandArgument> arguments, EditorCommandHandler handler, std::vector<std::string> examples, bool changes)
@@ -558,5 +720,19 @@ void RegisterMeshEditCommands()
             { "mirror-x", ArgumentType::Boolean, "paint the other side too" }, { "selected", ArgumentType::Boolean, "only selected elements" },
             { "points", ArgumentType::String, "the stroke: x,y,z ...; none fills the selection", false, true, true } }, PaintColors,
         { "mesh paint 0,1,0 0.5,1,0 --color 1,0,0 --radius 0.3", "mesh paint --color 0.2,0.2,0.2" }, true);
+    const CommandArgument slot{ "slot", ArgumentType::String, "the material's texture (the last one used, else base-color)", false, false, false, Slots };
+    Add("mesh.textures", "Lists the material's textures and which of them can be painted.", {}, ListTextures, {}, false);
+    Add("mesh.texture-color", "Shows a texture's colour on the surface nearest to points in the mesh's own space.",
+        { { "points", ArgumentType::String, "x,y,z ...", true, true, true }, slot }, TextureColor, { "mesh texture-color 0,1,0" }, false);
+    Add("mesh.texture-paint", "Paints a texture along points in the mesh's own space, or over the selected faces, and saves its file.",
+        { { "color", ArgumentType::String, "r,g,b or r,g,b,a, each 0 to 1" }, { "erase", ArgumentType::Boolean, "take the alpha away instead" }, slot,
+            { "radius", ArgumentType::Number, "the brush's, in mesh units (0.1)" }, { "strength", ArgumentType::Number, "0 to 1 (1)" },
+            { "hardness", ArgumentType::Number, "the part of the radius at full strength (0.5)" },
+            { "falloff", ArgumentType::String, "its edge (smooth)", false, false, false, { "hard", "linear", "smooth" } },
+            { "mirror-x", ArgumentType::Boolean, "paint the other side too" }, { "alpha-lock", ArgumentType::Boolean, "keep the alpha, and leave clear pixels" },
+            { "selected", ArgumentType::Boolean, "only selected faces" }, { "fill", ArgumentType::Boolean, "fill the like-coloured area of the image at each point" },
+            { "tolerance", ArgumentType::Number, "fill: how alike, 0 to 1 (0.05)" },
+            { "points", ArgumentType::String, "the stroke: x,y,z ...; none paints the selected faces", false, true, true } }, PaintTexture,
+        { "mesh texture-paint 0,1,0 0.5,1,0 --color 1,0,0 --radius 0.2", "mesh texture-paint --color 0.5,0.5,0.5" }, true);
 }
 }

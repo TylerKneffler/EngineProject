@@ -2,6 +2,7 @@
 #include "Editor/State/EditorStateSupport.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Rendering/RenderJobs.h"
+#include "Core/Scene/Scene.h"
 
 namespace Engine::Editor::StateSupport
 {
@@ -51,6 +52,24 @@ namespace Engine::Editor::StateSupport
             std::filesystem::exists("Assets")) return path;
         return (std::filesystem::path(
             Engine::Components::Mesh::ResolveFilePath("Assets")) / inside).string();
+    }
+
+    KeepSceneCamera::KeepSceneCamera(Engine::Scene::Scene& scene) : m_scene(scene), m_mode2D(scene.IsMode2D())
+    {
+        const auto* camera = scene.editorCamera.GetComponent<Engine::Components::Camera>();
+        if (!camera) return;
+        m_pose = camera->GetWorldPose();
+        m_fov = camera->fov;
+        m_orthographicSize = camera->orthographicSize;
+    }
+
+    KeepSceneCamera::~KeepSceneCamera()
+    {
+        auto* camera = m_scene.editorCamera.GetComponent<Engine::Components::Camera>();
+        if (!camera || m_fov <= 0.f || m_mode2D != m_scene.IsMode2D()) return;
+        camera->SetWorldPose(m_pose);
+        camera->fov = m_fov;
+        camera->orthographicSize = m_orthographicSize;
     }
 
 }

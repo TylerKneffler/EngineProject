@@ -29,8 +29,16 @@ before starting it.
   `edit undo`, `log --since <cursor>`, `build scripts`, `build test <name>`. `--json` adds data and the log; exit codes: 0 done,
   1 failed, 2 wrong usage, 3 no editor, 4 timed out.
 - Long work is a job (`job list|wait|cancel`); `--headless` runs a command without a window or an open editor. Edit with
-  `terrain`, `path`, `decal`, `animation` and `mesh`; `ui` and `layout` drive the window by label, for testing the UI
+  `terrain`, `path`, `decal`, `animation`, `mesh` and `skeleton` (bones, weights; unpack a linked prefab instance or open
+  the prefab first); `ui` and `layout` drive the window by label, for testing the UI
   and for what has no command. `ENGINE_EDITOR_PROFILE_LAYOUT=<file>` keeps the user's `imgui.ini` out of it.
+- `engine run <file>` runs a list of commands, one a line, and stops at the first failure (`--keep-going`: runs the rest).
+  With `--headless` one unseen editor runs them all.
+- After an engine change, `engine build --restart --background` (`--save` or `--discard` for unsaved changes) closes the
+  editor, builds it and opens it again with the same scene; after a failed build the old one returns and the errors are in
+  the answer. Scene scripts reload by themselves (`build scripts`). Without an open editor it builds and opens one.
+- The loop for a change: edit, `build --restart`, `scene open`, `play step`, `capture scene`, then look at the image and
+  check `problems --errors --fail`.
 - Close only an editor you started (`engine editor close --discard`); the user's may have unsaved changes. With
   several open, pass `--instance <process id>`.
 - A new editor feature gets a command in `Engine/Editor/Commands` (`RegisterEditorCommand`; a project registers its own
@@ -50,18 +58,17 @@ before starting it.
 - Check rendering changes in these scenes: `Scenes/Showcases/lighting_showcase.scene` (lights, shadows,
   materials), `Scenes/Showcases/animation_showcase.scene` (skinned animation),
   `Scenes/Showcases/particle_showcase.scene` (particles), `Scenes/terrain/landscape_demo.scene` (terrain, grass,
-  trails, water, forests at every LOD) with `--viewpoint ForestEdge`, `Vista` or `Trail` and `--warmup 1200`:
-  trees and the far terrain arrive late, a shorter warm-up shows blobs and missing hills.
-- Run captures with `--backend vulkan`. DX11 recompiles `Object.hlsl` with fxc at startup (minutes per entry
+  trails, water, forests at every LOD) with `--viewpoint ForestEdge`, `Vista` or `Trail` and `--frames 1200`
+  (GameBackendCapture: `--warmup`): trees and the far terrain arrive late, a shorter wait shows blobs and missing hills.
+- Run captures on Vulkan (`--renderer Vulkan`, GameBackendCapture: `--backend vulkan`). DX11 recompiles `Object.hlsl` with fxc at startup (minutes per entry
   point after a shader edit) and looks hung at "loading scene".
 - When working through `.md/todo.md`, prefer implementable feature items over perf/profiling items.
 
 ## Verifying a change
 
 - Build the touched targets and run the matching tests in `.local/tests` (see the tests guide).
-- Visual changes: capture with `GameBackendCapture` (rebuild it first, see the tests guide) on one of the
-  scenes above and look at the image (`tools/capture_view.py` converts it, and compares two runs). Say what
-  you could not check.
+- Visual changes: capture one of the scenes above with `engine capture` in a headless editor and look at the image
+  (`.claude/skills/capture/SKILL.md`; `GameBackendCapture` for what only the game does). Say what you could not check.
 - Shader refactors meant to keep behaviour: `tools/shader_hash_compare.py` before and after must report
   IDENTICAL.
 - Editor features: the property appears in the inspector, edits apply, undo and save round-trip it.

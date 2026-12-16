@@ -1,7 +1,7 @@
 // Opt-in forest diagnostic only. Same color vertex path and alpha/depth coverage,
 // without material lighting. White makes activation and cutouts verifiable.
 #define PSMain PSObjectMain
-#include "../../../Shaders/Object/Object.hlsl"
+#include "Object/Object.hlsl"
 #undef PSMain
 
 float4 PSMain(

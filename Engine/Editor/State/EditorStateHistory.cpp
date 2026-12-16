@@ -352,6 +352,7 @@ bool EditorState::CanRedo() const
 void EditorState::ApplyHistoryEntry(
     HistoryEntry entry, const char* operation)
 {
+    const KeepSceneCamera keepCamera(*m_scene);
     SelectObject(nullptr);
     if (!m_scene->LoadFromString(entry.scene))
     {

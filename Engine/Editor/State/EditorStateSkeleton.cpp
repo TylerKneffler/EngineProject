@@ -19,6 +19,7 @@
 #include "Editor/Core/View/Templates/EditModes/Skeleton/SkinBindingWeights.h"
 #include "Editor/Core/View/Templates/EditModes/Skeleton/MirrorWeightPaint.h"
 #include "Editor/Core/View/Templates/EditModes/Skeleton/WeightPaintBucket.h"
+#include "Editor/Core/View/Templates/EditModes/Skeleton/WeightPaintStroke.h"
 #include "Editor/Core/Animation/SkeletonBindPose.h"
 #include "Editor/Core/Mesh/MeshEditSnapshot.h"
 #include "Editor/Core/Paint/PaintInput.h"
@@ -167,6 +168,63 @@ void EditorState::SetSkeletonEditMode(Engine::Scene::Scene* scene,
                 SceneEditMode::Object);
         }
     if (m_renderer) m_renderer->MarkDirty();
+}
+
+void EditorState::SetSkeletonSubmode(Engine::Scene::Scene* scene,
+    SkeletonEditSession& session, int submode)
+{
+    FinishSkeletonPaintStroke(session);
+    session.submode = submode;
+    Engine::Editor::EditorViewState::For(*scene).SetWeightPaint(nullptr, -1);
+    for (const auto& panel : m_panels)
+        if (auto* view = dynamic_cast<SceneView*>(panel.get());
+            view && view->GetScene() == scene)
+            view->AllowObjectTransform =
+                (session.submode == 0 && session.boneTool == 0) ||
+                (session.submode == 1 && session.paintTool == 0);
+    SyncSkeletonEditSelection(scene, session);
+}
+
+void EditorState::BeginSkeletonPaintStroke(SkeletonEditSession& session)
+{
+    session.painting = true;
+    session.strokeChanged = false;
+    session.strokeBefore = CaptureMeshSnapshot(*session.mesh);
+    session.lastPaintPosition = { -10000.f, -10000.f };
+    const auto* scene = GetActiveDocumentScene();
+    MeshEditSession* edit = ActiveMeshEditSession();
+    if (edit && edit->activeMesh != session.mesh)
+    {
+        if (edit->activeMesh && !edit->savePath.empty())
+        {
+            MeshEditSession cached = *edit;
+            cached.activeMesh = nullptr;
+            m_meshEditCache[MeshCacheKey(edit->savePath)] =
+                std::move(cached);
+        }
+        edit->activeMesh = session.mesh;
+        edit->savePath = MeshSavePath(*session.mesh,
+            m_activeSceneAssetDocument ? m_activeSceneAssetDocument->path
+            : scene == m_prefabScene.get() ? m_activePrefabPath
+            : m_currentScenePath);
+        if (auto cached = m_meshEditCache.find(
+                MeshCacheKey(edit->savePath));
+            !edit->savePath.empty() && cached != m_meshEditCache.end())
+        {
+            const bool enabled = edit->enabled;
+            *edit = cached->second;
+            edit->enabled = enabled;
+            edit->activeMesh = session.mesh;
+            RestoreMeshSnapshot(*session.mesh, edit->baseline);
+            session.strokeBefore = edit->baseline;
+        }
+        else
+        {
+            edit->baseline = session.strokeBefore;
+            edit->savedSnapshot = edit->baseline;
+            edit->undo.clear(); edit->redo.clear(); edit->dirty = false;
+        }
+    }
 }
 
 void EditorState::FinishSkeletonPaintStroke(SkeletonEditSession& session)
@@ -538,6 +596,7 @@ void EditorState::SyncSkeletonEditSelection(Engine::Scene::Scene* scene,
 
 void EditorState::CommitSkeletonEdit(Engine::Scene::Scene* scene)
 {
+    if (m_holdSkeletonCommit) return;
     if (m_activeSceneAssetDocument && m_activeSceneAssetDocument->scene.get() == scene)
         TrackSceneChanges(true, false);
     else if (scene == m_prefabScene.get())
@@ -1333,43 +1392,7 @@ bool EditorState::HandleSkeletonViewport(IEditorUi& ui,
     if (!session.painting)
     {
         if (!input.leftClicked) return false;
-        session.painting = true;
-        session.strokeChanged = false;
-        session.strokeBefore = CaptureMeshSnapshot(*session.mesh);
-        session.lastPaintPosition = { -10000.f, -10000.f };
-        MeshEditSession* edit = ActiveMeshEditSession();
-        if (edit && edit->activeMesh != session.mesh)
-        {
-            if (edit->activeMesh && !edit->savePath.empty())
-            {
-                MeshEditSession cached = *edit;
-                cached.activeMesh = nullptr;
-                m_meshEditCache[MeshCacheKey(edit->savePath)] =
-                    std::move(cached);
-            }
-            edit->activeMesh = session.mesh;
-            edit->savePath = MeshSavePath(*session.mesh,
-                m_activeSceneAssetDocument ? m_activeSceneAssetDocument->path
-                : scene == m_prefabScene.get() ? m_activePrefabPath
-                : m_currentScenePath);
-            if (auto cached = m_meshEditCache.find(
-                    MeshCacheKey(edit->savePath));
-                !edit->savePath.empty() && cached != m_meshEditCache.end())
-            {
-                const bool enabled = edit->enabled;
-                *edit = cached->second;
-                edit->enabled = enabled;
-                edit->activeMesh = session.mesh;
-                RestoreMeshSnapshot(*session.mesh, edit->baseline);
-                session.strokeBefore = edit->baseline;
-            }
-            else
-            {
-                edit->baseline = session.strokeBefore;
-                edit->savedSnapshot = edit->baseline;
-                edit->undo.clear(); edit->redo.clear(); edit->dirty = false;
-            }
-        }
+        BeginSkeletonPaintStroke(session);
     }
     if (session.paintTool != 3 &&
         std::hypot(cursor.x - session.lastPaintPosition.x,
@@ -1490,78 +1513,25 @@ bool EditorState::HandleSkeletonViewport(IEditorUi& ui,
             cache->mesh = session.mesh;
             cache->vertexCount = source.size();
             cache->indices = indices;
-            cache->neighbors.resize(source.size());
-            const size_t count = indices.empty() ? source.size() : indices.size();
-            for (size_t i = 0; i + 2 < count; i += 3)
-            {
-                const uint32_t a = indices.empty() ? static_cast<uint32_t>(i) : indices[i];
-                const uint32_t b = indices.empty() ? static_cast<uint32_t>(i + 1) : indices[i + 1];
-                const uint32_t c = indices.empty() ? static_cast<uint32_t>(i + 2) : indices[i + 2];
-                if (a >= source.size() || b >= source.size() || c >= source.size())
-                    continue;
-                cache->neighbors[a].push_back(b);
-                cache->neighbors[a].push_back(c);
-                cache->neighbors[b].push_back(a);
-                cache->neighbors[b].push_back(c);
-                cache->neighbors[c].push_back(a);
-                cache->neighbors[c].push_back(b);
-            }
+            cache->neighbors = WeightPaintStroke::BuildNeighbors(indices, source.size());
         }
         neighbors = &cache->neighbors;
     }
     std::vector<Engine::Components::Mesh::Vertex> vertices(source);
     bool changed = false;
     bool mirrorReady = session.mirrorBoneIndex < 0;
+    const WeightPaintStroke::Brush brush{
+        session.paintTool == 2 ? WeightPaintStroke::Erase : session.brushOperation,
+        session.brushPaintWeight, session.brushStrength * session.brushOpacity *
+            session.brushFlow * Paint::PressureScale(session.brushPressureStrength),
+        session.brushFalloff, session.brushHardness };
     const auto falloffAt = [&](float distance, float brushRadius)
-    {
-        if (distance > brushRadius) return 0.f;
-        if (session.brushFalloff == 0) return 1.f;
-        const float hardness = std::clamp(session.brushHardness, 0.f, .999f);
-        const float edge = std::clamp((distance / brushRadius - hardness) /
-            (1.f - hardness), 0.f, 1.f);
-        const float linear = 1.f - edge;
-        return session.brushFalloff == 2
-            ? linear * linear * (3.f - 2.f * linear) : linear;
-    };
+    { return WeightPaintStroke::Falloff(brush, distance, brushRadius); };
     const auto paintVertex = [&](size_t index, int bone, float falloff,
         const std::vector<float>& initial)
     {
-        if (falloff <= 0.f) return;
-        const float opacity = session.brushStrength * session.brushOpacity *
-            session.brushFlow * falloff *
-            Paint::PressureScale(session.brushPressureStrength);
-        float target = initial[index];
-        switch (session.paintTool == 2 ? 5 : session.brushOperation)
-        {
-        case 0: target += (std::max(target, session.brushPaintWeight) -
-            target) * opacity; break;
-        case 1: target *= 1.f - session.brushPaintWeight * opacity; break;
-        case 2: target += (session.brushPaintWeight - target) * opacity; break;
-        case 3:
-            if (neighbors && !(*neighbors)[index].empty())
-            {
-                float average = 0.f;
-                for (uint32_t neighbor : (*neighbors)[index])
-                    average += initial[neighbor];
-                average /= static_cast<float>((*neighbors)[index].size());
-                target += (average - target) * opacity;
-            }
-            break;
-        case 4:
-        {
-            float total = 0.f;
-            for (float value : source[index].weights0) total += value;
-            for (float value : source[index].weights1) total += value;
-            if (std::abs(total - 1.f) > 1e-4f)
-                changed = WeightInfluence::Set(vertices[index], bone,
-                    initial[index], session.lockedBones) || changed;
-            return;
-        }
-        case 5: target *= 1.f - opacity; break;
-        }
-        if (std::abs(target - initial[index]) < 1e-5f) return;
-        changed = WeightInfluence::Set(vertices[index], bone,
-            target, session.lockedBones) || changed;
+        changed = WeightPaintStroke::PaintVertex(vertices, index, bone, falloff,
+            initial, brush, neighbors, session.lockedBones) || changed;
     };
     auto& topologyCache = session.surfaceTopology;
     if (!topologyCache || topologyCache->vertexCount != source.size() ||
@@ -1676,106 +1646,37 @@ bool EditorState::HandleSkeletonViewport(IEditorUi& ui,
                 unproject(mouse.x + radius) - sourceCenter);
             if (std::isfinite(worldRadius) && worldRadius > 1e-6f)
             {
-                const glm::vec3 mirrorCenter = MirrorWeightPaint::MapPoint(
-                    sourceFrame, targetFrame, sourceCenter);
                 const glm::mat4 meshWorld =
                     session.mesh->Owner->transform.GetWorldMatrix();
                 std::vector<glm::vec3> worldVertices(source.size());
+                std::vector<float> targetOriginal(source.size());
                 for (size_t i = 0; i < source.size(); ++i)
+                {
                     worldVertices[i] = glm::vec3(meshWorld * glm::vec4(
                         source[i].pos[0], source[i].pos[1],
                         source[i].pos[2], 1.f));
-                float nearestDistance = INFINITY;
-                float bestInfluence = -1.f;
-                size_t targetFaceIndex = SIZE_MAX;
-                for (size_t face = 0; face < topology.faces.size(); ++face)
-                {
-                    const auto& tri = topology.faces[face];
-                    const uint32_t a = tri[0], b = tri[1], c = tri[2];
-                    if (a >= source.size() || b >= source.size() ||
-                        c >= source.size()) continue;
-                    const glm::vec3 centroid = (worldVertices[a] +
-                        worldVertices[b] + worldVertices[c]) / 3.f;
-                    if (MirrorWeightPaint::DistanceToBone(targetFrame,
-                            centroid) >= MirrorWeightPaint::DistanceToBone(
-                                sourceFrame, centroid)) continue;
-                    const auto closest = MirrorWeightPaint::ClosestPoint(
-                        mirrorCenter, worldVertices[a], worldVertices[b],
-                        worldVertices[c]);
-                    const float distance = glm::length(
-                        closest.point - mirrorCenter);
-                    const float influence = (BoneWeight(source[a],
-                        session.mirrorBoneIndex) + BoneWeight(source[b],
-                            session.mirrorBoneIndex) + BoneWeight(source[c],
-                                session.mirrorBoneIndex)) / 3.f;
-                    const float tieTolerance = std::max(1e-4f,
-                        worldRadius * .02f);
-                    if (distance < nearestDistance - tieTolerance ||
-                        (std::abs(distance - nearestDistance) <= tieTolerance &&
-                            influence > bestInfluence))
-                    {
-                        nearestDistance = distance;
-                        bestInfluence = influence;
-                        targetFaceIndex = face;
-                    }
+                    targetOriginal[i] = BoneWeight(source[i],
+                        session.mirrorBoneIndex);
                 }
-                if (targetFaceIndex != SIZE_MAX &&
-                    nearestDistance <= std::max(worldRadius * 2.f,
-                        targetFrame.length * .25f))
-                {
-                    const auto worldDistance = [&](const glm::vec3& offset)
+                std::function<float(const glm::vec3&)> tip;
+                if (paintTip)
+                    tip = [&](const glm::vec3& delta)
                     {
-                        return session.brushShape == 0 ? glm::length(offset)
-                            : std::max({ std::abs(glm::dot(offset,
-                                    targetFrame.x)),
-                                std::abs(glm::dot(offset, targetFrame.y)),
-                                std::abs(glm::dot(offset, targetFrame.z)) });
+                        return Paint::SampleTipMask(
+                            paintTip->GetPixels(), paintTip->GetWidth(),
+                            paintTip->GetHeight(),
+                            glm::dot(delta, targetFrame.x) / worldRadius,
+                            glm::dot(delta, targetFrame.y) / worldRadius,
+                            tipUsesLuminance);
                     };
-                    const auto targetVisible = [&](size_t face,
-                        const MirrorWeightPaint::TrianglePoint&)
-                    {
-                        const auto& tri = topology.faces[face];
-                        const glm::vec3 centroid = (worldVertices[tri[0]] +
-                            worldVertices[tri[1]] + worldVertices[tri[2]]) / 3.f;
-                        return MirrorWeightPaint::DistanceToBone(targetFrame,
-                            centroid) < MirrorWeightPaint::DistanceToBone(
-                                sourceFrame, centroid);
-                    };
-                    auto targetCoverage = WeightPaintSurface::Coverage(
-                        topology, worldVertices, targetFaceIndex, mirrorCenter,
-                        worldRadius, worldDistance, falloffAt, targetVisible);
-                    if (paintTip)
-                        for (size_t i = 0; i < targetCoverage.size(); ++i)
-                        {
-                            const glm::vec3 delta = worldVertices[i] - mirrorCenter;
-                            targetCoverage[i] *= Paint::SampleTipMask(
-                                paintTip->GetPixels(), paintTip->GetWidth(),
-                                paintTip->GetHeight(),
-                                glm::dot(delta, targetFrame.x) / worldRadius,
-                                glm::dot(delta, targetFrame.y) / worldRadius,
-                                tipUsesLuminance);
-                        }
-                    bool reachesTarget = false;
-                    std::vector<float> targetOriginal(source.size());
-                    for (size_t i = 0; i < source.size(); ++i)
-                        targetOriginal[i] = BoneWeight(source[i],
-                            session.mirrorBoneIndex);
-                    for (size_t i = 0; i < source.size(); ++i)
-                    {
-                        if (MirrorWeightPaint::DistanceToBone(targetFrame,
-                                worldVertices[i]) >
-                            MirrorWeightPaint::DistanceToBone(sourceFrame,
-                                worldVertices[i])) continue;
-                        reachesTarget = reachesTarget || targetCoverage[i] > 0.f;
-                        paintVertex(i, session.mirrorBoneIndex,
-                            targetCoverage[i],
-                            targetOriginal);
-                    }
-                    mirrorReady = reachesTarget;
-                    session.error = mirrorReady ? std::string{} :
-                        "The mirrored brush does not reach the target surface.";
-                }
-                else session.error = "No mesh surface was found at the mirrored brush position.";
+                const auto targetCoverage = WeightPaintStroke::MirrorCoverage(
+                    topology, worldVertices, targetOriginal, sourceFrame,
+                    targetFrame, sourceCenter, worldRadius,
+                    session.brushShape != 0, brush, tip, session.error);
+                mirrorReady = !targetCoverage.empty();
+                for (size_t i = 0; i < targetCoverage.size(); ++i)
+                    paintVertex(i, session.mirrorBoneIndex,
+                        targetCoverage[i], targetOriginal);
             }
         }
     }

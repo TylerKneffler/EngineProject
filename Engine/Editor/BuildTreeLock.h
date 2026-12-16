@@ -1,6 +1,10 @@
 #pragma once
 
-#include "pch.h"
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <Windows.h>
+#include <filesystem>
 
 namespace Engine::Editor
 {

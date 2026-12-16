@@ -83,7 +83,7 @@ CommandOutcome Generate(ProjectCommandContext& context, const CommandArguments& 
                     [&](float fraction, const char* stage) { progress.Report(fraction, stage); },
                     &progress.CancelFlag(), &report))
                 return CommandResult::Failure(problem);
-            // The words of LandscapeGenerate.exe, which scripts read.
+            // Scripts read these words.
             char text[384];
             std::snprintf(text, sizeof(text), "heights %.0f..%.0f m, %zu cells changed; re-seated %zu sculpts, %zu placements, "
                 "%zu object files, %zu volume edit files, %zu foliage files re-seated, %.1f s", report.lowest, report.highest,

@@ -3,7 +3,9 @@
 // selection and symmetry. A closed cube (24 vertices: split at its corners
 // for flat normals) must stay closed: every edge, by position, borders two faces.
 #include "Engine/Editor/Core/Mesh/MeshEditGeometry.h"
+#include "Engine/Editor/Core/Paint/SurfaceTextureStroke.h"
 #include "Engine/Editor/Core/Paint/VertexColorStroke.h"
+#include "Engine/Editor/Core/View/Templates/EditModes/Skeleton/WeightPaintStroke.h"
 
 #include <glm/glm.hpp>
 
@@ -309,6 +311,93 @@ int main()
         mask[centre] = 1;
         auto filled = grid;
         Check(Paint::FillVertexColors(filled.vertices, brush, mask) == 1 && filled.vertices[right].color[1] == 1.f);
+    }
+    // Texture strokes in mesh space: the texels below the line by distance, once
+    // however many points it has; a mask limits them; the far side stays clean.
+    {
+        namespace Paint = Engine::Editor::Paint;
+        auto grid = Grid(4);
+        for (auto& vertex : grid.vertices) { vertex.uv[0] = (vertex.pos[0] + 1.f) * .5f; vertex.uv[1] = (vertex.pos[1] + 1.f) * .5f; }
+        const Paint::TextureFaces<Vertex> faces{grid.vertices, grid.indices, 0};
+        const uint32_t size = 64;
+        const auto texel = [&](float x, float y) { return Paint::TexelAt({(x + 1.f) * .5f, (y + 1.f) * .5f}, size, size); };
+        const auto at = [](const std::unordered_map<size_t, float>& coverage, size_t id) { const auto found = coverage.find(id); return found == coverage.end() ? 0.f : found->second; };
+        Paint::SurfaceTextureBrush brush;
+        brush.radius = .3f;
+        brush.hardness = 0.f;
+        brush.falloff = 1;
+        std::unordered_map<size_t, float> one, many, masked, whole, miss;
+        Check(Paint::CoverTextureStroke(faces, size, size, {{-.5f, 0.f, 0.f}, {.5f, 0.f, 0.f}}, brush, {}, one));
+        Check(Paint::CoverTextureStroke(faces, size, size, {{-.5f, 0.f, 0.f}, {0.f, 0.f, 0.f}, {.5f, 0.f, 0.f}}, brush, {}, many));
+        Check(at(one, texel(0.f, 0.f)) > .85f && at(one, texel(.4f, 0.f)) > .85f);
+        Check(std::abs(at(one, texel(0.f, .15f)) - .5f) < .1f && at(one, texel(0.f, .4f)) == 0.f && at(one, texel(.9f, 0.f)) == 0.f);
+        Check(std::abs(at(one, texel(.1f, .15f)) - at(many, texel(.1f, .15f))) < .05f);
+        Check(!Paint::CoverTextureStroke(faces, size, size, {{0.f, 0.f, 2.f}}, brush, {}, miss) && miss.empty());
+        std::vector<char> mask(faces.Count(), 0);
+        const auto surface = Paint::NearestSurface(faces, {.3f, .3f, 0.f}, .1f);
+        Check(surface.has_value());
+        if (surface)
+        {
+            Check(Paint::TexelAt(surface->uv, size, size) == texel(.3f, .3f));
+            mask[surface->face] = 1;
+            Check(Paint::CoverTextureStroke(faces, size, size, {{.3f, .3f, 0.f}}, brush, mask, masked) && at(masked, texel(.3f, .3f)) > .85f);
+            Paint::CoverTextureFaces(faces, size, size, brush, mask, whole);
+            Check(at(whole, texel(.3f, .3f)) == 1.f && at(whole, texel(-.3f, -.3f)) == 0.f && masked.size() <= whole.size());
+            // A quarter cell of the 4 x 4 grid is 16 texels wide: half of it, with the edge.
+            Check(whole.size() > 110 && whole.size() < 180);
+        }
+        std::vector<uint8_t> pixels(size * size * 4, 255);
+        const uint8_t red[4]{255, 0, 0, 255};
+        Check(Paint::BlendTextureCoverage(pixels, whole, red, false, false));
+        Check(pixels[texel(.3f, .3f) * 4 + 1] == 0 && pixels[texel(-.3f, -.3f) * 4 + 1] == 255);
+        Check(!Paint::BlendTextureCoverage(pixels, whole, red, false, false));
+    }
+    // Weight strokes in mesh space: by distance along the surface, normalised,
+    // and a locked bone keeps its weight.
+    {
+        namespace Weights = Engine::Editor::WeightPaintStroke;
+        namespace Influence = Engine::Editor::WeightInfluence;
+        auto grid = Grid(4);
+        for (auto& vertex : grid.vertices) { vertex.joints0[0] = 0; vertex.weights0[0] = 1.f; }
+        std::vector<glm::vec3> positions;
+        for (const auto& vertex : grid.vertices) positions.push_back(P(vertex));
+        const uint32_t centre = Nearest(grid, {0.f, 0.f, 0.f}), close = Nearest(grid, {0.f, .5f, 0.f}), far_ = Nearest(grid, {1.f, 1.f, 0.f});
+        const auto topology = Engine::Editor::WeightPaintSurface::BuildTopology(grid.indices, grid.vertices.size());
+        Weights::Brush brush;
+        brush.hardness = 0.f;
+        brush.falloff = 1;
+        const auto coverage = Weights::StrokeCoverage(topology, positions, {{0.f, 0.f, 0.f}}, .8f, brush);
+        Check(coverage.size() == positions.size());
+        Check(Weights::StrokeCoverage(topology, positions, {{0.f, 0.f, 3.f}}, .8f, brush).empty());
+        if (coverage.size() == positions.size())
+        {
+            Check(coverage[centre] > .99f && coverage[close] > 0.f && coverage[close] < 1.f && coverage[far_] == 0.f);
+            const std::vector<float> before(positions.size(), 0.f);
+            std::vector<bool> locked(3, false);
+            auto painted = grid.vertices;
+            for (size_t i = 0; i < painted.size(); ++i) Weights::PaintVertex(painted, i, 1, coverage[i], before, brush, nullptr, locked);
+            Check(Influence::Get(painted[centre], 1) > .99f && std::abs(Influence::Get(painted[close], 1) - coverage[close]) < 1.e-3f);
+            Check(std::abs(Influence::Get(painted[close], 0) + Influence::Get(painted[close], 1) - 1.f) < 1.e-4f);
+            Check(Influence::Get(painted[far_], 1) == 0.f && Influence::Get(painted[far_], 0) == 1.f);
+            locked[0] = true;
+            auto kept = grid.vertices;
+            for (size_t i = 0; i < kept.size(); ++i) Weights::PaintVertex(kept, i, 1, coverage[i], before, brush, nullptr, locked);
+            Check(Influence::Get(kept[centre], 0) == 1.f);
+            // The same grid with a vertex of its own for every corner, welded
+            // by position, is covered like the joined one.
+            auto split = grid.vertices;
+            split.clear();
+            std::vector<glm::vec3> places;
+            for (const uint32_t id : grid.indices) { split.push_back(grid.vertices[id]); places.push_back(positions[id]); }
+            const auto weld = Engine::Editor::WeightPaintSurface::WeldByPosition(places);
+            const auto joined = Engine::Editor::WeightPaintSurface::BuildTopology({}, places.size(), weld);
+            const auto covered = Weights::StrokeCoverage(joined, places, {{0.f, 0.f, 0.f}}, .8f, brush);
+            bool same = covered.size() == places.size();
+            for (size_t i = 0; same && i < covered.size(); ++i)
+                if (glm::length(places[i]) < .79f) same = std::abs(covered[i] - coverage[grid.indices[i]]) < 1.e-4f;
+            Check(same);
+            Check(Weights::BuildNeighbors({}, places.size(), weld)[0].size() == Weights::BuildNeighbors(grid.indices, positions.size())[grid.indices[0]].size());
+        }
     }
     std::printf("MeshEditTools: %d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;

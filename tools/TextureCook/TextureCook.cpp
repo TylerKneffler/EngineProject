@@ -556,8 +556,15 @@ int Decode(const fs::path& source, const fs::path& output, uint32_t maxSize)
     return stream ? 0 : Fail("cannot write " + output.string());
 }
 
+// The options in full are at the top of this file.
+constexpr const char* HelpText = "usage: TextureCook [--usage color|normal|mask|height|single|auto] "
+    "[--toksvig normal.png] [--roughness-channel g] [--height-mips average|max] "
+    "[--keep-size] [--max-size N] [--flip-green] [--alpha-cutoff C | --alpha-fill C] [--no-zstd] "
+    "<source> [<output.ktx2>], or --orm <ao|-> <roughness> <metal|-> <output.ktx2>";
+
 int main(int argc, char** argv)
 {
+    if (argc >= 2 && std::string(argv[1]) == "--help") { std::printf("%s\n", HelpText); return 0; }
     if (argc >= 4 && std::string(argv[1]) == "--decode")
         return Decode(argv[2], argv[3], argc >= 5 ? uint32_t(std::atoi(argv[4])) : 0u);
     Usage usage = Usage::Auto;
@@ -612,9 +619,7 @@ int main(int argc, char** argv)
         source = orm[1];
     }
     if (source.empty())
-        return Fail("usage: TextureCook [--usage color|normal|mask|height|single|auto] "
-                    "[--toksvig normal.png] [--roughness-channel g] [--height-mips average|max] "
-                    "[--keep-size] [--max-size N] [--no-zstd] <source> [<output.ktx2>]");
+        return Fail(HelpText);
     if (output.empty()) output = fs::path(source).replace_extension(".ktx2");
     if (!usageGiven) MetaUsage(source, usage);
     if (usage == Usage::Auto) usage = GuessUsage(source);

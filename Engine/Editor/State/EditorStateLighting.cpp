@@ -185,8 +185,8 @@ bool EditorState::PollBakeJob()
             if (!cancelled && !stale && m_primaryConsole)
                 m_primaryConsole->AddLog(ConsoleView::Level::Error,
                     result.status.message);
-            if (!cancelled && !stale && m_scene)
-                Engine::Rendering::RenderSystem::For(*m_scene).SetLightingBakeStatus(result.status.message);
+            if (!stale && m_scene)
+                Engine::Rendering::RenderSystem::For(*m_scene).SetLightingBakeStatus(m_lastBake.message);
             m_bakeJobControl.reset();
             return true;
         }

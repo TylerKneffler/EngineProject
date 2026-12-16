@@ -1,7 +1,7 @@
 // Material shader asset: the normal object vertex path preserves instancing,
 // GPU LOD, root-pinned grass wind and dithered fades. The foliage color pass is simplified.
 #define PSMain PSObjectMain
-#include "../../Shaders/Object/Object.hlsl"
+#include "Object/Object.hlsl"
 #undef PSMain
 
 float4 PSMain(
