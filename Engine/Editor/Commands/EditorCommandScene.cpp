@@ -289,6 +289,38 @@ std::string SetComponentField(const EditorCommandContext& context, Component& co
         (now == ValueText(Tidy(value)) ? "" : "  [" + ValueText(value) + " was adjusted]");
 }
 
+bool ParsePoints(const std::vector<std::string>& texts, std::vector<glm::vec3>& points, std::string& error)
+{
+    for (const auto& text : texts)
+    {
+        glm::dvec3 point;
+        if (!ParseVector(text, point)) { error = "'" + text + "' is not a point. Write x,y,z in the mesh's space."; return false; }
+        points.emplace_back(point);
+    }
+    return true;
+}
+
+bool ReadRanges(const std::vector<std::string>& texts, size_t count, std::vector<uint32_t>& ids, std::string& error)
+{
+    for (const auto& text : texts)
+    {
+        char* end = nullptr;
+        const unsigned long first = std::strtoul(text.c_str(), &end, 10);
+        unsigned long last = first;
+        bool valid = end != text.c_str();
+        if (valid && *end == '-')
+        {
+            const char* second = end + 1;
+            last = std::strtoul(second, &end, 10);
+            valid = end != second;
+        }
+        if (!valid || *end || last < first) { error = "'" + text + "' is not a number or a range like 4-9."; return false; }
+        if (last >= count) { error = "There is no element " + std::to_string(last) + "; the last is " + std::to_string(count ? count - 1 : 0) + "."; return false; }
+        for (unsigned long id = first; id <= last; ++id) ids.push_back(static_cast<uint32_t>(id));
+    }
+    return true;
+}
+
 CommandOutcome FinishEdit(EditorCommandContext& context, std::string text, JsonValue data)
 {
     const PlayState play = context.build.GetPlayState();

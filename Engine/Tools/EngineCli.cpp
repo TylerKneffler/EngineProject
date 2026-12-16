@@ -5,12 +5,17 @@
 #include "Core/Commands/CommandPipe.h"
 #include "Core/Commands/CommandRegistry.h"
 #include "Editor/ProjectHub.h"
+#include "Tools/EditorBuild.h"
 
 #include <Windows.h>
 #include <algorithm>
 #include <cctype>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <iterator>
 #include <optional>
 #include <string>
 #include <vector>
@@ -40,6 +45,7 @@ struct Options
 {
     bool json = false, verbose = false, quiet = false, wait = true, follow = false, headless = false;
     double timeout = 0.;
+    int runDepth = 0;           // files that run files
     std::string instance, scene;
 };
 
@@ -222,20 +228,26 @@ Reply Send(const Instance& instance, const Options& options, JsonValue request)
     }
 }
 
+JsonValue ReplyJson(const Reply& reply)
+{
+    const CommandResult& result = reply.result;
+    JsonValue output = JsonValue::MakeObject();
+    output.Set("exitCode", JsonValue(result.exitCode));
+    output.Set("error", JsonValue(result.error));
+    output.Set("text", JsonValue(result.text));
+    output.Set("data", result.data);
+    output.Set("log", reply.log);
+    output.Set("milliseconds", JsonValue(reply.milliseconds));
+    output.Set("logCursor", JsonValue(reply.logCursor));
+    return output;
+}
+
 int Print(const Reply& reply, const Options& options)
 {
     const CommandResult& result = reply.result;
     if (options.json)
     {
-        JsonValue output = JsonValue::MakeObject();
-        output.Set("exitCode", JsonValue(result.exitCode));
-        output.Set("error", JsonValue(result.error));
-        output.Set("text", JsonValue(result.text));
-        output.Set("data", result.data);
-        output.Set("log", reply.log);
-        output.Set("milliseconds", JsonValue(reply.milliseconds));
-        output.Set("logCursor", JsonValue(reply.logCursor));
-        PrintLine(stdout, Engine::Serialization::JsonWrite(output));
+        PrintLine(stdout, Engine::Serialization::JsonWrite(ReplyJson(reply)));
         return result.exitCode;
     }
     if (result.text.empty() && result.Ok() && result.data.ObjectSize())
@@ -365,14 +377,15 @@ fs::path ProjectDirectory(const std::string& project)
     return project.empty() ? fs::path(ENGINE_ROOT_PATH) : fs::path(project).parent_path();
 }
 
-// Starts the project's editor (empty: the Engine Sandbox) with these arguments.
+// Starts the project's editor (empty: the Engine Sandbox) with these arguments,
+// or the given one.
 // False with the reason in error.
 bool StartEditor(const std::string& project, const std::wstring& arguments, bool background,
-    StartedEditor& started, std::string& error)
+    StartedEditor& started, std::string& error, const std::string& executable = {})
 {
     std::error_code ignored;
     started.directory = ProjectDirectory(project);
-    started.executable = project.empty()
+    started.executable = !executable.empty() ? executable : project.empty()
         ? (fs::path(ExecutableFolder()) / "Editor.exe").string() : Engine::Editor::FindProjectEditor(project);
     if (started.executable.empty() || !fs::exists(started.executable, ignored))
     {
@@ -450,8 +463,12 @@ CommandOutcome OpenEditor(CommandContext& context, const CommandArguments& argum
         for (const auto& instance : FindInstances())
             if (instance.answers && !instance.oneShot && instance.headless == options.headless && (project.empty() ? instance.projectFile.empty()
                 : fs::equivalent(fs::u8path(instance.projectFile), project, error)))
+            {
+                JsonValue data = JsonValue::MakeObject();
+                data.Set("processId", JsonValue(static_cast<double>(instance.processId)));
                 return CommandResult::Success(instance.project + " is already open (process " +
-                    std::to_string(instance.processId) + "). --new starts another.");
+                    std::to_string(instance.processId) + "). --new starts another.", std::move(data));
+            }
 
     std::wstring line;
     std::string problem;
@@ -476,6 +493,126 @@ CommandOutcome OpenEditor(CommandContext& context, const CommandArguments& argum
     result.data = data;
     return result;
 }
+
+JsonValue Request(const std::vector<std::string>& words)
+{
+    JsonValue list = JsonValue::MakeArray(), request = JsonValue::MakeObject();
+    for (const auto& word : words) list.Push(JsonValue(word));
+    request.Set("words", std::move(list));
+    return request;
+}
+
+// Closes the editor, builds it if asked, and opens it again with its scene. The
+// old one comes back when the build fails, so there is an editor either way.
+CommandOutcome RestartEditor(CommandContext& context, const CommandArguments& arguments)
+{
+    Options options = static_cast<CliContext&>(context).options;
+    const bool build = arguments.Flag("build");
+    const auto status = [&](const std::string& text) { if (!options.quiet) PrintLine(stderr, text); };
+    std::string error, project, scene = arguments.String("scene", options.scene), renderer;
+    fs::path executable;
+    const bool running = !FindCommandPipes().empty() || !options.instance.empty();
+    std::optional<Instance> instance;
+    if (running)
+    {
+        instance = Choose(options, error);
+        if (!instance) return CommandResult::Failure(error, NoEditor);
+        // A build or a save of its own ends first.
+        const Reply idle = Send(*instance, options, Request({ "wait" }));
+        if (!idle.result.Ok()) return idle.result;
+        const Reply state = Send(*instance, options, Request({ "status" }));
+        if (!state.result.Ok()) return state.result;
+        const JsonValue& values = state.result.data;
+        project = values["projectFile"].AsString();
+        renderer = values["renderer"].AsString();
+        if (scene.empty()) scene = values["scene"].AsString();
+        options.headless = Ask(instance->processId).headless;
+        executable = Engine::Tools::ProcessExecutable(instance->processId);
+    }
+    else
+    {
+        project = ProjectAroundCaller();
+        executable = project.empty() ? fs::path(ExecutableFolder()) / "Editor.exe" : fs::path(Engine::Editor::FindProjectEditor(project));
+    }
+    std::wstring line;
+    if (!scene.empty() && !AddScene(scene, project, line, error)) return CommandResult::Failure(error);
+    if (!renderer.empty()) line += L" --editor-renderer " + fs::path(renderer).wstring();
+    if (options.headless) line += L" --headless";
+
+    const fs::path tree = executable.empty() ? fs::path() : Engine::Tools::FindBuildTree(executable);
+    if (build)
+    {
+        if (tree.empty())
+            return CommandResult::Failure(executable.empty() ? "The project's editor was never built. 'engine hub build \"" + project + "\"' builds it."
+                : executable.u8string() + " is not in a CMake build folder.");
+        for (const unsigned long other : Engine::Tools::ProcessesOf(executable))
+            if (!instance || other != instance->processId)
+                return CommandResult::Failure("Another editor (process " + std::to_string(other) + ") runs the same Editor.exe, "
+                    "which the build replaces. Close it first.");
+    }
+
+    if (instance)
+    {
+        std::vector<std::string> close{ "editor", "close" };
+        for (const char* flag : { "save", "discard" }) if (arguments.Flag(flag)) close.push_back(std::string("--") + flag);
+        HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, instance->processId);
+        const Reply closed = Send(*instance, options, Request(close));
+        const bool ended = closed.result.Ok() && process && WaitForSingleObject(process, 120000) == WAIT_OBJECT_0;
+        if (process) CloseHandle(process);
+        if (!closed.result.Ok()) return closed.result;
+        if (!ended) return CommandResult::Failure("The editor did not close within two minutes. Does it show a question?", TimedOut);
+        status("Closed the editor.");
+    }
+
+    JsonValue data = JsonValue::MakeObject();
+    Engine::Tools::EditorBuildResult built;
+    if (build)
+    {
+        status("Building " + (tree / "Editor").u8string() + ". Output: " + (tree / "engine-restart-build.log").u8string());
+        const ULONGLONG begin = GetTickCount64();
+        built = Engine::Tools::BuildEditor(tree, executable, options.timeout,
+            [&](const std::string& text) { if (options.verbose && !options.json) PrintLine(stderr, text); });
+        JsonValue errors = JsonValue::MakeArray();
+        for (const auto& text : built.errors) errors.Push(JsonValue(text));
+        data.Set("built", JsonValue(built.succeeded));
+        data.Set("errors", std::move(errors));
+        data.Set("log", JsonValue(built.log.u8string()));
+        data.Set("buildSeconds", JsonValue(static_cast<double>((GetTickCount64() - begin) / 1000)));
+    }
+    const bool failed = build && !built.succeeded;
+    CommandResult result;
+    if (failed)
+    {
+        result = CommandResult::Failure(built.message, built.timedOut ? TimedOut : Failed);
+        for (size_t index = 0; index < built.errors.size() && index < 20; ++index) result.error += "\n  " + built.errors[index];
+        if (built.errors.size() > 20) result.error += "\n  and " + std::to_string(built.errors.size() - 20) + " more";
+    }
+
+    StartedEditor editor;
+    CommandResult opening;
+    const bool opened = StartEditor(project, line, arguments.Flag("background") || options.headless, editor, error, executable.string());
+    if (!opened) opening = CommandResult::Failure(error);
+    else
+    {
+        data.Set("processId", JsonValue(static_cast<double>(editor.processId)));
+        if (WaitForEditor(editor, 300., opening))
+        {
+            // Until the scene is there, so that the next command finds it.
+            Options quiet = options;
+            quiet.quiet = true;
+            quiet.timeout = 300.;
+            Send(Instance{ editor.processId }, quiet, Request({ "wait" }));
+            opening = CommandResult::Success((failed ? "The editor from before is open again (process " :
+                build ? "Built the editor and opened it (process " : "Opened the editor again (process ") + std::to_string(editor.processId) + ").");
+        }
+    }
+    if (failed) result.error += "\n" + (opening.Ok() ? opening.text : opening.error);
+    else result = std::move(opening);
+    result.data = std::move(data);
+    return result;
+}
+
+CommandOutcome RunFile(CommandContext& context, const CommandArguments& arguments);
 
 void RegisterLocalCommands()
 {
@@ -517,6 +654,30 @@ void RegisterLocalCommands()
     command.arguments.push_back({ "sandbox", ArgumentType::Boolean, "the Engine Sandbox, also from inside a project" });
     command.examples = { "editor open", "editor open MyGame --scene Assets/Scenes/level.scene", "editor open --background", "editor open --headless" };
     command.run = OpenEditor;
+    registry.Register(command);
+
+    command = {};
+    command.name = "editor.restart";
+    command.help = "Closes the editor and opens it again with the same scene. With --build ('engine build --restart') it is built in between, "
+        "for changes to the engine; scripts reload without. After a failed build the old editor opens again.";
+    command.arguments = {
+        { "build", ArgumentType::Boolean, "build the Editor target in between" },
+        { "save", ArgumentType::Boolean, "save all open documents first" },
+        { "discard", ArgumentType::Boolean, "drop unsaved changes" },
+        { "scene", ArgumentType::Path, "open this scene instead of the one that is open" },
+        { "background", ArgumentType::Boolean, "start without taking the focus" } };
+    command.examples = { "build --restart --save", "editor restart --build --background --json" };
+    command.run = RestartEditor;
+    registry.Register(command);
+
+    command = {};
+    command.name = "run";
+    command.help = "Runs a file of commands, one a line, and stops at the first that fails. Lines that start with # are skipped.";
+    command.arguments = {
+        { "file", ArgumentType::Path, "the file; - reads what is piped in", true, true },
+        { "keep-going", ArgumentType::Boolean, "run the rest after a failure too; the exit code is the first failure's" } };
+    command.examples = { "run checks/lighting.txt", "--headless run checks/import.txt", "run checks/lighting.txt --json" };
+    command.run = RunFile;
     registry.Register(command);
 
     command = {};
@@ -602,7 +763,7 @@ void RegisterLocalCommands()
 }
 
 // Help for what is here and what the editor has.
-int Help(const Options& options, const std::vector<std::string>& words)
+Reply Help(const Options& options, const std::vector<std::string>& words)
 {
     std::string topic;
     for (const auto& word : words)
@@ -613,12 +774,10 @@ int Help(const Options& options, const std::vector<std::string>& words)
     std::string text = local ? registry.HelpText(topic) : std::string(), error;
     if (const auto instance = Choose(options, error))
     {
-        JsonValue list = JsonValue::MakeArray(), request = JsonValue::MakeObject();
-        list.Push(JsonValue("help"));
-        for (const auto& word : words) if (word.rfind("-", 0) != 0) list.Push(JsonValue(word));
-        request.Set("words", std::move(list));
-        const Reply reply = Send(*instance, options, std::move(request));
-        if (!reply.result.Ok() && !local) return Print(reply, options);
+        std::vector<std::string> question{ "help" };
+        for (const auto& word : words) if (word.rfind("-", 0) != 0) question.push_back(word);
+        const Reply reply = Send(*instance, options, Request(question));
+        if (!reply.result.Ok() && !local) return reply;
         if (reply.result.Ok())
         {
             text = reply.result.text + (local ? "\n" + text : "");
@@ -626,18 +785,18 @@ int Help(const Options& options, const std::vector<std::string>& words)
             for (size_t index = 0; index < more.ArraySize(); ++index) commands.Push(more.ArrayAt(index));
         }
     }
-    else if (!local) { PrintLine(stderr, "Error: " + error); return NoEditor; }
+    else if (!local) return { CommandResult::Failure(error, NoEditor) };
     else if (topic.empty()) text += "\nMore commands are listed while an editor is open: 'engine editor open'.\n";
     if (topic.empty()) text += GlobalHelp;
     Reply reply;
     reply.result.text = text;
     reply.result.data.Set("commands", std::move(commands));
-    return Print(reply, options);
+    return reply;
 }
 
 // `--headless`: an editor of its own for one command. A command that needs only
 // the project runs in it without a window or a graphics device.
-int RunHeadless(const Options& options, const std::vector<std::string>& words)
+Reply RunHeadless(const Options& options, const std::vector<std::string>& words)
 {
     Reply reply;
     const std::string project = ProjectAroundCaller();
@@ -646,7 +805,7 @@ int RunHeadless(const Options& options, const std::vector<std::string>& words)
     if (!options.scene.empty() && !AddScene(options.scene, project, line, error))
     {
         reply.result = CommandResult::Failure(error, UsageError);
-        return Print(reply, options);
+        return reply;
     }
     line += L" --headless";
     for (const auto& word : words) line += L" " + QuotedArgument(word);
@@ -654,21 +813,16 @@ int RunHeadless(const Options& options, const std::vector<std::string>& words)
     if (!StartEditor(project, line, true, editor, error)) reply.result = CommandResult::Failure(error);
     else if (WaitForEditor(editor, 300., reply.result))
     {
-        JsonValue list = JsonValue::MakeArray(), request = JsonValue::MakeObject();
-        for (const auto& word : words) list.Push(JsonValue(word));
-        request.Set("words", std::move(list));
-        Instance instance;
-        instance.processId = editor.processId;
-        reply = Send(instance, options, std::move(request));
+        reply = Send(Instance{ editor.processId }, options, Request(words));
         // Its files are closed once it has ended. A job left running keeps it.
         if (options.wait && reply.result.exitCode != TimedOut) WaitForSingleObject(editor.process, 30000);
     }
-    return Print(reply, options);
+    return reply;
 }
 
-int Run(std::vector<std::string> words)
+// Takes the options for every command out of the words. False with the reason.
+bool TakeOptions(std::vector<std::string>& words, Options& options, std::string& error)
 {
-    Options options;
     for (size_t index = 0; index < words.size();)
     {
         const std::string word = words[index];
@@ -702,17 +856,29 @@ int Run(std::vector<std::string> words)
         else options.timeout = std::strtod(value.c_str(), &end);
         if (value.empty() || (timeout && (*end || options.timeout <= 0.)))
         {
-            PrintLine(stderr, timeout ? "Error: --timeout needs a number of seconds." : "Error: --instance needs a process id or project name.");
-            return UsageError;
+            error = timeout ? "--timeout needs a number of seconds." : "--instance needs a process id or project name.";
+            return false;
         }
         words.erase(words.begin() + static_cast<std::ptrdiff_t>(index), words.begin() + static_cast<std::ptrdiff_t>(index + count));
     }
 
-    RegisterLocalCommands();
+    return true;
+}
+
+// One command, here or in an editor.
+Reply Execute(const Options& options, std::vector<std::string> words)
+{
     // `engine --headless help` asks a run of its own for the full list.
     if (words.empty() || (!options.headless &&
         (words.front() == "--help" || words.front() == "-h" || words.front() == "help")))
         return Help(options, words.empty() ? words : std::vector<std::string>(words.begin() + 1, words.end()));
+    // `build --restart` builds the editor itself; `build` alone is the game.
+    if (const auto restart = std::find(words.begin(), words.end(), "--restart"); words.front() == "build" && restart != words.end())
+    {
+        words.erase(restart);
+        words.front() = "--build";
+        words.insert(words.begin(), { "editor", "restart" });
+    }
     const auto& registry = CommandRegistry::Get();
     const auto invocation = registry.Parse(words);
     if (invocation.command)
@@ -722,33 +888,132 @@ int Run(std::vector<std::string> words)
         const CommandOutcome outcome = registry.Run(invocation, context, CurrentDirectory());
         Reply reply;
         reply.result = outcome.result ? *outcome.result : CommandResult::Failure("The command returned no result.");
-        return Print(reply, options);
+        return reply;
     }
     if (options.headless) return RunHeadless(options, words);
     if (invocation.help && words.size() == 1) return Help(options, words);
 
     std::string error;
     const auto instance = Choose(options, error);
-    if (!instance)
-    {
-        Reply reply;
-        reply.result = CommandResult::Failure(error, NoEditor);
-        return Print(reply, options);
-    }
-    if (options.follow && words.front() == "log") return Follow(*instance, options, words);
-    JsonValue list = JsonValue::MakeArray(), request = JsonValue::MakeObject();
-    for (const auto& word : words) list.Push(JsonValue(word));
-    request.Set("words", std::move(list));
+    if (!instance) return { CommandResult::Failure(error, NoEditor) };
     // "Closed" should mean closed: a build can replace Editor.exe after it.
     HANDLE process = NormalizeCommandName(words.front()) == "editor.close" || (words.size() > 1 && words[0] == "editor" && words[1] == "close")
         ? OpenProcess(SYNCHRONIZE, FALSE, instance->processId) : nullptr;
-    const Reply reply = Send(*instance, options, std::move(request));
+    const Reply reply = Send(*instance, options, Request(words));
     if (process)
     {
         if (reply.result.Ok() && options.wait) WaitForSingleObject(process, 60000);
         CloseHandle(process);
     }
-    return Print(reply, options);
+    return reply;
+}
+
+CommandOutcome RunFile(CommandContext& context, const CommandArguments& arguments)
+{
+    Options options = static_cast<CliContext&>(context).options;
+    if (options.runDepth >= 8) return CommandResult::Failure("The files run each other without an end.", UsageError);
+    ++options.runDepth;
+    const std::string file = arguments.String("file");
+    std::string text;
+    if (file == "-") text.assign(std::istreambuf_iterator<char>(std::cin), {});
+    else
+    {
+        std::ifstream stream(fs::u8path(file), std::ios::binary);
+        if (!stream) return CommandResult::Failure("Could not read " + file + ".", UsageError);
+        text.assign(std::istreambuf_iterator<char>(stream), {});
+    }
+    // What `>` writes in Windows PowerShell.
+    if (text.rfind("\xFF\xFE", 0) == 0)
+    {
+        std::wstring wide(text.size() / 2 - 1, L'\0');
+        std::memcpy(wide.data(), text.data() + 2, wide.size() * 2);
+        text = Utf8(wide);
+    }
+    const auto lines = SplitCommandScript(text);
+    if (lines.empty()) return CommandResult::Failure(file + " has no commands.", UsageError);
+
+    // One headless editor for the whole file.
+    StartedEditor own;
+    if (options.headless)
+    {
+        const std::string project = ProjectAroundCaller();
+        std::wstring line;
+        std::string error;
+        if (!options.scene.empty() && !AddScene(options.scene, project, line, error)) return CommandResult::Failure(error, UsageError);
+        if (!StartEditor(project, line + L" --headless", true, own, error)) return CommandResult::Failure(error);
+        CommandResult failure;
+        if (!WaitForEditor(own, 300., failure)) return failure;
+        options.instance = std::to_string(own.processId);
+        options.headless = false;
+        options.scene.clear();
+    }
+
+    JsonValue steps = JsonValue::MakeArray();
+    CommandResult failure;
+    size_t done = 0, failed = 0;
+    for (const auto& line : lines)
+    {
+        if (!options.json && !options.quiet) PrintLine(stdout, "> " + line.text);
+        Options lineOptions = options;
+        std::vector<std::string> words = line.words;
+        Reply reply;
+        std::string error;
+        if (!TakeOptions(words, lineOptions, error)) reply.result = CommandResult::Failure(error, UsageError);
+        else if (words.empty()) reply.result = CommandResult::Failure("The line has no command.", UsageError);
+        else if (lineOptions.follow) reply.result = CommandResult::Failure("--follow does not end; a file cannot use it.", UsageError);
+        else reply = Execute(lineOptions, words);
+        // The editor that a line opens is the one for the lines after it.
+        const std::string group = words.empty() ? std::string() : words.front();
+        const std::string started = NormalizeCommandName(words.size() > 1 ? group + "." + words[1] : group);
+        if ((started == "editor.open" || started == "hub.open" || started == "editor.restart" || group == "build" || group == "run") &&
+            reply.result.data.Has("processId"))
+            options.instance = std::to_string(static_cast<unsigned long>(
+                static_cast<const CommandResult&>(reply.result).data["processId"].AsDouble()));
+        if (started == "editor.close" && reply.result.Ok()) options.instance = static_cast<CliContext&>(context).options.instance;
+        ++done;
+        if (options.json)
+        {
+            JsonValue step = ReplyJson(reply);
+            step.Set("line", JsonValue(line.number));
+            step.Set("command", JsonValue(line.text));
+            steps.Push(std::move(step));
+        }
+        else Print(reply, lineOptions);
+        if (reply.result.Ok()) continue;
+        if (!failed++)
+            failure = CommandResult::Failure(file + ", line " + std::to_string(line.number) + " failed: " + line.text, reply.result.exitCode);
+        if (!arguments.Flag("keep-going")) break;
+    }
+    // The file's own editor, or the one that a restart put in its place.
+    const unsigned long last = std::strtoul(options.instance.c_str(), nullptr, 10);
+    if (own.process && last)
+    {
+        HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, last);
+        Send(Instance{ last }, options, Request({ "editor", "close", "--discard" }));
+        if (process) { WaitForSingleObject(process, 30000); CloseHandle(process); }
+    }
+    CommandResult result = failed ? failure
+        : CommandResult::Success("Done: " + std::to_string(done) + (done == 1 ? " command." : " commands."));
+    if (failed && done < lines.size()) result.error += "  (" + std::to_string(lines.size() - done) + " not run)";
+    if (failed > 1) result.error += "  (" + std::to_string(failed) + " failed)";
+    if (last && !own.process) result.data.Set("processId", JsonValue(static_cast<double>(last)));
+    result.data.Set("steps", std::move(steps));
+    result.data.Set("notRun", JsonValue(static_cast<int>(lines.size() - done)));
+    return result;
+}
+
+int Run(std::vector<std::string> words)
+{
+    Options options;
+    std::string error;
+    if (!TakeOptions(words, options, error)) return Print({ CommandResult::Failure(error, UsageError) }, options);
+    RegisterLocalCommands();
+    if (options.follow && !words.empty() && words.front() == "log" && !options.headless)
+    {
+        const auto instance = Choose(options, error);
+        return instance ? Follow(*instance, options, words) : Print({ CommandResult::Failure(error, NoEditor) }, options);
+    }
+    return Print(Execute(options, words), options);
 }
 }
 

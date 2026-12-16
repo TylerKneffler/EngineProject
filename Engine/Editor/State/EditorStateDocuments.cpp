@@ -1129,7 +1129,9 @@ bool EditorState::RestoreSceneAssetDocumentSnapshot(
 {
     if (!document.meshStage)
     {
-        if (!document.scene || !document.scene->LoadFromString(snapshot))
+        if (!document.scene) return false;
+        const KeepSceneCamera keepCamera(*document.scene);
+        if (!document.scene->LoadFromString(snapshot))
             return false;
         document.skeletonEdit.skeleton = nullptr;
         document.skeletonEdit.bindingMesh = nullptr;

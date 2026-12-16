@@ -754,6 +754,19 @@ public:
     // Bake a deterministic cell without retaining it in the scene or GPU memory.
     bool BakeProceduralCell(int x, int y, bool force = false);
     bool BakeRuntimeTerrain(bool reuseExistingCells = false);
+    // The same bake cell by cell, to show its progress or stop it: Begin gives
+    // null when it cannot start, Step writes the next cell (the last one
+    // finishes the file) and is false once it has ended. Dropping the bake
+    // before that leaves the files as they were. Editing the terrain ends it.
+    struct RuntimeBake;
+    std::shared_ptr<RuntimeBake> BeginRuntimeBake(bool reuseExistingCells = false);
+    bool StepRuntimeBake(RuntimeBake& bake);
+    struct RuntimeBakeStatus { size_t done = 0, total = 0; bool succeeded = false; };
+    static RuntimeBakeStatus GetRuntimeBakeStatus(const RuntimeBake& bake);
+    // Picks runtimeBakeDirectory when it is empty; true when it did.
+    bool ChooseRuntimeBakeDirectory();
+    // What the last bake did, and where it is.
+    std::string DescribeRuntimeBake(bool succeeded) const;
     bool HasCompleteRuntimeBake() const;
     // Foliage density (TerrainFoliage.h): where dense ground cover grows,
     // per foliage layer, in 3D. Only painted chunks are stored, one
@@ -968,6 +981,14 @@ private:
     std::set<Cell> m_proceduralCells;
     std::set<Cell> m_editedProcedural;
     mutable std::set<Cell> m_dirtyProceduralEdits;
+    // What each edited cell's file holds, by content: saved with the scene, so
+    // a snapshot brings the file back (undo). Only cells written since they
+    // are kept (TerrainManagerEditFiles.cpp).
+    mutable std::map<Cell, uint64_t> m_editSignatures;
+    void RememberEditFile(Cell cell) const;
+    void RecordEditFile(Cell cell) const;
+    void RestoreEditFiles() const;
+    void ForgetEditFiles() const;
     std::function<void(Cell, Terrain&)> m_proceduralBuilder;
     // ConfigureArchiveTerrain: whether the builder is the archive's, and the
     // key it was installed for.

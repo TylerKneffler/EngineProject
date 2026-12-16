@@ -68,6 +68,10 @@ Engine::Commands::JsonValue Vector(const glm::dvec3& value);
 Engine::Commands::JsonValue Degrees(const glm::vec3& radians);
 // "1,2,3" or "[1, 2, 3]"
 bool ParseVector(const std::string& text, glm::dvec3& value);
+// Points in a mesh's space, "1,2,3" each. False with the reason in error.
+bool ParsePoints(const std::vector<std::string>& texts, std::vector<glm::vec3>& points, std::string& error);
+// Element numbers below `count`, as "3" or "4-9". False with the reason in error.
+bool ReadRanges(const std::vector<std::string>& texts, size_t count, std::vector<uint32_t>& ids, std::string& error);
 
 // The argument the commands name an object with.
 Engine::Commands::CommandArgument ObjectArgument(bool required = true);

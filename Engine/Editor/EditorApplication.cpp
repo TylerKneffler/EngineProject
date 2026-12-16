@@ -26,6 +26,7 @@
 #include "Core/Rendering/RenderFramePlan.h"
 #include "Editor/Core/View/View.h"
 #include "Editor/State/EditorState.h"
+#include "Editor/Tools/TerrainBake.h"
 #include "Editor/Tools/TerrainRegeneration.h"
 #include "Editor/GameBuildManager.h"
 #include "Editor/HotReload/EditorHotReload.h"
@@ -342,6 +343,7 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
     Engine::Editor::WatchLightingJobs(commandContext);
     Engine::Editor::WatchImportJobs(commandContext);
     Engine::Editor::WatchLandscapeJobs(commandContext);
+    Engine::Editor::WatchTerrainJobs(commandContext);
     Engine::Editor::WatchExportJobs(commandContext);
     std::unique_ptr<Engine::Editor::EditorCommandHost> commandHost;
     unsigned playStartFollowupUpdates = 0;
@@ -1257,6 +1259,7 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
         }
 
         editorState->GetTerrainRegeneration().Update(*editorState);
+        editorState->GetTerrainBake().Update(*editorState);
         if (auto* preferences = editorState->GetPreferences()) preferences->UpdateExports();
         if (commandHost)
         {

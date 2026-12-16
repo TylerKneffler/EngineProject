@@ -235,8 +235,13 @@ TerrainManager::JsonValue TerrainManager::Serialize() const
     JsonValue edits = JsonValue::MakeArray();
     for (const Cell cell : m_editedProcedural)
         if (!inlineFallback.count(cell))
-            edits.Push(JsonValue::MakeObject().Set("x", JsonValue(cell.first))
-                .Set("y", JsonValue(cell.second)));
+        {
+            JsonValue edit = JsonValue::MakeObject().Set("x", JsonValue(cell.first))
+                .Set("y", JsonValue(cell.second));
+            if (const auto written = m_editSignatures.find(cell); written != m_editSignatures.end())
+                edit.Set("signature", JsonValue(std::to_string(written->second)));
+            edits.Push(std::move(edit));
+        }
     // Volume edits (sculpted rock, carved holes): every cell's list, so a
     // scene snapshot (save, undo history) holds them. The cells' .volumeedit
     // files are their copy for the readers (volume cells, the field, far
@@ -513,6 +518,7 @@ void TerrainManager::Deserialize(const JsonValue& value)
     m_proceduralCells.clear();
     m_editedProcedural.clear();
     m_dirtyProceduralEdits.clear();
+    m_editSignatures.clear();
     const auto& entries = value["cells"];
     for (size_t i = 0; i < entries.ArraySize(); ++i)
     {
@@ -569,8 +575,14 @@ void TerrainManager::Deserialize(const JsonValue& value)
     {
         const auto& entry = edits.ArrayAt(i);
         const Cell cell{entry["x"].AsInt(), entry["y"].AsInt()};
-        if (m_proceduralCells.count(cell)) m_editedProcedural.insert(cell);
+        if (!m_proceduralCells.count(cell)) continue;
+        m_editedProcedural.insert(cell);
+        if (entry.Has("signature"))
+            try { m_editSignatures[cell] = std::stoull(entry["signature"].AsString()); } catch (...) {}
     }
+    // After the paint layout, which the files are written in.
+    if (sameGeneration) RestoreEditFiles();
+    else ForgetEditFiles();
     // The scene's volume edits (Serialize): cells whose file differs are
     // written back, and files of cells the scene has none for are removed.
     // Scenes saved before edits were kept here leave the files alone.
@@ -688,19 +700,11 @@ std::vector<Engine::Core::Component::Action> TerrainManager::GetActions()
         { "Bake all terrain cells for runtime", "Write every cell's built mesh into the runtime bake directory", [this]
         {
             ActionResult result;
-            if (runtimeBakeDirectory.empty())
-            {
-                runtimeBakeDirectory = !cellDataDirectory.empty()
-                    ? cellDataDirectory + "/BakedCells"
-                    : "Assets/TerrainBakes";
-                result.changed = true;
-            }
+            result.changed = ChooseRuntimeBakeDirectory();
             const bool baked = BakeRuntimeTerrain();
             result.changed = result.changed || baked;
             result.failed = !baked;
-            result.message = baked ? m_bakeStatus + ": " + GetRuntimeBakeArchivePath()
-                : GetCellCount() ? "The bake to " + runtimeBakeDirectory + " failed. " + m_bakeStatus
-                : "There are no terrain cells to bake";
+            result.message = DescribeRuntimeBake(baked);
             return result;
         }, playing },
         { "Add center cell", "Add the terrain cell at 0, 0", [this]

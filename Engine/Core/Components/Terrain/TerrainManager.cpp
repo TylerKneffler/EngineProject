@@ -158,10 +158,28 @@ void TerrainManager::SetStaticCache(std::string directory, uint64_t signature)
     m_cacheReservedBytes.store(bytes);
 }
 
+// As Mesh::ResolveFilePath, for a folder that may not exist yet: it goes into
+// the assets its first existing parent is in, not beside them.
+static std::string ResolveDataFolder(const std::string& folder)
+{
+    const std::filesystem::path wanted(folder);
+    std::error_code error;
+    std::filesystem::path missing;
+    for (std::filesystem::path parent = wanted; !parent.empty(); parent = parent.parent_path())
+    {
+        const std::filesystem::path found(Mesh::ResolveFilePath(parent.string()));
+        if (std::filesystem::exists(found, error))
+            return (missing.empty() ? found : found / missing).generic_string();
+        if (parent == parent.parent_path()) break;
+        missing = missing.empty() ? parent.filename() : parent.filename() / missing;
+    }
+    return folder;
+}
+
 std::string TerrainManager::GetRuntimeBakeFilePath(Cell cell) const
 {
     if (runtimeBakeDirectory.empty()) return {};
-    return (std::filesystem::path(Mesh::ResolveFilePath(runtimeBakeDirectory)) /
+    return (std::filesystem::path(ResolveDataFolder(runtimeBakeDirectory)) /
         std::to_string(m_cacheSignature) /
         (std::to_string(cell.first) + "_" + std::to_string(cell.second) +
             ".terrainmesh")).string();
@@ -170,7 +188,7 @@ std::string TerrainManager::GetRuntimeBakeFilePath(Cell cell) const
 std::string TerrainManager::GetRuntimeBakeArchivePath() const
 {
     if (runtimeBakeDirectory.empty()) return {};
-    return (std::filesystem::path(Mesh::ResolveFilePath(runtimeBakeDirectory)) /
+    return (std::filesystem::path(ResolveDataFolder(runtimeBakeDirectory)) /
         (std::to_string(m_cacheSignature) + ".terrainpack")).string();
 }
 
@@ -234,39 +252,117 @@ bool TerrainManager::ReadBakedCellHeights(Cell cell,
             weights, weightLayerCount);
 }
 
+// One indexed file preserves random cell reads without thousands of
+// filesystem entries. The temporary file is committed only when complete.
+struct TerrainManager::RuntimeBake
+{
+    std::filesystem::path target, temporary, cellTemporary;
+    // Folders the bake made, the innermost first: they go again without one.
+    std::vector<std::filesystem::path> folders;
+    std::ofstream packed;
+    std::vector<Cell> cells;
+    size_t done = 0;
+    std::map<Cell, BakeEntry> index;
+    uint64_t signature = 0, revision = 0;
+    bool reuseExistingCells = false, ended = false, succeeded = false;
+
+    ~RuntimeBake()
+    {
+        packed.close();
+        std::error_code error;
+        std::filesystem::remove(temporary, error);
+        std::filesystem::remove(cellTemporary, error);
+        if (!succeeded)
+            for (const auto& folder : folders) std::filesystem::remove(folder, error);   // only when empty
+    }
+};
+
+bool TerrainManager::ChooseRuntimeBakeDirectory()
+{
+    if (!runtimeBakeDirectory.empty()) return false;
+    runtimeBakeDirectory = !cellDataDirectory.empty()
+        ? cellDataDirectory + "/BakedCells"
+        : "Assets/TerrainBakes";
+    return true;
+}
+
+std::string TerrainManager::DescribeRuntimeBake(bool succeeded) const
+{
+    return succeeded ? m_bakeStatus + ": " + GetRuntimeBakeArchivePath()
+        : GetCellCount() ? "The bake to " + runtimeBakeDirectory + " failed. " + m_bakeStatus
+        : "There are no terrain cells to bake";
+}
+
+TerrainManager::RuntimeBakeStatus TerrainManager::GetRuntimeBakeStatus(const RuntimeBake& bake)
+{
+    return { bake.done, bake.cells.size(), bake.succeeded };
+}
+
 bool TerrainManager::BakeRuntimeTerrain(bool reuseExistingCells)
+{
+    const auto bake = BeginRuntimeBake(reuseExistingCells);
+    if (!bake) return false;
+    while (StepRuntimeBake(*bake)) {}
+    return bake->succeeded;
+}
+
+std::shared_ptr<TerrainManager::RuntimeBake> TerrainManager::BeginRuntimeBake(bool reuseExistingCells)
 {
     FlushGroundCarving();
     if (!Owner || !Owner->GetScene() || Owner->GetScene()->HasStarted() ||
         runtimeBakeDirectory.empty() ||
-        (m_proceduralCells.empty() && m_cells.empty())) return false;
-    // One indexed file preserves random cell reads without thousands of
-    // filesystem entries. The temporary file is committed only when complete.
-    const std::filesystem::path target(GetRuntimeBakeArchivePath());
-    const std::filesystem::path temporary = target.string() + ".tmp";
-    const std::filesystem::path cellTemporary = target.string() + ".cell";
+        (m_proceduralCells.empty() && m_cells.empty())) return nullptr;
+    auto bake = std::make_shared<RuntimeBake>();
+    bake->target = GetRuntimeBakeArchivePath();
+    bake->temporary = bake->target.string() + ".tmp";
+    bake->cellTemporary = bake->target.string() + ".cell";
+    bake->cells = GetCells();
+    bake->signature = m_cacheSignature;
+    bake->revision = GetConfigurationRevision();
+    bake->reuseExistingCells = reuseExistingCells;
+    m_bakeStatus = "The file could not be written: " + bake->temporary.string();
     std::error_code error;
-    std::filesystem::create_directories(target.parent_path(), error);
-    if (error) return false;
-    std::ofstream packed(temporary, std::ios::binary | std::ios::trunc);
+    for (auto folder = bake->target.parent_path(); !folder.empty() && folder != folder.parent_path() &&
+        !std::filesystem::exists(folder, error); folder = folder.parent_path())
+        bake->folders.push_back(folder);
+    std::filesystem::create_directories(bake->target.parent_path(), error);
+    if (error) return nullptr;
+    bake->packed.open(bake->temporary, std::ios::binary | std::ios::trunc);
     const uint64_t magic = 0x31304b41504e5254ull;
     const uint32_t version = 1;
-    const auto cells = GetCells();
-    const uint32_t count = static_cast<uint32_t>(cells.size());
+    const uint32_t count = static_cast<uint32_t>(bake->cells.size());
+    auto& packed = bake->packed;
     if (!packed || !WriteBinary(packed, magic) ||
         !WriteBinary(packed, version) ||
         !WriteBinary(packed, m_cacheSignature) || !WriteBinary(packed, count))
-        return false;
+        return nullptr;
     const std::vector<char> emptyIndex(static_cast<size_t>(count) * 24);
     packed.write(emptyIndex.data(),
         static_cast<std::streamsize>(emptyIndex.size()));
-    if (!packed) return false;
-    std::map<Cell, BakeEntry> index;
-    for (const Cell cell : cells)
+    if (!packed) return nullptr;
+    return bake;
+}
+
+bool TerrainManager::StepRuntimeBake(RuntimeBake& bake)
+{
+    if (bake.ended) return false;
+    bake.ended = true;      // unless another cell follows
+    if (!Owner || !Owner->GetScene() || Owner->GetScene()->HasStarted() ||
+        bake.signature != m_cacheSignature || bake.revision != GetConfigurationRevision())
     {
+        m_bakeStatus = "The terrain was edited or played while it baked";
+        return false;
+    }
+    auto& packed = bake.packed;
+    const auto& cellTemporary = bake.cellTemporary;
+    std::error_code error;
+    if (bake.done < bake.cells.size())
+    {
+        const Cell cell = bake.cells[bake.done];
+        m_bakeStatus = "Cell " + std::to_string(cell.first) + "," + std::to_string(cell.second) + " could not be written";
         std::string sourcePath;
         std::vector<float> legacyHeights;
-        if (reuseExistingCells && Terrain::ReadCacheHeights(
+        if (bake.reuseExistingCells && Terrain::ReadCacheHeights(
             GetRuntimeBakeFilePath(cell), m_cacheSignature, cellsX,
             cellsY, legacyHeights))
             sourcePath = GetRuntimeBakeFilePath(cell);
@@ -308,12 +404,18 @@ bool TerrainManager::BakeRuntimeTerrain(bool reuseExistingCells)
         if (!source || !packed ||
             static_cast<uint64_t>(packed.tellp()) != offset + size) return false;
         source.close();
-        index[cell] = {offset, size};
+        bake.index[cell] = {offset, size};
         if (sourcePath == cellTemporary.string())
             std::filesystem::remove(cellTemporary, error);
+        if (++bake.done < bake.cells.size())
+        {
+            bake.ended = false;
+            return true;
+        }
     }
+    m_bakeStatus = "The file could not be finished: " + bake.target.string();
     packed.seekp(24);
-    for (const auto& [cell, entry] : index)
+    for (const auto& [cell, entry] : bake.index)
     {
         const int32_t x = cell.first, y = cell.second;
         if (!WriteBinary(packed, x) || !WriteBinary(packed, y) ||
@@ -322,20 +424,21 @@ bool TerrainManager::BakeRuntimeTerrain(bool reuseExistingCells)
     }
     packed.close();
     std::map<Cell, BakeEntry> verified;
-    if (!packed || !ReadRuntimeBakeIndex(temporary.string(), verified))
+    if (!packed || !ReadRuntimeBakeIndex(bake.temporary.string(), verified))
         return false;
-    std::filesystem::rename(temporary, target, error);
+    std::filesystem::rename(bake.temporary, bake.target, error);
     if (error)
     {
         error.clear();
-        std::filesystem::remove(target, error);
+        std::filesystem::remove(bake.target, error);
         error.clear();
-        std::filesystem::rename(temporary, target, error);
+        std::filesystem::rename(bake.temporary, bake.target, error);
     }
     if (error) return false;
-    m_bakeStatus = "Baked " + std::to_string(count) +
+    bake.succeeded = true;
+    m_bakeStatus = "Baked " + std::to_string(bake.cells.size()) +
         " terrain cells into one file";
-    return true;
+    return false;
 }
 
 bool TerrainManager::HasCompleteRuntimeBake() const
@@ -774,6 +877,7 @@ bool TerrainManager::SaveEdit(Cell cell, const Terrain& terrain) const
     if (error) return false;
     const auto target = std::filesystem::path(CellDataFolder()) /
         (std::to_string(cell.first) + "_" + std::to_string(cell.second) + ".terrainedit");
+    RememberEditFile(cell);
     const auto temporary = target.string() + ".tmp";
     std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
     if (!file) return false;
@@ -839,7 +943,11 @@ bool TerrainManager::SaveEdit(Cell cell, const Terrain& terrain) const
         committed = !error;
     }
     if (!committed) std::filesystem::remove(temporary, error);
-    if (committed) m_dirtyProceduralEdits.erase(cell);
+    if (committed)
+    {
+        m_dirtyProceduralEdits.erase(cell);
+        RecordEditFile(cell);
+    }
     return committed;
 }
 
@@ -913,7 +1021,7 @@ static bool LoadEditFile(const std::string& path, Terrain& terrain)
 
 std::string TerrainManager::CellDataFolder() const
 {
-    return cellDataDirectory.empty() ? std::string{} : Mesh::ResolveFilePath(cellDataDirectory);
+    return cellDataDirectory.empty() ? std::string{} : ResolveDataFolder(cellDataDirectory);
 }
 
 std::string TerrainManager::GetEditFilePath(Cell cell) const

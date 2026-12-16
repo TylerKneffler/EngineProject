@@ -221,6 +221,26 @@ std::vector<std::string> SplitCommandLine(const std::string& line)
     return words;
 }
 
+std::vector<CommandLine> SplitCommandScript(const std::string& text)
+{
+    std::vector<CommandLine> lines;
+    int number = 0;
+    // Editors and PowerShell may put a UTF-8 byte order mark in front.
+    for (size_t begin = text.rfind("\xEF\xBB\xBF", 0) == 0 ? 3 : 0; begin < text.size();)
+    {
+        const size_t end = std::min(text.find('\n', begin), text.size());
+        CommandLine line{ ++number, text.substr(begin, end - begin), {} };
+        begin = end + 1;
+        while (!line.text.empty() && std::isspace(static_cast<unsigned char>(line.text.back()))) line.text.pop_back();
+        line.text.erase(0, std::min(line.text.find_first_not_of(" \t"), line.text.size()));
+        if (line.text.empty() || line.text.front() == '#') continue;
+        line.words = SplitCommandLine(line.text);
+        if (line.words.size() > 1 && line.words.front() == "engine") line.words.erase(line.words.begin());
+        lines.push_back(std::move(line));
+    }
+    return lines;
+}
+
 // ---- CommandArguments ------------------------------------------------------
 std::string CommandArguments::String(const std::string& name, const std::string& fallback) const
 {

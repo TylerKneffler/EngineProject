@@ -99,6 +99,7 @@ void RegisterEngineCommands()
     RegisterAnimationCommands();
     RegisterAnimationKeyCommands();
     RegisterMeshEditCommands();
+    RegisterSkeletonCommands();
     RegisterUiCommands();
     RegisterLayoutCommands();
     RegisterJobCommands();

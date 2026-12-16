@@ -44,20 +44,8 @@ namespace Engine::Editor
     {
         if (arguments_.size() < 4) return std::nullopt;
 
-        // --bind-motion <prefab> <motion> (--bind-vmd kept for older scripts): bind a motion
-        // file through its registered format.
-        if (arguments_[1] == L"--bind-motion" || arguments_[1] == L"--bind-vmd")
-        {
-            const std::string motion = std::filesystem::path(arguments_[3]).string();
-            const auto* format = ImportExtensions::FindFormat(std::filesystem::path(motion).extension().string());
-            std::string error = "no registered motion format for " + motion;
-            const bool bound = format && format->bindToPrefab &&
-                format->bindToPrefab(std::filesystem::path(arguments_[2]).string(), motion, error, {});
-            LogImportResult(bound ? "Motion bound to imported prefab" :
-                "Motion binding failed: " + error);
-            return bound ? 0 : 1;
-        }
-        if (arguments_[1] != L"--import-model" && arguments_[1] != L"--import-gltf")
+        // Kept for project tools that run it; new scripts use 'engine import asset'.
+        if (arguments_[1] != L"--import-model")
             return std::nullopt;
 
         // Format options (e.g. --pmx-physics-high) go to the source format's parser.

@@ -157,6 +157,16 @@ std::string NormalizeCommandName(std::string name);
 // Splits a typed line into words: spaces separate, double quotes group.
 std::vector<std::string> SplitCommandLine(const std::string& line);
 
+// A file of commands: one a line, as typed, with or without the leading
+// "engine". Empty lines and lines that start with '#' are skipped.
+struct CommandLine
+{
+    int number = 0;             // in the file, from 1
+    std::string text;
+    std::vector<std::string> words;
+};
+std::vector<CommandLine> SplitCommandScript(const std::string& text);
+
 // Values inside nested JSON by a dotted path ("atmosphereFog.density",
 // "gridColor.0"). Keys are matched without case.
 const JsonValue* FindJsonPath(const JsonValue& root, const std::string& path);

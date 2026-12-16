@@ -14,7 +14,10 @@ paths:
 - Test targets are `EXCLUDE_FROM_ALL`: `cmake --build --preset devoptimized --target <Name>Tests`, then run
   `build/RelWithDebInfo/<Name>Tests.exe`.
 
-## GameBackendCapture (rendered captures)
+## GameBackendCapture (captures of the game)
+
+To look at a scene, `engine capture` in a headless editor is faster (`.claude/skills/capture/SKILL.md`). This tool runs the
+game application: use it for scripted walks, checks on all three renderers and timings.
 
 - Source: `tools/GameBackendCapture/`. Project builds use it too.
 - Always rebuild it before capturing after engine or shader changes:
@@ -30,5 +33,4 @@ paths:
 - Always pass `--scene`: without it the tool loads lighting_showcase.
 - Run long captures in the background under a time limit, and look at the images before reporting. The
   tool writes `capture.ppm`; `python tools/capture_view.py <dir> [<dir2>]` turns it into a PNG and, for
-  two runs, writes side-by-side and difference images with numbers. Full procedure:
-  `.claude/skills/capture/SKILL.md`.
+  two runs, writes side-by-side and difference images with numbers.

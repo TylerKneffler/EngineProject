@@ -9,6 +9,7 @@
 #include "Editor/Commands/EditorCommandText.h"
 #include "Editor/Core/View/Views/ConsoleView.h"
 #include "Editor/State/EditorState.h"
+#include "Editor/Tools/TerrainBake.h"
 
 #include <algorithm>
 #include <climits>
@@ -292,12 +293,8 @@ CommandOutcome Bake(EditorCommandContext& context, const CommandArguments& argum
         if (auto* console = context.state.GetConsole()) console->AddLog(ConsoleView::Level::Info, "[Terrain] " + text);
         return CommandResult::Success(text);
     }
-    // The inspector's button.
-    const auto result = manager->RunAction("Bake all terrain cells for runtime");
-    if (result.failed) return CommandResult::Failure(result.message);
-    JsonValue data = JsonValue::MakeObject();
-    data.Set("directory", JsonValue(manager->runtimeBakeDirectory));
-    return FinishTerrainEdit(context, target, result.message, std::move(data));
+    if (!context.state.GetTerrainBake().Start(*target.scene, *manager, error)) return CommandResult::Failure(error);
+    return context.jobs.Follow("terrain.bake");
 }
 
 // ---- Paint layers -----------------------------------------------------------
@@ -783,6 +780,20 @@ CommandOutcome RemoveVolumeEdits(EditorCommandContext& context, const CommandArg
 }
 }
 
+void WatchTerrainJobs(EditorCommandContext& context)
+{
+    TerrainBake& bake = context.state.GetTerrainBake();
+    context.jobs.Watch({ "terrain.bake", "Bake the terrain", [&bake] { return bake.IsRunning(); },
+        [&bake]
+        {
+            if (!bake.Succeeded()) return CommandResult::Failure(bake.GetMessage());
+            JsonValue data = JsonValue::MakeObject();
+            data.Set("directory", JsonValue(bake.GetDirectory()));
+            return CommandResult::Success(bake.GetMessage(), std::move(data));
+        },
+        [&bake] { return bake.Fraction(); }, [&bake] { return bake.Stage(); }, [&bake] { bake.Cancel(); } });
+}
+
 void RegisterTerrainCommands()
 {
     const CommandArgument terrain = TerrainArgument();
@@ -820,14 +831,14 @@ void RegisterTerrainCommands()
     RegisterEditorCommand(command, AddCell);
 
     command.name = "terrain.cell-remove";
-    command.help = "Removes a cell with what is on it. Undo does not bring back a generated cell's saved edits.";
+    command.help = "Removes a cell with what is on it.";
     command.examples = { "terrain cell-remove 1,0 --yes" };
     command.needsConfirmation = true;
     RegisterEditorCommand(command, RemoveCell);
 
     command = {};
     command.name = "terrain.bake";
-    command.help = "Writes every cell into the runtime bake, as the inspector's button does. The editor waits for it.";
+    command.help = "Writes every cell into the runtime bake, as the inspector's button does. Stopping it leaves the last bake as it was.";
     command.arguments = { { "cell", ArgumentType::String, "only write this generated cell's cache again: 0,-1" }, terrain };
     command.changesData = true;
     RegisterEditorCommand(command, Bake);

@@ -599,8 +599,14 @@ bool Cook(Geometry geometry, const fs::path& meshDir, const std::string& name,
 }
 }
 
+// The options in full are at the top of this file.
+constexpr const char* HelpText = "usage: PropCook <source.fbx|obj> <outMeshDir> [--list] [--split] [--only i,j] "
+    "[--name prefix] [--lods 3000,900,250] [--scale s] [--sink f] [--max-error f] "
+    "[--mesh-asset Assets/...] [--prefab-dir dir] [--material asset] [--material-index k]";
+
 int main(int argc, char** argv)
 {
+    if (argc >= 2 && std::string(argv[1]) == "--help") { std::printf("%s\n", HelpText); return 0; }
     fs::path source, meshDir, prefabDir;
     std::string name, meshAsset, material;
     std::vector<int> lods{3000, 900, 250}, only;
@@ -629,9 +635,7 @@ int main(int argc, char** argv)
         else return Fail("too many arguments");
     }
     if (source.empty() || (!list && meshDir.empty()))
-        return Fail("usage: PropCook <source.fbx|obj> <outMeshDir> [--list] [--split] [--only i,j] "
-            "[--name prefix] [--lods 3000,900,250] [--scale s] [--sink f] [--max-error f] "
-            "[--mesh-asset Assets/...] [--prefab-dir dir] [--material asset] [--material-index k]");
+        return Fail(HelpText);
     if (lods.empty() || scale <= 0.f) return Fail("--lods needs at least one target and --scale must be positive");
     if (!prefabDir.empty() && (meshAsset.empty() || material.empty()))
         return Fail("--prefab-dir needs --mesh-asset and --material");

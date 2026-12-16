@@ -71,18 +71,9 @@ void EditorState::DrawSkeletonEditTools(IEditorUi& ui)
         m_toolbarPopupTool == "Brush Settings";
     SyncSkeletonEditSelection(scene, *session);
     const char* modes[]{ "Bones", "Weight Paint", "Skin Binding" };
-    if (!toolbarPopup && ui.Combo("Skeleton tool", &session->submode, modes, 3))
-    {
-        FinishSkeletonPaintStroke(*session);
-        Engine::Editor::EditorViewState::For(*scene).SetWeightPaint(nullptr, -1);
-        for (const auto& panel : m_panels)
-            if (auto* view = dynamic_cast<SceneView*>(panel.get());
-                view && view->GetScene() == scene)
-                view->AllowObjectTransform =
-                    (session->submode == 0 && session->boneTool == 0) ||
-                    (session->submode == 1 && session->paintTool == 0);
-        SyncSkeletonEditSelection(scene, *session);
-    }
+    int submode = session->submode;
+    if (!toolbarPopup && ui.Combo("Skeleton tool", &submode, modes, 3))
+        SetSkeletonSubmode(scene, *session, submode);
     auto* skeleton = session->skeleton;
     if (!skeleton)
     { ui.DisabledLabel("Select an object containing a skeleton."); return; }

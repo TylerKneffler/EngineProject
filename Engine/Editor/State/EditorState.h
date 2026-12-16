@@ -64,6 +64,7 @@ struct MeshEditing;
 // EditorState — Encapsulates all editor application state
 // ---------------------------------------------------------------------------
 class TerrainRegeneration;
+class TerrainBake;
 
 class EditorState
 {
@@ -152,6 +153,8 @@ public:
 
     // Tools > Terrain generator at work (Tools/TerrainRegeneration.h).
     TerrainRegeneration& GetTerrainRegeneration();
+    // A terrain's runtime bake over several frames (Tools/TerrainBake.h).
+    TerrainBake& GetTerrainBake();
 
     // ---- Mesh boolean (Tools > Mesh boolean, Tools/MeshBooleanWindow.h) ----
     // The Hierarchy selection: the first object is the target, the others the
@@ -383,6 +386,7 @@ private:
     friend struct AnimationEditing;
     // The terminal's mesh commands (Editor/Commands/EditorMeshEditCommands.cpp).
     friend struct MeshEditing;
+    friend struct SkeletonEditing;
     struct MeshEditSession
     {
         struct EdgeCache
@@ -496,6 +500,10 @@ private:
         const EditorUiViewportInput& input, Engine::Scene::Scene* scene,
         MeshEditSession& session, EditorTransformTool tool);
     void FinishVertexPaintStroke(MeshEditSession& session);
+    // The texture of the session's material slot, ready to paint (PNG only);
+    // null with the reason in the session's toolError.
+    std::shared_ptr<Engine::Components::Texture> OpenPaintTexture(
+        MeshEditSession& session, const Engine::Components::Mesh& mesh, int& uvSet);
     void FinishTexturePaintStroke(MeshEditSession& session);
     bool StepTexturePaintHistory(MeshEditSession& session, bool redo);
     struct SkeletonEditSession;
@@ -594,6 +602,10 @@ private:
     bool HandleSkeletonViewport(IEditorUi& ui,
         const EditorUiViewportInput& input, Engine::Scene::Scene* scene,
         SkeletonEditSession& session);
+    // Bones, weight paint or skin binding.
+    void SetSkeletonSubmode(Engine::Scene::Scene* scene,
+        SkeletonEditSession& session, int submode);
+    void BeginSkeletonPaintStroke(SkeletonEditSession& session);
     void FinishSkeletonPaintStroke(SkeletonEditSession& session);
     void RecordSkeletonHistory(SkeletonEditSession& session,
         SkeletonEditSession::HistoryKind kind);
@@ -604,6 +616,7 @@ private:
     bool ApplySkinBindingAction(Engine::Scene::Scene* scene,
         SkeletonEditSession& session, int action);
     void CommitSkeletonEdit(Engine::Scene::Scene* scene);
+    bool m_holdSkeletonCommit = false;  // several changes become one undo step
     void InitializePanels();
     void WireupCallbacks();
     bool PollImportJob();
@@ -1075,6 +1088,7 @@ private:
     bool m_hasUnsavedChanges = false;
     SceneFileResult m_lastSceneLoad, m_lastSceneSave, m_lastBake, m_lastImport;
     std::shared_ptr<TerrainRegeneration> m_terrainRegeneration;
+    std::shared_ptr<TerrainBake> m_terrainBake;
     bool m_showPreferences = false;
     bool m_loadingOverlayVisible = false;
     std::string m_loadingOverlayMessage;

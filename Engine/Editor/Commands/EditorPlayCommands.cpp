@@ -2,6 +2,7 @@
 #include "Editor/Commands/EditorCommandContext.h"
 
 #include "Core/Runtime/Game.h"
+#include "Core/Scene/Scene.h"
 #include "Editor/Core/View/Views/GameView.h"
 #include "Editor/GameBuildManager.h"
 #include "Editor/State/EditorState.h"
@@ -20,6 +21,14 @@ bool IsRunning(const EditorCommandContext& context)
 {
     const PlayState play = context.build.GetPlayState();
     return play == PlayState::Playing || play == PlayState::Paused;
+}
+
+// Scripts and physics hold still while the world loads
+// (SceneSettings::waitForWorldBeforePlay), by the clock, not by frames.
+bool IsWorldLoading(const EditorCommandContext& context)
+{
+    auto* game = context.game ? context.game() : nullptr;
+    return game && game->GetScene().ScriptsHeld();
 }
 
 CommandResult PlayResult(EditorCommandContext& context, const std::string& text)
@@ -47,8 +56,10 @@ CommandOutcome Start(EditorCommandContext& context, const CommandArguments&)
     {
         if (!IsRunning(context)) return CommandResult::Failure("Play mode did not start.");
         auto* game = context.game ? context.game() : nullptr;
-        // One simulated frame, so "playing" means the scene's Start has run.
+        // One simulated frame, so "playing" means the scene's Start has run
+        // and its scripts and physics are no longer held.
         if (!game || !game->HasStarted() || !game->GetFrameIndex()) return std::nullopt;
+        if (IsWorldLoading(context) && context.build.GetPlayState() == PlayState::Playing) return std::nullopt;
         return PlayResult(context, "Playing.");
     });
 }
@@ -113,17 +124,24 @@ CommandOutcome Step(EditorCommandContext& context, const CommandArguments& argum
     bool given = false;
     std::string error;
     if (!ReadInput(context, arguments, press, given, error)) return CommandResult::Failure(error, UsageError);
-    context.build.Pause();
-    context.stepSeconds = static_cast<float>(seconds);
-    context.stepFrames = static_cast<unsigned>(frames);
-    if (given)
-    {
-        press.ticks = context.stepFrames;
-        context.input.Start(std::move(press));
-    }
-    return CommandOutcome::Poll([&context, frames]() -> std::optional<CommandResult>
+    press.ticks = static_cast<unsigned>(frames);
+    // A frame in which the scene is held simulates nothing: let the world
+    // finish loading, then count.
+    if (IsWorldLoading(context) && context.build.GetPlayState() == PlayState::Paused) context.build.Resume();
+    return CommandOutcome::Poll([&context, frames, seconds, given, press = std::move(press), begun = false]() mutable
+        -> std::optional<CommandResult>
     {
         if (!IsRunning(context)) return CommandResult::Failure("Play mode stopped during the step.");
+        if (!begun)
+        {
+            if (IsWorldLoading(context)) return std::nullopt;
+            begun = true;
+            context.build.Pause();
+            context.stepSeconds = static_cast<float>(seconds);
+            context.stepFrames = static_cast<unsigned>(frames);
+            if (given) context.input.Start(std::move(press));
+            return std::nullopt;
+        }
         if (context.stepFrames) return std::nullopt;
         return PlayResult(context, "Stepped " + std::to_string(frames) + (frames == 1 ? " frame." : " frames.") + " Paused.");
     });
@@ -213,7 +231,7 @@ void RegisterPlayCommands()
 
     command = {};
     command.name = "play.step";
-    command.help = "Pauses the game and simulates an exact number of frames, optionally with input.";
+    command.help = "Pauses the game and simulates an exact number of frames, optionally with input. Waits first while the world loads.";
     command.arguments = {
         { "frames", ArgumentType::Integer, "how many (default 1)" },
         { "seconds", ArgumentType::Number, "the length of one frame (default 1/60)" },

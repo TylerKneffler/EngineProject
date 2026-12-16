@@ -514,7 +514,7 @@ void RegisterAnimationCommands()
 
     command = {};
     command.name = "animation.constraints";
-    command.help = "Shows the model's rig constraints (IK chains, append rules), or changes fields of them.";
+    command.help = "Shows the model's rig constraints (IK chains, append rules), or changes fields of them. Undo does not take that back; the answer shows what each was.";
     command.arguments = { { "changes", ArgumentType::String, "field=value", false, true, true },
         { "filter", ArgumentType::String, "show only fields with this in their name" }, rig };
     command.examples = { "animation constraints --filter enabled", "animation constraints ikChains.0.enabled=false" };

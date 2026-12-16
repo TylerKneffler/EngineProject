@@ -236,8 +236,8 @@ void ReflectionProbeBaker::Tick()
     const auto state = readback.state.load(std::memory_order_acquire);
     if (state == SceneColorReadback::State::Unsupported)
     {
-        Finish(false, "Reflection probes cannot be captured with the current renderer settings "
-            "(multisampling must be off).");
+        Finish(false, "Reflection probes cannot be captured from this view. Multisampling must be off, "
+            "and the editor needs Vulkan: its DirectX views cannot be copied.");
         return;
     }
     if (state == SceneColorReadback::State::Idle)

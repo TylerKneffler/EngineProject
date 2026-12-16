@@ -1739,3 +1739,14 @@ open items below were folded into it). Kept here as written.
   (toolbar, `view snap`, kept per user) and Create > Path. Fixed: in the Engine Sandbox, saved meshes, rigs and new
   clips went to `Assets/` at the repository root; undo and save in the Animation Editor switched the edited clip to the
   primary one. Tests: `MeshEditToolsTests`, `SplineEditingTests`.
+- [x] **Engine command interface, stage 6 (2026-12-16):** `engine run <file>`, `editor restart` and `build --restart`
+  (closes the editor, builds it, opens it again with the scene; after a failed build the old one returns), the agent
+  guide in `AGENTS.md` and the capture skill on `engine capture`. Fixed: `play step` counted frames in which the scene
+  was still held for loading, so nothing moved. Tests: `CommandRegistryTests`.
+- [x] **Engine command interface, left over from stages 3 to 5 (2026-12-16):** `skeleton` (bones, weights, binding) and
+  `mesh textures|texture-color|texture-paint`; `terrain bake` as a job with progress and cancel. Removed:
+  `LandscapeGenerate` (`landscape generate`), `--bind-motion`, `--bind-vmd`, `--import-gltf`. Fixed: undo brings back
+  the heights of repeated strokes on a terrain cell; material shaders include `"Object/Object.hlsl"`, so a new project's
+  game builds; undo leaves the Scene View's camera alone; terrain bakes in the Engine Sandbox go to the engine's assets.
+- [x] **NonEuclidean on the current engine (2026-12-16):** 43 stale overrides merged. `ObjectGPUData` is full, so the
+  project's `sphereView` is a `mat3x4` and the portal plane took its unused column.

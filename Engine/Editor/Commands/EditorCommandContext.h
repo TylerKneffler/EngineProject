@@ -87,6 +87,7 @@ void RegisterPathCommands();
 void RegisterAnimationCommands();
 void RegisterAnimationKeyCommands();
 void RegisterMeshEditCommands();
+void RegisterSkeletonCommands();
 void RegisterUiCommands();
 void RegisterLayoutCommands();
 void RegisterLightingCommands();
@@ -100,5 +101,6 @@ void RegisterPerformanceCommands();
 void WatchLightingJobs(EditorCommandContext& context);
 void WatchImportJobs(EditorCommandContext& context);
 void WatchLandscapeJobs(EditorCommandContext& context);
+void WatchTerrainJobs(EditorCommandContext& context);
 void WatchExportJobs(EditorCommandContext& context);
 }

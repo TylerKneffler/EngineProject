@@ -105,6 +105,44 @@ std::optional<size_t> PickMeshTextureTexel(uint32_t width,
     return texel;
 }
 
+// Puts a colour on the covered texels, each by its amount from 0 to 1 (or
+// takes their alpha away). False when no pixel changed.
+inline bool BlendTextureCoverage(std::vector<uint8_t>& pixels,
+    const std::unordered_map<size_t, float>& coverage,
+    const uint8_t color[4], bool erase, bool alphaLock)
+{
+    bool changed = false;
+    for (const auto& [texel, amount] : coverage)
+    {
+        const size_t offset = texel * 4;
+        const uint8_t before[4]{ pixels[offset], pixels[offset + 1],
+            pixels[offset + 2], pixels[offset + 3] };
+        if (alphaLock && (erase || before[3] == 0)) continue;
+        if (erase)
+            pixels[offset + 3] = static_cast<uint8_t>(std::lround(
+                before[3] * (1.f - amount)));
+        else
+        {
+            const float sourceAlpha = amount * color[3] / 255.f;
+            const float destinationAlpha = before[3] / 255.f;
+            const float outputAlpha = sourceAlpha +
+                destinationAlpha * (1.f - sourceAlpha);
+            if (outputAlpha > 0.f)
+                for (int channel = 0; channel < 3; ++channel)
+                    pixels[offset + channel] = static_cast<uint8_t>(
+                        std::lround((color[channel] * sourceAlpha +
+                            before[channel] * destinationAlpha *
+                                (1.f - sourceAlpha)) / outputAlpha));
+            pixels[offset + 3] = static_cast<uint8_t>(
+                std::lround(outputAlpha * 255.f));
+            if (alphaLock) pixels[offset + 3] = before[3];
+        }
+        for (int channel = 0; channel < 4; ++channel)
+            changed |= pixels[offset + channel] != before[channel];
+    }
+    return changed;
+}
+
 // Rasterize the visible mesh surface under a screen-space brush. A texel may
 // be covered by many screen samples or by both sides of a UV seam; applying
 // the strongest sample once avoids darkening overlapped UVs within one stamp.
@@ -234,35 +272,6 @@ bool StampMeshTexture(std::vector<uint8_t>& pixels, uint32_t width,
         if (sample.amount > 0.f)
             coverage[sample.texel] = std::max(coverage[sample.texel],
                 sample.amount);
-    bool changed = false;
-    for (const auto& [texel, amount] : coverage)
-    {
-        const size_t offset = texel * 4;
-        const uint8_t before[4]{ pixels[offset], pixels[offset + 1],
-            pixels[offset + 2], pixels[offset + 3] };
-        if (alphaLock && (erase || before[3] == 0)) continue;
-        if (erase)
-            pixels[offset + 3] = static_cast<uint8_t>(std::lround(
-                before[3] * (1.f - amount)));
-        else
-        {
-            const float sourceAlpha = amount * color[3] / 255.f;
-            const float destinationAlpha = before[3] / 255.f;
-            const float outputAlpha = sourceAlpha +
-                destinationAlpha * (1.f - sourceAlpha);
-            if (outputAlpha > 0.f)
-                for (int channel = 0; channel < 3; ++channel)
-                    pixels[offset + channel] = static_cast<uint8_t>(
-                        std::lround((color[channel] * sourceAlpha +
-                            before[channel] * destinationAlpha *
-                                (1.f - sourceAlpha)) / outputAlpha));
-            pixels[offset + 3] = static_cast<uint8_t>(
-                std::lround(outputAlpha * 255.f));
-            if (alphaLock) pixels[offset + 3] = before[3];
-        }
-        for (int channel = 0; channel < 4; ++channel)
-            changed |= pixels[offset + channel] != before[channel];
-    }
-    return changed;
+    return BlendTextureCoverage(pixels, coverage, color, erase, alphaLock);
 }
 }

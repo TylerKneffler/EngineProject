@@ -17,8 +17,28 @@ struct Topology
     std::vector<std::vector<uint32_t>> neighbors;
 };
 
+// For each vertex the first one at the same place: meshes split vertices at
+// seams and hard edges.
+inline std::vector<uint32_t> WeldByPosition(const std::vector<glm::vec3>& positions)
+{
+    struct Hash
+    {
+        size_t operator()(const glm::vec3& p) const
+        {
+            const std::hash<float> hash;
+            return hash(p.x) ^ (hash(p.y) * 31) ^ (hash(p.z) * 1009);
+        }
+    };
+    std::unordered_map<glm::vec3, uint32_t, Hash> first;
+    std::vector<uint32_t> weld(positions.size());
+    for (size_t id = 0; id < positions.size(); ++id)
+        weld[id] = first.emplace(positions[id], static_cast<uint32_t>(id)).first->second;
+    return weld;
+}
+
+// With `weld` (WeldByPosition), faces are neighbours across split vertices too.
 inline Topology BuildTopology(const std::vector<uint32_t>& indices,
-    size_t vertexCount)
+    size_t vertexCount, const std::vector<uint32_t>& weld = {})
 {
     Topology result;
     result.vertexCount = vertexCount;
@@ -38,8 +58,9 @@ inline Topology BuildTopology(const std::vector<uint32_t>& indices,
             corners[2] >= vertexCount) continue;
         for (size_t edge = 0; edge < 3; ++edge)
         {
-            const uint32_t a = std::min(corners[edge], corners[(edge + 1) % 3]);
-            const uint32_t b = std::max(corners[edge], corners[(edge + 1) % 3]);
+            uint32_t a = corners[edge], b = corners[(edge + 1) % 3];
+            if (weld.size() == vertexCount) { a = weld[a]; b = weld[b]; }
+            if (a > b) std::swap(a, b);
             edgeFaces[(static_cast<uint64_t>(a) << 32) | b]
                 .push_back(static_cast<uint32_t>(face));
         }

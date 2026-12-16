@@ -26,6 +26,7 @@
 #include "Editor/Core/Paint/PaintInput.h"
 #include "Editor/Core/Paint/ImagePaint.h"
 #include "Editor/Core/Paint/BrushTipMask.h"
+#include "Editor/Core/Paint/MaterialPaintSlot.h"
 #include "Editor/Core/Paint/MeshTexturePaint.h"
 #include "Editor/Core/Paint/PngPaintWriter.h"
 #include "Editor/Core/Paint/VertexColorStroke.h"
@@ -39,28 +40,6 @@ using namespace StateSupport;
 
 namespace
 {
-    std::shared_ptr<Engine::Components::Texture> PaintTextureForSlot(
-        const Engine::Components::Material& material, int slot,
-        int& uvSet)
-    {
-        switch (slot)
-        {
-        case 0: uvSet = material.baseColorUvSet;
-            return material.baseColorTexture;
-        case 1: uvSet = material.metallicRoughnessUvSet;
-            return material.metallicRoughnessTexture;
-        case 2: uvSet = material.normalUvSet;
-            return material.normalTexture;
-        case 3: uvSet = material.occlusionUvSet;
-            return material.occlusionTexture;
-        case 4: uvSet = material.emissiveUvSet;
-            return material.emissiveTexture;
-        case 5: uvSet = material.heightUvSet;
-            return material.heightTexture;
-        default: uvSet = 0; return nullptr;
-        }
-    }
-
 }
 
 EditorState::MeshEditSession* EditorState::ActiveMeshEditSession()
@@ -241,13 +220,45 @@ void EditorState::FinishVertexPaintStroke(MeshEditSession& session)
     session.vertexStrokeChanged = false;
 }
 
+std::shared_ptr<Engine::Components::Texture> EditorState::OpenPaintTexture(
+    MeshEditSession& session, const Engine::Components::Mesh& mesh, int& uvSet)
+{
+    auto* material = mesh.Owner->GetComponent<Engine::Components::Material>();
+    auto texture = material ? Paint::PaintTextureForSlot(*material,
+        session.textureSlot, uvSet) : nullptr;
+    if (!texture || (uvSet != 0 && uvSet != 1) ||
+        std::filesystem::path(texture->GetFilePath()).extension() != ".png" ||
+        !texture->Load())
+    {
+        session.toolError = "Texture paint needs a PNG in the selected material slot with UV set 0 or 1.";
+        return nullptr;
+    }
+    const std::string path = texture->GetFilePath();
+    if (session.texturePaintPath != path)
+    {
+        FinishTexturePaintStroke(session);
+        const size_t bytes = static_cast<size_t>(texture->GetWidth()) *
+            texture->GetHeight() * 4;
+        if (!bytes || texture->GetPixels().size() < bytes)
+        { session.toolError = "The selected PNG has incomplete RGBA pixels."; return nullptr; }
+        session.texturePaintPath = path;
+        session.texturePaintWidth = texture->GetWidth();
+        session.texturePaintHeight = texture->GetHeight();
+        session.texturePaintPixels.assign(texture->GetPixels().begin(),
+            texture->GetPixels().begin() + bytes);
+        session.textureUndo.clear();
+        session.textureRedo.clear();
+    }
+    return texture;
+}
+
 void EditorState::FinishTexturePaintStroke(MeshEditSession& session)
 {
     if (!session.texturePainting) return;
     session.texturePainting = false;
     if (!session.textureStrokeChanged) return;
     std::string error;
-    if (!Paint::SavePng(session.texturePaintPath,
+    if (!Paint::SavePng(AssetFileToWrite(session.texturePaintPath),
             session.texturePaintWidth, session.texturePaintHeight,
             session.texturePaintPixels, error))
     {
@@ -273,7 +284,7 @@ bool EditorState::StepTexturePaintHistory(MeshEditSession& session, bool redo)
     if (source.empty() || session.texturePaintPath.empty()) return false;
     std::vector<uint8_t> next = source.back();
     std::string error;
-    if (!Paint::SavePng(session.texturePaintPath,
+    if (!Paint::SavePng(AssetFileToWrite(session.texturePaintPath),
             session.texturePaintWidth, session.texturePaintHeight,
             next, error))
     { session.toolError = error; return false; }
@@ -431,32 +442,8 @@ bool EditorState::HandleMeshViewport(IEditorUi& ui,
         session.vertexPaintTool != 0)
     {
         int uvSet = 0;
-        auto* material = mesh->Owner->GetComponent<Engine::Components::Material>();
-        auto texture = material ? PaintTextureForSlot(*material,
-            session.textureSlot, uvSet) : nullptr;
-        if (!texture || (uvSet != 0 && uvSet != 1) ||
-            std::filesystem::path(texture->GetFilePath()).extension() != ".png" ||
-            !texture->Load())
-        {
-            session.toolError = "Texture paint needs a PNG in the selected material slot with UV set 0 or 1.";
-            return true;
-        }
-        const std::string path = texture->GetFilePath();
-        if (session.texturePaintPath != path)
-        {
-            FinishTexturePaintStroke(session);
-            session.texturePaintPath = path;
-            session.texturePaintWidth = texture->GetWidth();
-            session.texturePaintHeight = texture->GetHeight();
-            const size_t bytes = static_cast<size_t>(session.texturePaintWidth) *
-                session.texturePaintHeight * 4;
-            if (texture->GetPixels().size() < bytes)
-            { session.toolError = "The selected PNG has incomplete RGBA pixels."; return true; }
-            session.texturePaintPixels.assign(texture->GetPixels().begin(),
-                texture->GetPixels().begin() + bytes);
-            session.textureUndo.clear();
-            session.textureRedo.clear();
-        }
+        const auto texture = OpenPaintTexture(session, *mesh, uvSet);
+        if (!texture) return true;
         const auto cursor = input.mousePosInViewport;
         const float radius = std::max(1.f, session.vertexBrush.size * .5f *
             Paint::PressureScale(session.vertexBrush.pressureSize));

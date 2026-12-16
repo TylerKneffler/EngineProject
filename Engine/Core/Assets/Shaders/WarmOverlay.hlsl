@@ -1,6 +1,6 @@
 // Retain the engine mesh inputs, skinning, terrain, texture bindings and clipping.
 #define PSMain EngineSurfacePS
-#include "../../Shaders/Object/Object.hlsl"
+#include "Object/Object.hlsl"
 #undef PSMain
 
 float4 PSMain(

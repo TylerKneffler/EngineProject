@@ -281,8 +281,9 @@ bool TerrainManager::RemoveCell(int x, int y)
     m_cells.erase({x, y});
     m_objectLayers.erase({x, y});
     m_proceduralCells.erase({x, y});
-    m_editedProcedural.erase({x, y});
+    if (m_editedProcedural.erase({x, y})) RememberEditFile({x, y});
     m_dirtyProceduralEdits.erase({x, y});
+    m_editSignatures.erase({x, y});
     if (!cellDataDirectory.empty())
     {
         std::error_code error;

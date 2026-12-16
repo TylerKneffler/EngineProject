@@ -27,28 +27,19 @@ Design:
   edit history. Components declare their inspector buttons with `GetActions()`.
 - Stages 3 to 5 are done (todo_history.md, 2026-12-16): jobs and `--headless`, the UI as a person uses it, and terrain,
   path, decal, animation and mesh editing as data.
+- Stage 6 is done (todo_history.md, 2026-12-16): `engine run`, `engine build --restart` and the agent guide.
 
-### Left over from stages 3 to 5
-- [ ] Remove the `.exe` tools and the editor's `--import-model` and `--bind-motion`, which commands replace now (user
-  decides when).
-- [ ] Commands for skeleton bones, texture painting and weight painting and mirroring.
-- [ ] `terrain bake` as a job: it blocks the editor, as its button does.
-- [ ] Test what was not: cancelling a lighting bake, a successful probe bake, `tool run texture-cook` and `prop-cook`,
-  `animation constraints` on a rig that has some, DX11.
-
-Older bugs found on the way:
-- [ ] Undo of repeated strokes on one sculpted terrain cell: with a `cellDataDirectory`, undo restores which cells are
-  sculpted, not their heights.
-- [ ] Exporting a game from a new project fails: three engine material shaders include `Object.hlsl` by a relative path.
-- [ ] Undo puts the Scene View's camera back where it was at the restored step.
-- [ ] In the Engine Sandbox, a terrain bake lands in `Assets/` at the repository root.
-
-### Stage 6: agents and scripts
-Done when an agent edits code, rebuilds and checks the result alone.
-- [ ] `engine run <file>`: a list of commands, stopping at the first error.
-- [ ] `engine build --restart` for engine changes (scripts already hot-reload): save, close, build, reopen the scene.
-- [ ] Agent guide in `AGENTS.md`, and the capture skill moved to `engine capture`.
-- [ ] MCP server over the same registry, only if the terminal program turns out not to be enough.
+### Left over
+- [ ] Remove the editor's `--import-model` once LandscapeCity's `tools/apocalypse_zombies.py` uses `engine import asset`.
+- [ ] Reflection probe capture in the editor on DX11 and DX12: the views do not hand over scene depth and colour (it
+  works on Vulkan; the error says so).
+- [ ] DX11 editor on the Intel GPU: crash in the driver's `igc64.dll` soon after loading; objects draw flat orange before.
+- [ ] Say so, or refuse, when the Skeleton panel or `object create --parent` changes a linked prefab instance: the scene
+  does not keep those changes (the `skeleton` commands refuse).
+- [ ] Skeleton mode: entering it in prefab mode can add an empty undo step; `skeleton bind`, `save`, undo and redo point
+  back at the old mesh file.
+- [ ] `editor open --scene Assets/...` (relative) is not found in the Engine Sandbox.
+- [ ] The panel's weight brush stops at split vertices, the command's crosses them: use one (user decides).
 
 ### Stage 7: Python tools to C++
 - [ ] `bake_octahedral_impostors.py` (first: the editor needs Python and numpy for it, and its view math is kept in
@@ -57,4 +48,5 @@ Done when an agent edits code, rebuilds and checks the result alone.
   (`TerrainManager` reads its table), then `match_lod_coverage.py` and `bake_card_crowns.py`.
 - [ ] Tools > Asset generators also lists the open project's `tools/` folder (it reads only the engine's).
 
-Not planned: network access, macOS and Linux, commands in shipped games, recording user sessions.
+Not planned: network access, macOS and Linux, commands in shipped games, recording user sessions, an MCP server (the
+terminal program has been enough).
