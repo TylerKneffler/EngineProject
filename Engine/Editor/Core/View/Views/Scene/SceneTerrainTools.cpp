@@ -2,15 +2,18 @@
 
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
+#include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Terrain/Terrain.h"
 #include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
+#include "Core/Components/Terrain/Editing/TerrainBrushStroke.h"
 #include "Core/Components/Terrain/Editing/TerrainRegionEdit.h"
 #include "Core/Components/Terrain/Data/TerrainSurfaceSample.h"
 #include "imgui.h"
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <vector>
 
 namespace Engine::Editor
@@ -294,6 +297,7 @@ int SceneTerrainTools::Scatter(Engine::Scene::Scene& scene, const Target& target
         layer->MarkConfigurationDirty();
         ++placed;
     }
+    if (placed) Engine::Components::TerrainBrushStroke::PlacementsChanged(target.manager, localCenter);
     return placed;
 }
 
@@ -303,6 +307,17 @@ int SceneTerrainTools::Erase(const Target& target, const glm::dvec3& localCenter
     if (!target.root) return 0;
     const glm::dvec3 worldCenter = glm::dvec3(
         target.root->transform.GetWorldMatrixD() * glm::dvec4(localCenter, 1.0));
+    // The same file may be written as "Assets/..." or with its full path.
+    const auto file = [](const std::string& asset)
+    {
+        std::error_code ignored;
+        return std::filesystem::weakly_canonical(Engine::Components::Mesh::ResolveFilePath(asset), ignored);
+    };
+    const std::filesystem::path wanted = prefab.empty() ? std::filesystem::path() : file(prefab);
+    const auto same = [&](const std::string& asset)
+    {
+        return asset == prefab || (std::filesystem::path(asset).filename() == wanted.filename() && file(asset) == wanted);
+    };
     int removed = 0;
     for (auto* cell : CellsUnder(target, localCenter, radius))
     {
@@ -317,7 +332,7 @@ int SceneTerrainTools::Erase(const Target& target, const glm::dvec3& localCenter
             layer->placements.erase(std::remove_if(layer->placements.begin(),
                 layer->placements.end(), [&](const TerrainObjectLayer::Placement& placement)
                 {
-                    if (!prefab.empty() && placement.asset != prefab) return false;
+                    if (!prefab.empty() && !same(placement.asset)) return false;
                     const glm::dvec3 world = glm::dvec3(layerWorld *
                         glm::dvec4(glm::dvec3(placement.position), 1.0));
                     const double dx = world.x - worldCenter.x, dz = world.z - worldCenter.z;
@@ -330,6 +345,7 @@ int SceneTerrainTools::Erase(const Target& target, const glm::dvec3& localCenter
             }
         }
     }
+    if (removed) Engine::Components::TerrainBrushStroke::PlacementsChanged(target.manager, localCenter);
     return removed;
 }
 }

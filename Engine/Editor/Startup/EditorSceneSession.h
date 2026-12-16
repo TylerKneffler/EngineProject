@@ -1,5 +1,7 @@
 #pragma once
 
+#include "Core/Startup/LaunchActivation.h"
+
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -40,7 +42,7 @@ namespace Engine::Editor
     inline void RememberLastScene(const std::string& projectFile,
         const std::string& scene)
     {
-        if (scene.empty()) return;
+        if (scene.empty() || Engine::Core::IsHiddenLaunch()) return;
         try
         {
             const auto file = SceneSessionFile(projectFile);

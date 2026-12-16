@@ -15,6 +15,7 @@
 #include "Core/Renderers/IEditorRenderer.h"
 #include "Core/Renderers/DX11/DX11EditorRenderer.h"
 #include "Core/Renderers/DX12/DX12EditorRenderer.h"
+#include "Editor/UI/ImGui/Automation/ImGuiUiAutomation.h"
 #include "Editor/UI/ImGui/EditorUI.h"
 #include "Editor/UI/ImGui/ImGuiCommandPointer.h"
 #include "Editor/Input/EditorKeyBindings.h"
@@ -118,7 +119,13 @@ bool ImGuiUiBackend::Initialize(void* nativeWindow, ::Engine::Renderers::IEditor
     ImGuiPanelHost::RegisterToolbarSettings();
     EditorViewportSettings::RegisterSettingsHandler();
     ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_DockingEnable;
-    ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
+    if (Engine::Core::IsHiddenLaunch())
+    {
+        // The user's layout, read once and never written; no windows of its own.
+        if (const char* layout = ImGui::GetIO().IniFilename) ImGui::LoadIniSettingsFromDisk(layout);
+        ImGui::GetIO().IniFilename = nullptr;
+    }
+    else ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_ViewportsEnable;
     ConfigureEditorFonts();
 
     HWND window = static_cast<HWND>(nativeWindow);
@@ -239,6 +246,7 @@ bool ImGuiUiBackend::Initialize(void* nativeWindow, ::Engine::Renderers::IEditor
     }
 
     m_renderer = &renderer;
+    m_automation = std::make_unique<ImGuiUiAutomation>();
     m_initialized = true;
     return true;
 }
@@ -246,6 +254,7 @@ bool ImGuiUiBackend::Initialize(void* nativeWindow, ::Engine::Renderers::IEditor
 void ImGuiUiBackend::Shutdown()
 {
     m_presentation.reset();
+    m_automation.reset();
     if (ImGui::GetCurrentContext())
     {
         if (m_graphicsApi == GraphicsApi::DirectX11 && ImGui::GetIO().BackendRendererUserData)
@@ -374,6 +383,8 @@ void ImGuiUiBackend::BeginFrame()
     }
 }
 
+IUiAutomation* ImGuiUiBackend::GetAutomation() { return m_automation.get(); }
+
 bool ImGuiUiBackend::NeedsContinuousRendering() const
 {
     if (!m_initialized || !ImGui::GetCurrentContext())
@@ -385,6 +396,7 @@ bool ImGuiUiBackend::NeedsContinuousRendering() const
     // MessageRequestsRedraw hook. Request a frame while those queued events
     // are waiting so they are consumed by NewFrame instead of leaving the
     // detached window looking frozen.
+    if (m_automation && m_automation->NeedsFrame()) return true;
     if (!ImGui::GetCurrentContext()->InputEventsQueue.empty())
         return true;
     if (ImGui::IsAnyItemActive() || ImGui::IsAnyMouseDown())

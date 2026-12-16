@@ -19,7 +19,12 @@ namespace Engine::Core
 bool IsBackgroundLaunch();
 void SetBackgroundLaunch(bool background);
 
-// Shows a top-level window at startup. Normal launches use showCommand
+// A headless run (Editor.exe --headless): the process has a window for its
+// graphics device and never shows it, nor a splash. Set before any window.
+bool IsHiddenLaunch();
+void SetHiddenLaunch();
+
+// Shows a top-level window at startup (not in a hidden launch). Normal launches use showCommand
 // (SW_SHOWDEFAULT honours the launcher's show state). Background launches show
 // it inactive, directly behind the foreground window when that window belongs
 // to another process (never on top of it, even for a frame: covering a

@@ -55,6 +55,21 @@ public:
     // The Export tab's video settings; they last as long as the editor runs.
     Engine::Serialization::JsonValue GetExportSettings();
     void SetExportSettings(const Engine::Serialization::JsonValue& values);
+    // The Export tab's two buttons. Both run on a thread of their own; starting
+    // one that cannot start leaves the reason in its status.
+    enum class Export { Game, Video };
+    struct ExportStatus
+    {
+        bool succeeded = false;
+        float fraction = -1.f;      // 0 to 1; negative when unknown
+        std::string message;        // what it is doing, or how it ended
+    };
+    void StartExport(Export kind);
+    bool IsExporting(Export kind) const { return kind == Export::Game ? m_exporting : m_videoExporting; }
+    ExportStatus GetExportStatus(Export kind) const;
+    void CancelExport(Export kind);
+    // Once per frame: takes in the ones that have ended.
+    void UpdateExports() { UpdatePortableExport(); UpdateVideoExport(); }
     bool HasUnsavedSettings() const { return m_hasUnsavedSettings; }
     const std::string& GetProjectFile() const { return m_projFilePath; }
 
@@ -115,6 +130,7 @@ private:
     std::string m_exportStatus;
     std::shared_ptr<std::atomic<float>> m_exportProgress;
     std::shared_ptr<std::atomic<int>> m_exportStage;
+    std::shared_ptr<std::atomic<bool>> m_exportCancel;
     std::future<std::pair<bool, std::string>> m_exportFuture;
 
     char m_videoSceneBuf[512] = {};
@@ -146,6 +162,7 @@ private:
     bool m_videoExporting = false;
     bool m_videoExportSucceeded = false;
     std::string m_videoExportStatus;
+    std::shared_ptr<std::atomic<bool>> m_videoExportCancel;
     std::future<std::pair<bool, std::string>> m_videoExportFuture;
 };
 }

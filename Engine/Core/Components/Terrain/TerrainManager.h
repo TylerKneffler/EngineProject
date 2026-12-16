@@ -973,6 +973,7 @@ private:
     // key it was installed for.
     bool m_archiveBuilder = false;
     uint64_t m_archiveKey = 0;
+    bool m_reportedBuildFailure = false;
     // The archive map (TerrainManagerArchiveMap.cpp).
     struct ArchiveFarGrid
     {

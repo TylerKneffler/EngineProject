@@ -1,4 +1,5 @@
 #pragma once
+#include "Editor/Tools/ImpostorBakeList.h"
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -6,7 +7,6 @@
 namespace Engine::Editor
 {
 class EditorState;
-class AssetGeneratorRunner;
 
 // Tools > Bake impostors: bakes the impostors Impostor components ask for
 // (tools/bake_octahedral_impostors.py, run through the shared
@@ -26,31 +26,12 @@ public:
     void Draw(EditorState& state, AssetGeneratorRunner& runner);
 
 private:
-    struct Tree
-    {
-        std::string asset;                // "Assets/Prefabs/.../Tree.prefab"
-        std::string folder, name;
-        bool hasComponent = false;   // its root has an Impostor (Bake on)
-        bool hasImpostor = false;    // that Impostor's prefab is baked
-        bool selected = false;
-        int viewCount = 0, viewSize = 0;
-        std::string layoutLabel;
-    };
-    struct Marked
-    {
-        std::string objectName, baseName, problem;
-        int views = 8, viewSize = 128, viewCount = 64;
-        std::string layoutLabel;
-        bool baked = false;
-        bool selected = true;
-        std::string job;   // its --jobs entry (JSON), empty when it cannot be baked
-    };
-    void Scan(EditorState& state, const std::filesystem::path& assetsRoot);
+    void Scan(EditorState& state);
 
     bool m_open = false;
     bool m_scanned = false;
-    std::vector<Tree> m_trees;
-    std::vector<Marked> m_objects;
+    std::vector<ImpostorTree> m_trees;
+    std::vector<ImpostorObject> m_objects;
     std::string m_scanNote;
     char m_otherPrefab[260] = {};
     std::string m_message;

@@ -29,16 +29,18 @@ const char* const GlobalHelp =
     "  --json              print the result as JSON (data, error, exitCode, log)\n"
     "  --instance <which>  the editor to use: its process id or project name\n"
     "  --timeout <s>       give up after this many seconds (exit code 4)\n"
-    "  --no-wait           return once the command has started\n"
+    "  --no-wait           return once the command has started; long work names its job\n"
+    "  --headless[=scene]  without an open editor: one that nobody sees runs the command\n"
+    "                      and ends ('editor open --headless' keeps it for several)\n"
     "  --verbose           also print the editor's Info log while it runs\n"
     "  --quiet             print no log\n"
     "Exit codes: 0 done, 1 failed, 2 wrong usage, 3 no editor, 4 timed out.\n";
 
 struct Options
 {
-    bool json = false, verbose = false, quiet = false, wait = true, follow = false;
+    bool json = false, verbose = false, quiet = false, wait = true, follow = false, headless = false;
     double timeout = 0.;
-    std::string instance;
+    std::string instance, scene;
 };
 
 std::string Utf8(const std::wstring& text)
@@ -76,7 +78,7 @@ struct Instance
 {
     unsigned long processId = 0;
     std::string project, projectFile, directory;
-    bool answers = false;
+    bool answers = false, headless = false, oneShot = false;
 };
 
 Instance Ask(unsigned long processId)
@@ -96,6 +98,8 @@ Instance Ask(unsigned long processId)
         instance.project = answer["project"].AsString();
         instance.projectFile = answer["projectFile"].AsString();
         instance.directory = answer["directory"].AsString();
+        instance.headless = answer["headless"].IsBool() && answer["headless"].AsBool();
+        instance.oneShot = answer["oneShot"].IsBool() && answer["oneShot"].AsBool();
     }
     return instance;
 }
@@ -112,7 +116,8 @@ std::string DescribeInstances(const std::vector<Instance>& instances)
     std::string text;
     for (const auto& instance : instances)
         text += std::to_string(instance.processId) + "  " + (instance.answers ? instance.project : "(does not answer)") +
-            "  " + (instance.projectFile.empty() ? instance.directory : instance.projectFile) + "\n";
+            "  " + (instance.projectFile.empty() ? instance.directory : instance.projectFile) +
+            (instance.oneShot ? "  (headless, one command)" : instance.headless ? "  (headless)" : "") + "\n";
     return text;
 }
 
@@ -135,14 +140,18 @@ std::optional<Instance> Choose(const Options& options, std::string& error)
     const unsigned long own = std::strtoul(variable, nullptr, 10);
     if (options.instance.empty() && own && std::find(pipes.begin(), pipes.end(), own) != pipes.end())
         return Instance{ own };
-    if (options.instance.empty() && pipes.size() == 1) return Instance{ pipes.front() };
-    if (pipes.empty())
+    auto instances = FindInstances();
+    // Another caller's headless run is no editor to send commands to.
+    if (options.instance.empty())
+        instances.erase(std::remove_if(instances.begin(), instances.end(),
+            [](const Instance& instance) { return instance.oneShot; }), instances.end());
+    if (options.instance.empty() && instances.size() == 1) return instances.front();
+    if (instances.empty())
     {
         error = "No editor is running, or it does not allow commands (Project Preferences > Editor)."
             " 'engine editor open' starts one.";
         return std::nullopt;
     }
-    const auto instances = FindInstances();
     std::vector<Instance> matches;
     for (const auto& instance : instances)
         if (options.instance.empty() ? Contains(instance.directory, CurrentDirectory())
@@ -320,6 +329,115 @@ std::string ProjectAroundCaller()
     return {};
 }
 
+// So that the started program reads the same argument back.
+std::wstring QuotedArgument(const std::string& text)
+{
+    const std::wstring value = fs::u8path(text).wstring();
+    if (!value.empty() && value.find_first_of(L" \t\"") == std::wstring::npos) return value;
+    std::wstring result = L"\"";
+    size_t backslashes = 0;
+    for (const wchar_t character : value)
+    {
+        if (character == L'\\') { ++backslashes; continue; }
+        // Backslashes are doubled only before a quote.
+        result.append(character == L'"' ? backslashes * 2 + 1 : backslashes, L'\\');
+        backslashes = 0;
+        result += character;
+    }
+    return result.append(backslashes * 2, L'\\') + L"\"";
+}
+
+struct StartedEditor
+{
+    HANDLE process = nullptr;
+    unsigned long processId = 0;
+    std::string executable;
+    fs::path directory;
+
+    StartedEditor() = default;
+    StartedEditor(const StartedEditor&) = delete;
+    StartedEditor& operator=(const StartedEditor&) = delete;
+    ~StartedEditor() { if (process) CloseHandle(process); }
+};
+
+fs::path ProjectDirectory(const std::string& project)
+{
+    return project.empty() ? fs::path(ENGINE_ROOT_PATH) : fs::path(project).parent_path();
+}
+
+// Starts the project's editor (empty: the Engine Sandbox) with these arguments.
+// False with the reason in error.
+bool StartEditor(const std::string& project, const std::wstring& arguments, bool background,
+    StartedEditor& started, std::string& error)
+{
+    std::error_code ignored;
+    started.directory = ProjectDirectory(project);
+    started.executable = project.empty()
+        ? (fs::path(ExecutableFolder()) / "Editor.exe").string() : Engine::Editor::FindProjectEditor(project);
+    if (started.executable.empty() || !fs::exists(started.executable, ignored))
+    {
+        error = project.empty() ? "There is no Editor.exe beside this program. Build the Editor target."
+            : "The project's editor is not built yet. 'engine hub build \"" + project + "\"' builds it.";
+        return false;
+    }
+    std::wstring line = L"\"" + fs::path(started.executable).wstring() + L"\"";
+    if (!project.empty()) line += L" \"" + fs::path(project).wstring() + L"\"";
+    line += arguments;
+    // Starts without taking the focus (Core/Startup/LaunchActivation.h).
+    if (background) SetEnvironmentVariableW(L"ENGINE_LAUNCH_BACKGROUND", L"1");
+    SetEnvironmentVariableA(EditorProcessVariable, nullptr);
+
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    if (background) { startup.dwFlags = STARTF_USESHOWWINDOW; startup.wShowWindow = SW_SHOWNOACTIVATE; }
+    PROCESS_INFORMATION process{};
+    // No inherited handles: a caller reading this program's output must not
+    // wait for the editor to close.
+    if (!CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, 0, nullptr,
+            started.directory.wstring().c_str(), &startup, &process))
+    {
+        error = "Could not start " + started.executable + ".";
+        return false;
+    }
+    CloseHandle(process.hThread);
+    started.process = process.hProcess;
+    started.processId = process.dwProcessId;
+    return true;
+}
+
+// Until it takes commands. False with the reason in failure.
+bool WaitForEditor(const StartedEditor& started, double seconds, CommandResult& failure)
+{
+    const ULONGLONG begin = GetTickCount64();
+    while (static_cast<double>(GetTickCount64() - begin) < seconds * 1000.)
+    {
+        if (WaitForSingleObject(started.process, 100) == WAIT_OBJECT_0)
+        {
+            DWORD code = 0;
+            GetExitCodeProcess(started.process, &code);
+            failure = CommandResult::Failure("The editor ended while starting (exit code " + std::to_string(code) +
+                "). See " + (started.directory / "editor-startup.log").string() + ".");
+            return false;
+        }
+        const auto pipes = FindCommandPipes();
+        if (std::find(pipes.begin(), pipes.end(), started.processId) != pipes.end()) return true;
+    }
+    failure = CommandResult::Failure("The editor (process " + std::to_string(started.processId) + ") started but does not take"
+        " commands yet. It may still be loading, show a message, or not allow commands (Project Preferences > Editor).", TimedOut);
+    return false;
+}
+
+// Adds "--scene <file>"; false with the reason when there is no such file.
+bool AddScene(const std::string& typed, const std::string& project, std::wstring& line, std::string& error)
+{
+    std::error_code ignored;
+    fs::path scene = fs::u8path(typed);
+    if (fs::exists(scene, ignored)) scene = fs::absolute(scene, ignored);
+    else if (!fs::exists(ProjectDirectory(project) / scene, ignored)) { error = "Scene file not found: " + typed; return false; }
+    line += L" --scene \"" + scene.wstring() + L"\"";
+    return true;
+}
+
 CommandOutcome OpenEditor(CommandContext& context, const CommandArguments& arguments)
 {
     const Options& options = static_cast<CliContext&>(context).options;
@@ -328,72 +446,34 @@ CommandOutcome OpenEditor(CommandContext& context, const CommandArguments& argum
     if (!wanted.empty() && project.empty())
         return CommandResult::Failure("No project '" + wanted + "'. 'engine hub list' shows the ones opened before.");
     std::error_code error;
-    const fs::path directory = project.empty() ? fs::path(ENGINE_ROOT_PATH) : fs::path(project).parent_path();
     if (!arguments.Flag("new"))
         for (const auto& instance : FindInstances())
-            if (instance.answers && (project.empty() ? instance.projectFile.empty()
+            if (instance.answers && !instance.oneShot && instance.headless == options.headless && (project.empty() ? instance.projectFile.empty()
                 : fs::equivalent(fs::u8path(instance.projectFile), project, error)))
                 return CommandResult::Success(instance.project + " is already open (process " +
                     std::to_string(instance.processId) + "). --new starts another.");
 
-    const std::string executable = project.empty()
-        ? (fs::path(ExecutableFolder()) / "Editor.exe").string() : Engine::Editor::FindProjectEditor(project);
-    if (executable.empty() || !fs::exists(executable, error))
-        return CommandResult::Failure(project.empty() ? "There is no Editor.exe beside this program. Build the Editor target."
-            : "The project's editor is not built yet. 'engine hub build \"" + project + "\"' builds it.");
-
-    std::wstring line = L"\"" + fs::path(executable).wstring() + L"\"";
-    if (!project.empty()) line += L" \"" + fs::path(project).wstring() + L"\"";
-    if (arguments.Has("scene"))
-    {
-        fs::path scene = fs::u8path(arguments.String("scene"));
-        if (fs::exists(scene, error)) scene = fs::absolute(scene, error);
-        else if (!fs::exists(directory / scene, error)) return CommandResult::Failure("Scene file not found: " + arguments.String("scene"));
-        line += L" --scene \"" + scene.wstring() + L"\"";
-    }
+    std::wstring line;
+    std::string problem;
+    const std::string scene = arguments.String("scene", options.scene);
+    if (!scene.empty() && !AddScene(scene, project, line, problem)) return CommandResult::Failure(problem);
     if (arguments.Has("renderer")) line += L" --editor-renderer " + fs::path(arguments.String("renderer")).wstring();
-    // Starts without taking the focus (Core/Startup/LaunchActivation.h).
-    if (arguments.Flag("background")) SetEnvironmentVariableW(L"ENGINE_LAUNCH_BACKGROUND", L"1");
-    SetEnvironmentVariableA(EditorProcessVariable, nullptr);
-
-    STARTUPINFOW startup{};
-    startup.cb = sizeof(startup);
-    if (arguments.Flag("background")) { startup.dwFlags = STARTF_USESHOWWINDOW; startup.wShowWindow = SW_SHOWNOACTIVATE; }
-    PROCESS_INFORMATION process{};
-    // No inherited handles: a caller reading this program's output must not
-    // wait for the editor to close.
-    if (!CreateProcessW(nullptr, line.data(), nullptr, nullptr, FALSE, 0, nullptr, directory.wstring().c_str(), &startup, &process))
-        return CommandResult::Failure("Could not start " + executable + ".");
-    CloseHandle(process.hThread);
+    if (options.headless) line += L" --headless";
+    StartedEditor editor;
+    if (!StartEditor(project, line, arguments.Flag("background") || options.headless, editor, problem))
+        return CommandResult::Failure(problem);
     JsonValue data = JsonValue::MakeObject();
-    data.Set("processId", JsonValue(static_cast<double>(process.dwProcessId)));
-    data.Set("executable", JsonValue(executable));
+    data.Set("processId", JsonValue(static_cast<double>(editor.processId)));
+    data.Set("executable", JsonValue(editor.executable));
     data.Set("project", JsonValue(project));
-    const std::string started = "process " + std::to_string(process.dwProcessId);
-    if (!options.wait) { CloseHandle(process.hProcess); return CommandResult::Success("Started, " + started + ".", data); }
+    const std::string started = "process " + std::to_string(editor.processId);
+    if (!options.wait) return CommandResult::Success("Started, " + started + ".", data);
 
-    const double limit = options.timeout > 0. ? options.timeout : 300.;
-    const ULONGLONG begin = GetTickCount64();
-    CommandResult result = CommandResult::Failure("The editor (" + started + ") started but does not take commands yet. It may still be"
-        " loading, show a message, or not allow commands (Project Preferences > Editor).", TimedOut);
+    CommandResult result;
+    if (WaitForEditor(editor, options.timeout > 0. ? options.timeout : 300., result))
+        return CommandResult::Success("Opened " + Ask(editor.processId).project + " (" + started +
+            (options.headless ? ", headless: 'engine editor close' ends it)." : ")."), data);
     result.data = data;
-    while (static_cast<double>(GetTickCount64() - begin) < limit * 1000.)
-    {
-        if (WaitForSingleObject(process.hProcess, 200) == WAIT_OBJECT_0)
-        {
-            DWORD code = 0;
-            GetExitCodeProcess(process.hProcess, &code);
-            result = CommandResult::Failure("The editor ended while starting (exit code " + std::to_string(code) +
-                "). See " + (directory / "editor-startup.log").string() + ".");
-            break;
-        }
-        const auto pipes = FindCommandPipes();
-        if (std::find(pipes.begin(), pipes.end(), process.dwProcessId) == pipes.end()) continue;
-        const Instance instance = Ask(process.dwProcessId);
-        result = CommandResult::Success("Opened " + instance.project + " (" + started + ").", data);
-        break;
-    }
-    CloseHandle(process.hProcess);
     return result;
 }
 
@@ -415,6 +495,7 @@ void RegisterLocalCommands()
             item.Set("projectFile", JsonValue(instance.projectFile));
             item.Set("directory", JsonValue(instance.directory));
             item.Set("answers", JsonValue(instance.answers));
+            item.Set("headless", JsonValue(instance.headless));
             list.Push(std::move(item));
         }
         JsonValue data = JsonValue::MakeObject();
@@ -434,7 +515,7 @@ void RegisterLocalCommands()
     command.arguments = { { "project", ArgumentType::String, "a .proj file, its folder, or a recent project's name", false, true } };
     command.arguments.insert(command.arguments.end(), openOptions.begin(), openOptions.end());
     command.arguments.push_back({ "sandbox", ArgumentType::Boolean, "the Engine Sandbox, also from inside a project" });
-    command.examples = { "editor open", "editor open MyGame --scene Assets/Scenes/level.scene", "editor open --background" };
+    command.examples = { "editor open", "editor open MyGame --scene Assets/Scenes/level.scene", "editor open --background", "editor open --headless" };
     command.run = OpenEditor;
     registry.Register(command);
 
@@ -554,6 +635,37 @@ int Help(const Options& options, const std::vector<std::string>& words)
     return Print(reply, options);
 }
 
+// `--headless`: an editor of its own for one command. A command that needs only
+// the project runs in it without a window or a graphics device.
+int RunHeadless(const Options& options, const std::vector<std::string>& words)
+{
+    Reply reply;
+    const std::string project = ProjectAroundCaller();
+    std::wstring line;
+    std::string error;
+    if (!options.scene.empty() && !AddScene(options.scene, project, line, error))
+    {
+        reply.result = CommandResult::Failure(error, UsageError);
+        return Print(reply, options);
+    }
+    line += L" --headless";
+    for (const auto& word : words) line += L" " + QuotedArgument(word);
+    StartedEditor editor;
+    if (!StartEditor(project, line, true, editor, error)) reply.result = CommandResult::Failure(error);
+    else if (WaitForEditor(editor, 300., reply.result))
+    {
+        JsonValue list = JsonValue::MakeArray(), request = JsonValue::MakeObject();
+        for (const auto& word : words) list.Push(JsonValue(word));
+        request.Set("words", std::move(list));
+        Instance instance;
+        instance.processId = editor.processId;
+        reply = Send(instance, options, std::move(request));
+        // Its files are closed once it has ended. A job left running keeps it.
+        if (options.wait && reply.result.exitCode != TimedOut) WaitForSingleObject(editor.process, 30000);
+    }
+    return Print(reply, options);
+}
+
 int Run(std::vector<std::string> words)
 {
     Options options;
@@ -570,7 +682,14 @@ int Run(std::vector<std::string> words)
         };
         if (flag("--json", options.json, true) || flag("--verbose", options.verbose, true) ||
             flag("--quiet", options.quiet, true) || flag("--no-wait", options.wait, false) ||
-            flag("--follow", options.follow, true)) continue;
+            flag("--follow", options.follow, true) || flag("--headless", options.headless, true)) continue;
+        if (word.rfind("--headless=", 0) == 0)
+        {
+            options.headless = true;
+            options.scene = word.substr(11);
+            words.erase(words.begin() + static_cast<std::ptrdiff_t>(index));
+            continue;
+        }
         std::string value;
         const bool timeout = word.rfind("--timeout", 0) == 0, instance = word.rfind("--instance", 0) == 0;
         if (!timeout && !instance) { ++index; continue; }
@@ -590,7 +709,9 @@ int Run(std::vector<std::string> words)
     }
 
     RegisterLocalCommands();
-    if (words.empty() || words.front() == "--help" || words.front() == "-h" || words.front() == "help")
+    // `engine --headless help` asks a run of its own for the full list.
+    if (words.empty() || (!options.headless &&
+        (words.front() == "--help" || words.front() == "-h" || words.front() == "help")))
         return Help(options, words.empty() ? words : std::vector<std::string>(words.begin() + 1, words.end()));
     const auto& registry = CommandRegistry::Get();
     const auto invocation = registry.Parse(words);
@@ -603,6 +724,7 @@ int Run(std::vector<std::string> words)
         reply.result = outcome.result ? *outcome.result : CommandResult::Failure("The command returned no result.");
         return Print(reply, options);
     }
+    if (options.headless) return RunHeadless(options, words);
     if (invocation.help && words.size() == 1) return Help(options, words);
 
     std::string error;

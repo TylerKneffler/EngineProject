@@ -1,10 +1,7 @@
 #pragma once
 #include "Core/Components/Terrain/Editing/LandscapeGenerator.h"
 
-#include <atomic>
-#include <future>
-#include <memory>
-#include <mutex>
+#include <cstdint>
 #include <string>
 
 namespace Engine::Editor
@@ -32,11 +29,10 @@ class TerrainGeneratorWindow
 {
 public:
     void Open(EditorState& state);
-    // Every frame (also polls a running generation).
+    // Every frame.
     void Draw(EditorState& state);
 
 private:
-    enum class Phase { Idle, Generating, Reloading, Resizing, ReloadingResized };
     void Prefill(EditorState& state);
     // Keeps m_settings and the scene's generator block in step (edits out,
     // undo and reloads in).
@@ -48,7 +44,7 @@ private:
     void Start(EditorState& state);
 
     bool m_open = false;
-    Phase m_phase = Phase::Idle;
+    uint64_t m_shownRun = 0;        // the last finished one this window has taken in
     Engine::Components::LandscapeGeneratorSettings m_settings;
     // What the scene's block holds as far as the window knows; m_fromBlock:
     // it came from (or went to) the block.
@@ -57,15 +53,6 @@ private:
     const void* m_manager = nullptr;          // the TerrainManager prefilled from
     float m_keptWater = 1e30f, m_keptLake = 1e30f;   // "Keep" on the water offer
     Engine::Components::LandscapeGeneratorPaths m_paths;
-    int m_sceneExtent = 0;          // the archive's half extent as found
-    std::string m_status, m_scenePath;
-    std::atomic<bool> m_cancel{false};
-    std::mutex m_progressMutex;
-    float m_fraction = 0.f;
-    std::string m_stage;
-    std::future<bool> m_job;
-    std::string m_jobError;
-    Engine::Components::LandscapeGeneratorReport m_report;
-    int m_settleFrames = 0;
+    std::string m_status;
 };
 }

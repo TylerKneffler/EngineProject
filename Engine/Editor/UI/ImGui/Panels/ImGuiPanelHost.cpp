@@ -218,6 +218,12 @@ void PopCompactPanelStyle(bool tree)
 }
 }
 
+void ImGuiPanelHost::ResetToolbarLayout()
+{
+    g_toolbarLayout = ToolbarLayout{};
+    ImGui::MarkIniSettingsDirty();
+}
+
 void ImGuiPanelHost::RegisterToolbarSettings()
 {
     if (ImGui::FindSettingsHandler("Toolbar")) return;
@@ -562,10 +568,7 @@ void ImGuiPanelHost::DrawToolbar(EditorState& state, PlayState playState,
                     }
                     ImGui::Separator();
                     if (ImGui::MenuItem("Reset toolbar layout"))
-                    {
-                        g_toolbarLayout = ToolbarLayout{};
-                        ImGui::MarkIniSettingsDirty();
-                    }
+                        ResetToolbarLayout();
                     ImGui::EndPopup();
                 }
                 if (gripActivated)
@@ -996,7 +999,7 @@ void ImGuiPanelHost::DrawPanels(EditorState& state)
     ViewFactory* factory = state.GetViewFactory();
     for (auto it = panels.begin(); it != panels.end();)
     {
-        if (*it && (*it)->IsOpen())
+        if (*it && ((*it)->IsOpen() || (*it)->KeepWhenClosed()))
         {
             ++it;
             continue;

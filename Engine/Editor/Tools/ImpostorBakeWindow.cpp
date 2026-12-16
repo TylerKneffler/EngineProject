@@ -3,70 +3,18 @@
 #include "Editor/Tools/AssetGeneratorRunner.h"
 #include "Editor/State/EditorState.h"
 #include "Editor/Core/View/Views/ConsoleView.h"
-#include "Core/Components/Terrain/TerrainManager.h"
-#include "Core/Components/Materials/Material.h"
-#include "Core/Components/Mesh/Impostor.h"
-#include "Core/Components/Mesh/Mesh.h"
-#include "Core/Serialization/Json.h"
-#include "Core/Scene/Object.h"
-#include "Core/Scene/Scene.h"
 #include "imgui.h"
 
 #include <algorithm>
 #include <cstdio>
-#include <fstream>
 
 namespace Engine::Editor
 {
-namespace fs = std::filesystem;
-
 namespace
 {
 // Measured: a small oak at the default 8 x 8 views of 128 px (2026-12-03).
 constexpr double SecondsPerDefaultTree = 40.0;
 
-// One --jobs entry (bake_octahedral_impostors.py bake_job): the object's
-// parts in its frame and its Impostor's settings.
-std::string ObjectJob(const Engine::Components::Impostor& impostor)
-{
-    using Engine::Serialization::JsonValue;
-    JsonValue parts = JsonValue::MakeArray();
-    for (const auto& part : impostor.Parts())
-    {
-        JsonValue matrix = JsonValue::MakeArray();
-        for (int column = 0; column < 4; ++column)
-            for (int row = 0; row < 4; ++row)
-                matrix.Push(JsonValue(part.toObject[column][row]));
-        JsonValue entry = JsonValue::MakeObject();
-        entry.Set("mesh", JsonValue(part.mesh->GetFilePath()));
-        // The material's file when it has one, else its own values.
-        entry.Set("material", part.material->GetFilePath().empty() ? part.material->Serialize()
-            : JsonValue(part.material->GetFilePath()));
-        entry.Set("matrix", std::move(matrix));
-        parts.Push(std::move(entry));
-    }
-    JsonValue job = JsonValue::MakeObject();
-    job.Set("name", JsonValue(impostor.BaseName()));
-    job.Set("parts", std::move(parts));
-    job.Set("layout", JsonValue(std::string(Engine::Components::ImpostorLayoutKey(impostor.Layout()))));
-    job.Set("grid", JsonValue(impostor.Views()));
-    job.Set("frame", JsonValue(impostor.ViewSize()));
-    job.Set("foliage", JsonValue(impostor.foliageShading));
-    job.Set("occlusion_floor", JsonValue(impostor.occlusionFloor));
-    job.Set("tint", JsonValue(impostor.tint));
-    job.Set("out_folder", JsonValue(impostor.outputFolder));
-    job.Set("prefab_out", JsonValue(impostor.PrefabAsset()));
-    return Engine::Serialization::JsonWriteCompact(job);
-}
-
-Engine::Components::TerrainManager* FindManager(Engine::Scene::Scene* scene)
-{
-    if (!scene) return nullptr;
-    for (const auto& object : scene->GetObjects())
-        if (auto* manager = object ? object->GetComponent<Engine::Components::TerrainManager>() : nullptr)
-            return manager;
-    return nullptr;
-}
 }
 
 void ImpostorBakeWindow::Open()
@@ -75,73 +23,10 @@ void ImpostorBakeWindow::Open()
     m_scanned = false;
 }
 
-void ImpostorBakeWindow::Scan(EditorState& state, const fs::path& assetsRoot)
+void ImpostorBakeWindow::Scan(EditorState& state)
 {
-    // Keep selections across rescans (a finished bake rescans).
-    std::vector<std::string> selected, unselectedObjects;
-    for (const auto& tree : m_trees)
-        if (tree.selected) selected.push_back(tree.asset);
-    for (const auto& object : m_objects)
-        if (!object.selected) unselectedObjects.push_back(object.objectName);
-    m_trees.clear();
-    m_objects.clear();
     m_scanned = true;
-    // Scene objects marked with an Impostor component (Bake on).
-    if (auto* scene = state.GetScene())
-        for (const auto& owner : scene->GetObjects())
-        {
-            auto* impostor = owner ? owner->GetComponent<Engine::Components::Impostor>() : nullptr;
-            if (!impostor || !impostor->bake) continue;
-            Marked marked;
-            marked.objectName = owner->name;
-            marked.baseName = impostor->BaseName();
-            marked.views = impostor->Views();
-            marked.viewSize = impostor->ViewSize();
-            marked.viewCount = impostor->ViewCount();
-            marked.layoutLabel = Engine::Components::ImpostorLayoutKey(impostor->Layout());
-            marked.baked = impostor->IsBaked();
-            marked.problem = impostor->MissingRequirement();
-            marked.selected = std::find(unselectedObjects.begin(), unselectedObjects.end(), owner->name) ==
-                unselectedObjects.end();
-            if (marked.problem.empty()) marked.job = ObjectJob(*impostor);
-            m_objects.push_back(std::move(marked));
-        }
-    std::sort(m_objects.begin(), m_objects.end(), [](const Marked& a, const Marked& b) {
-        return a.objectName < b.objectName; });
-    auto* manager = FindManager(state.GetScene());
-    if (!manager)
-    {
-        m_scanNote = "The open scene has no terrain manager.";
-        return;
-    }
-    for (const auto& asset : manager->GetFarImpostorPrefabs())
-    {
-        const fs::path relative = fs::path(asset.rfind("Assets/", 0) == 0 ? asset.substr(7) : asset);
-        Tree tree;
-        tree.asset = asset;
-        tree.folder = relative.parent_path().generic_string();
-        tree.name = relative.stem().string();
-        // Its Impostor component (on the prefab root) says how and where.
-        Engine::Components::Impostor settings;
-        tree.hasComponent = Engine::Components::Impostor::ReadPrefabImpostor(asset, settings) && settings.bake;
-        if (tree.hasComponent)
-        {
-            std::error_code error;
-            tree.hasImpostor = fs::exists(Engine::Components::Mesh::ResolveFilePath(settings.PrefabAsset()), error);
-            tree.viewCount = settings.ViewCount();
-            tree.viewSize = settings.ViewSize();
-            tree.layoutLabel = Engine::Components::ImpostorLayoutKey(settings.Layout());
-        }
-        tree.selected = tree.hasComponent &&
-            std::find(selected.begin(), selected.end(), asset) != selected.end();
-        m_trees.push_back(std::move(tree));
-    }
-    std::sort(m_trees.begin(), m_trees.end(), [](const Tree& a, const Tree& b) {
-        return a.folder != b.folder ? a.folder < b.folder : a.name < b.name; });
-    m_scanNote = m_trees.empty()
-        ? "No object layer with Far impostors on places prefabs here (Terrain manager > Object layer settings; "
-          "far cells count once they have streamed in while playing)."
-        : std::string{};
+    ScanImpostors(state, m_trees, m_objects, m_scanNote);
 }
 
 void ImpostorBakeWindow::Draw(EditorState& state, AssetGeneratorRunner& runner)
@@ -151,7 +36,7 @@ void ImpostorBakeWindow::Draw(EditorState& state, AssetGeneratorRunner& runner)
     // A run just finished (ours or another generator): impostors may exist now.
     if (m_wasRunning && !running) m_scanned = false;
     m_wasRunning = running;
-    if (!m_scanned) Scan(state, runner.AssetsRoot());
+    if (!m_scanned) Scan(state);
 
     ImGui::SetNextWindowSize(ImVec2(460.f, 560.f), ImGuiCond_FirstUseEver);
     if (!ImGui::Begin("Bake impostors", &m_open))
@@ -219,7 +104,7 @@ void ImpostorBakeWindow::Draw(EditorState& state, AssetGeneratorRunner& runner)
     if (ImGui::SmallButton("Without impostor"))
         for (auto& tree : m_trees) tree.selected = tree.hasComponent && !tree.hasImpostor;
     ImGui::SameLine();
-    if (ImGui::SmallButton("Rescan")) Scan(state, runner.AssetsRoot());
+    if (ImGui::SmallButton("Rescan")) Scan(state);
     ImGui::SameLine();
     ImGui::TextDisabled("%zu prefabs, %zu without impostor", m_trees.size(), missing);
 
@@ -279,35 +164,14 @@ void ImpostorBakeWindow::Draw(EditorState& state, AssetGeneratorRunner& runner)
     std::snprintf(label, sizeof(label), "Bake %zu impostor%s", jobs, jobs == 1 ? "" : "s");
     if (ImGui::Button(label))
     {
+        std::vector<std::string> prefabs, objectJobs;
+        for (const auto& tree : m_trees) if (tree.selected) prefabs.push_back(tree.asset);
+        if (other) prefabs.push_back(m_otherPrefab);
+        for (const auto& object : m_objects)
+            if (object.selected && object.problem.empty()) objectJobs.push_back(object.job);
         AssetGeneratorRunner::Generator bake;
-        bake.script = runner.EngineRoot() / "tools" / "bake_octahedral_impostors.py";
-        bake.label = "Bake impostors";
-        bake.assets = runner.ProjectAssetsRoot();
-        bake.arguments = { "--assets", bake.assets.string() };
-        for (const auto& tree : m_trees)
-            if (tree.selected) { bake.arguments.push_back("--prefab"); bake.arguments.push_back(tree.asset); }
-        if (other) { bake.arguments.push_back("--prefab"); bake.arguments.push_back(m_otherPrefab); }
         std::string error;
-        if (objectCount)
-        {
-            // The objects' settings go in a job file (one entry per object).
-            std::string list = "{\"jobs\": [";
-            bool first = true;
-            for (const auto& object : m_objects)
-                if (object.selected && object.problem.empty())
-                {
-                    list += (first ? "" : ", ") + object.job;
-                    first = false;
-                }
-            list += "]}\n";
-            std::error_code tempError;
-            const fs::path jobFile = fs::temp_directory_path(tempError) / "engine_impostor_jobs.json";
-            std::ofstream out(jobFile, std::ios::binary | std::ios::trunc);
-            out << list;
-            if (!out) error = "Could not write " + jobFile.string();
-            bake.arguments.push_back("--jobs");
-            bake.arguments.push_back(jobFile.string());
-        }
+        PrepareImpostorBake(runner, prefabs, objectJobs, bake, error);
         auto* console = state.GetConsole();
         if (error.empty() && runner.Start(bake, &error))
         {

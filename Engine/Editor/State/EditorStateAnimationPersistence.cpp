@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "Editor/State/EditorState.h"
+#include "Editor/State/EditorStateSupport.h"
 #include "Editor/Core/Animation/AnimationDocumentAccess.h"
 #include "Editor/Core/Animation/AnimationTimelineVisuals.h"
 #include "Editor/Core/Animation/AnimationPropertySearch.h"
@@ -59,12 +60,24 @@ bool EditorState::StepAnimationHistory(AnimationDocument& document, bool redo)
     auto track = std::find_if(document.tracks.begin(), document.tracks.end(),
         [&](const auto& item) { return item.index == snapshot.rigIndex; });
     if (track == document.tracks.end()) return false;
+    const auto& stored = track->sourceManager->clips;
+    const std::string edited = document.rigIndex == track->index &&
+        document.clipIndex >= 0 &&
+        document.clipIndex < static_cast<int>(stored.size())
+        ? stored[document.clipIndex].clipName : std::string{};
     target.push_back({track->index, track->sourceManager->clips, *track});
     track->sourceManager->InstallEmbeddedClips(std::move(snapshot.clips));
     static_cast<AnimationTimelineEditing::Playback&>(*track) = std::move(snapshot.playback);
     AnimationTimelineEditing::Write(*track, *track->sourceManager);
     FocusAnimationRig(document, track->index);
+    // The clip being edited stays, unless this step removed it.
     document.clipIndex = track->clipIndex;
+    for (size_t index = 0; !edited.empty() && index < stored.size(); ++index)
+        if (stored[index].clipName == edited)
+        {
+            document.clipIndex = static_cast<int>(index);
+            break;
+        }
     document.selectedRows.clear();
     track->expandedClips.clear();
     document.selectedKeys.clear();
@@ -132,7 +145,7 @@ bool EditorState::SaveAnimationDocument(AnimationDocument& document)
                     *RigAt(*document.sourceScene, document.rigIndex));
                 rig.controls = track.controls; rig.humanoid = track.humanoid;
                 rig.poses = track.poses; rig.symmetryPairs = track.symmetryPairs;
-                if (track.path.empty() || !rig.Save(track.path))
+                if (track.path.empty() || !rig.Save(StateSupport::AssetFileToWrite(track.path)))
                 { document.error = "Could not save the rig mapping."; return false; }
                 track.controlsDirty = false;
             }
@@ -309,7 +322,7 @@ bool EditorState::SaveAnimationDocument(AnimationDocument& document)
                 const auto candidate = std::filesystem::path(rigPath)
                     .parent_path() / (stem + (suffix == 0 ? "" :
                         "_" + std::to_string(suffix)) + ".anim");
-                if (!std::filesystem::exists(candidate))
+                if (!std::filesystem::exists(StateSupport::AssetFileToWrite(candidate.generic_string())))
                 { animationPath = candidate.generic_string(); break; }
             }
         }
@@ -325,7 +338,7 @@ bool EditorState::SaveAnimationDocument(AnimationDocument& document)
         asset.baseSkeleton = Engine::Model::AnimationClipAsset::
             CaptureBaseSkeleton(*latestModel);
         asset.bindSkeleton = rig.bindNodes.empty() ? asset.baseSkeleton : rig.bindNodes;
-        if (!asset.Save(animationPath))
+        if (!asset.Save(StateSupport::AssetFileToWrite(animationPath)))
         {
             document.error = "Could not save animation asset: " + animationPath;
             return false;
@@ -333,7 +346,7 @@ bool EditorState::SaveAnimationDocument(AnimationDocument& document)
         animationPaths.push_back(std::move(animationPath));
     }
     rig.animationPaths = std::move(animationPaths);
-    if (!rig.Save(rigPath))
+    if (!rig.Save(StateSupport::AssetFileToWrite(rigPath)))
     {
         document.error = "Could not save rig animation references.";
         return false;

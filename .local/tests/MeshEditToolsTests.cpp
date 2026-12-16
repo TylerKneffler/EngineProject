@@ -3,6 +3,7 @@
 // selection and symmetry. A closed cube (24 vertices: split at its corners
 // for flat normals) must stay closed: every edge, by position, borders two faces.
 #include "Engine/Editor/Core/Mesh/MeshEditGeometry.h"
+#include "Engine/Editor/Core/Paint/VertexColorStroke.h"
 
 #include <glm/glm.hpp>
 
@@ -260,14 +261,14 @@ int main()
     {
         auto grid = Grid(4);
         const uint32_t centre = Nearest(grid, {0.f, 0.f, 0.f});
-        const uint32_t near = Nearest(grid, {.5f, 0.f, 0.f});
+        const uint32_t close = Nearest(grid, {.5f, 0.f, 0.f});
         const uint32_t far = Nearest(grid, {1.f, 1.f, 0.f});
         MeshEditGeometry::SoftSelection soft;
         soft.radius = 1.f;
         Check(grid.TransformSelection(0, {centre}, {0.f, 0.f, 1.f}, {0.f, 0.f, 0.f}, {1.f, 1.f, 1.f}, 0,
             {0.f, 0.f, 0.f}, 0.f, 0.f, 0.f, &soft));
         Check(std::abs(grid.vertices[centre].pos[2] - 1.f) < 1.e-5f);
-        Check(grid.vertices[near].pos[2] > .1f && grid.vertices[near].pos[2] < .9f);
+        Check(grid.vertices[close].pos[2] > .1f && grid.vertices[close].pos[2] < .9f);
         Check(grid.vertices[far].pos[2] == 0.f);
     }
     // Symmetry: moving x = +1 outward moves x = -1 outward too.
@@ -280,6 +281,34 @@ int main()
             {0.f, 0.f, 0.f}, 0.f, 0.f, 0.f, &symmetric));
         Check(std::abs(grid.vertices[right].pos[0] - 1.5f) < 1.e-5f && std::abs(grid.vertices[left].pos[0] + 1.5f) < 1.e-5f);
         Check(std::abs(grid.vertices[left].pos[2] - .25f) < 1.e-5f);
+    }
+    // Vertex colours: a stroke paints by distance from its line, once however
+    // many points it has; a mask limits it and Mirror X adds the other side.
+    {
+        namespace Paint = Engine::Editor::Paint;
+        Paint::VertexColorBrush brush;
+        brush.color[1] = brush.color[2] = 0.f;
+        brush.radius = .6f;
+        brush.hardness = 0.f;
+        brush.falloff = 1;
+        const auto grid = Grid(4);
+        const uint32_t centre = Nearest(grid, {0.f, 0.f, 0.f}), close = Nearest(grid, {0.f, .5f, 0.f});
+        const uint32_t right = Nearest(grid, {1.f, 0.f, 0.f}), left = Nearest(grid, {-1.f, 0.f, 0.f});
+        auto one = grid, many = grid;
+        Check(Paint::StrokeVertexColors(one.vertices, brush, {{0.f, 0.f, 0.f}, {1.f, 0.f, 0.f}}) > 0);
+        Check(Paint::StrokeVertexColors(many.vertices, brush, {{0.f, 0.f, 0.f}, {.5f, 0.f, 0.f}, {1.f, 0.f, 0.f}}) > 0);
+        Check(one.vertices[centre].color[1] < 1.e-5f && one.vertices[right].color[1] < 1.e-5f);
+        Check(one.vertices[close].color[1] > .5f && one.vertices[close].color[1] < 1.f);
+        Check(std::abs(one.vertices[close].color[1] - many.vertices[close].color[1]) < 1.e-5f);
+        Check(one.vertices[left].color[1] == 1.f);
+        brush.mirrorX = true;
+        auto mirrored = grid;
+        Paint::StrokeVertexColors(mirrored.vertices, brush, {{1.f, 0.f, 0.f}});
+        Check(mirrored.vertices[left].color[1] < 1.e-5f);
+        std::vector<char> mask(grid.vertices.size(), 0);
+        mask[centre] = 1;
+        auto filled = grid;
+        Check(Paint::FillVertexColors(filled.vertices, brush, mask) == 1 && filled.vertices[right].color[1] == 1.f);
     }
     std::printf("MeshEditTools: %d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;

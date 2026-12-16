@@ -28,6 +28,9 @@ before starting it.
   `object find|get|set`, `component get|set|run`, `capture scene <file>`, `capture compare <a> <b>`, `scene changes`,
   `edit undo`, `log --since <cursor>`, `build scripts`, `build test <name>`. `--json` adds data and the log; exit codes: 0 done,
   1 failed, 2 wrong usage, 3 no editor, 4 timed out.
+- Long work is a job (`job list|wait|cancel`); `--headless` runs a command without a window or an open editor. Edit with
+  `terrain`, `path`, `decal`, `animation` and `mesh`; `ui` and `layout` drive the window by label, for testing the UI
+  and for what has no command. `ENGINE_EDITOR_PROFILE_LAYOUT=<file>` keeps the user's `imgui.ini` out of it.
 - Close only an editor you started (`engine editor close --discard`); the user's may have unsaved changes. With
   several open, pass `--instance <process id>`.
 - A new editor feature gets a command in `Engine/Editor/Commands` (`RegisterEditorCommand`; a project registers its own

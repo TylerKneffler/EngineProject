@@ -12,6 +12,7 @@
 #include "Core/Window.h"
 #include "Core/Input/NativeInputSnapshot.h"
 #include "Core/Serialization/PrefabLoadProfile.h"
+#include "Core/Startup/LaunchActivation.h"
 #include "Core/Startup/StartupSplash.h"
 #include "Core/ProjectLoader.h"
 #include "Core/Components/Particles/ParticleEmitter.h"
@@ -25,12 +26,14 @@
 #include "Core/Rendering/RenderFramePlan.h"
 #include "Editor/Core/View/View.h"
 #include "Editor/State/EditorState.h"
+#include "Editor/Tools/TerrainRegeneration.h"
 #include "Editor/GameBuildManager.h"
 #include "Editor/HotReload/EditorHotReload.h"
 #include "Editor/ProjectLauncher.h"
 #include "Editor/ProjectHub.h"
 #include "Editor/Commands/EditorCommandContext.h"
 #include "Editor/Commands/EditorCommandHost.h"
+#include "Editor/Commands/HeadlessRun.h"
 #include "Editor/Core/View/Views/SceneView.h"
 #include "Editor/Core/View/Views/GameView.h"
 #include "Editor/Core/View/Views/PerformanceView.h"
@@ -102,6 +105,8 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
         return *importResult;
     }
 
+    const bool headless = commandLine.IsHeadless();
+    if (headless) Engine::Core::SetHiddenLaunch();
     std::string projectFile = commandLine.ResolveProject();
     if (commandLine.HasArgument(L"--project-hub"))
         projectFile.clear();
@@ -123,6 +128,12 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
     {
         while (true)
         {
+            if (projectFile.empty() && headless)
+            {
+                WriteStartupLog("Headless: no project. Name a .proj file or start in its folder.");
+                if (SUCCEEDED(comResult)) CoUninitialize();
+                return 1;
+            }
             if (projectFile.empty())
                 projectFile = Engine::Editor::ProjectLauncher::Run(hInstance);
             if (projectFile.empty())
@@ -141,15 +152,28 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
                     projectSettings.editorRenderingAPI = overrideApi;
                 WriteStartupLog("Project: " + projectFile);
                 WriteStartupLog("Editor renderer: " + projectSettings.editorRenderingAPI);
-                Engine::Editor::RememberProject(projectFile);
+                if (!headless) Engine::Editor::RememberProject(projectFile);
                 break;
             }
             catch (const std::exception& error)
             {
-                MessageBoxA(nullptr, error.what(), "Could not open project", MB_OK | MB_ICONERROR);
+                if (headless) WriteStartupLog("Could not open " + projectFile + ": " + error.what());
+                else MessageBoxA(nullptr, error.what(), "Could not open project", MB_OK | MB_ICONERROR);
                 projectFile.clear();
             }
         }
+    }
+
+    const std::string projectName = engineDevelopmentMode ? "Engine Sandbox" :
+        !projectSettings.name.empty() ? projectSettings.name :
+        std::filesystem::path(projectFile).stem().string();
+    if (headless && !commandLine.HeadlessWords().empty() &&
+        Engine::Editor::RunsWithoutEditor(commandLine.HeadlessWords()))
+    {
+        WriteStartupLog("Headless: the command needs no editor");
+        const int exitCode = Engine::Editor::RunHeadless(projectSettings, projectName, projectFile);
+        if (SUCCEEDED(comResult)) CoUninitialize();
+        return exitCode;
     }
 
     const bool standardBenchmark =
@@ -290,7 +314,7 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
     }
     // Restore the tabs left open at shutdown. Explicitly closed animation
     // documents are removed from the saved session by their close handler.
-    editorState->RestoreAnimationEditorSession();
+    if (!headless) editorState->RestoreAnimationEditorSession();
     splash.SetProgress(0.90f, L"Finishing startup...");
 
     OutputDebugStringA("[Main] Creating GameBuildManager...\n");
@@ -311,11 +335,14 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
     Engine::Editor::EditorCommandContext commandContext(
         *editorState, *gameBuildManager, *hotReload, *window);
     commandContext.projectFile = projectFile;
-    commandContext.projectName = engineDevelopmentMode ? "Engine Sandbox" :
-        !projectSettings.name.empty() ? projectSettings.name :
-        std::filesystem::path(projectFile).stem().string();
+    commandContext.projectName = projectName;
     commandContext.rendererName = projectSettings.editorRenderingAPI;
     commandContext.game = [&playGame] { return playGame.get(); };
+    commandContext.ui = uiBackend->GetAutomation();
+    Engine::Editor::WatchLightingJobs(commandContext);
+    Engine::Editor::WatchImportJobs(commandContext);
+    Engine::Editor::WatchLandscapeJobs(commandContext);
+    Engine::Editor::WatchExportJobs(commandContext);
     std::unique_ptr<Engine::Editor::EditorCommandHost> commandHost;
     unsigned playStartFollowupUpdates = 0;
     unsigned playStopFollowupUpdates = 0;
@@ -574,7 +601,7 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
         bool showTimings = false;
         for (const auto& panel : editorState->GetPanels())
             if (auto* performance = dynamic_cast<Engine::Editor::PerformanceView*>(panel.get());
-                performance && (performance->IsOpen() || performance->IsRecording()))
+                performance && performance->NeedsFrames())
             {
                 showTimings = true;
                 break;
@@ -1229,7 +1256,13 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
             beginPlayScene();
         }
 
-        if (commandHost) commandHost->Update();
+        editorState->GetTerrainRegeneration().Update(*editorState);
+        if (auto* preferences = editorState->GetPreferences()) preferences->UpdateExports();
+        if (commandHost)
+        {
+            commandHost->Update();
+            if (commandHost->IsFinished()) PostMessageW(window->GetHWND(), WM_CLOSE, 0, 0);
+        }
 
         // Scene requests made while drawing the UI now have a presented frame
         // with the loading overlay before deserialization blocks this thread.
@@ -1342,7 +1375,7 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
                 frameProfiler.Record(sample, scene, renderer);
             for (const auto& panel : editorState->GetPanels())
                 if (auto* performance = dynamic_cast<Engine::Editor::PerformanceView*>(panel.get());
-                    performance && (performance->IsOpen() || performance->IsRecording()))
+                    performance && performance->NeedsFrames())
                 {
                     performance->SetFrameTimings(sample, renderer);
                     bool countGpuWork = false;
@@ -1416,17 +1449,21 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
     OutputDebugStringA("[Main] Showing window...\n");
     // Reopen where the editor was last left, or where the splash was
     // dragged to (e.g. another monitor).
-    const int showCommand = splash.PlaceWindow(window->GetHWND(), true);
-    window->SetPlacementKey(L"Editor");
-    splash.HoldAboveMainWindow();
-    window->Show(showCommand);
+    if (!headless)
+    {
+        const int showCommand = splash.PlaceWindow(window->GetHWND(), true);
+        window->SetPlacementKey(L"Editor");
+        splash.HoldAboveMainWindow();
+        window->Show(showCommand);
+    }
     // A hidden swap chain can report occlusion and discard its first Present.
     // Present once more after showing before removing the splash.
     renderer->MarkDirty();
     window->OnUpdate();
     splash.Close();
-    commandHost = std::make_unique<Engine::Editor::EditorCommandHost>(commandContext);
-    editorState->RequestCodeEditorAttach(true);
+    commandHost = std::make_unique<Engine::Editor::EditorCommandHost>(commandContext, window->GetHWND(),
+        headless && !commandLine.HeadlessWords().empty());
+    if (!headless) editorState->RequestCodeEditorAttach(true);
     OutputDebugStringA("[Main] Window shown, entering message loop...\n");
 
     int result = window->Run();
@@ -1434,8 +1471,10 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
     // so Windows does not ghost it as "Not Responding" meanwhile.
     ShowWindow(window->GetHWND(), SW_HIDE);
     commandHost.reset();
+    // Waits for the threads of jobs that still run; they stop at their next check.
+    commandContext.jobs.Stop();
 
-    editorState->SaveAnimationEditorSession();
+    if (!headless) editorState->SaveAnimationEditorSession();
 
     // Panels release UI texture registrations while the selected package is
     // still alive. The renderer itself is owned by EditorState.

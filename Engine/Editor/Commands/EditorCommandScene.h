@@ -29,6 +29,9 @@ void ShowPointer(const EditorCommandContext& context, const View& view, float x,
 // Assets panel does when it is in there. Empty with the reason in error.
 std::string ResolveAsset(const EditorCommandContext& context, const std::string& typed,
     const std::string& callerDirectory, std::string& error);
+// That file the way scenes and assets should refer to it, "Assets/...", which
+// holds on another computer. A file outside the project stays as it is.
+std::string AssetReference(const EditorCommandContext& context, const std::string& path);
 
 // "Parent/Child"; a sibling with the same name gets its number, "Child[2]".
 std::string ObjectPath(const Engine::Core::Object& object);
@@ -54,6 +57,8 @@ std::string SetComponentField(const EditorCommandContext& context, Engine::Core:
 // Answers once the edit is a step in the undo history.
 Engine::Commands::CommandOutcome FinishEdit(EditorCommandContext& context, std::string text,
     Engine::Commands::JsonValue data = Engine::Commands::JsonValue::MakeObject());
+// Saves the main scene once the work has succeeded, when asked to.
+Engine::Commands::CommandOutcome SaveAfter(EditorCommandContext& context, Engine::Commands::CommandOutcome outcome, bool save);
 Engine::Commands::JsonValue ObjectPaths(const std::vector<Engine::Core::Object*>& objects);
 std::string ListNames(const std::vector<Engine::Core::Object*>& objects);
 

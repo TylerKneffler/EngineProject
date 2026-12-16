@@ -25,33 +25,23 @@ Design:
   `Engine/Editor/Commands`, the program in `Engine/Tools/EngineCli.cpp`.
 - Stage 2 is done (todo_history.md, 2026-12-16): object, component, prefab, asset, material, view, capture, preview,
   edit history. Components declare their inspector buttons with `GetActions()`.
+- Stages 3 to 5 are done (todo_history.md, 2026-12-16): jobs and `--headless`, the UI as a person uses it, and terrain,
+  path, decal, animation and mesh editing as data.
 
-### Stage 3: headless and jobs
-Done when `LandscapeGenerate` gives the same output through `engine`.
-- [ ] Jobs and `--headless`. The existing `.exe` tools stay until their commands replace them.
-- [ ] **import:** models, textures, motion and its retargeting (replaces the editor's `--import-model`,
-  `--bind-motion`).
-- [ ] **lighting:** bake, clear, probes.
-- [ ] **bake / tools:** impostors, landscape generator, textures, props, shaders, combine into mesh, mesh boolean, the
-  Python asset generators.
-- [ ] **export:** game package, video (`VideoExporter`).
-- [ ] **perf:** start and stop a recording, read CPU, GPU and memory figures, benchmark a scene.
+### Left over from stages 3 to 5
+- [ ] Remove the `.exe` tools and the editor's `--import-model` and `--bind-motion`, which commands replace now (user
+  decides when).
+- [ ] Commands for skeleton bones, texture painting and weight painting and mirroring.
+- [ ] `terrain bake` as a job: it blocks the editor, as its button does.
+- [ ] Test what was not: cancelling a lighting bake, a successful probe bake, `tool run texture-cook` and `prop-cook`,
+  `animation constraints` on a rig that has some, DX11.
 
-### Stage 4: UI automation
-Done when a script opens a tool window, fills it in and runs it. For testing the UI and for features without a
-command; prefer commands otherwise.
-- [ ] **ui:** widget tree, find, click, type, drag, menu, wait, screenshot, by window and label, not by pixel. Built on
-  Dear ImGui's test hooks (check our version and UI wrapper), not the ImGui Test Engine library.
-- [ ] **layout:** open, close, focus and dock panels, toolbar sections, theme.
-
-### Stage 5: detailed editing
-Strokes and edits are data (points plus brush settings), not simulated mouse drags.
-- [ ] **snapping:** the object gizmo has none yet; only mesh and skeleton editing have a step. Setting and command.
-- [ ] **terrain:** sculpt, stamp, paint layers, brushes, object layers and placements, volume edits, add and bake
-  cells, region edits.
-- [ ] **path / decal:** add, move, remove and resample points, follow ground, join paths, place decals.
-- [ ] **animation:** clips, keys, timeline, graph, layers, masks, skeleton poses, rig constraints.
-- [ ] **mesh edit:** vertex, edge and face editing, UV unwrap, texture and vertex colour paint, weight paint and mirror.
+Older bugs found on the way:
+- [ ] Undo of repeated strokes on one sculpted terrain cell: with a `cellDataDirectory`, undo restores which cells are
+  sculpted, not their heights.
+- [ ] Exporting a game from a new project fails: three engine material shaders include `Object.hlsl` by a relative path.
+- [ ] Undo puts the Scene View's camera back where it was at the restored step.
+- [ ] In the Engine Sandbox, a terrain bake lands in `Assets/` at the repository root.
 
 ### Stage 6: agents and scripts
 Done when an agent edits code, rebuilds and checks the result alone.

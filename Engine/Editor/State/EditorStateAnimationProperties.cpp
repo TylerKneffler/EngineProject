@@ -162,25 +162,7 @@ void EditorState::DrawAnimationProperties(IEditorUi& ui,
         (document.sourceObject ? " Apply Animation to Object" :
             !document.standaloneAssetPath.empty() ? " Save Animation" : " Save Selected Rigs");
     if (ui.Button(saveLabel.c_str()))
-    {
-        const size_t focused = document.rigIndex;
-        const std::string previousSnapshot = document.savedSnapshot;
-        bool saved = true;
-        for (const auto& track : document.tracks)
-            if (track.selected)
-            {
-                FocusAnimationRig(document, track.index);
-                if (!SaveAnimationDocument(document))
-                { saved = false; break; }
-            }
-        FocusAnimationRig(document, focused);
-        if (!saved)
-        {
-            document.savedSnapshot = previousSnapshot;
-            document.dirty = true;
-            RefreshAnimationDocumentTitle(document);
-        }
-    }
+        SaveAnimationRigs(document);
     if (!document.error.empty()) ui.ColoredLabel(document.error.c_str(),
         { 1.f, .5f, .35f, 1.f });
 
@@ -246,52 +228,7 @@ void EditorState::DrawAnimationProperties(IEditorUi& ui,
         if (document.ikControlTip != document.selectedBone ||
             document.ikControlTime != document.playheadSeconds)
         {
-            document.ikControlTip = document.selectedBone;
-            document.ikControlTime = document.playheadSeconds;
-            document.ikTarget = joint->transform.GetWorldPosition();
-            glm::mat3 tipBasis(joint->transform.GetWorldMatrix());
-            for (int axis = 0; axis < 3; ++axis)
-                if (glm::length(tipBasis[axis]) > 1e-6f)
-                    tipBasis[axis] = glm::normalize(tipBasis[axis]);
-            document.ikTargetRotation = glm::eulerAngles(
-                glm::normalize(glm::quat_cast(tipBasis)));
-            const glm::vec3 root = upper->transform.GetWorldPosition();
-            const glm::vec3 mid = lower->transform.GetWorldPosition();
-            const glm::vec3 end = document.ikTarget;
-            document.ikPole = mid + (mid - (root + end) * .5f);
-            document.ikBlend = 0.f;
-            document.ikSpace = Engine::Model::AnimationClip::LimbKey::Space::Body;
-            document.ikSpaceNode = -1;
-            document.ikPropReference.Clear();
-            if (document.clipIndex >= 0 && document.clipIndex <
-                static_cast<int>(document.sourceManager->clips.size()))
-            {
-                const auto& clip = document.sourceManager->clips[document.clipIndex];
-                const auto found = std::find_if(clip.limbs.begin(), clip.limbs.end(),
-                    [&](const auto& limb) { return limb.tip == nodeIndex; });
-                if (found != clip.limbs.end() && !found->keys.empty())
-                {
-                    const auto key = Engine::Model::AnimationClip::SampleLimb(
-                        *found, AnimationLocalTime(document,
-                            document.rigIndex, document.clipIndex));
-                    auto* model = document.poseSkeleton->ResolveModel();
-                    if (model && model->Owner)
-                    {
-                        const glm::mat4 world = Engine::Model::LimbSpaceMatrix(
-                            key, model->Owner->transform.GetWorldMatrix(),
-                            *upper, model->ResolveNodes());
-                        document.ikTarget = Engine::Model::LimbWorldPoint(world, key.target);
-                        document.ikPole = Engine::Model::LimbWorldPoint(world, key.pole);
-                        document.ikTargetRotation = glm::eulerAngles(
-                            glm::normalize(Engine::Model::LimbSpaceRotation(world) * key.rotation));
-                    }
-                    document.ikBlend = key.blend;
-                    document.ikSpace = key.space;
-                    document.ikSpaceNode = key.spaceNode;
-                    document.ikPropReference = key.propReference;
-                }
-            }
-            document.ikControlEditPending = false;
+            ReadAnimationLimbControls(document, *upper, *lower, *joint, nodeIndex);
         }
         ui.ValueLabel("Chain", (upper->name + " / " + lower->name +
             " / " + joint->name).c_str());

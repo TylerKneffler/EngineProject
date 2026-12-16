@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "Editor/State/EditorStateSupport.h"
+#include "Core/Components/Mesh/Mesh.h"
 #include "Core/Rendering/RenderJobs.h"
 
 namespace Engine::Editor::StateSupport
@@ -40,6 +41,16 @@ namespace Engine::Editor::StateSupport
             });
 #endif
         return identity;
+    }
+
+    std::string AssetFileToWrite(const std::string& path)
+    {
+        const std::filesystem::path inside =
+            std::filesystem::path(path).lexically_relative("Assets");
+        if (inside.empty() || *inside.begin() == ".." ||
+            std::filesystem::exists("Assets")) return path;
+        return (std::filesystem::path(
+            Engine::Components::Mesh::ResolveFilePath("Assets")) / inside).string();
     }
 
 }

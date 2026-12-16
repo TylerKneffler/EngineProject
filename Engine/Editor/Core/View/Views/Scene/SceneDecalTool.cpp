@@ -3,69 +3,18 @@
 #include "Editor/Core/View/Views/Scene/ScenePlacementAndPicking.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Decals/Decal.h"
-#include "Core/Components/Materials/Texture.h"
-#include "Core/Components/Mesh/Mesh.h"
+#include "Editor/Core/DecalPlacement.h"
 #include "Core/Inspection/ComponentInspector.h"
 #include "Core/Scene/Object.h"
 #include "Editor/UI/IEditorUi.h"
 #include "imgui.h"
 
-#define GLM_ENABLE_EXPERIMENTAL
-#include <glm/gtx/euler_angles.hpp>
 #include <algorithm>
 #include <cmath>
-#include <filesystem>
 
 namespace Engine::Editor
 {
-namespace
-{
 using Engine::Components::Decal;
-
-// The decal's frame on a surface: Z along the normal, Y the image's up
-// (world up on walls; away from the camera on floors and ceilings), turned
-// `degrees` about the normal.
-glm::mat3 DecalBasis(const glm::vec3& normal, const glm::vec3& cameraForward, float degrees)
-{
-    const glm::vec3 z = glm::normalize(normal);
-    glm::vec3 up = std::abs(z.y) < .7f ? glm::vec3(0.f, 1.f, 0.f) : cameraForward;
-    up -= z * glm::dot(up, z);
-    if (glm::dot(up, up) < 1e-8f)
-    {
-        up = std::abs(z.x) < .9f ? glm::vec3(1.f, 0.f, 0.f) : glm::vec3(0.f, 0.f, 1.f);
-        up -= z * glm::dot(up, z);
-    }
-    glm::vec3 y = glm::normalize(up);
-    glm::vec3 x = glm::cross(y, z);
-    const float angle = glm::radians(degrees);
-    const glm::vec3 turnedY = y * std::cos(angle) + x * std::sin(angle);
-    y = glm::normalize(turnedY);
-    x = glm::cross(y, z);
-    return glm::mat3(x, y, z);
-}
-
-std::string ImageStem(const std::string& path)
-{
-    if (path.empty()) return "Decal";
-    return std::filesystem::path(path).stem().string();
-}
-
-// The image's height / width, 1 when unreadable (decoded once per image chosen).
-float ImageAspect(const std::string& path)
-{
-    static std::string cachedPath;
-    static float cachedAspect = 1.f;
-    if (path.empty()) return 1.f;
-    if (path == cachedPath) return cachedAspect;
-    cachedPath = path;
-    cachedAspect = 1.f;
-    const auto texture = Engine::Components::Texture::DecodeDetached(
-        Engine::Components::Mesh::ResolveFilePath(path));
-    if (texture && texture->GetWidth() > 0 && texture->GetHeight() > 0)
-        cachedAspect = float(texture->GetHeight()) / float(texture->GetWidth());
-    return cachedAspect;
-}
-}
 
 SceneDecalTool::Result SceneDecalTool::Update(IEditorUi& ui, Engine::Scene::Scene& scene,
     Engine::Core::Object* selected, const EditorUiViewportInput& input, bool allowEdit)
@@ -115,14 +64,14 @@ SceneDecalTool::Result SceneDecalTool::Update(IEditorUi& ui, Engine::Scene::Scen
             ImGui::Separator();
             const std::string before = m_image;
             Engine::Core::ComponentInspector::DrawAssetPathPicker(ui, this, "decalImage", "Image", "texture", m_image);
-            if (m_image != before && m_keepAspect) m_height = m_width * ImageAspect(m_image);
+            if (m_image != before && m_keepAspect) m_height = m_width * DecalImageAspect(m_image);
             if (ImGui::Checkbox("Keep image aspect", &m_keepAspect) && m_keepAspect)
-                m_height = m_width * ImageAspect(m_image);
+                m_height = m_width * DecalImageAspect(m_image);
             ImGui::PushItemWidth(140.f);
             if (ImGui::DragFloat("Width (m)", &m_width, .01f, .05f, 100.f) && m_keepAspect)
-                m_height = m_width * ImageAspect(m_image);
+                m_height = m_width * DecalImageAspect(m_image);
             if (ImGui::DragFloat("Height (m)", &m_height, .01f, .05f, 100.f) && m_keepAspect)
-                m_width = m_height / std::max(ImageAspect(m_image), 1e-3f);
+                m_width = m_height / std::max(DecalImageAspect(m_image), 1e-3f);
             ImGui::SliderFloat("Turn", &m_rotation, 0.f, 360.f, "%.0f deg");
             ImGui::SliderFloat("Turn jitter", &m_rotationJitter, 0.f, 180.f, "%.0f deg");
             ImGui::ColorEdit3("Tint", &m_tint.x);
@@ -198,34 +147,17 @@ SceneDecalTool::Result SceneDecalTool::Update(IEditorUi& ui, Engine::Scene::Scen
         m_seed = m_seed * 1664525u + 1013904223u;
         turn += (float((m_seed >> 8) & 0xFFFF) / 65535.f * 2.f - 1.f) * m_rotationJitter;
     }
-    const glm::mat3 placed = DecalBasis(normal, cameraForward, turn);
-    // Placed decals gather under one group object at the scene root.
-    Engine::Core::Object* group = nullptr;
-    for (const auto& object : scene.GetObjects())
-        if (object && !object->Parent && !object->runtimeOnly && object->name == "Decals")
-        { group = object.get(); break; }
-    if (!group) group = scene.AddObject("Decals");
-    const bool identityGroup = group->transform.position == glm::dvec3(0.0) &&
-        group->transform.rotation == glm::vec3(0.f) && group->transform.scale == glm::vec3(1.f);
-
-    auto* object = scene.AddObject(ImageStem(m_image));
-    if (identityGroup) scene.SetParentLocal(object, group);
-    object->transform.position = hit;
-    float z = 0.f, y = 0.f, x = 0.f;
-    glm::extractEulerAngleZYX(glm::mat4(placed), z, y, x);
-    object->transform.rotation = {x, y, z};
-    object->transform.scale = glm::vec3(1.f);
-    auto* decal = object->AddComponent<Decal>();
-    decal->image = m_image;
-    decal->tint = m_tint;
-    decal->opacity = m_opacity;
-    decal->width = m_width;
-    decal->height = m_height;
-    decal->depth = m_depth;
-    decal->surfaceOffset = m_surfaceOffset;
-    decal->projectOnObjects = m_onObjects;
-    decal->projectOnTerrain = m_onTerrain;
-    result.created = object;
+    DecalBrush brush;
+    brush.image = m_image;
+    brush.tint = m_tint;
+    brush.opacity = m_opacity;
+    brush.width = m_width;
+    brush.height = m_height;
+    brush.depth = m_depth;
+    brush.surfaceOffset = m_surfaceOffset;
+    brush.onObjects = m_onObjects;
+    brush.onTerrain = m_onTerrain;
+    result.created = PlaceDecal(scene, brush, hit, normal, cameraForward, turn);
     return result;
 }
 }

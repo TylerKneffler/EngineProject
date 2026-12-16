@@ -63,6 +63,7 @@ std::string CurrentActivity(const EditorCommandContext& context)
     if (state.IsBakeJobRunning()) return "Baking lighting";
     if (state.IsBakingReflectionProbes()) return "Baking reflection probes";
     if (state.IsImportJobRunning() || state.IsStageImportRunning()) return "Importing";
+    if (const Job* job = context.jobs.Running()) return job->label;
     return {};
 }
 
@@ -249,7 +250,7 @@ void RegisterInfoCommands()
     command.help = "Lists the commands, or explains one.";
     command.arguments = { { "topic", ArgumentType::String, "a group (scene) or a command (scene open)", false, true, true } };
     command.examples = { "help scene", "help scene open", "help --json" };
-    RegisterEditorCommand(command, [](EditorCommandContext&, const CommandArguments& arguments) -> CommandOutcome
+    RegisterProjectCommand(command, [](ProjectCommandContext&, const CommandArguments& arguments) -> CommandOutcome
     {
         std::string topic;
         for (const auto& word : arguments.Strings("topic")) topic += (topic.empty() ? "" : ".") + word;

@@ -1,5 +1,6 @@
 #include "Editor/State/EditorViewState.h"
 #include "Editor/Core/View/Views/Scene/SceneViewportToolbar.h"
+#include "Editor/Core/View/EditorViewportSettings.h"
 
 #include "Editor/Core/View/Views/Scene/SceneCameraController.h"
 #include "Core/Scene/Object.h"
@@ -458,8 +459,8 @@ bool SceneViewportToolbar::DrawOrientationGizmo(IEditorUi& ui,
             m_cubeDragStartMouse),m_cubeDragScreenDirection);
         if(m_cubeDragTool==EditorTransformTool::Translate)
         {
-            const glm::vec3 worldDelta=worldAxes[m_cubeDragAxis]*pixels*
-                m_cubeDragWorldUnitsPerPixel;
+            const glm::vec3 worldDelta=worldAxes[m_cubeDragAxis]*
+                EditorViewportSettings::SnapMove(pixels*m_cubeDragWorldUnitsPerPixel);
             glm::vec3 localDelta=worldDelta;
             if(m_cubeDragObject->Parent)
             {
@@ -474,11 +475,12 @@ bool SceneViewportToolbar::DrawOrientationGizmo(IEditorUi& ui,
         }
         else if(m_cubeDragTool==EditorTransformTool::Rotate)
             m_cubeDragObject->transform.rotation[m_cubeDragAxis]=
-                m_cubeDragStartRotation[m_cubeDragAxis]+pixels*.01f;
+                m_cubeDragStartRotation[m_cubeDragAxis]+
+                EditorViewportSettings::SnapAngle(pixels*.01f);
         else if(m_cubeDragTool==EditorTransformTool::Scale)
         {
             const float requested=m_cubeDragStartScale[m_cubeDragAxis]+
-                pixels*.01f;
+                EditorViewportSettings::SnapScale(pixels*.01f);
             m_cubeDragObject->transform.scale[m_cubeDragAxis]=
                 std::max(.001f,requested);
             if(requested<.001f)

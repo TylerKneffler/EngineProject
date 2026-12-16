@@ -11,7 +11,6 @@
 #include "imgui.h"
 #include <algorithm>
 #include <cmath>
-#include <limits>
 #include <vector>
 
 namespace Engine::Editor
@@ -74,13 +73,6 @@ bool PickGroundUnder(Engine::Scene::Scene& scene, const SplinePath& path, const 
     return true;
 }
 
-double SegmentDistanceXZ(const glm::dvec3& point, const glm::dvec3& a, const glm::dvec3& b)
-{
-    const glm::dvec2 p(point.x, point.z), from(a.x, a.z), ab(b.x - a.x, b.z - a.z);
-    const double lengthSquared = glm::dot(ab, ab);
-    const double t = lengthSquared > 0.0 ? std::clamp(glm::dot(p - from, ab) / lengthSquared, 0.0, 1.0) : 0.0;
-    return glm::length(p - (from + ab * t));
-}
 }
 
 SplinePath* SceneSplineTool::TargetPath(Engine::Core::Object* selected, Engine::Core::Object** point)
@@ -301,19 +293,7 @@ SceneSplineTool::Result SceneSplineTool::Update(IEditorUi& ui, Engine::Scene::Sc
                 position = {hit.x, hit.y + path->groundOffset, hit.z};
             // Append, or with Ctrl insert into the segment nearest the click
             // (on the ground, x and z).
-            size_t index = points.size();
-            if (io.KeyCtrl && points.size() >= 2)
-            {
-                const size_t segments = path->closed ? points.size() : points.size() - 1;
-                double best = std::numeric_limits<double>::infinity();
-                for (size_t i = 0; i < segments; ++i)
-                {
-                    const double distance = SegmentDistanceXZ(position,
-                        points[i]->transform.GetWorldPositionD(),
-                        points[(i + 1) % points.size()]->transform.GetWorldPositionD());
-                    if (distance < best) { best = distance; index = i + 1; }
-                }
-            }
+            const size_t index = io.KeyCtrl ? path->NearestInsertIndex(position) : points.size();
             if (auto* created = path->InsertControlPoint(index, position))
             {
                 result.created = created;

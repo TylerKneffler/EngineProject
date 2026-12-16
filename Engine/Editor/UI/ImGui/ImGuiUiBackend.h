@@ -7,6 +7,7 @@ struct ImDrawData;
 namespace Engine::Editor
 {
 class EditorUI;
+class ImGuiUiAutomation;
 
 class ImGuiUiBackend final : public IEditorUiBackend
 {
@@ -23,6 +24,7 @@ public:
     void BeginFrame() override;
     void ClearFocus() override;
     bool NeedsContinuousRendering() const override;
+    IUiAutomation* GetAutomation() override;
     void Render(void* commandBuffer) override;
     void EndFrame() override;
     void DrawEditor(EditorState& state, PlayState playState,
@@ -34,6 +36,7 @@ private:
     ::Engine::Renderers::IEditorRenderer* m_renderer = nullptr;
     bool m_initialized = false;
     std::unique_ptr<EditorUI> m_presentation;
+    std::unique_ptr<ImGuiUiAutomation> m_automation;
     EditorState* m_editorState = nullptr;
     GameBuildManager* m_buildManager = nullptr;
     unsigned int m_loggedIdConflict = 0;   // the last ImGui ID conflict written to the log

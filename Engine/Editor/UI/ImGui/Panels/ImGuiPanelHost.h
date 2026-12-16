@@ -16,6 +16,7 @@ class ImGuiPanelHost
 {
 public:
     static void RegisterToolbarSettings();
+    static void ResetToolbarLayout();
     void Draw(EditorState& state);
     void ReserveToolbar(EditorState& state);
     void DrawToolbar(EditorState& state, PlayState playState,

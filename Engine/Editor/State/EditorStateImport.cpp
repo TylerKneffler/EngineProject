@@ -426,6 +426,7 @@ bool EditorState::PollImportJob()
     m_importJobControl.reset();
     if (cancelled)
     {
+        FinishSceneFile(m_lastImport, false, {}, "The import was stopped.");
         const auto root = m_importDestinationRoot;
         Engine::Threading::JobScheduler::Get().Submit(
             [result = std::move(result), root] {
@@ -449,6 +450,7 @@ bool EditorState::PollImportJob()
         m_pendingImportError = result.message.empty()
             ? "Import failed. See the Console for details, then retry."
             : result.message;
+        FinishSceneFile(m_lastImport, false, {}, m_pendingImportError);
         if (m_primaryConsole)
             m_primaryConsole->AddLog(ConsoleView::Level::Error,
                 "Asset import failed: " + m_pendingImportError);
@@ -484,6 +486,8 @@ bool EditorState::PollImportJob()
     const bool intoScene = m_pendingImportIntoScene && scene &&
         scene == GetActiveDocumentScene() &&
         m_importSceneGeneration == m_sceneDocumentGeneration;
+    FinishSceneFile(m_lastImport, true, result.primary, result.bindingError.empty() ? result.message
+        : "The motion was not bound to the character: " + result.bindingError);
     PublishImportJob(result.primary, source, intoScene, scene, reference);
     return true;
 }

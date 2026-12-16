@@ -31,6 +31,13 @@ namespace Engine::Editor
         if (!values) return;
         arguments_.assign(values, values + count);
         LocalFree(values);
+
+        const auto headless = std::find(arguments_.begin(), arguments_.end(), L"--headless");
+        if (headless == arguments_.end()) return;
+        headless_ = true;
+        for (auto word = headless + 1; word != arguments_.end(); ++word)
+            words_.push_back(std::filesystem::path(*word).u8string());
+        arguments_.erase(headless, arguments_.end());
     }
 
     std::optional<int> EditorCommandLine::RunImportCommand() const

@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "Editor/Core/EditorExtensions.h"
 #include "Editor/UI/ImGui/ImGuiEditorUi.h"
+#include "Editor/UI/ImGui/Automation/ImGuiTestHooks.h"
 #include "Editor/UI/ImGui/Layout/ImGuiDockspace.h"
 #include "Editor/Core/View/IEditorPanel.h"
 #include "Editor/Core/PrimitiveObjectFactory.h"
@@ -324,6 +325,7 @@ int ImGuiEditorUi::ViewportSideTabs(const char*, const char* const* labels,
             std::max(82.f, ImGui::CalcTextSize(label).x + 24.f))};
         const ImVec2 tabMin{tabX, tabY};
         const ImVec2 tabMax{tabX + tabSize.x, tabY + tabSize.y};
+        ImGuiTestHooks::NameRegion(label, tabMin, tabMax);
         ImDrawList* draw = ImGui::GetWindowDrawList();
         const ImU32 background = ImGui::GetColorU32(selected == i
             ? ImGuiCol_TabActive : ImGuiCol_Tab);
@@ -434,6 +436,7 @@ EditorUiBreadcrumbResult ImGuiEditorUi::Breadcrumb(const char* label,
     const ImVec2 position = ImGui::GetCursorScreenPos();
     const ImVec2 size = ImGui::CalcTextSize(label);
     ImGui::InvisibleButton("##breadcrumb", size);
+    ImGuiTestHooks::NameItem(label);
     const bool hovered = ImGui::IsItemHovered();
     result.clicked = ImGui::IsItemClicked(ImGuiMouseButton_Left);
     const ImU32 color = ImGui::GetColorU32(hovered
@@ -678,6 +681,7 @@ bool ImGuiEditorUi::ComponentHeader(EditorUiObjectIcon icon,const char* label,
         ImLerp(background,ImGui::GetStyleColorVec4(ImGuiCol_HeaderActive),.85f));
     const ImGuiTreeNodeFlags flags=defaultOpen?ImGuiTreeNodeFlags_DefaultOpen:0;
     const bool open=ImGui::CollapsingHeader("##componentHeader",flags);
+    ImGuiTestHooks::NameItem(label);
     const ImVec2 minimum=ImGui::GetItemRectMin();
     const ImVec2 maximum=ImGui::GetItemRectMax();
     const float hover=AnimateInteraction(ImGui::GetItemID(),ImGui::IsItemHovered(),12.f);
@@ -765,6 +769,7 @@ EditorUiObjectRowResult ImGuiEditorUi::ObjectTreeRow(const void* id,
     if(leaf)flags|=ImGuiTreeNodeFlags_Leaf|ImGuiTreeNodeFlags_NoTreePushOnOpen;
     ImGui::SetNextItemAllowOverlap();
     result.open=ImGui::TreeNodeEx("##object",flags,"");
+    if(hasChildren)ImGuiTestHooks::NameItem(name);
     const bool rowHovered=ImGui::IsItemHovered();
     const float hover=AnimateInteraction(ImGui::GetItemID(),rowHovered,12.f);
     if(hasChildren && !expandForFilter)
@@ -905,6 +910,7 @@ EditorUiObjectRowResult ImGuiEditorUi::ObjectTreeRow(const void* id,
     const float actionStart=std::max(textMin.x,rowMaximum.x-actionWidth-4.f);
     ImGui::InvisibleButton("##name",
         {std::max(actionStart-textMin.x,1.f),ImGui::GetFrameHeight()});
+    ImGuiTestHooks::NameItem(display);
     result.clicked=result.clicked||ImGui::IsItemClicked();
     result.doubleClicked=result.doubleClicked||
         (ImGui::IsItemHovered()&&ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left));
@@ -1141,6 +1147,7 @@ EditorUiAssetTileResult ImGuiEditorUi::AssetTile(const char* label,
         ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize, 2.f);
     }
     ImGui::Button("##assetTile", { size, size });
+    ImGuiTestHooks::NameItem(label);
     if (ImGui::IsItemVisible())
     {
         const float hover = AnimateInteraction(ImGui::GetItemID(),
@@ -1522,7 +1529,7 @@ bool ImGuiEditorUi::Combo(const char*l,int*s,const char*const*i,int c)
     return changed;
 }
 void ImGuiEditorUi::SetNextItemWidth(float width){ImGui::SetNextItemWidth(width);}
-void ImGuiEditorUi::Tooltip(const char*t){if(ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))ImGui::SetTooltip("%s",t);}
+void ImGuiEditorUi::Tooltip(const char*t){ImGuiTestHooks::DescribeItem(t);if(ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))ImGui::SetTooltip("%s",t);}
 void ImGuiEditorUi::Progress(float f,const char*o){ImGui::ProgressBar(f,{-1,0},o);}
 void ImGuiEditorUi::PercentageGrid(const char* id,
     const EditorUiPercentageSegment* segments,size_t segmentCount,float requestedWidth)

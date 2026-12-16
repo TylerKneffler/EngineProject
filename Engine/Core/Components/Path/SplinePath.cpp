@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 
 namespace
 {
@@ -125,6 +126,26 @@ Engine::Core::Object* SplinePath::InsertControlPoint(size_t index, const glm::dv
         scene->MoveObject(point, objects[index], Engine::Scene::Scene::ObjectPlacement::Before);
     SetPointWorldPosition(*point, worldPosition);
     return point;
+}
+
+size_t SplinePath::NearestInsertIndex(const glm::dvec3& worldPosition) const
+{
+    const auto points = GetControlPointObjects();
+    size_t index = points.size();
+    if (points.size() < 2) return index;
+    const size_t segments = closed ? points.size() : points.size() - 1;
+    double best = std::numeric_limits<double>::infinity();
+    for (size_t i = 0; i < segments; ++i)
+    {
+        const glm::dvec3 a = points[i]->transform.GetWorldPositionD();
+        const glm::dvec3 b = points[(i + 1) % points.size()]->transform.GetWorldPositionD();
+        const glm::dvec2 p(worldPosition.x, worldPosition.z), from(a.x, a.z), ab(b.x - a.x, b.z - a.z);
+        const double lengthSquared = glm::dot(ab, ab);
+        const double t = lengthSquared > 0.0 ? std::clamp(glm::dot(p - from, ab) / lengthSquared, 0.0, 1.0) : 0.0;
+        const double distance = glm::length(p - (from + ab * t));
+        if (distance < best) { best = distance; index = i + 1; }
+    }
+    return index;
 }
 
 bool SplinePath::ResamplePoints()

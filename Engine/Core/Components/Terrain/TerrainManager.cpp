@@ -28,6 +28,7 @@
 #include <optional>
 #include <set>
 #include <stdexcept>
+#include <utility>
 
 namespace
 {
@@ -971,7 +972,17 @@ void TerrainManager::LoadCell(Cell cell, int lodStride)
         if (!ready)
         {
             terrain->Resize(cellsX, cellsY, cellWidth, cellDepth);
-            m_proceduralBuilder(cell, *terrain);
+            try { m_proceduralBuilder(cell, *terrain); }
+            catch (const std::exception& error)
+            {
+                // The height archive was replaced while this scene is open (the
+                // terrain generator does it): the cell stays out until a reload.
+                if (!std::exchange(m_reportedBuildFailure, true))
+                    std::fprintf(stderr, "[TerrainManager] cell %d,%d not loaded: %s\n",
+                        cell.first, cell.second, error.what());
+                Owner->GetScene()->RemoveObject(object);
+                return;
+            }
         }
     }
     if (!ready)

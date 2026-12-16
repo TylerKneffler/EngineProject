@@ -8,6 +8,7 @@
 #include "Core/Scene/Scene.h"
 #include "Core/Rendering/SceneRenderer.h"
 #include "Core/Components/Terrain/Terrain.h"
+#include "Core/Components/Terrain/Editing/TerrainBrushStroke.h"
 #include "Core/Components/Terrain/Editing/TerrainRegionEdit.h"
 #include "Core/Brushes/BrushPreset.h"
 #include "Core/ProjectLoader.h"
@@ -210,9 +211,6 @@ private:
     bool m_volumeStampMerge = true;     // TerrainVolumeEdit::stitch
     float m_volumeStampBand = 1.f;
     std::string m_volumeStampMaterial;
-    bool m_volumeStroke = false;
-    glm::dvec3 m_volumeLast{0.0};
-    float m_volumeLedgeHeight = 0.f;
     // The terrain brush (a .brush asset) for Raise, Lower, Smooth, Flatten,
     // Paint, Objects and Stamp, or empty for the round brush: its tip shapes
     // the stroke (TerrainBrushShape), its relief is what Stamp builds, its
@@ -251,13 +249,15 @@ private:
     bool TerrainBrushPlaces() const
     { return m_terrainBrushLoaded && m_terrainBrushPreset.terrain.placement.Any(); }
     // A dab's pen pressure (radius and strength factors, from the brush's
-    // pressure settings) and its centre moved by the brush's scatter.
+    // pressure settings).
     float TerrainBrushPressureSize() const;
     float TerrainBrushPressureStrength() const;
-    glm::dvec3 ScatterTerrainDab(const glm::dvec3& local, float radius);
+    // The stroke under the mouse, with the toolbar's settings (the same class
+    // draws the terminal's: Editor/Commands/EditorTerrainStrokeCommands.cpp).
+    Engine::Components::TerrainBrushStroke m_terrainStroke;
+    Engine::Components::TerrainStrokeSettings TerrainStroke(bool invert) const;
     // Settings of the region-operation brushes (one set, read per tool).
     Engine::Components::TerrainRegionOperation m_brushOperation;
-    uint32_t m_brushSeed = 1;
     // Select tool. Shapes: 0 rectangle, 1 ellipse, 2 lasso (drag), 3 polygon
     // (click points; click the first point, double-click or Enter closes).
     int m_regionShape = 0;
@@ -287,9 +287,6 @@ private:
     int m_terrainBrush = 0;
     // Fraction of the radius at full strength before the smooth falloff.
     float m_terrainHardness = .5f;
-    // Flatten target: the surface height where the stroke started.
-    float m_terrainFlattenHeight = 0.f;
-    bool m_terrainFlattenSampled = false;
     int m_terrainObjectCount = 1;
     bool m_terrainObjectRandomYaw = true;
     float m_terrainObjectScaleMin = 1.f;

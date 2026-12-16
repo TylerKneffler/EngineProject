@@ -3,9 +3,10 @@
 #include "Editor/State/EditorState.h"
 #include "Editor/GameBuildManager.h"
 #include "Editor/Input/EditorKeyBindings.h"
+#include "Editor/Core/View/EditorPanels.h"
 #include "Editor/Core/View/ViewFactory.h"
 #include "Editor/Core/View/Views/ConsoleView.h"
-#include "Core/Components/Materials/Texture.h"
+#include "Editor/Tools/WrittenAssets.h"
 #include "imgui.h"
 
 namespace Engine::Editor
@@ -171,25 +172,7 @@ void ImGuiMainMenu::PollAssetGenerators(EditorState& state) const
     if (!m_generators->Poll(result)) return;
     for (const auto& line : m_generators->TakeNewOutput())
         if (console && !line.empty()) console->AddLog(ConsoleView::Level::Build, "  " + line);
-    // Reload what the run rewrote: cached textures by path, then the open
-    // scenes (meshes, materials and prefabs re-resolve on refresh). The
-    // asset browser lists new files through its own directory watch.
-    size_t textures = 0;
-    std::error_code error;
-    for (const auto& path : result.changedFiles)
-    {
-        std::string extension = path.extension().string();
-        for (auto& c : extension) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-        if (extension != ".ktx2" && extension != ".png" && extension != ".jpg" &&
-            extension != ".dds" && extension != ".tga") continue;
-        Engine::Components::Texture::Invalidate(path.string());
-        const auto relative = std::filesystem::relative(path, m_generators->AssetsRoot(), error);
-        if (!error) Engine::Components::Texture::Invalidate("Assets/" + relative.generic_string());
-        ++textures;
-    }
-    if (result.exitCode == 0 && !result.changedFiles.empty())
-        if (auto* views = state.GetViewFactory(); views && views->OnAssetContentsChanged)
-            views->OnAssetContentsChanged(m_generators->AssetsRoot().string());
+    const size_t textures = ReloadWrittenAssets(state, result.changedFiles, m_generators->AssetsRoot(), result.exitCode == 0);
     if (console)
     {
         char summary[256];
@@ -349,9 +332,9 @@ void ImGuiMainMenu::DrawToolbarMenu(EditorState& state) const
 
 void ImGuiMainMenu::OpenPanel(EditorState& state, const char* type) const
 {
-    ViewFactory* factory = state.GetViewFactory();
-    if (!factory) return;
-    auto panel = factory->Create(type);
-    if (panel) state.GetPanels().push_back(std::move(panel));
+    bool existing = false;
+    std::string error;
+    const IEditorPanel* panel = OpenEditorPanel(state, type, existing, error);
+    if (panel && existing) ImGui::SetWindowFocus(panel->GetTitle().c_str());
 }
 }

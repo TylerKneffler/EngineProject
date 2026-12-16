@@ -1,11 +1,9 @@
 #pragma once
 
-#include "Core/Commands/CommandRegistry.h"
 #include "Editor/Commands/EditorGameInput.h"
+#include "Editor/Commands/ProjectCommandContext.h"
 
-#include <chrono>
 #include <cstdint>
-#include <deque>
 #include <functional>
 #include <string>
 #include <vector>
@@ -18,10 +16,11 @@ namespace Engine::Editor
 class EditorState;
 class GameBuildManager;
 class EditorHotReload;
+class IUiAutomation;
 
 // What the editor's commands act on: the open editor. Commands run on the main
 // thread between frames (EditorCommandHost).
-struct EditorCommandContext : Engine::Commands::CommandContext
+struct EditorCommandContext final : ProjectCommandContext
 {
     EditorCommandContext(EditorState& editorState, GameBuildManager& buildManager,
         EditorHotReload& scriptReload, Engine::Core::Window& editorWindow)
@@ -31,10 +30,8 @@ struct EditorCommandContext : Engine::Commands::CommandContext
     GameBuildManager& build;
     EditorHotReload& hotReload;
     Engine::Core::Window& window;
+    IUiAutomation* ui = nullptr;   // null without a UI that commands can drive
 
-    std::string projectName;
-    std::string projectFile;        // empty: Engine Sandbox
-    std::string rendererName;       // the graphics API this editor runs on
     // The running simulation; null outside Play mode.
     std::function<Engine::Runtime::Game*()> game;
 
@@ -47,19 +44,15 @@ struct EditorCommandContext : Engine::Commands::CommandContext
     uint64_t finishedBuilds = 0;
     bool lastBuildSucceeded = false;
 
-    uint64_t frame = 0;             // editor updates since startup
-    struct HistoryEntry
-    {
-        std::chrono::system_clock::time_point time;
-        std::string line, error;
-        int exitCode = 0;
-        double milliseconds = 0.;
-    };
-    std::deque<HistoryEntry> history;   // the last finished commands, oldest first
-
-    // A path as typed: relative to the project folder, or to the folder the
-    // caller is in. Existing files win; without one, the project folder.
-    std::string ResolvePath(const std::string& path, const std::string& callerDirectory) const;
+    Engine::Model::ProjectSettings Settings() const override;
+    void Log(LogLevel level, const std::string& message) override;
+    uint64_t LogCursor() const override;
+    std::vector<LogEntry> LogSince(uint64_t cursor) const override;
+    bool AcceptsCommands() const override;
+    void BeforeCommands() override;
+    void AfterCommands() override;
+    void CommandsActive() override;
+    std::string LostOnClose() const override;
 };
 
 using EditorCommandHandler = std::function<Engine::Commands::CommandOutcome(
@@ -88,4 +81,24 @@ void RegisterViewCommands();
 void RegisterCaptureCommands();
 void RegisterPreviewCommands();
 void RegisterHistoryCommands();
+void RegisterTerrainCommands();
+void RegisterTerrainStrokeCommands();
+void RegisterPathCommands();
+void RegisterAnimationCommands();
+void RegisterAnimationKeyCommands();
+void RegisterMeshEditCommands();
+void RegisterUiCommands();
+void RegisterLayoutCommands();
+void RegisterLightingCommands();
+void RegisterMeshCommands();
+void RegisterToolCommands();
+void RegisterExportCommands();
+void RegisterPerformanceCommands();
+
+// Give the work the editor's own buttons start a job as well
+// (Core/Commands/CommandJobs.h). Called once, before the first command.
+void WatchLightingJobs(EditorCommandContext& context);
+void WatchImportJobs(EditorCommandContext& context);
+void WatchLandscapeJobs(EditorCommandContext& context);
+void WatchExportJobs(EditorCommandContext& context);
 }

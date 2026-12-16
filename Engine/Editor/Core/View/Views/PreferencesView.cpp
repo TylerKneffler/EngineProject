@@ -44,6 +44,9 @@ const char* ExportStageLabel(int stage)
     }
 }
 
+// The flag that stops the export this thread runs.
+thread_local const std::atomic<bool>* exportCancelled = nullptr;
+
 bool RunExportCommand(const std::wstring& command, const fs::path& workingDirectory,
     const fs::path& logFile)
 {
@@ -64,12 +67,22 @@ bool RunExportCommand(const std::wstring& command, const fs::path& workingDirect
     std::vector<wchar_t> mutableCommand(command.begin(), command.end());
     mutableCommand.push_back(L'\0');
     const BOOL created = CreateProcessW(nullptr, mutableCommand.data(), nullptr, nullptr,
-        TRUE, CREATE_NO_WINDOW, nullptr, workingDirectory.c_str(), &startup, &process);
+        TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED, nullptr, workingDirectory.c_str(), &startup, &process);
     CloseHandle(log);
     if (!created)
         return false;
 
-    WaitForSingleObject(process.hProcess, INFINITE);
+    // Stopping it must also stop the compilers it started.
+    HANDLE job = CreateJobObjectW(nullptr, nullptr);
+    if (job) AssignProcessToJobObject(job, process.hProcess);
+    ResumeThread(process.hThread);
+    while (WaitForSingleObject(process.hProcess, 100) == WAIT_TIMEOUT)
+        if (exportCancelled && *exportCancelled)
+        {
+            if (job) TerminateJobObject(job, 1);
+            else TerminateProcess(process.hProcess, 1);
+        }
+    if (job) CloseHandle(job);
     DWORD exitCode = 1;
     GetExitCodeProcess(process.hProcess, &exitCode);
     CloseHandle(process.hThread);
@@ -297,10 +310,11 @@ std::pair<bool, std::string> BuildPortableExport(const std::string& projectFile,
         if (!RunExportCommand(build, projectRoot, logFile))
             return { false, "Export build failed. See " + logFile.string() };
 
-        const fs::path gameExecutable = buildDirectory / "Engine" / "Release" / "Game.exe";
+        const fs::path gameExecutable = buildDirectory / "Release" / "Game.exe";
         if (!fs::is_regular_file(gameExecutable))
             return { false, "Game.exe was not produced. See " + logFile.string() };
 
+        if (exportCancelled && *exportCancelled) return { false, "The export was stopped." };
         stage->store(ExportPackaging);
         progress->store(0.82f);
         std::error_code error;
@@ -513,8 +527,7 @@ void PreferencesView::SetExportSettings(const Engine::Serialization::JsonValue& 
 void PreferencesView::DrawWindow(IEditorUi& ui, bool& isOpen)
 {
     if (!isOpen) return;
-    UpdatePortableExport();
-    UpdateVideoExport();
+    UpdateExports();
     bool keybindTabVisible = false;
 
     ui.SetNextWindowRect(100, 50, 600, 700);
@@ -935,6 +948,35 @@ void PreferencesView::DrawExportSection(IEditorUi& ui)
     }
 }
 
+void PreferencesView::StartExport(Export kind)
+{
+    if (kind == Export::Game) StartPortableExport();
+    else StartVideoExport();
+}
+
+PreferencesView::ExportStatus PreferencesView::GetExportStatus(Export kind) const
+{
+    ExportStatus status;
+    if (kind == Export::Game)
+    {
+        status.succeeded = m_exportSucceeded;
+        if (m_exporting && m_exportProgress) status.fraction = m_exportProgress->load();
+        status.message = m_exporting ? ExportStageLabel(m_exportStage ? m_exportStage->load() : 0) : m_exportStatus;
+    }
+    else
+    {
+        status.succeeded = m_videoExportSucceeded;
+        status.message = m_videoExporting ? "Building and rendering video..." : m_videoExportStatus;
+    }
+    return status;
+}
+
+void PreferencesView::CancelExport(Export kind)
+{
+    const auto& cancel = kind == Export::Game ? m_exportCancel : m_videoExportCancel;
+    if (IsExporting(kind) && cancel) *cancel = true;
+}
+
 void PreferencesView::StartPortableExport()
 {
     if (m_exporting || m_projFilePath.empty())
@@ -951,12 +993,14 @@ void PreferencesView::StartPortableExport()
     m_exportStatus.clear();
     m_exportProgress = std::make_shared<std::atomic<float>>(0.f);
     m_exportStage = std::make_shared<std::atomic<int>>(ExportConfiguring);
+    m_exportCancel = std::make_shared<std::atomic<bool>>(false);
     const std::string projectFile = m_projFilePath;
     const auto progress = m_exportProgress;
     const auto stage = m_exportStage;
     m_exportFuture = std::async(std::launch::async,
-        [projectFile, progress, stage]()
+        [projectFile, progress, stage, cancel = m_exportCancel]()
         {
+            exportCancelled = cancel.get();
             return BuildPortableExport(projectFile, progress, stage);
         });
 }
@@ -1038,8 +1082,13 @@ void PreferencesView::StartVideoExport()
     m_videoExporting = true;
     m_videoExportSucceeded = false;
     m_videoExportStatus.clear();
+    m_videoExportCancel = std::make_shared<std::atomic<bool>>(false);
     m_videoExportFuture = std::async(std::launch::async,
-        [request]() { return BuildAndRunVideoExport(request); });
+        [request, cancel = m_videoExportCancel]()
+        {
+            exportCancelled = cancel.get();
+            return BuildAndRunVideoExport(request);
+        });
 }
 
 void PreferencesView::UpdateVideoExport()

@@ -19,7 +19,7 @@ namespace Engine::Core
 // With a placement key it opens centred on where that main window was last
 // left (WindowPlacementStore), otherwise on the monitor under the mouse.
 // Background launches
-// (LaunchActivation) show it without focus and never topmost.
+// (LaunchActivation) show it without focus and never topmost, hidden ones not at all.
 class StartupSplash
 {
 public:

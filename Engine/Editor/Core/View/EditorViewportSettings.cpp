@@ -3,6 +3,8 @@
 #include "Core/Scene/Scene.h"
 #include "imgui.h"
 #include "imgui_internal.h"
+#include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstring>
 
@@ -18,6 +20,7 @@ struct Preferences
     bool bounds = false;
     bool lightVolumes = false;
     bool cameraFrustums = false;
+    EditorViewportSettings::Snap snap;
 };
 Preferences preferences;
 
@@ -26,6 +29,11 @@ void SetPreference(bool& preference, bool visible)
     if (preference == visible) return;
     preference = visible;
     if (ImGui::GetCurrentContext()) ImGui::MarkIniSettingsDirty();
+}
+
+float InSteps(float value, float step)
+{
+    return preferences.snap.enabled && step > 0.f ? std::round(value / step) * step : value;
 }
 }
 
@@ -44,7 +52,11 @@ void EditorViewportSettings::RegisterSettingsHandler()
     handler.ReadLineFn = [](ImGuiContext*, ImGuiSettingsHandler*, void* entry, const char* line)
     {
         int value = -1;
+        float step = 0.f;
         auto& prefs = *static_cast<Preferences*>(entry);
+        if (sscanf_s(line, "SnapMove=%f", &step) == 1 && step > 0.f) prefs.snap.move = step;
+        else if (sscanf_s(line, "SnapRotate=%f", &step) == 1 && step > 0.f) prefs.snap.rotate = step;
+        else if (sscanf_s(line, "SnapScale=%f", &step) == 1 && step > 0.f) prefs.snap.scale = step;
         bool* target = nullptr;
         if (sscanf_s(line, "ShowBones=%d", &value) == 1) target = &prefs.bones;
         else if (sscanf_s(line, "ShowColliders=%d", &value) == 1) target = &prefs.colliders;
@@ -52,6 +64,7 @@ void EditorViewportSettings::RegisterSettingsHandler()
         else if (sscanf_s(line, "ShowBounds=%d", &value) == 1) target = &prefs.bounds;
         else if (sscanf_s(line, "ShowLightVolumes=%d", &value) == 1) target = &prefs.lightVolumes;
         else if (sscanf_s(line, "ShowCameraFrustums=%d", &value) == 1) target = &prefs.cameraFrustums;
+        else if (sscanf_s(line, "Snap=%d", &value) == 1) target = &prefs.snap.enabled;
         if (target && (value == 0 || value == 1)) *target = value != 0;
     };
     handler.WriteAllFn = [](ImGuiContext*, ImGuiSettingsHandler* settings, ImGuiTextBuffer* output)
@@ -59,8 +72,10 @@ void EditorViewportSettings::RegisterSettingsHandler()
         const auto& prefs = *static_cast<Preferences*>(settings->UserData);
         output->appendf("[SceneView][Preferences]\nShowBones=%d\nShowColliders=%d\n"
             "ShowMeshNormals=%d\nShowBounds=%d\nShowLightVolumes=%d\n"
-            "ShowCameraFrustums=%d\n\n", prefs.bones, prefs.colliders,
-            prefs.meshNormals, prefs.bounds, prefs.lightVolumes, prefs.cameraFrustums);
+            "ShowCameraFrustums=%d\nSnap=%d\nSnapMove=%g\nSnapRotate=%g\nSnapScale=%g\n\n",
+            prefs.bones, prefs.colliders,
+            prefs.meshNormals, prefs.bounds, prefs.lightVolumes, prefs.cameraFrustums,
+            prefs.snap.enabled, prefs.snap.move, prefs.snap.rotate, prefs.snap.scale);
     };
     ImGui::AddSettingsHandler(&handler);
 }
@@ -82,6 +97,22 @@ bool EditorViewportSettings::AreLightVolumesVisible() { return preferences.light
 void EditorViewportSettings::SetLightVolumesVisible(bool value) { SetPreference(preferences.lightVolumes, value); }
 bool EditorViewportSettings::AreCameraFrustumsVisible() { return preferences.cameraFrustums; }
 void EditorViewportSettings::SetCameraFrustumsVisible(bool value) { SetPreference(preferences.cameraFrustums, value); }
+
+const EditorViewportSettings::Snap& EditorViewportSettings::GetSnap() { return preferences.snap; }
+void EditorViewportSettings::SetSnap(const Snap& snap)
+{
+    Snap valid = snap;
+    valid.move = std::max(valid.move, .0001f);
+    valid.rotate = std::clamp(valid.rotate, .01f, 180.f);
+    valid.scale = std::max(valid.scale, .0001f);
+    if (valid == preferences.snap) return;
+    preferences.snap = valid;
+    if (ImGui::GetCurrentContext()) ImGui::MarkIniSettingsDirty();
+}
+float EditorViewportSettings::SnapMove(float distance) { return InSteps(distance, preferences.snap.move); }
+float EditorViewportSettings::SnapAngle(float radians)
+{ return InSteps(radians, preferences.snap.rotate * 3.14159265f / 180.f); }
+float EditorViewportSettings::SnapScale(float change) { return InSteps(change, preferences.snap.scale); }
 
 void EditorViewportSettings::Apply(Engine::Scene::Scene& scene)
 {

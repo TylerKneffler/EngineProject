@@ -1103,40 +1103,7 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
             if (document.keyDragging &&
                 std::abs(document.keyDragDelta) > 1e-5f &&
                 !document.selectedKeys.empty())
-            {
-                const size_t rig = document.selectedKeys.front().rigIndex;
-                auto track = std::find_if(document.tracks.begin(),
-                    document.tracks.end(), [&](const auto& candidate)
-                    { return candidate.index == rig; });
-                if (track != document.tracks.end())
-                {
-                    auto before = track->sourceManager->clips;
-                    auto moved = before;
-                    bool valid = true;
-                    for (size_t clipIndex = 0; clipIndex < moved.size(); ++clipIndex)
-                    {
-                        std::vector<AnimationClipEditing::KeyRef> keys;
-                        for (const TimelineKey& key : document.selectedKeys)
-                            if (key.rigIndex == rig &&
-                                key.clipIndex == static_cast<int>(clipIndex))
-                                keys.push_back({ key.nodeIndex, key.time });
-                        if (!keys.empty() && !AnimationClipEditing::MoveKeys(
-                                moved[clipIndex], keys,
-                                document.keyDragDelta)) valid = false;
-                    }
-                    if (valid)
-                    {
-                        track->sourceManager->clips = std::move(moved);
-                        if (document.rigIndex != rig)
-                            FocusAnimationRig(document, rig);
-                        for (TimelineKey& key : document.selectedKeys)
-                            key.time += document.keyDragDelta;
-                        document.playheadSeconds = std::max(0.f,
-                            document.playheadSeconds + document.keyDragDelta);
-                        RecordAnimationEdit(document, std::move(before));
-                    }
-                }
-            }
+                MoveAnimationKeys(document, document.keyDragDelta);
             document.keyPressActive = false;
             document.keyDragging = false;
             document.keyDragDelta = 0.f;
@@ -1157,30 +1124,7 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
         !document.selectedKeys.empty() &&
         (ImGui::IsKeyPressed(ImGuiKey_Delete) ||
             ImGui::IsKeyPressed(ImGuiKey_Backspace)))
-    {
-        const size_t rig = document.selectedKeys.front().rigIndex;
-        auto track = std::find_if(document.tracks.begin(),
-            document.tracks.end(), [&](const auto& candidate)
-            { return candidate.index == rig; });
-        if (track != document.tracks.end())
-        {
-            auto before = track->sourceManager->clips;
-            bool removed = false;
-            for (const TimelineKey& key : document.selectedKeys)
-                if (key.rigIndex == rig && key.clipIndex >= 0 &&
-                    key.clipIndex < static_cast<int>(
-                        track->sourceManager->clips.size()))
-                    removed |= AnimationClipEditing::DeleteBoneKey(
-                        track->sourceManager->clips[key.clipIndex],
-                        key.nodeIndex, key.time);
-            if (removed)
-            {
-                if (document.rigIndex != rig) FocusAnimationRig(document, rig);
-                document.selectedKeys.clear();
-                RecordAnimationEdit(document, std::move(before));
-            }
-        }
-    }
+        DeleteAnimationKeys(document);
     if (editedTrack)
     {
         if (document.rigIndex != editedTrack->index)

@@ -60,6 +60,8 @@ public:
 
     bool IsOpen() const       { return m_open; }
     void SetOpen(bool open)   { m_open = open; }
+    // A closed panel is destroyed unless it still has work to do.
+    virtual bool KeepWhenClosed() const { return false; }
 
     void SetDefaultDockArea(EditorPanelDockArea area, bool applyOnce = true)
     {

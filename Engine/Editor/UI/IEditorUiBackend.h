@@ -8,6 +8,7 @@ namespace Engine::Editor
 {
 class EditorState;
 class GameBuildManager;
+class IUiAutomation;
 enum class PlayState;
 
 // Owns the editor UI package's platform and graphics integration.
@@ -27,6 +28,8 @@ public:
     virtual void ClearFocus() {}
     virtual void BeginFrame() = 0;
     virtual bool NeedsContinuousRendering() const { return false; }
+    // Reads and drives the UI for terminal commands; null when the package cannot.
+    virtual IUiAutomation* GetAutomation() { return nullptr; }
     virtual void Render(void* commandBuffer) = 0;
     virtual void EndFrame() = 0;
     virtual void DrawEditor(EditorState& state, PlayState playState,

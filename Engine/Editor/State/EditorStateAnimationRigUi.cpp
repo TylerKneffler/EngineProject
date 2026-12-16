@@ -77,20 +77,8 @@ void EditorState::DrawAnimationMappingRepair(IEditorUi& ui,
             ImGuiTreeNodeFlags_DefaultOpen)) return;
     if (ui.Button("Confirm existing indices for this rig"))
     {
-        auto before = clips;
-        bool repaired = false;
-        for (const auto& issue : mapping.issues)
-            if (issue.kind == AnimationClipMapping::IssueKind::Unidentified)
-                for (const auto& bone : rigBones)
-                    if (bone.nodeIndex == issue.nodeIndex)
-                        repaired |= AnimationClipMapping::Repair(clip,
-                            issue.channelIndex, bone);
-        if (repaired)
-        {
-            document.error.clear();
-            RecordAnimationEdit(document, std::move(before));
-            SampleAnimationDocument(document);
-        }
+        ConfirmAnimationMappings(document);
+        return; // the issues above are from before the repair
     }
     ui.DisabledLabel("Choose a channel and target bone to repair other mappings.");
     if (ImGui::BeginChild("##UnresolvedBoneChannels", { 0.f, 140.f }, true))
@@ -357,22 +345,15 @@ void EditorState::DrawAnimationPoseLibrary(IEditorUi& ui,
     if (track == document.tracks.end()) return;
     const auto& palette = document.poseSkeleton->jointNodes;
     const auto& joints = document.poseSkeleton->ResolveJoints();
-    const auto& restJoints = track->sourceSkeleton->ResolveJoints();
     const auto paletteIndex = [&](unsigned node) -> int
     {
         const auto found = std::find(palette.begin(), palette.end(), node);
         return found == palette.end() ? -1 : static_cast<int>(found - palette.begin());
     };
-    const auto markDirty = [&]()
-    {
-        track->controlsDirty = true;
-        document.dirty = true;
-        RefreshAnimationDocumentTitle(document);
-    };
+    const auto markDirty = [&]() { AnimationRigChanged(document); };
     const auto capturePose = [&]()
     {
-        Engine::Model::RigAsset::Pose pose;
-        pose.name = document.poseName[0] ? document.poseName :
+        const std::string name = document.poseName[0] ? document.poseName :
             "Pose " + std::to_string(track->poses.size() + 1);
         std::unordered_set<unsigned> selected;
         if (document.poseSelectedOnly)
@@ -387,15 +368,8 @@ void EditorState::DrawAnimationPoseLibrary(IEditorUi& ui,
                 document.selectedBone < static_cast<int>(palette.size()))
                 selected.insert(palette[document.selectedBone]);
         }
-        for (size_t i = 0; i < palette.size() && i < joints.size(); ++i)
-        {
-            if (!joints[i] || (document.poseSelectedOnly &&
-                selected.find(palette[i]) == selected.end())) continue;
-            const auto& transform = joints[i]->transform;
-            pose.joints.push_back({palette[i], transform.position,
-                glm::normalize(glm::quat(transform.rotation)), transform.scale});
-        }
-        return pose;
+        return CaptureAnimationPose(document, name,
+            document.poseSelectedOnly ? &selected : nullptr);
     };
     ImGui::InputText("Pose name", document.poseName, sizeof(document.poseName));
     ImGui::Checkbox("Selected controls only", &document.poseSelectedOnly);
@@ -429,99 +403,7 @@ void EditorState::DrawAnimationPoseLibrary(IEditorUi& ui,
     const bool validPose = document.selectedPose >= 0 &&
         document.selectedPose < static_cast<int>(track->poses.size());
     const auto applyPose = [&](const Engine::Model::RigAsset::Pose& pose)
-    {
-        auto* model = document.poseSkeleton->ResolveModel();
-        const bool validClip = document.sourceManager && document.clipIndex >= 0 &&
-            document.clipIndex < static_cast<int>(document.sourceManager->clips.size());
-        if (document.poseKeyResult && (!validClip || !model))
-            document.error = "Choose an animation clip before keying a pose.";
-        else if (document.poseKeyResult &&
-            !AnimationClipMapping::Inspect(document.sourceManager->clips[document.clipIndex],
-                AnimationClipMapping::RigNodes(*document.poseSkeleton),
-                AnimationClipMapping::ModelBones(*model)).issues.empty())
-            document.error = "Repair unresolved bone mappings before keying this clip.";
-        else
-        {
-            const auto mirrorNode = [&](unsigned node)
-            {
-                if (!document.poseMirror) return node;
-                for (const auto& pair : track->symmetryPairs)
-                {
-                    if (pair.left == node) return pair.right;
-                    if (pair.right == node) return pair.left;
-                }
-                return node;
-            };
-            const auto mirrorVector = [](glm::vec3 value)
-            { value.x = -value.x; return value; };
-            const auto mirrorRotation = [](glm::quat value)
-            { return glm::normalize(glm::quat(value.w, value.x, -value.y, -value.z)); };
-            std::vector<unsigned> affected;
-            for (const auto& stored : pose.joints)
-            {
-                const int source = paletteIndex(stored.nodeIndex);
-                const unsigned destinationNode = mirrorNode(stored.nodeIndex);
-                const int destination = paletteIndex(destinationNode);
-                if (source < 0 || destination < 0 ||
-                    source >= static_cast<int>(restJoints.size()) ||
-                    destination >= static_cast<int>(restJoints.size()) ||
-                    !restJoints[source] || !restJoints[destination] ||
-                    !joints[destination]) continue;
-                glm::vec3 position = stored.position;
-                glm::quat rotation = stored.rotation;
-                glm::vec3 scale = stored.scale;
-                if (document.poseMirror)
-                {
-                    const auto& sourceRest = restJoints[source]->transform;
-                    const auto& targetRest = restJoints[destination]->transform;
-                    position = glm::vec3(targetRest.position) + mirrorVector(
-                        position - glm::vec3(sourceRest.position));
-                    rotation = mirrorRotation(rotation *
-                        glm::inverse(glm::quat(sourceRest.rotation))) *
-                        glm::quat(targetRest.rotation);
-                    for (int axis = 0; axis < 3; ++axis)
-                        scale[axis] = targetRest.scale[axis] *
-                            (std::abs(sourceRest.scale[axis]) > 1e-6f
-                                ? scale[axis] / sourceRest.scale[axis] : 1.f);
-                }
-                auto& transform = joints[destination]->transform;
-                transform.position = glm::mix(glm::vec3(transform.position), position,
-                    document.poseBlend);
-                transform.rotation = glm::eulerAngles(glm::normalize(glm::slerp(
-                    glm::quat(transform.rotation), rotation, document.poseBlend)));
-                transform.scale = glm::mix(transform.scale, scale,
-                    document.poseBlend);
-                affected.push_back(destinationNode);
-            }
-            if (document.poseKeyResult && !affected.empty())
-            {
-                auto before = document.sourceManager->clips;
-                auto& clip = document.sourceManager->clips[document.clipIndex];
-                bool keyed = false;
-                for (unsigned node : affected)
-                {
-                    const auto& transform = joints[paletteIndex(node)]->transform;
-                    keyed = AnimationClipEditing::UpsertBonePose(clip, node,
-                        AnimationLocalTime(document, document.rigIndex,
-                            document.clipIndex), transform.position,
-                        glm::quat(transform.rotation), transform.scale) || keyed;
-                    const std::string path = AnimationClipMapping::NodePath(*model, node);
-                    for (auto& channel : clip.channels)
-                        if (channel.nodeIndex == node && channel.targetPath.empty())
-                            channel.targetPath = path;
-                }
-                if (keyed)
-                {
-                    clip.duration = std::max(clip.duration,
-                        AnimationLocalTime(document, document.rigIndex,
-                            document.clipIndex));
-                    RecordAnimationEdit(document, std::move(before));
-                }
-            }
-            document.error.clear();
-            if (m_renderer) m_renderer->MarkDirty();
-        }
-    };
+    { ApplyAnimationPose(document, pose); };
     if (validPose && ui.Button("Apply pose"))
         applyPose(track->poses[document.selectedPose]);
     if (validPose && ui.Button("Delete pose"))
@@ -1198,15 +1080,7 @@ void EditorState::DrawAnimationRigConstraints(IEditorUi& ui,
     ui.DisabledLabel("Leg and toe IK hold the feet at their target bones.");
     ui.DisabledLabel("Turn them off for FK walking. Save to keep these model settings.");
     if (constraints->DrawProperties(ui))
-    {
-        auto* source = sourceModel->Owner->GetComponent<Engine::Components::RigConstraints>();
-        if (!source) source = sourceModel->Owner->AddComponent<Engine::Components::RigConstraints>();
-        source->Deserialize(constraints->Serialize());
-        track->rigConstraintsDirty = true;
-        document.dirty = true;
-        RefreshAnimationDocumentTitle(document);
-        SampleAnimationDocument(document);
-    }
+        AnimationRigConstraintsChanged(document);
     ImGui::PopID();
 }
 

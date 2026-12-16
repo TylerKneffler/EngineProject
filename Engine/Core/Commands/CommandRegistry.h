@@ -106,7 +106,8 @@ struct Command
     std::vector<std::string> aliases;
     std::vector<std::string> examples;      // without the leading "engine"
     bool changesData = false;               // logged in the host's Console
-    bool needsWindow = false;               // cannot run headless
+    bool needsWindow = false;               // works on the editor's panels or the running game
+    bool standalone = false;                // needs only the project: a headless run starts no editor
     bool needsConfirmation = false;         // refused without --yes
 };
 
