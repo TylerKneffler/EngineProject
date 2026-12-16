@@ -375,6 +375,25 @@ void RigConstraints::PostPhysicsUpdate()
         ApplyConstraints(*model, true);
 }
 
+std::vector<Engine::Core::Component::Action> RigConstraints::GetActions()
+{
+    const auto setAll = [this](bool enabled) {
+        size_t count = 0;
+        for (auto& chain : ikChains)
+        {
+            count += chain.enabled != enabled;
+            chain.enabled = enabled;
+        }
+        return ActionResult{ count > 0, false, std::to_string(count) + " of " +
+            std::to_string(ikChains.size()) + (enabled ? " IK chains enabled" : " IK chains disabled") };
+    };
+    const std::string none = ikChains.empty() ? "The rig has no IK chains" : "";
+    // Drawn with the IK chains below the fields.
+    return {
+        { "Disable all IK", "Switch every IK chain off", [setAll] { return setAll(false); }, none, false },
+        { "Enable all IK", "Switch every IK chain on", [setAll] { return setAll(true); }, none, false } };
+}
+
 bool RigConstraints::DrawProperties(Engine::Core::IInspectorUi& ui)
 {
     bool changed = Component::DrawProperties(ui);
@@ -383,17 +402,9 @@ bool RigConstraints::DrawProperties(Engine::Core::IInspectorUi& ui)
     ui.ValueLabel("Append rules", appendCount.c_str());
     ui.ValueLabel("IK chains", ikCount.c_str());
     if (!ikChains.empty()) {
-        if (ui.Button("Disable all IK"))
-            for (auto& chain : ikChains) {
-                changed = chain.enabled || changed;
-                chain.enabled = false;
-            }
+        changed = DrawAction(ui, "Disable all IK") || changed;
         ui.SameLine();
-        if (ui.Button("Enable all IK"))
-            for (auto& chain : ikChains) {
-                changed = !chain.enabled || changed;
-                chain.enabled = true;
-            }
+        changed = DrawAction(ui, "Enable all IK") || changed;
         Model* model = Owner ? Owner->GetComponent<Model>() : nullptr;
         for (size_t i = 0; i < ikChains.size(); ++i) {
             const Object* controller = model ? model->ResolveNode(ikChains[i].controllerNodeIndex) : nullptr;

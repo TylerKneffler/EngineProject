@@ -402,6 +402,12 @@ public:
     // which then finds them cached (a streamed building's new materials).
     static void PrewarmFile(const std::string& path);
     bool SaveToFile(const std::string& path) const;
+    // What SaveToFile writes. `everything`: also what it leaves out because it
+    // has its default value.
+    JsonValue FileData(bool everything = false) const;
+    // A material file was written: the next load reads it instead of the copy
+    // kept for up to a second.
+    static void InvalidateFiles();
     const std::string& GetFilePath() const { return m_filePath; }
     void SetBaseColorTexture(const std::string& path);
     void SetSphereTexture(const std::string& path);

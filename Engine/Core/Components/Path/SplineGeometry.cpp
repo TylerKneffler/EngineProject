@@ -284,6 +284,15 @@ void SplineGeometry::OnDestroy()
     m_outputId=0;
 }
 
+std::vector<Engine::Core::Component::Action> SplineGeometry::GetActions()
+{
+    return { { "Rebuild Spline Geometry", "Build the mesh along the path again", [this]
+    {
+        m_signature=0;
+        return ActionResult{ true, false, "The geometry rebuilds at the next update" };
+    } } };
+}
+
 bool SplineGeometry::DrawProperties(Engine::Core::IInspectorUi& ui)
 {
     static const char* modes[]={"Road", "Pipe", "Repeat Mesh", "Bend Mesh"};
@@ -309,7 +318,7 @@ bool SplineGeometry::DrawProperties(Engine::Core::IInspectorUi& ui)
         changed=ui.Checkbox("Fit Whole Sections to Path",&fitToLength)||changed;
         changed=ui.DragFloat3("Mesh Scale (right / up / forward)",&meshScale.x,.05f,.001f,1000.f)||changed;
     }
-    if (ui.Button("Rebuild Spline Geometry")) { m_signature=0; changed=true; }
+    changed=DrawAction(ui,"Rebuild Spline Geometry")||changed;
     ui.DisabledLabel("Add SplinePath and a Material here, or assign another path object.");
     ui.DisabledLabel("Bend meshes need subdivisions along their forward axis.");
     if (!m_message.empty()) ui.ValueLabel("Geometry",m_message.c_str());

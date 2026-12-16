@@ -27,9 +27,17 @@ public:
     uint32_t GetHeight() const override { return m_height; }
     void* GetUiTextureHandle() const override { return m_uiTexture; }
     uint32_t GetSrvSlotIndex() const override { return m_slot; }
+    bool TakePixels(std::vector<uint8_t>& rgba, uint32_t& width, uint32_t& height) override;
 private:
     void CreateResources(uint32_t width, uint32_t height);
     void DestroyResources();
+    // Copies m_color into a host-visible buffer, created for the capture and
+    // released by TakePixels.
+    void RecordPixelCopy(VkCommandBuffer command);
+    void DestroyReadback();
+    VkBuffer m_readback = VK_NULL_HANDLE;
+    VkDeviceMemory m_readbackMemory = VK_NULL_HANDLE;
+    uint32_t m_readbackWidth = 0, m_readbackHeight = 0;
     VulkanViewDeviceContext m_context{};
     VulkanImageResource m_color;
     VulkanImageResource m_depth;

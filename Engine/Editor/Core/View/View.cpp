@@ -24,6 +24,8 @@ void View::Init(void* device,
                 void* srvCpu, void* srvGpu,
                 uint32_t srvSlotIndex)
 {
+    m_freeWidth = width;
+    m_freeHeight = height;
     if (m_viewBackend)
         m_viewBackend->Init(device, width, height, srvCpu, srvGpu, srvSlotIndex);
 }
@@ -33,6 +35,12 @@ void View::Init(void* device,
 // ---------------------------------------------------------------------------
 void View::Resize(void* device, uint32_t width, uint32_t height)
 {
+    // Kept for when a fixed size ends; the window may be resized meanwhile.
+    if (width != m_fixedWidth || height != m_fixedHeight)
+    {
+        m_freeWidth = width;
+        m_freeHeight = height;
+    }
     if (m_fixedWidth && m_fixedHeight)
     {
         width = m_fixedWidth;
@@ -59,6 +67,7 @@ void View::SetFixedRenderSize(void* device, uint32_t width, uint32_t height)
     m_requestedWidth = m_requestedHeight = 0;
     m_renderSizeChanged = true;
     if (m_fixedWidth) Resize(device, m_fixedWidth, m_fixedHeight);
+    else if (m_freeWidth && m_freeHeight) Resize(device, m_freeWidth, m_freeHeight);
 }
 
 void View::RequestRenderSize(float width, float height)

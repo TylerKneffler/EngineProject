@@ -424,6 +424,89 @@ void PreferencesView::Init(const Engine::Model::ProjectSettings& settings, const
     m_videoFps = m_settings.targetFramerate ? m_settings.targetFramerate : 60u;
 }
 
+bool PreferencesView::ApplySettings(Engine::Model::ProjectSettings settings, std::string& error)
+{
+    if (settings.editorTheme != m_settings.editorTheme)
+    {
+        const auto& themes = ImGuiThemeManager::AvailableThemes();
+        if (std::find(themes.begin(), themes.end(), settings.editorTheme) == themes.end())
+        {
+            error = "There is no editor theme '" + settings.editorTheme + "'.";
+            return false;
+        }
+        if (!ImGuiThemeManager::Apply(settings.editorTheme, &error)) return false;
+    }
+    m_settings = std::move(settings);
+    strncpy_s(m_projectNameBuf, m_settings.name.c_str(), _TRUNCATE);
+    strncpy_s(m_assetsPathBuf, m_settings.assetsDirectory.c_str(), _TRUNCATE);
+    strncpy_s(m_defaultSceneBuf, m_settings.defaultScene.c_str(), _TRUNCATE);
+    NotifyChanged();
+    return true;
+}
+
+// The fields of the Export tab's video section, by name.
+template<typename Visitor>
+void PreferencesView::VisitExportSettings(Visitor&& visit)
+{
+    visit("scene", m_videoSceneBuf);
+    visit("output", m_videoOutputBuf);
+    visit("format", m_videoFormat);
+    visit("codec", m_videoCodecBuf);
+    visit("encoderPreset", m_videoPresetBuf);
+    visit("ffmpeg", m_videoFfmpegBuf);
+    visit("width", m_videoWidth);
+    visit("height", m_videoHeight);
+    visit("framesPerSecond", m_videoFps);
+    visit("physicsStepsPerSecond", m_videoPhysicsFps);
+    visit("maximumPhysicsSubsteps", m_videoMaximumPhysicsSubsteps);
+    visit("physicsSolverIterations", m_videoPhysicsSolverIterations);
+    visit("encoderQuality", m_videoEncoderQuality);
+    visit("renderScale", m_videoRenderQuality);
+    visit("msaaSamples", m_videoMsaaSamples);
+    visit("exportQuality", m_videoExportQuality);
+    visit("toneMapping", m_videoToneMapping);
+    visit("exposure", m_videoExposure);
+    visit("hdrOutput", m_videoHdrOutput);
+    visit("hdrPrecision", m_videoHdrPrecision);
+    visit("samplesPerFrame", m_videoSamplesPerFrame);
+    visit("subframeSampling", m_videoSubframeSampling);
+    visit("simulationCache", m_videoSimulationCache);
+    visit("shutter", m_videoShutter);
+    visit("duration", m_videoDuration);
+    visit("timeout", m_videoTimeout);
+}
+
+Engine::Serialization::JsonValue PreferencesView::GetExportSettings()
+{
+    using Engine::Serialization::JsonValue;
+    JsonValue result = JsonValue::MakeObject();
+    VisitExportSettings([&](const char* name, auto& field)
+    {
+        using Field = std::remove_reference_t<decltype(field)>;
+        if constexpr (std::is_array_v<Field>) result.Set(name, JsonValue(static_cast<const char*>(field)));
+        else if constexpr (std::is_same_v<Field, uint32_t>) result.Set(name, JsonValue(static_cast<double>(field)));
+        else result.Set(name, JsonValue(field));
+    });
+    return result;
+}
+
+void PreferencesView::SetExportSettings(const Engine::Serialization::JsonValue& values)
+{
+    VisitExportSettings([&](const char* name, auto& field)
+    {
+        using Field = std::remove_reference_t<decltype(field)>;
+        if (!values.Has(name)) return;
+        const auto& value = values[name];
+        if constexpr (std::is_array_v<Field>) strncpy_s(field, value.AsString().c_str(), _TRUNCATE);
+        else if constexpr (std::is_same_v<Field, bool>) field = value.AsBool();
+        else if constexpr (std::is_same_v<Field, float>) field = value.AsFloat();
+        else if constexpr (std::is_same_v<Field, uint32_t>)
+            field = static_cast<uint32_t>(std::clamp(value.AsDouble(), 0., 4294967295.));
+        else field = value.AsInt();
+    });
+    m_videoFormat = std::clamp(m_videoFormat, 0, 4);
+}
+
 // ---------------------------------------------------------------------------
 // DrawWindow
 // ---------------------------------------------------------------------------
@@ -680,6 +763,12 @@ void PreferencesView::DrawEditorSection(IEditorUi& ui)
     if (ui.InputUInt("Editor Max FPS", &m_settings.editorMaxFps))
         NotifyChanged();
     ui.Tooltip("0 means unlimited. Applies to the editor window, including its Game view.");
+    ui.Spacing();
+    ui.Label("Commands");
+    ui.Separator();
+    if (ui.Checkbox("Allow commands from the terminal", &m_settings.commandAccess))
+        NotifyChanged();
+    ui.Tooltip("Lets the 'engine' program control this editor. Only for your Windows user, on this computer.");
     ui.Spacing();
     ui.Label("Appearance");
     ui.Separator();
@@ -2026,6 +2115,414 @@ bool PreferencesView::SetEditorCountGpuWorkload(bool enabled)
     return document.save_file(m_projFilePath.c_str());
 }
 
+void PreferencesView::WriteSettings(pugi::xml_node projectNode) const
+{
+    // Update metadata
+    bool fpsSettingsSaved = false;
+    for (auto prop : projectNode.children("PropertyGroup"))
+    {
+        auto nameNode = prop.child("ProjectName");
+        if (nameNode)
+            nameNode.text().set(m_settings.name.c_str());
+
+        auto assetsNode = prop.child("AssetsDirectory");
+        if (assetsNode)
+            assetsNode.text().set(m_settings.assetsDirectory.c_str());
+
+        auto defaultSceneNode = prop.child("DefaultScene");
+        if (defaultSceneNode)
+            defaultSceneNode.text().set(m_settings.defaultScene.c_str());
+
+        auto renderingApi = prop.child("RenderingAPI");
+        if (renderingApi)
+            renderingApi.text().set(m_settings.gameRenderingAPI.c_str());
+
+        auto editorRenderingApi = prop.child("EditorRenderingAPI");
+        if (editorRenderingApi)
+            editorRenderingApi.text().set(m_settings.editorRenderingAPI.c_str());
+
+        auto gameRenderingApi = prop.child("GameRenderingAPI");
+        if (gameRenderingApi)
+            gameRenderingApi.text().set(m_settings.gameRenderingAPI.c_str());
+
+        auto graphicsDevice = prop.child("GraphicsDevice");
+        if (graphicsDevice)
+            graphicsDevice.text().set(m_settings.graphicsDevice.c_str());
+        else if (defaultSceneNode)
+            prop.append_child("GraphicsDevice").text().set(m_settings.graphicsDevice.c_str());
+
+
+        auto hierarchyDebug = prop.child("DebugHierarchyInteractions");
+        if (hierarchyDebug)
+            hierarchyDebug.text().set(m_settings.debugHierarchyInteractions ? "true" : "false");
+        else if (defaultSceneNode)
+            prop.append_child("DebugHierarchyInteractions").text().set(
+                m_settings.debugHierarchyInteractions ? "true" : "false");
+
+        auto historyLimit = prop.child("EditorHistoryLimit");
+        if (historyLimit)
+            historyLimit.text().set(m_settings.editorHistoryLimit);
+        else if (defaultSceneNode)
+            prop.append_child("EditorHistoryLimit").text().set(
+                m_settings.editorHistoryLimit);
+
+        auto editorMode = prop.child("EditorMode");
+        if (editorMode)
+            prop.remove_child(editorMode);
+
+        auto commandAccess = prop.child("CommandAccess");
+        if (!commandAccess && defaultSceneNode)
+            commandAccess = prop.append_child("CommandAccess");
+        if (commandAccess)
+            commandAccess.text().set(m_settings.commandAccess);
+
+        auto editorTheme = prop.child("EditorTheme");
+        if (editorTheme)
+            editorTheme.text().set(m_settings.editorTheme.c_str());
+        else if (defaultSceneNode)
+            prop.append_child("EditorTheme").text().set(m_settings.editorTheme.c_str());
+
+        auto clearColorR = prop.child("ClearColorR");
+        if (clearColorR)
+            clearColorR.text().set(std::to_string(m_settings.clearColor.r).c_str());
+
+        auto clearColorG = prop.child("ClearColorG");
+        if (clearColorG)
+            clearColorG.text().set(std::to_string(m_settings.clearColor.g).c_str());
+
+        auto clearColorB = prop.child("ClearColorB");
+        if (clearColorB)
+            clearColorB.text().set(std::to_string(m_settings.clearColor.b).c_str());
+
+        auto framerate = prop.child("TargetFramerate");
+        if (framerate)
+            framerate.text().set(std::to_string(m_settings.targetFramerate).c_str());
+        if (!fpsSettingsSaved && (renderingApi || editorRenderingApi ||
+            gameRenderingApi || framerate || defaultSceneNode))
+        {
+            auto editorMaxFps = prop.child("EditorMaxFPS");
+            if (!editorMaxFps) editorMaxFps = prop.append_child("EditorMaxFPS");
+            editorMaxFps.text().set(m_settings.editorMaxFps);
+            auto gameMaxFps = prop.child("GameMaxFPS");
+            if (!gameMaxFps) gameMaxFps = prop.append_child("GameMaxFPS");
+            gameMaxFps.text().set(m_settings.gameMaxFps);
+            WriteGraphicsSettings(prop, m_settings);
+            auto overlay = prop.child("ShowPerformanceOverlay");
+            if (!overlay) overlay = prop.append_child("ShowPerformanceOverlay");
+            overlay.text().set(m_settings.showPerformanceOverlay);
+            auto counters = prop.child("CountGpuWork");
+            if (!counters) counters = prop.append_child("CountGpuWork");
+            counters.text().set(m_settings.countGpuWorkload);
+            auto editorCounters = prop.child("EditorCountGpuWork");
+            if (!editorCounters) editorCounters = prop.append_child("EditorCountGpuWork");
+            editorCounters.text().set(m_settings.editorCountGpuWorkload);
+            auto physicsTarget = prop.child("PhysicsTargetMilliseconds");
+            if (!physicsTarget) physicsTarget = prop.append_child("PhysicsTargetMilliseconds");
+            physicsTarget.text().set(m_settings.physicsTargetMilliseconds);
+            auto physicsMaximum = prop.child("PhysicsMaximumSubsteps");
+            if (!physicsMaximum) physicsMaximum = prop.append_child("PhysicsMaximumSubsteps");
+            physicsMaximum.text().set(m_settings.physicsMaximumSubsteps);
+            fpsSettingsSaved = true;
+        }
+
+        if (renderingApi || editorRenderingApi || gameRenderingApi)
+        {
+            auto setBakeValue = [&prop](const char* name, const std::string& value)
+            {
+                auto node = prop.child(name);
+                if (!node) node = prop.append_child(name);
+                node.text().set(value.c_str());
+            };
+            setBakeValue("BakedLightmapResolution",
+                std::to_string(m_settings.bakedLighting.lightmapResolution));
+            setBakeValue("BakedShadowBias",
+                std::to_string(m_settings.bakedLighting.shadowBias));
+            setBakeValue("BakedDilationPasses",
+                std::to_string(m_settings.bakedLighting.dilationPasses));
+            setBakeValue("BakedPreserveSourceEmission",
+                m_settings.bakedLighting.accumulate ? "true" : "false");
+
+            auto effectsNode = prop.child("RenderingEffects");
+            if (!effectsNode)
+                effectsNode = prop.append_child("RenderingEffects");
+            effectsNode.remove_attributes();
+            {
+                const auto& aa = m_settings.renderingEffects.antiAliasing;
+                const auto& post = m_settings.renderingEffects.postEffects;
+                effectsNode.append_attribute("Fxaa").set_value(aa.fxaa);
+                effectsNode.append_attribute("FxaaSubpixel").set_value(aa.fxaaSubpixel);
+                effectsNode.append_attribute("FxaaEdgeThreshold").set_value(aa.fxaaEdgeThreshold);
+                effectsNode.append_attribute("MsaaSamples").set_value(aa.msaaSamples);
+                effectsNode.append_attribute("Taa").set_value(aa.taa);
+                effectsNode.append_attribute("TaaFeedback").set_value(aa.taaFeedback);
+                effectsNode.append_attribute("TaaMotionFeedback").set_value(aa.taaMotionFeedback);
+                effectsNode.append_attribute("TaaSharpen").set_value(aa.taaSharpen);
+                effectsNode.append_attribute("TaaFastSettle").set_value(aa.taaFastSettle);
+                effectsNode.append_attribute("TaaStillClip").set_value(aa.taaStillClip);
+                effectsNode.append_attribute("TaaStillFeedback").set_value(aa.taaStillFeedback);
+                effectsNode.append_attribute("TaaStillFloor").set_value(aa.taaStillFloor);
+                effectsNode.append_attribute("GrassMinimumWidth").set_value(aa.grassMinimumWidth);
+                effectsNode.append_attribute("GrassMinimumPixels").set_value(aa.grassMinimumPixels);
+                effectsNode.append_attribute("Bloom").set_value(post.bloom);
+                effectsNode.append_attribute("BloomScale").set_value(post.bloomScale);
+                effectsNode.append_attribute("AutoExposure").set_value(post.autoExposure);
+                effectsNode.append_attribute("ExposureBias").set_value(post.exposureBias);
+                effectsNode.append_attribute("ColorGrading").set_value(post.colorGrading);
+                effectsNode.append_attribute("GradingStrength").set_value(post.gradingStrength);
+                effectsNode.append_attribute("AmbientOcclusion").set_value(post.ambientOcclusion);
+                effectsNode.append_attribute("ContactShadows").set_value(post.contactShadows);
+                effectsNode.append_attribute("ContactShadowStepScale").set_value(post.contactShadowStepScale);
+                effectsNode.append_attribute("ScreenSpaceReflections").set_value(post.screenSpaceReflections);
+                effectsNode.append_attribute("ReflectionStepScale").set_value(post.reflectionStepScale);
+                effectsNode.append_attribute("ScreenSpaceGI").set_value(post.screenSpaceGI);
+                effectsNode.append_attribute("GIStepScale").set_value(post.giStepScale);
+                effectsNode.append_attribute("DepthOfField").set_value(post.depthOfField);
+                effectsNode.append_attribute("DepthOfFieldSamples").set_value(post.depthOfFieldSamples);
+                effectsNode.append_attribute("DepthOfFieldHalfResolution").set_value(post.depthOfFieldHalfResolution);
+                effectsNode.append_attribute("MotionBlur").set_value(post.motionBlur);
+                effectsNode.append_attribute("MotionBlurSamples").set_value(post.motionBlurSamples);
+                effectsNode.append_attribute("LensEffects").set_value(post.lensEffects);
+                effectsNode.append_attribute("PhysicalExposure").set_value(post.physicalExposure);
+            }
+
+            auto shadowNode = prop.child("RealtimeShadows");
+            if (!shadowNode)
+                shadowNode = prop.append_child("RealtimeShadows");
+            shadowNode.remove_attributes();
+            shadowNode.append_attribute("Quality").set_value(
+                static_cast<uint32_t>(m_settings.realtimeShadows.quality));
+            shadowNode.append_attribute("Enabled").set_value(
+                m_settings.realtimeShadows.enabled);
+            shadowNode.append_attribute("MaximumLights").set_value(
+                m_settings.realtimeShadows.maximumShadowedLights);
+            shadowNode.append_attribute("DirectionalResolution").set_value(
+                m_settings.realtimeShadows.directionalResolution);
+            shadowNode.append_attribute("DirectionalCascades").set_value(
+                m_settings.realtimeShadows.directionalCascadeCount);
+            shadowNode.append_attribute(
+                "DirectionalCascadeCasterBudget").set_value(
+                    m_settings.realtimeShadows
+                        .directionalCascadeCasterBudget);
+            shadowNode.append_attribute("DirectionalDistance").set_value(
+                m_settings.realtimeShadows.directionalDistance);
+            shadowNode.append_attribute("DirectionalFarDistance").set_value(
+                m_settings.realtimeShadows.directionalFarDistance);
+            shadowNode.append_attribute("GrassCasterDistance").set_value(
+                m_settings.realtimeShadows.grassCasterDistance);
+            shadowNode.append_attribute("FoliageCasterDistance").set_value(
+                m_settings.realtimeShadows.foliageCasterDistance);
+            shadowNode.append_attribute("ContentRefreshFrames").set_value(
+                m_settings.realtimeShadows.contentRefreshFrames);
+            shadowNode.append_attribute("FarRegionRefreshFrames").set_value(
+                m_settings.realtimeShadows.farRegionRefreshFrames);
+            shadowNode.append_attribute("MovingRefreshFrames").set_value(
+                m_settings.realtimeShadows.movingRefreshFrames);
+            shadowNode.append_attribute("PcfRadius").set_value(
+                m_settings.realtimeShadows.pcfRadius);
+            shadowNode.append_attribute("SoftBlockerTaps").set_value(
+                m_settings.realtimeShadows.softBlockerTaps);
+            shadowNode.append_attribute("SoftFilterTaps").set_value(
+                m_settings.realtimeShadows.softFilterTaps);
+            shadowNode.append_attribute("SoftMaximumRadius").set_value(
+                m_settings.realtimeShadows.softMaximumRadius);
+            shadowNode.append_attribute("CascadeSplitLambda").set_value(
+                m_settings.realtimeShadows.cascadeSplitLambda);
+            shadowNode.append_attribute("CascadeTransitionFraction").set_value(
+                m_settings.realtimeShadows.cascadeTransitionFraction);
+
+            auto distanceNode = prop.child("DistanceLighting");
+            if (!distanceNode)
+                distanceNode = prop.append_child("DistanceLighting");
+            distanceNode.remove_attributes();
+            distanceNode.append_attribute("Enabled").set_value(
+                m_settings.distanceLighting.enabled);
+            distanceNode.append_attribute("MaximumDistance").set_value(
+                m_settings.distanceLighting.maximumDistance);
+            distanceNode.append_attribute("MaximumRealtimeLights").set_value(
+                m_settings.distanceLighting.maximumRealtimeLights);
+            distanceNode.append_attribute("ClusteredLighting").set_value(
+                m_settings.distanceLighting.clusteredLighting);
+            distanceNode.append_attribute("ClusterTileSize").set_value(
+                m_settings.distanceLighting.clusterTileSize);
+            distanceNode.append_attribute("ClusterDepthSlices").set_value(
+                m_settings.distanceLighting.clusterDepthSlices);
+            distanceNode.append_attribute("MaximumLightsPerCluster").set_value(
+                m_settings.distanceLighting.maximumLightsPerCluster);
+            while (auto bandNode = distanceNode.child("Band"))
+                distanceNode.remove_child(bandNode);
+            for (const auto& band : m_settings.distanceLighting.bands)
+            {
+                auto bandNode = distanceNode.append_child("Band");
+                bandNode.append_attribute("Name").set_value(band.name.c_str());
+                bandNode.append_attribute("EndDistance").set_value(band.endDistance);
+                bandNode.append_attribute("MaxRealtimeLights").set_value(
+                    band.maxRealtimeLights);
+                bandNode.append_attribute("NormalMapping").set_value(
+                    band.normalMapping);
+                bandNode.append_attribute("ParallaxMapping").set_value(
+                    band.parallaxMapping);
+                bandNode.append_attribute("SubsurfaceScattering").set_value(
+                    band.subsurfaceScattering);
+                bandNode.append_attribute("EnvironmentDiffuse").set_value(
+                    band.environmentDiffuse);
+                bandNode.append_attribute("Reflections").set_value(
+                    band.reflections);
+                bandNode.append_attribute("RealtimeShadows").set_value(
+                    band.realtimeShadows);
+                bandNode.append_attribute("ShadowDistanceScale").set_value(
+                    band.shadowDistanceScale);
+                bandNode.append_attribute("MaximumShadowPcfRadius").set_value(
+                    band.maximumShadowPcfRadius);
+                bandNode.append_attribute("MinimumProjectedPixels").set_value(
+                    band.minimumProjectedPixels);
+            }
+
+            auto layersNode = prop.child("Layers");
+            if (!layersNode)
+                layersNode = prop.append_child("Layers");
+            while (auto layerNode = layersNode.child("Layer"))
+                layersNode.remove_child(layerNode);
+            for (const auto& layer : m_settings.layers)
+            {
+                auto layerNode = layersNode.append_child("Layer");
+                layerNode.append_attribute("Name").set_value(layer.name.c_str());
+                layerNode.append_attribute("LodDistanceScale").set_value(
+                    layer.lodDistanceScale);
+                layerNode.append_attribute("BudgetWeight").set_value(
+                    layer.budgetWeight);
+            }
+            auto budgetNode = prop.child("DetailBudget");
+            if (!budgetNode)
+                budgetNode = prop.append_child("DetailBudget");
+            budgetNode.remove_attributes();
+            budgetNode.append_attribute("Enabled").set_value(
+                m_settings.detailBudget.enabled);
+            budgetNode.append_attribute("GeometryBudgetMs").set_value(
+                m_settings.detailBudget.geometryBudgetMs);
+            budgetNode.append_attribute("CpuRenderBudgetMs").set_value(
+                m_settings.detailBudget.cpuRenderBudgetMs);
+            budgetNode.append_attribute("MinimumScale").set_value(
+                m_settings.detailBudget.minimumScale);
+            budgetNode.append_attribute("MaximumScale").set_value(
+                m_settings.detailBudget.maximumScale);
+            budgetNode.append_attribute("ResponseSeconds").set_value(
+                m_settings.detailBudget.responseSeconds);
+            budgetNode.append_attribute("TextureBudgetEnabled").set_value(
+                m_settings.detailBudget.textureBudgetEnabled);
+            budgetNode.append_attribute("TextureBudgetMiB").set_value(
+                m_settings.detailBudget.textureBudgetMiB);
+            budgetNode.append_attribute("ExtendedTextureBudget").set_value(
+                m_settings.detailBudget.extendedTextureBudget);
+            budgetNode.append_attribute("GeometryMemoryBudgetEnabled").set_value(
+                m_settings.detailBudget.geometryBudgetEnabled);
+
+            if (auto oldProfiles = prop.child("VideoProfiles"))
+                prop.remove_child(oldProfiles);
+            auto profilesNode = prop.append_child("VideoProfiles");
+            profilesNode.append_attribute("Active").set_value(
+                m_settings.activeVideoProfile.c_str());
+            for (const auto& profile : m_settings.videoProfiles)
+            {
+                auto node = profilesNode.append_child("Profile");
+                node.append_attribute("Name").set_value(profile.name.c_str());
+                node.append_attribute("QualityPreset").set_value(profile.qualityPreset);
+                node.append_attribute("Width").set_value(profile.width);
+                node.append_attribute("Height").set_value(profile.height);
+                node.append_attribute("MaxFps").set_value(profile.maxFps);
+                node.append_attribute("TextureBudgetMiB").set_value(profile.textureBudgetMiB);
+                node.append_attribute("CpuWorkers").set_value(profile.cpuWorkers);
+                node.append_attribute("CpuLoadMs").set_value(profile.cpuLoadMs);
+                node.append_attribute("GpuLoadMs").set_value(profile.gpuLoadMs);
+            }
+
+            auto cacheNode = prop.child("MaterialCache");
+            if (!cacheNode)
+                cacheNode = prop.append_child("MaterialCache");
+            cacheNode.remove_attributes();
+            cacheNode.append_attribute("RenderMaterialCache").set_value(
+                m_settings.materialCache.renderMaterialCache);
+            cacheNode.append_attribute("DescriptorSetsPerPool").set_value(
+                m_settings.materialCache.descriptorSetsPerPool);
+            cacheNode.append_attribute("DescriptorCacheLimit").set_value(
+                m_settings.materialCache.descriptorCacheLimit);
+        }
+
+        auto modeNode = prop.child("AspectRatioMode");
+        if (modeNode)
+        {
+            const char* modeStr = "";
+            switch (m_settings.aspectRatioMode)
+            {
+                case Engine::Model::ProjectSettings::AspectRatioMode::Free: modeStr = "Free"; break;
+                case Engine::Model::ProjectSettings::AspectRatioMode::Locked: modeStr = "Locked"; break;
+                case Engine::Model::ProjectSettings::AspectRatioMode::Hardcoded: modeStr = "Hardcoded"; break;
+            }
+            modeNode.text().set(modeStr);
+        }
+
+        auto aspectNode = prop.child("GameAspectRatio");
+        if (aspectNode)
+            aspectNode.text().set(std::to_string(m_settings.gameAspectRatio).c_str());
+
+        auto widthNode = prop.child("GameWindowWidth");
+        if (widthNode)
+            widthNode.text().set(std::to_string(m_settings.gameWindowWidth).c_str());
+
+        auto heightNode = prop.child("GameWindowHeight");
+        if (heightNode)
+            heightNode.text().set(std::to_string(m_settings.gameWindowHeight).c_str());
+
+        auto lbR = prop.child("LetterboxColorR");
+        if (lbR)
+            lbR.text().set(std::to_string(m_settings.letterboxColor.r).c_str());
+
+        auto lbG = prop.child("LetterboxColorG");
+        if (lbG)
+            lbG.text().set(std::to_string(m_settings.letterboxColor.g).c_str());
+
+        auto lbB = prop.child("LetterboxColorB");
+        if (lbB)
+            lbB.text().set(std::to_string(m_settings.letterboxColor.b).c_str());
+
+        auto lbA = prop.child("LetterboxColorA");
+        if (lbA)
+            lbA.text().set(std::to_string(m_settings.letterboxColor.a).c_str());
+    }
+
+    bool codeEditorSaved = false;
+    for (auto prop : projectNode.children("PropertyGroup"))
+    {
+        if (auto codeEditor = prop.child("CodeEditor"))
+        {
+            codeEditor.text().set(m_settings.codeEditor.c_str());
+            codeEditorSaved = true;
+        }
+    }
+    if (!codeEditorSaved)
+    {
+        auto prop = projectNode.child("PropertyGroup");
+        if (!prop) prop = projectNode.append_child("PropertyGroup");
+        prop.append_child("CodeEditor").text().set(
+            m_settings.codeEditor.c_str());
+    }
+
+    if (!fpsSettingsSaved)
+    {
+        auto prop = projectNode.child("PropertyGroup");
+        if (!prop) prop = projectNode.append_child("PropertyGroup");
+        prop.append_child("EditorMaxFPS").text().set(m_settings.editorMaxFps);
+        prop.append_child("GameMaxFPS").text().set(m_settings.gameMaxFps);
+        WriteGraphicsSettings(prop, m_settings);
+        prop.append_child("ShowPerformanceOverlay").text().set(m_settings.showPerformanceOverlay);
+        prop.append_child("CountGpuWork").text().set(m_settings.countGpuWorkload);
+        prop.append_child("EditorCountGpuWork").text().set(m_settings.editorCountGpuWorkload);
+        prop.append_child("PhysicsTargetMilliseconds").text().set(
+            m_settings.physicsTargetMilliseconds);
+        prop.append_child("PhysicsMaximumSubsteps").text().set(
+            m_settings.physicsMaximumSubsteps);
+    }
+}
+
 bool PreferencesView::SaveSettings()
 {
     try
@@ -2043,404 +2540,7 @@ bool PreferencesView::SaveSettings()
         if (!projectNode)
             return false;
 
-        // Update metadata
-        bool fpsSettingsSaved = false;
-        for (auto prop : projectNode.children("PropertyGroup"))
-        {
-            auto nameNode = prop.child("ProjectName");
-            if (nameNode)
-                nameNode.text().set(m_settings.name.c_str());
-
-            auto assetsNode = prop.child("AssetsDirectory");
-            if (assetsNode)
-                assetsNode.text().set(m_settings.assetsDirectory.c_str());
-
-            auto defaultSceneNode = prop.child("DefaultScene");
-            if (defaultSceneNode)
-                defaultSceneNode.text().set(m_settings.defaultScene.c_str());
-
-            auto renderingApi = prop.child("RenderingAPI");
-            if (renderingApi)
-                renderingApi.text().set(m_settings.gameRenderingAPI.c_str());
-
-            auto editorRenderingApi = prop.child("EditorRenderingAPI");
-            if (editorRenderingApi)
-                editorRenderingApi.text().set(m_settings.editorRenderingAPI.c_str());
-
-            auto gameRenderingApi = prop.child("GameRenderingAPI");
-            if (gameRenderingApi)
-                gameRenderingApi.text().set(m_settings.gameRenderingAPI.c_str());
-
-            auto graphicsDevice = prop.child("GraphicsDevice");
-            if (graphicsDevice)
-                graphicsDevice.text().set(m_settings.graphicsDevice.c_str());
-            else if (defaultSceneNode)
-                prop.append_child("GraphicsDevice").text().set(m_settings.graphicsDevice.c_str());
-
-
-            auto hierarchyDebug = prop.child("DebugHierarchyInteractions");
-            if (hierarchyDebug)
-                hierarchyDebug.text().set(m_settings.debugHierarchyInteractions ? "true" : "false");
-            else if (defaultSceneNode)
-                prop.append_child("DebugHierarchyInteractions").text().set(
-                    m_settings.debugHierarchyInteractions ? "true" : "false");
-
-            auto historyLimit = prop.child("EditorHistoryLimit");
-            if (historyLimit)
-                historyLimit.text().set(m_settings.editorHistoryLimit);
-            else if (defaultSceneNode)
-                prop.append_child("EditorHistoryLimit").text().set(
-                    m_settings.editorHistoryLimit);
-
-            auto editorMode = prop.child("EditorMode");
-            if (editorMode)
-                prop.remove_child(editorMode);
-
-            auto editorTheme = prop.child("EditorTheme");
-            if (editorTheme)
-                editorTheme.text().set(m_settings.editorTheme.c_str());
-            else if (defaultSceneNode)
-                prop.append_child("EditorTheme").text().set(m_settings.editorTheme.c_str());
-
-            auto clearColorR = prop.child("ClearColorR");
-            if (clearColorR)
-                clearColorR.text().set(std::to_string(m_settings.clearColor.r).c_str());
-
-            auto clearColorG = prop.child("ClearColorG");
-            if (clearColorG)
-                clearColorG.text().set(std::to_string(m_settings.clearColor.g).c_str());
-
-            auto clearColorB = prop.child("ClearColorB");
-            if (clearColorB)
-                clearColorB.text().set(std::to_string(m_settings.clearColor.b).c_str());
-
-            auto framerate = prop.child("TargetFramerate");
-            if (framerate)
-                framerate.text().set(std::to_string(m_settings.targetFramerate).c_str());
-            if (!fpsSettingsSaved && (renderingApi || editorRenderingApi ||
-                gameRenderingApi || framerate || defaultSceneNode))
-            {
-                auto editorMaxFps = prop.child("EditorMaxFPS");
-                if (!editorMaxFps) editorMaxFps = prop.append_child("EditorMaxFPS");
-                editorMaxFps.text().set(m_settings.editorMaxFps);
-                auto gameMaxFps = prop.child("GameMaxFPS");
-                if (!gameMaxFps) gameMaxFps = prop.append_child("GameMaxFPS");
-                gameMaxFps.text().set(m_settings.gameMaxFps);
-                WriteGraphicsSettings(prop, m_settings);
-                auto overlay = prop.child("ShowPerformanceOverlay");
-                if (!overlay) overlay = prop.append_child("ShowPerformanceOverlay");
-                overlay.text().set(m_settings.showPerformanceOverlay);
-                auto counters = prop.child("CountGpuWork");
-                if (!counters) counters = prop.append_child("CountGpuWork");
-                counters.text().set(m_settings.countGpuWorkload);
-                auto editorCounters = prop.child("EditorCountGpuWork");
-                if (!editorCounters) editorCounters = prop.append_child("EditorCountGpuWork");
-                editorCounters.text().set(m_settings.editorCountGpuWorkload);
-                auto physicsTarget = prop.child("PhysicsTargetMilliseconds");
-                if (!physicsTarget) physicsTarget = prop.append_child("PhysicsTargetMilliseconds");
-                physicsTarget.text().set(m_settings.physicsTargetMilliseconds);
-                auto physicsMaximum = prop.child("PhysicsMaximumSubsteps");
-                if (!physicsMaximum) physicsMaximum = prop.append_child("PhysicsMaximumSubsteps");
-                physicsMaximum.text().set(m_settings.physicsMaximumSubsteps);
-                fpsSettingsSaved = true;
-            }
-
-            if (renderingApi || editorRenderingApi || gameRenderingApi)
-            {
-                auto setBakeValue = [&prop](const char* name, const std::string& value)
-                {
-                    auto node = prop.child(name);
-                    if (!node) node = prop.append_child(name);
-                    node.text().set(value.c_str());
-                };
-                setBakeValue("BakedLightmapResolution",
-                    std::to_string(m_settings.bakedLighting.lightmapResolution));
-                setBakeValue("BakedShadowBias",
-                    std::to_string(m_settings.bakedLighting.shadowBias));
-                setBakeValue("BakedDilationPasses",
-                    std::to_string(m_settings.bakedLighting.dilationPasses));
-                setBakeValue("BakedPreserveSourceEmission",
-                    m_settings.bakedLighting.accumulate ? "true" : "false");
-
-                auto effectsNode = prop.child("RenderingEffects");
-                if (!effectsNode)
-                    effectsNode = prop.append_child("RenderingEffects");
-                effectsNode.remove_attributes();
-                {
-                    const auto& aa = m_settings.renderingEffects.antiAliasing;
-                    const auto& post = m_settings.renderingEffects.postEffects;
-                    effectsNode.append_attribute("Fxaa").set_value(aa.fxaa);
-                    effectsNode.append_attribute("FxaaSubpixel").set_value(aa.fxaaSubpixel);
-                    effectsNode.append_attribute("FxaaEdgeThreshold").set_value(aa.fxaaEdgeThreshold);
-                    effectsNode.append_attribute("MsaaSamples").set_value(aa.msaaSamples);
-                    effectsNode.append_attribute("Taa").set_value(aa.taa);
-                    effectsNode.append_attribute("TaaFeedback").set_value(aa.taaFeedback);
-                    effectsNode.append_attribute("TaaMotionFeedback").set_value(aa.taaMotionFeedback);
-                    effectsNode.append_attribute("TaaSharpen").set_value(aa.taaSharpen);
-                    effectsNode.append_attribute("TaaFastSettle").set_value(aa.taaFastSettle);
-                    effectsNode.append_attribute("TaaStillClip").set_value(aa.taaStillClip);
-                    effectsNode.append_attribute("TaaStillFeedback").set_value(aa.taaStillFeedback);
-                    effectsNode.append_attribute("TaaStillFloor").set_value(aa.taaStillFloor);
-                    effectsNode.append_attribute("GrassMinimumWidth").set_value(aa.grassMinimumWidth);
-                    effectsNode.append_attribute("GrassMinimumPixels").set_value(aa.grassMinimumPixels);
-                    effectsNode.append_attribute("Bloom").set_value(post.bloom);
-                    effectsNode.append_attribute("BloomScale").set_value(post.bloomScale);
-                    effectsNode.append_attribute("AutoExposure").set_value(post.autoExposure);
-                    effectsNode.append_attribute("ExposureBias").set_value(post.exposureBias);
-                    effectsNode.append_attribute("ColorGrading").set_value(post.colorGrading);
-                    effectsNode.append_attribute("GradingStrength").set_value(post.gradingStrength);
-                    effectsNode.append_attribute("AmbientOcclusion").set_value(post.ambientOcclusion);
-                    effectsNode.append_attribute("ContactShadows").set_value(post.contactShadows);
-                    effectsNode.append_attribute("ContactShadowStepScale").set_value(post.contactShadowStepScale);
-                    effectsNode.append_attribute("ScreenSpaceReflections").set_value(post.screenSpaceReflections);
-                    effectsNode.append_attribute("ReflectionStepScale").set_value(post.reflectionStepScale);
-                    effectsNode.append_attribute("ScreenSpaceGI").set_value(post.screenSpaceGI);
-                    effectsNode.append_attribute("GIStepScale").set_value(post.giStepScale);
-                    effectsNode.append_attribute("DepthOfField").set_value(post.depthOfField);
-                    effectsNode.append_attribute("DepthOfFieldSamples").set_value(post.depthOfFieldSamples);
-                    effectsNode.append_attribute("DepthOfFieldHalfResolution").set_value(post.depthOfFieldHalfResolution);
-                    effectsNode.append_attribute("MotionBlur").set_value(post.motionBlur);
-                    effectsNode.append_attribute("MotionBlurSamples").set_value(post.motionBlurSamples);
-                    effectsNode.append_attribute("LensEffects").set_value(post.lensEffects);
-                    effectsNode.append_attribute("PhysicalExposure").set_value(post.physicalExposure);
-                }
-
-                auto shadowNode = prop.child("RealtimeShadows");
-                if (!shadowNode)
-                    shadowNode = prop.append_child("RealtimeShadows");
-                shadowNode.remove_attributes();
-                shadowNode.append_attribute("Quality").set_value(
-                    static_cast<uint32_t>(m_settings.realtimeShadows.quality));
-                shadowNode.append_attribute("Enabled").set_value(
-                    m_settings.realtimeShadows.enabled);
-                shadowNode.append_attribute("MaximumLights").set_value(
-                    m_settings.realtimeShadows.maximumShadowedLights);
-                shadowNode.append_attribute("DirectionalResolution").set_value(
-                    m_settings.realtimeShadows.directionalResolution);
-                shadowNode.append_attribute("DirectionalCascades").set_value(
-                    m_settings.realtimeShadows.directionalCascadeCount);
-                shadowNode.append_attribute(
-                    "DirectionalCascadeCasterBudget").set_value(
-                        m_settings.realtimeShadows
-                            .directionalCascadeCasterBudget);
-                shadowNode.append_attribute("DirectionalDistance").set_value(
-                    m_settings.realtimeShadows.directionalDistance);
-                shadowNode.append_attribute("DirectionalFarDistance").set_value(
-                    m_settings.realtimeShadows.directionalFarDistance);
-                shadowNode.append_attribute("GrassCasterDistance").set_value(
-                    m_settings.realtimeShadows.grassCasterDistance);
-                shadowNode.append_attribute("FoliageCasterDistance").set_value(
-                    m_settings.realtimeShadows.foliageCasterDistance);
-                shadowNode.append_attribute("ContentRefreshFrames").set_value(
-                    m_settings.realtimeShadows.contentRefreshFrames);
-                shadowNode.append_attribute("FarRegionRefreshFrames").set_value(
-                    m_settings.realtimeShadows.farRegionRefreshFrames);
-                shadowNode.append_attribute("MovingRefreshFrames").set_value(
-                    m_settings.realtimeShadows.movingRefreshFrames);
-                shadowNode.append_attribute("PcfRadius").set_value(
-                    m_settings.realtimeShadows.pcfRadius);
-                shadowNode.append_attribute("SoftBlockerTaps").set_value(
-                    m_settings.realtimeShadows.softBlockerTaps);
-                shadowNode.append_attribute("SoftFilterTaps").set_value(
-                    m_settings.realtimeShadows.softFilterTaps);
-                shadowNode.append_attribute("SoftMaximumRadius").set_value(
-                    m_settings.realtimeShadows.softMaximumRadius);
-                shadowNode.append_attribute("CascadeSplitLambda").set_value(
-                    m_settings.realtimeShadows.cascadeSplitLambda);
-                shadowNode.append_attribute("CascadeTransitionFraction").set_value(
-                    m_settings.realtimeShadows.cascadeTransitionFraction);
-
-                auto distanceNode = prop.child("DistanceLighting");
-                if (!distanceNode)
-                    distanceNode = prop.append_child("DistanceLighting");
-                distanceNode.remove_attributes();
-                distanceNode.append_attribute("Enabled").set_value(
-                    m_settings.distanceLighting.enabled);
-                distanceNode.append_attribute("MaximumDistance").set_value(
-                    m_settings.distanceLighting.maximumDistance);
-                distanceNode.append_attribute("MaximumRealtimeLights").set_value(
-                    m_settings.distanceLighting.maximumRealtimeLights);
-                distanceNode.append_attribute("ClusteredLighting").set_value(
-                    m_settings.distanceLighting.clusteredLighting);
-                distanceNode.append_attribute("ClusterTileSize").set_value(
-                    m_settings.distanceLighting.clusterTileSize);
-                distanceNode.append_attribute("ClusterDepthSlices").set_value(
-                    m_settings.distanceLighting.clusterDepthSlices);
-                distanceNode.append_attribute("MaximumLightsPerCluster").set_value(
-                    m_settings.distanceLighting.maximumLightsPerCluster);
-                while (auto bandNode = distanceNode.child("Band"))
-                    distanceNode.remove_child(bandNode);
-                for (const auto& band : m_settings.distanceLighting.bands)
-                {
-                    auto bandNode = distanceNode.append_child("Band");
-                    bandNode.append_attribute("Name").set_value(band.name.c_str());
-                    bandNode.append_attribute("EndDistance").set_value(band.endDistance);
-                    bandNode.append_attribute("MaxRealtimeLights").set_value(
-                        band.maxRealtimeLights);
-                    bandNode.append_attribute("NormalMapping").set_value(
-                        band.normalMapping);
-                    bandNode.append_attribute("ParallaxMapping").set_value(
-                        band.parallaxMapping);
-                    bandNode.append_attribute("SubsurfaceScattering").set_value(
-                        band.subsurfaceScattering);
-                    bandNode.append_attribute("EnvironmentDiffuse").set_value(
-                        band.environmentDiffuse);
-                    bandNode.append_attribute("Reflections").set_value(
-                        band.reflections);
-                    bandNode.append_attribute("RealtimeShadows").set_value(
-                        band.realtimeShadows);
-                    bandNode.append_attribute("ShadowDistanceScale").set_value(
-                        band.shadowDistanceScale);
-                    bandNode.append_attribute("MaximumShadowPcfRadius").set_value(
-                        band.maximumShadowPcfRadius);
-                    bandNode.append_attribute("MinimumProjectedPixels").set_value(
-                        band.minimumProjectedPixels);
-                }
-
-                auto layersNode = prop.child("Layers");
-                if (!layersNode)
-                    layersNode = prop.append_child("Layers");
-                while (auto layerNode = layersNode.child("Layer"))
-                    layersNode.remove_child(layerNode);
-                for (const auto& layer : m_settings.layers)
-                {
-                    auto layerNode = layersNode.append_child("Layer");
-                    layerNode.append_attribute("Name").set_value(layer.name.c_str());
-                    layerNode.append_attribute("LodDistanceScale").set_value(
-                        layer.lodDistanceScale);
-                    layerNode.append_attribute("BudgetWeight").set_value(
-                        layer.budgetWeight);
-                }
-                auto budgetNode = prop.child("DetailBudget");
-                if (!budgetNode)
-                    budgetNode = prop.append_child("DetailBudget");
-                budgetNode.remove_attributes();
-                budgetNode.append_attribute("Enabled").set_value(
-                    m_settings.detailBudget.enabled);
-                budgetNode.append_attribute("GeometryBudgetMs").set_value(
-                    m_settings.detailBudget.geometryBudgetMs);
-                budgetNode.append_attribute("CpuRenderBudgetMs").set_value(
-                    m_settings.detailBudget.cpuRenderBudgetMs);
-                budgetNode.append_attribute("MinimumScale").set_value(
-                    m_settings.detailBudget.minimumScale);
-                budgetNode.append_attribute("MaximumScale").set_value(
-                    m_settings.detailBudget.maximumScale);
-                budgetNode.append_attribute("ResponseSeconds").set_value(
-                    m_settings.detailBudget.responseSeconds);
-                budgetNode.append_attribute("TextureBudgetEnabled").set_value(
-                    m_settings.detailBudget.textureBudgetEnabled);
-                budgetNode.append_attribute("TextureBudgetMiB").set_value(
-                    m_settings.detailBudget.textureBudgetMiB);
-                budgetNode.append_attribute("ExtendedTextureBudget").set_value(
-                    m_settings.detailBudget.extendedTextureBudget);
-                budgetNode.append_attribute("GeometryMemoryBudgetEnabled").set_value(
-                    m_settings.detailBudget.geometryBudgetEnabled);
-
-                if (auto oldProfiles = prop.child("VideoProfiles"))
-                    prop.remove_child(oldProfiles);
-                auto profilesNode = prop.append_child("VideoProfiles");
-                profilesNode.append_attribute("Active").set_value(
-                    m_settings.activeVideoProfile.c_str());
-                for (const auto& profile : m_settings.videoProfiles)
-                {
-                    auto node = profilesNode.append_child("Profile");
-                    node.append_attribute("Name").set_value(profile.name.c_str());
-                    node.append_attribute("QualityPreset").set_value(profile.qualityPreset);
-                    node.append_attribute("Width").set_value(profile.width);
-                    node.append_attribute("Height").set_value(profile.height);
-                    node.append_attribute("MaxFps").set_value(profile.maxFps);
-                    node.append_attribute("TextureBudgetMiB").set_value(profile.textureBudgetMiB);
-                    node.append_attribute("CpuWorkers").set_value(profile.cpuWorkers);
-                    node.append_attribute("CpuLoadMs").set_value(profile.cpuLoadMs);
-                    node.append_attribute("GpuLoadMs").set_value(profile.gpuLoadMs);
-                }
-
-                auto cacheNode = prop.child("MaterialCache");
-                if (!cacheNode)
-                    cacheNode = prop.append_child("MaterialCache");
-                cacheNode.remove_attributes();
-                cacheNode.append_attribute("RenderMaterialCache").set_value(
-                    m_settings.materialCache.renderMaterialCache);
-                cacheNode.append_attribute("DescriptorSetsPerPool").set_value(
-                    m_settings.materialCache.descriptorSetsPerPool);
-                cacheNode.append_attribute("DescriptorCacheLimit").set_value(
-                    m_settings.materialCache.descriptorCacheLimit);
-            }
-
-            auto modeNode = prop.child("AspectRatioMode");
-            if (modeNode)
-            {
-                const char* modeStr = "";
-                switch (m_settings.aspectRatioMode)
-                {
-                    case Engine::Model::ProjectSettings::AspectRatioMode::Free: modeStr = "Free"; break;
-                    case Engine::Model::ProjectSettings::AspectRatioMode::Locked: modeStr = "Locked"; break;
-                    case Engine::Model::ProjectSettings::AspectRatioMode::Hardcoded: modeStr = "Hardcoded"; break;
-                }
-                modeNode.text().set(modeStr);
-            }
-
-            auto aspectNode = prop.child("GameAspectRatio");
-            if (aspectNode)
-                aspectNode.text().set(std::to_string(m_settings.gameAspectRatio).c_str());
-
-            auto widthNode = prop.child("GameWindowWidth");
-            if (widthNode)
-                widthNode.text().set(std::to_string(m_settings.gameWindowWidth).c_str());
-
-            auto heightNode = prop.child("GameWindowHeight");
-            if (heightNode)
-                heightNode.text().set(std::to_string(m_settings.gameWindowHeight).c_str());
-
-            auto lbR = prop.child("LetterboxColorR");
-            if (lbR)
-                lbR.text().set(std::to_string(m_settings.letterboxColor.r).c_str());
-
-            auto lbG = prop.child("LetterboxColorG");
-            if (lbG)
-                lbG.text().set(std::to_string(m_settings.letterboxColor.g).c_str());
-
-            auto lbB = prop.child("LetterboxColorB");
-            if (lbB)
-                lbB.text().set(std::to_string(m_settings.letterboxColor.b).c_str());
-
-            auto lbA = prop.child("LetterboxColorA");
-            if (lbA)
-                lbA.text().set(std::to_string(m_settings.letterboxColor.a).c_str());
-        }
-
-        bool codeEditorSaved = false;
-        for (auto prop : projectNode.children("PropertyGroup"))
-        {
-            if (auto codeEditor = prop.child("CodeEditor"))
-            {
-                codeEditor.text().set(m_settings.codeEditor.c_str());
-                codeEditorSaved = true;
-            }
-        }
-        if (!codeEditorSaved)
-        {
-            auto prop = projectNode.child("PropertyGroup");
-            if (!prop) prop = projectNode.append_child("PropertyGroup");
-            prop.append_child("CodeEditor").text().set(
-                m_settings.codeEditor.c_str());
-        }
-
-        if (!fpsSettingsSaved)
-        {
-            auto prop = projectNode.child("PropertyGroup");
-            if (!prop) prop = projectNode.append_child("PropertyGroup");
-            prop.append_child("EditorMaxFPS").text().set(m_settings.editorMaxFps);
-            prop.append_child("GameMaxFPS").text().set(m_settings.gameMaxFps);
-            WriteGraphicsSettings(prop, m_settings);
-            prop.append_child("ShowPerformanceOverlay").text().set(m_settings.showPerformanceOverlay);
-            prop.append_child("CountGpuWork").text().set(m_settings.countGpuWorkload);
-            prop.append_child("EditorCountGpuWork").text().set(m_settings.editorCountGpuWorkload);
-            prop.append_child("PhysicsTargetMilliseconds").text().set(
-                m_settings.physicsTargetMilliseconds);
-            prop.append_child("PhysicsMaximumSubsteps").text().set(
-                m_settings.physicsMaximumSubsteps);
-        }
+        WriteSettings(projectNode);
 
         // Save to file
         if (!doc.save_file(m_projFilePath.c_str()))
@@ -2449,6 +2549,7 @@ bool PreferencesView::SaveSettings()
             return false;
         }
 
+        m_hasUnsavedSettings = false;
         std::cout << "Project settings saved successfully" << std::endl;
         return true;
     }

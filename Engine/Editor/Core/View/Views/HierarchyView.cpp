@@ -1,8 +1,7 @@
 #include "Editor/State/EditorViewState.h"
 #include "Core/Inspection/ComponentInspector.h"
 #include "Editor/Core/View/Views/HierarchyView.h"
-#include "Editor/Core/EditorExtensions.h"
-#include "Editor/Core/PrimitiveObjectFactory.h"
+#include "Editor/Core/CreateObjectPresets.h"
 #include "Editor/UI/IEditorUi.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Scene/Object.h"
@@ -10,8 +9,6 @@
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Sprite/Sprite.h"
-#include "Core/Components/Particles/ParticleEmitter.h"
-#include "Core/Components/Sprite/SpriteAnimationManager.h"
 #include "Core/Components/Lighting/LightProbe.h"
 #include "Core/Components/Lighting/ReflectionProbe.h"
 #include "Core/Components/Animation/Skeleton.h"
@@ -20,7 +17,9 @@
 #include "Core/Graphics/IGraphicsProvider.h"
 #include "Core/Serialization/SceneSerializer.h"
 #include "Editor/Core/View/Focus/WindowFocusHandler.h"
+#include <algorithm>
 #include <cctype>
+#include <utility>
 
 namespace Engine::Editor
 {
@@ -50,6 +49,21 @@ std::string ObjectName(const Engine::Core::Object* object)
 {
     if (!object) return "World";
     return object->name.empty() ? "(unnamed)" : object->name;
+}
+
+// The objects whose parents are not in the list as well, each once.
+std::vector<Engine::Core::Object*> WithoutNested(const std::vector<Engine::Core::Object*>& objects)
+{
+    std::vector<Engine::Core::Object*> roots;
+    for (Engine::Core::Object* candidate : objects)
+    {
+        if (!candidate || std::find(roots.begin(), roots.end(), candidate) != roots.end()) continue;
+        bool nested = false;
+        for (Engine::Core::Object* parent = candidate->Parent; parent && !nested; parent = parent->Parent)
+            nested = std::find(objects.begin(), objects.end(), parent) != objects.end();
+        if (!nested) roots.push_back(candidate);
+    }
+    return roots;
 }
 
 bool CanMoveInPrefabContext(Engine::Scene::Scene* scene, Engine::Core::Object* object, Engine::Core::Object* target,
@@ -104,36 +118,146 @@ bool HierarchyView::MoveDraggedObjects(Engine::Core::Object* dragged,
     Engine::Core::Object* target,
     ::Engine::Scene::Scene::ObjectPlacement placement)
 {
-    if (!m_scene || !dragged || (m_objectFilter && !m_allowFilteredReparent))
-        return false;
     const bool inSelection = std::find(m_selectedObjects.begin(),
         m_selectedObjects.end(), dragged) != m_selectedObjects.end();
-    const std::vector<Engine::Core::Object*> candidates = inSelection
-        ? m_selectedObjects : std::vector<Engine::Core::Object*>{ dragged };
-    std::vector<Engine::Core::Object*> roots;
-    for (Engine::Core::Object* candidate : candidates)
+    std::string error;
+    const bool moved = MoveObjects(inSelection ? m_selectedObjects
+        : std::vector<Engine::Core::Object*>{ dragged }, target, placement, error);
+    if (!moved) LogInteraction(error);
+    return moved;
+}
+
+bool HierarchyView::MoveObjects(const std::vector<Engine::Core::Object*>& objects,
+    Engine::Core::Object* target, Placement placement, std::string& error)
+{
+    if (!m_scene || (m_objectFilter && !m_allowFilteredReparent))
     {
-        bool nested = false;
-        for (Engine::Core::Object* parent = candidate->Parent; parent;
-            parent = parent->Parent)
-            if (std::find(candidates.begin(), candidates.end(), parent) !=
-                candidates.end()) { nested = true; break; }
-        if (!nested) roots.push_back(candidate);
+        error = "This hierarchy cannot be rearranged";
+        return false;
     }
+    const std::vector<Engine::Core::Object*> roots = WithoutNested(objects);
+    if (roots.empty()) { error = "Nothing to move"; return false; }
     for (Engine::Core::Object* root : roots)
     {
         for (Engine::Core::Object* parent = target; parent;
             parent = parent->Parent)
-            if (parent == root) return false;
+            if (parent == root)
+            {
+                error = "'" + ObjectName(root) + "' cannot move inside itself";
+                return false;
+            }
         if (!CanMoveInPrefabContext(m_scene, root, target, placement))
+        {
+            error = "'" + ObjectName(root) + "' cannot move in or out of a prefab instance; unpack the prefab first";
             return false;
+        }
     }
-    if (placement == ::Engine::Scene::Scene::ObjectPlacement::After)
-        std::reverse(roots.begin(), roots.end());
     bool moved = false;
-    for (Engine::Core::Object* root : roots)
-        moved = m_scene->MoveObject(root, target, placement) || moved;
+    const auto move = [&](Engine::Core::Object* root)
+        { moved = m_scene->MoveObject(root, target, placement) || moved; };
+    // Each lands right after the target, so the last one goes first.
+    if (placement == Placement::After) std::for_each(roots.rbegin(), roots.rend(), move);
+    else std::for_each(roots.begin(), roots.end(), move);
+    if (!moved) error = "The object is already there";
+    else if (OnHierarchyChanged) OnHierarchyChanged();
     return moved;
+}
+
+size_t HierarchyView::DeleteObjects(const std::vector<Engine::Core::Object*>& objects)
+{
+    if (!m_scene) return 0;
+    std::vector<Engine::Core::Object*> candidates;
+    for (Engine::Core::Object* object : objects)
+        if (object)
+        {
+            Engine::Core::Object* prefabRoot = object->GetPrefabInstanceRoot();
+            candidates.push_back(prefabRoot ? prefabRoot : object);
+        }
+    const std::vector<Engine::Core::Object*> roots = WithoutNested(candidates);
+    if (roots.empty()) return 0;
+    const auto isDeleted = [&roots](Engine::Core::Object* selected)
+    {
+        for (Engine::Core::Object* current = selected; current; current = current->Parent)
+            if (std::find(roots.begin(), roots.end(), current) != roots.end()) return true;
+        return false;
+    };
+    if (m_selectionAnchor && isDeleted(m_selectionAnchor))
+        m_selectionAnchor = nullptr;
+    const auto newEnd = std::remove_if(m_selectedObjects.begin(),
+        m_selectedObjects.end(), isDeleted);
+    if (newEnd != m_selectedObjects.end())
+    {
+        m_selectedObjects.erase(newEnd, m_selectedObjects.end());
+        m_selectedObject = m_selectedObjects.empty() ? nullptr : m_selectedObjects.back();
+        NotifySelectionChanged();
+    }
+    for (Engine::Core::Object* root : roots)
+    {
+        const std::string deletedName = ObjectName(root);
+        m_scene->RemoveObject(root);
+        LogInteraction("Deleted '" + deletedName + "' and its child hierarchy");
+    }
+    if (OnHierarchyChanged) OnHierarchyChanged();
+    return roots.size();
+}
+
+Engine::Core::Object* HierarchyView::CreateObject(const std::string& preset,
+    Engine::Core::Object* parent, std::string& error)
+{
+    if (!m_scene) { error = "No scene is open"; return nullptr; }
+    Engine::Core::Object* created = CreateObjectFromPreset(*m_scene, preset, error);
+    if (!created) return nullptr;
+    if (parent)
+    {
+        m_scene->MoveObject(created, parent, Placement::AsChild);
+        created->transform.position = glm::vec3(0.f);
+        created->transform.rotation = glm::vec3(0.f);
+        created->transform.scale = glm::vec3(1.f);
+    }
+    SetSelectedObject(created);
+    LogInteraction("Added '" + ObjectName(created) + "'" +
+        (parent ? " as child of '" + ObjectName(parent) + "'" : std::string(" to World")));
+    if (OnHierarchyChanged) OnHierarchyChanged();
+    return created;
+}
+
+void HierarchyView::RenameObject(Engine::Core::Object& object, const std::string& name)
+{
+    object.name = name;
+    object.InvalidatePrefabOverrideCache();
+    if (OnHierarchyChanged) OnHierarchyChanged();
+}
+
+void HierarchyView::SetObjectsEnabled(const std::vector<Engine::Core::Object*>& objects, bool enabled)
+{
+    for (Engine::Core::Object* target : objects)
+    {
+        enabled ? target->Enabled() : target->Disabled();
+        target->InvalidatePrefabOverrideCache();
+    }
+    LogInteraction("Set " + std::to_string(objects.size()) +
+        " object(s) " + (enabled ? "enabled" : "disabled"));
+    if (OnHierarchyChanged) OnHierarchyChanged();
+}
+
+bool HierarchyView::RunPrefabAction(Engine::Core::Object& root, PrefabAction action)
+{
+    using Engine::Serialization::SceneSerializer;
+    if (!m_scene) return false;
+    bool changed = false;
+    if (action == PrefabAction::Apply || action == PrefabAction::ApplyAll)
+        changed = SceneSerializer::ApplyPrefabOverridesToAsset(
+            root, action == PrefabAction::ApplyAll, m_scene->GetGraphicsProvider());
+    else if (action == PrefabAction::Revert)
+        changed = SceneSerializer::RevertPrefabOverrides(root, m_scene->GetGraphicsProvider());
+    else if (action == PrefabAction::Unpack && root.Prefab)
+    {
+        root.Prefab.reset();
+        root.ClearPrefabSourceSnapshot();
+        changed = true;
+    }
+    if (changed && OnHierarchyChanged) OnHierarchyChanged();
+    return changed;
 }
 
 void HierarchyView::DrawPanel(IEditorUi& ui)
@@ -153,8 +277,7 @@ void HierarchyView::DrawPanel(IEditorUi& ui)
         if (ui.Button("+", 28.f))
         {
             m_pendingAddParent = nullptr;
-            m_pendingAddType = PendingAddType::Empty;
-            m_hasPendingAdd = true;
+            m_pendingAddPreset = "Empty";
         }
         ui.Tooltip("Create empty object");
     }
@@ -180,22 +303,10 @@ void HierarchyView::DrawPanel(IEditorUi& ui)
             !m_objectClipboard.empty());
     if (worldMenu.pasteRequested)
         PasteClipboard(nullptr, true);
-    if (worldMenu.addRequested || !worldMenu.primitive3D.empty() ||
-        worldMenu.addSpriteRequested || worldMenu.addParticleEmitterRequested ||
-        worldMenu.addLightProbeRequested ||
-        worldMenu.addLightProbeGroupRequested || worldMenu.createItem >= 0)
+    if (const std::string preset = PresetFromMenu(worldMenu); !preset.empty())
     {
         m_pendingAddParent = nullptr;
-        m_pendingAddType = worldMenu.createItem >= 0 ? PendingAddType::Item
-            : !worldMenu.primitive3D.empty() ? PendingAddType::Primitive3D
-            : (worldMenu.addSpriteRequested ? PendingAddType::Sprite
-            : (worldMenu.addParticleEmitterRequested ? PendingAddType::ParticleEmitter
-            : (worldMenu.addLightProbeRequested ? PendingAddType::LightProbe
-            : (worldMenu.addLightProbeGroupRequested
-                ? PendingAddType::LightProbeGroup : PendingAddType::Empty))));
-        m_pendingPrimitive3D = worldMenu.primitive3D;
-        m_pendingCreateItem = worldMenu.createItem;
-        m_hasPendingAdd = true;
+        m_pendingAddPreset = preset;
     }
     const EditorUiHierarchyDropResult worldDrop = m_objectFilter
         ? EditorUiHierarchyDropResult{}
@@ -237,134 +348,20 @@ void HierarchyView::DrawPanel(IEditorUi& ui)
         m_pendingPasteTarget = nullptr;
         m_hasPendingPaste = false;
     }
-    if (m_pendingPrefabRoot && m_pendingPrefabAction != PendingPrefabAction::None)
+    if (m_pendingPrefabRoot && m_pendingPrefabAction != PrefabAction::None)
     {
-        bool changed = false;
-        if (m_pendingPrefabAction == PendingPrefabAction::Apply)
-            changed = Engine::Serialization::SceneSerializer::ApplyPrefabOverridesToAsset(
-                *m_pendingPrefabRoot, false, m_scene->GetGraphicsProvider());
-        else if (m_pendingPrefabAction == PendingPrefabAction::ApplyAll)
-            changed = Engine::Serialization::SceneSerializer::ApplyPrefabOverridesToAsset(
-                *m_pendingPrefabRoot, true, m_scene->GetGraphicsProvider());
-        else if (m_pendingPrefabAction == PendingPrefabAction::Revert)
-            changed = Engine::Serialization::SceneSerializer::RevertPrefabOverrides(
-                *m_pendingPrefabRoot, m_scene->GetGraphicsProvider());
-        else if (m_pendingPrefabAction == PendingPrefabAction::Unpack &&
-            m_pendingPrefabRoot->Prefab)
-        {
-            m_pendingPrefabRoot->Prefab.reset();
-            m_pendingPrefabRoot->ClearPrefabSourceSnapshot();
-            changed = true;
-        }
+        RunPrefabAction(*m_pendingPrefabRoot, m_pendingPrefabAction);
         m_pendingPrefabRoot = nullptr;
-        m_pendingPrefabAction = PendingPrefabAction::None;
-        if (changed && OnHierarchyChanged) OnHierarchyChanged();
+        m_pendingPrefabAction = PrefabAction::None;
     }
     if (!m_pendingDeletes.empty())
+        DeleteObjects(std::exchange(m_pendingDeletes, {}));
+    if (!m_pendingAddPreset.empty())
     {
-        std::vector<Engine::Core::Object*> roots;
-        for (Engine::Core::Object* candidate : m_pendingDeletes)
-        {
-            if (!candidate || std::find(roots.begin(), roots.end(), candidate) != roots.end())
-                continue;
-            bool covered = false;
-            for (Engine::Core::Object* parent = candidate->Parent; parent; parent = parent->Parent)
-                if (std::find(m_pendingDeletes.begin(), m_pendingDeletes.end(), parent) !=
-                    m_pendingDeletes.end()) { covered = true; break; }
-            if (!covered) roots.push_back(candidate);
-        }
-        const auto isDeleted = [&roots](Engine::Core::Object* selected)
-        {
-            for (Engine::Core::Object* current = selected; current; current = current->Parent)
-                if (std::find(roots.begin(), roots.end(), current) != roots.end()) return true;
-            return false;
-        };
-        if (m_selectionAnchor && isDeleted(m_selectionAnchor))
-            m_selectionAnchor = nullptr;
-        const auto newEnd = std::remove_if(m_selectedObjects.begin(),
-            m_selectedObjects.end(), isDeleted);
-        if (newEnd != m_selectedObjects.end())
-        {
-            m_selectedObjects.erase(newEnd, m_selectedObjects.end());
-            m_selectedObject = m_selectedObjects.empty() ? nullptr : m_selectedObjects.back();
-            NotifySelectionChanged();
-        }
-        for (Engine::Core::Object* root : roots)
-        {
-            const std::string deletedName = ObjectName(root);
-            m_scene->RemoveObject(root);
-            LogInteraction("Deleted '" + deletedName + "' and its child hierarchy");
-        }
-        m_pendingDeletes.clear();
-        if (OnHierarchyChanged) OnHierarchyChanged();
-    }
-    if (m_hasPendingAdd)
-    {
-        Engine::Core::Object* created = nullptr;
-        try
-        {
-            if (m_pendingAddType == PendingAddType::Primitive3D)
-                created = CreatePrimitiveObject(*m_scene, m_pendingPrimitive3D);
-            else if (m_pendingAddType == PendingAddType::Sprite)
-            {
-                created = m_scene->AddObject("Sprite");
-                Engine::Components::SpriteAnimationManager* manager =
-                    created->AddComponent<Engine::Components::SpriteAnimationManager>();
-                Engine::Components::Sprite* sprite = created->AddComponent<Engine::Components::Sprite>();
-                sprite->SetAnimationManager(manager);
-            }
-            else if (m_pendingAddType == PendingAddType::ParticleEmitter)
-            {
-                created = m_scene->AddObject("Particle Emitter");
-                created->AddComponent<Engine::Components::ParticleEmitter>();
-            }
-            else if(m_pendingAddType==PendingAddType::LightProbe)
-            {
-                created=m_scene->AddObject("Light Probe");
-                created->AddComponent<Engine::Components::LightProbe>();
-            }
-            else if(m_pendingAddType==PendingAddType::LightProbeGroup)
-            {
-                created=m_scene->AddObject("Light Probe Volume");
-                created->AddComponent<Engine::Components::LightProbeGroup>();
-            }
-            else if (m_pendingAddType == PendingAddType::Item)
-            {
-                const CreateObjectItem& item = EditorExtensions::CreateItems().at(size_t(m_pendingCreateItem));
-                created = item.create(*m_scene);
-                if (!created) LogInteraction(item.failure);
-            }
-            else
-            {
-                created = m_scene->AddObject("GameObject");
-            }
-        }
-        catch (const std::exception& error)
-        {
-            if (created)
-                m_scene->RemoveObject(created);
-            LogInteraction("Add object failed: " + std::string(error.what()));
-            created = nullptr;
-        }
-        if (created && m_pendingAddParent)
-        {
-            m_scene->MoveObject(created, m_pendingAddParent, ::Engine::Scene::Scene::ObjectPlacement::AsChild);
-            created->transform.position = glm::vec3(0.f);
-            created->transform.rotation = glm::vec3(0.f);
-            created->transform.scale = glm::vec3(1.f);
-        }
-        if (created)
-        {
-            SetSelectedObject(created);
-            LogInteraction("Added '" + ObjectName(created) + "'" +
-                std::string(m_pendingAddParent
-                    ? " as child of '" + ObjectName(m_pendingAddParent) + "'"
-                    : " to World"));
-        }
-        m_pendingAddParent = nullptr;
-        m_pendingPrimitive3D.clear();
-        m_hasPendingAdd = false;
-        if (created && OnHierarchyChanged) OnHierarchyChanged();
+        std::string error;
+        if (!CreateObject(std::exchange(m_pendingAddPreset, {}),
+                std::exchange(m_pendingAddParent, nullptr), error))
+            LogInteraction(error);
     }
     const EditorUiHierarchyDropResult backgroundDrop = m_objectFilter
         ? EditorUiHierarchyDropResult{}
@@ -400,7 +397,6 @@ void HierarchyView::DrawPanel(IEditorUi& ui)
             m_pendingTarget, m_pendingPlacement);
         LogInteraction(std::string(moved ? "Move succeeded: '" : "Move rejected: '") +
             sourceName + "' -> '" + targetName + "'");
-        if (moved && OnHierarchyChanged) OnHierarchyChanged();
         m_hasPendingMove = false;
         m_pendingDragged = nullptr;
         m_pendingTarget = nullptr;
@@ -445,7 +441,6 @@ void HierarchyView::DrawPanel(IEditorUi& ui)
                 resolvedTarget, placement);
             LogInteraction(std::string(moved ? "Move succeeded: '" : "Move rejected: '") +
                 sourceName + "' -> '" + targetName + "'");
-            if (moved && OnHierarchyChanged) OnHierarchyChanged();
         }
         else
             LogInteraction("Drag cancelled: '" + ObjectName(m_debugDragSource) + "'");
@@ -472,13 +467,8 @@ void HierarchyView::CopySelection()
     m_objectClipboard.clear();
     m_clipboardCut = false;
     m_clipboardScene = m_scene;
-    for (Engine::Core::Object* object : m_selectedObjects)
+    for (Engine::Core::Object* object : WithoutNested(m_selectedObjects))
     {
-        bool nested = false;
-        for (Engine::Core::Object* parent = object->Parent; parent; parent = parent->Parent)
-            if (std::find(m_selectedObjects.begin(), m_selectedObjects.end(), parent) !=
-                m_selectedObjects.end()) { nested = true; break; }
-        if (nested) continue;
         ClipboardObject copied;
         copied.serialized = Engine::Serialization::SceneSerializer::SaveObjectToString(*object);
         copied.sourceObject = object;
@@ -497,13 +487,13 @@ void HierarchyView::CutSelection()
         m_clipboardCut = true;
 }
 
-void HierarchyView::PasteClipboard(Engine::Core::Object* pasteTarget,
+std::vector<Engine::Core::Object*> HierarchyView::PasteClipboard(Engine::Core::Object* pasteTarget,
     bool useTarget)
 {
     if (!m_scene || m_objectClipboard.empty())
-        return;
+        return {};
     if (m_clipboardCut && m_clipboardScene != m_scene)
-        return;
+        return {};
 
     std::vector<Engine::Core::Object*> sources;
     for (const ClipboardObject& copied : m_objectClipboard)
@@ -541,7 +531,7 @@ void HierarchyView::PasteClipboard(Engine::Core::Object* pasteTarget,
                 remaining.push_back(m_objectClipboard[index]);
         }
         m_objectClipboard = std::move(remaining);
-        if (movedObjects.empty()) return;
+        if (movedObjects.empty()) return {};
         m_selectedObjects = std::move(movedObjects);
         m_selectedObject = m_selectedObjects.back();
         m_selectionAnchor = m_selectedObject;
@@ -550,7 +540,7 @@ void HierarchyView::PasteClipboard(Engine::Core::Object* pasteTarget,
         if (m_objectClipboard.empty()) m_clipboardCut = false;
         LogInteraction("Moved " + std::to_string(m_selectedObjects.size()) +
             " object hierarchy(s)");
-        return;
+        return m_selectedObjects;
     }
     std::vector<Engine::Core::Object*> pastedObjects;
     std::vector<Engine::Core::Object*> pastedByIndex(m_objectClipboard.size(), nullptr);
@@ -592,7 +582,7 @@ void HierarchyView::PasteClipboard(Engine::Core::Object* pasteTarget,
     if (pastedObjects.empty())
     {
         LogInteraction("Paste failed: copied object data could not be instantiated");
-        return;
+        return {};
     }
     for (size_t index = 0; index < pastedByIndex.size(); ++index)
         if (pastedByIndex[index])
@@ -605,6 +595,7 @@ void HierarchyView::PasteClipboard(Engine::Core::Object* pasteTarget,
     if (OnHierarchyChanged) OnHierarchyChanged();
     LogInteraction("Pasted " + std::to_string(m_selectedObjects.size()) +
         " object hierarchy(s)");
+    return m_selectedObjects;
 }
 
 void HierarchyView::SetDebugInteractionLogging(bool enabled)
@@ -637,6 +628,14 @@ void HierarchyView::SetSelectedObject(Engine::Core::Object* obj)
     m_selectionAnchor = obj;
     m_selectedObjects.clear();
     if (obj) m_selectedObjects.push_back(obj);
+    NotifySelectionChanged();
+}
+
+void HierarchyView::SetSelectedObjects(std::vector<Engine::Core::Object*> objects)
+{
+    m_selectedObjects = std::move(objects);
+    m_selectedObject = m_selectedObjects.empty() ? nullptr : m_selectedObjects.back();
+    m_selectionAnchor = m_selectedObject;
     NotifySelectionChanged();
 }
 
@@ -765,17 +764,17 @@ void HierarchyView::DrawObjectNode(
         if (prefabMenu.editRequested && prefabRoot->Prefab && OnPrefabRequested)
             OnPrefabRequested(prefabRoot->Prefab->GetPath());
         if (prefabMenu.applyRequested)
-            m_pendingPrefabAction = PendingPrefabAction::Apply;
+            m_pendingPrefabAction = PrefabAction::Apply;
         if (prefabMenu.applyAllRequested)
-            m_pendingPrefabAction = PendingPrefabAction::ApplyAll;
+            m_pendingPrefabAction = PrefabAction::ApplyAll;
         if (prefabMenu.revertRequested)
-            m_pendingPrefabAction = PendingPrefabAction::Revert;
+            m_pendingPrefabAction = PrefabAction::Revert;
         if (prefabMenu.unpackRequested)
-            m_pendingPrefabAction = PendingPrefabAction::Unpack;
+            m_pendingPrefabAction = PrefabAction::Unpack;
         if (prefabMenu.deleteRequested)
             QueueDeleteObject(obj);
         menu.combineRequested = prefabMenu.combineRequested;
-        if (m_pendingPrefabAction != PendingPrefabAction::None)
+        if (m_pendingPrefabAction != PrefabAction::None)
             m_pendingPrefabRoot = prefabRoot;
     }
     else if (!m_objectFilter || m_allowFilteredContextActions)
@@ -813,21 +812,10 @@ void HierarchyView::DrawObjectNode(
         m_pendingPasteTarget = obj;
         m_hasPendingPaste = true;
     }
-    if (menu.addRequested || !menu.primitive3D.empty() || menu.addSpriteRequested ||
-        menu.addParticleEmitterRequested ||
-        menu.addLightProbeRequested || menu.addLightProbeGroupRequested || menu.createItem >= 0)
+    if (const std::string preset = PresetFromMenu(menu); !preset.empty())
     {
         m_pendingAddParent = obj;
-        m_pendingAddType = menu.createItem >= 0 ? PendingAddType::Item
-            : !menu.primitive3D.empty() ? PendingAddType::Primitive3D
-            : (menu.addSpriteRequested ? PendingAddType::Sprite
-            : (menu.addParticleEmitterRequested ? PendingAddType::ParticleEmitter
-            : (menu.addLightProbeRequested ? PendingAddType::LightProbe
-            : (menu.addLightProbeGroupRequested
-                ? PendingAddType::LightProbeGroup : PendingAddType::Empty))));
-        m_pendingPrimitive3D = menu.primitive3D;
-        m_pendingCreateItem = menu.createItem;
-        m_hasPendingAdd = true;
+        m_pendingAddPreset = preset;
     }
     if (menu.deleteRequested)
         QueueDeleteObject(obj);
@@ -837,27 +825,13 @@ void HierarchyView::DrawObjectNode(
             SetSelectedObject(obj);
         if (OnCombineRequested) OnCombineRequested();
     }
-    if (row.nameChanged)
-    {
-        obj->name = name;
-        obj->InvalidatePrefabOverrideCache();
-    }
+    if (row.nameChanged) RenameObject(*obj, name);
     if (row.enabledChanged)
     {
         const bool inSelection = std::find(m_selectedObjects.begin(),
             m_selectedObjects.end(), obj) != m_selectedObjects.end();
-        const std::vector<Engine::Core::Object*> targets = inSelection
-            ? m_selectedObjects : std::vector<Engine::Core::Object*>{ obj };
-        for (Engine::Core::Object* target : targets)
-        {
-            enabled ? target->Enabled() : target->Disabled();
-            target->InvalidatePrefabOverrideCache();
-        }
-        LogInteraction("Set " + std::to_string(targets.size()) +
-            " object(s) " + (enabled ? "enabled" : "disabled"));
+        SetObjectsEnabled(inSelection ? m_selectedObjects : std::vector<Engine::Core::Object*>{ obj }, enabled);
     }
-    if ((row.nameChanged || row.enabledChanged) && OnHierarchyChanged)
-        OnHierarchyChanged();
     if (row.clicked)
     {
         if (ui.IsRangeSelectModifierDown() && m_selectionAnchor && m_scene)

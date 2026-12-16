@@ -10,6 +10,7 @@
 #include "Editor/Diagnostics/EditorFrameProfiler.h"
 #include "Editor/Diagnostics/FrameActivity.h"
 #include "Core/Window.h"
+#include "Core/Input/NativeInputSnapshot.h"
 #include "Core/Serialization/PrefabLoadProfile.h"
 #include "Core/Startup/StartupSplash.h"
 #include "Core/ProjectLoader.h"
@@ -27,6 +28,9 @@
 #include "Editor/GameBuildManager.h"
 #include "Editor/HotReload/EditorHotReload.h"
 #include "Editor/ProjectLauncher.h"
+#include "Editor/ProjectHub.h"
+#include "Editor/Commands/EditorCommandContext.h"
+#include "Editor/Commands/EditorCommandHost.h"
 #include "Editor/Core/View/Views/SceneView.h"
 #include "Editor/Core/View/Views/GameView.h"
 #include "Editor/Core/View/Views/PerformanceView.h"
@@ -137,7 +141,7 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
                     projectSettings.editorRenderingAPI = overrideApi;
                 WriteStartupLog("Project: " + projectFile);
                 WriteStartupLog("Editor renderer: " + projectSettings.editorRenderingAPI);
-                Engine::Editor::ProjectLauncher::RememberProject(projectFile);
+                Engine::Editor::RememberProject(projectFile);
                 break;
             }
             catch (const std::exception& error)
@@ -277,6 +281,7 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
         : autoProfilePlay
             ? (std::filesystem::path(ENGINE_ASSETS_PATH) / "Scenes" /
                 "Showcases" / "animation_showcase.scene").string()
+            : !commandLine.SceneOverride().empty() ? commandLine.SceneOverride()
             : projectSettings.defaultScene;
     if (!startupScene.empty())
     {
@@ -302,6 +307,16 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
     bool pendingPlayStart = false;
     // The running simulation while in Play mode; edit mode has none.
     std::unique_ptr<Engine::Runtime::Game> playGame;
+    // What terminal commands act on (Editor/Commands).
+    Engine::Editor::EditorCommandContext commandContext(
+        *editorState, *gameBuildManager, *hotReload, *window);
+    commandContext.projectFile = projectFile;
+    commandContext.projectName = engineDevelopmentMode ? "Engine Sandbox" :
+        !projectSettings.name.empty() ? projectSettings.name :
+        std::filesystem::path(projectFile).stem().string();
+    commandContext.rendererName = projectSettings.editorRenderingAPI;
+    commandContext.game = [&playGame] { return playGame.get(); };
+    std::unique_ptr<Engine::Editor::EditorCommandHost> commandHost;
     unsigned playStartFollowupUpdates = 0;
     unsigned playStopFollowupUpdates = 0;
     bool resetPlayDelta = false;
@@ -397,13 +412,17 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
         waitingForPlayDebugger = false;
         pendingPlayStart = false;
         playStartFollowupUpdates = 0;
+        commandContext.input.Cancel();
+        commandContext.stepFrames = 0;
         if (playGame) playGame->CancelPendingSceneLoad();
         // A toolbar Stop can arrive while RenderIfNeeded still owns a command
         // list. Restore once that frame has been submitted.
         pendingPlayStopRestore = true;
     };
-    gameBuildManager->OnBuildComplete = [&](bool)
+    gameBuildManager->OnBuildComplete = [&](bool succeeded)
     {
+        ++commandContext.finishedBuilds;
+        commandContext.lastBuildSucceeded = succeeded;
         editorState->CheckAssetLocations();
         renderer->MarkDirty();
     };
@@ -661,6 +680,32 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
             }
             return true;
         };
+        const auto captureGameInput = [&]()
+        {
+            auto input = Engine::Core::CaptureNativeInput(window->GetHWND());
+            // Embedded UI coordinates override window coordinates. If no
+            // Game surface has supplied input, suppress native-window UI.
+            input.clientWidth = input.clientHeight = 0;
+            Engine::Rendering::RenderSystem::For(*scene).CaptureEmbeddedUiInput(input);
+            commandContext.input.Apply(*scene, input);
+            return input;
+        };
+        // A tick on this thread. It reads the devices itself unless a command
+        // supplies the input.
+        const auto updatePlayGame = [&](float seconds)
+        {
+            if (!playGame) return;
+            if (commandContext.input.IsActive())
+            {
+                auto input = captureGameInput();
+                Engine::Core::SetCurrentNativeInputSnapshot(&input);
+                try { playGame->Update(seconds); }
+                catch (...) { Engine::Core::SetCurrentNativeInputSnapshot(nullptr); throw; }
+                Engine::Core::SetCurrentNativeInputSnapshot(nullptr);
+            }
+            else playGame->Update(seconds);
+            playGame->ProcessPendingSceneLoad();
+        };
         bool usePlayPipeline = playPipeline && playState == Engine::Editor::PlayState::Playing &&
             !waitingForPlayDebugger && !pendingPlayStart && pipelineViewsMatch();
         scene->GetCounters().Reset();
@@ -682,9 +727,20 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
             // time so a slow render frame does not slow down playback.
             if (!usePlayPipeline)
             {
-                if (playGame) playGame->Update(std::max(dt, 0.f));
-                if (playGame) playGame->ProcessPendingSceneLoad();
+                updatePlayGame(std::max(dt, 0.f));
             }
+        }
+        else if (playState == Engine::Editor::PlayState::Paused &&
+            commandContext.stepFrames && playGame && !pendingPlayStart)
+        {
+            // "engine play step": as many as fit, so a long step still draws.
+            const auto stepBegin = Clock::now();
+            do updatePlayGame(commandContext.stepSeconds);
+            while (--commandContext.stepFrames &&
+                Clock::now() - stepBegin < std::chrono::milliseconds(50));
+            scene->FenceBackgroundWork();
+            commandContext.input.Settle(*scene);
+            renderer->MarkDirty();
         }
         else if (playState == Engine::Editor::PlayState::Stopped)
         {
@@ -920,11 +976,7 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
                     }
                 }
                 pipelineRecordMs = std::chrono::duration<double, std::milli>(Clock::now() - recordStart).count();
-                auto input = Engine::Core::CaptureNativeInput(window->GetHWND());
-                // Embedded UI coordinates override window coordinates. If no
-                // Game surface has supplied input, suppress native-window UI.
-                input.clientWidth = input.clientHeight = 0;
-                Engine::Rendering::RenderSystem::For(*scene).CaptureEmbeddedUiInput(input);
+                auto input = captureGameInput();
                 recordedCounters = scene->GetCounters().Get();
                 playPipeline->Begin(*scene, std::max(dt, 0.f), std::move(input));
             }
@@ -1099,9 +1151,7 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
         if (usePlayPipeline && !uiDrawn && !playPipeline->Busy() &&
             gameBuildManager->GetPlayState() == Engine::Editor::PlayState::Playing)
         {
-            auto input = Engine::Core::CaptureNativeInput(window->GetHWND());
-            input.clientWidth = input.clientHeight = 0;
-            Engine::Rendering::RenderSystem::For(*scene).CaptureEmbeddedUiInput(input);
+            auto input = captureGameInput();
             playPipeline->Begin(*scene, std::max(dt, 0.f), std::move(input));
         }
         if (playPipeline && playPipeline->Busy())
@@ -1178,6 +1228,8 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
         {
             beginPlayScene();
         }
+
+        if (commandHost) commandHost->Update();
 
         // Scene requests made while drawing the UI now have a presented frame
         // with the loading overlay before deserialization blocks this thread.
@@ -1373,6 +1425,7 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
     renderer->MarkDirty();
     window->OnUpdate();
     splash.Close();
+    commandHost = std::make_unique<Engine::Editor::EditorCommandHost>(commandContext);
     editorState->RequestCodeEditorAttach(true);
     OutputDebugStringA("[Main] Window shown, entering message loop...\n");
 
@@ -1380,6 +1433,7 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
     // Shutdown can take seconds without pumping messages; hide the window
     // so Windows does not ghost it as "Not Responding" meanwhile.
     ShowWindow(window->GetHWND(), SW_HIDE);
+    commandHost.reset();
 
     editorState->SaveAnimationEditorSession();
 

@@ -1,5 +1,6 @@
 #pragma once
 #include <algorithm>
+#include <array>
 #include <set>
 #include <string>
 #include "Editor/Core/View/View.h"
@@ -99,7 +100,11 @@ public:
     void SetTerrainObjectDisplayLod(int lod)
     { m_terrainObjectDisplayLod = std::clamp(lod, -1, 15); }
     int GetSceneRenderMode() const { return m_sceneRenderMode; }
-    void SetSceneRenderMode(int mode) { m_sceneRenderMode = std::clamp(mode, 0, 5); }
+    void SetSceneRenderMode(int mode)
+    { m_sceneRenderMode = std::clamp(mode, 0, static_cast<int>(RenderModeNames.size()) - 1); }
+    // By Engine::Model::SceneRenderMode.
+    static constexpr std::array<const char*, 9> RenderModeNames{ "Lit", "Unlit", "Wireframe",
+        "Performance", "Detail", "Triangles", "Coverage", "LOD levels", "Buildings" };
     bool UseGlobalToolbar = false;
     bool UseGlobalBoneVisibility = true;
     void SetDocumentPath(std::string path) { m_documentPath = std::move(path); }

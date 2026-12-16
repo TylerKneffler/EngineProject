@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "Core/Components/Component.h"
 #include "Core/Inspection/ComponentInspector.h"
+#include "Core/Inspection/IInspectorUi.h"
 #include "Core/Serialization/Json.h"
 #include "Core/Graphics/IGraphicsProvider.h"
 #include "Core/Scene/Object.h"
@@ -39,7 +40,53 @@ namespace Engine::Core
 
 bool Component::DrawProperties(Engine::Core::IInspectorUi& ui)
 {
-    return ComponentInspector::DrawGeneric(*this, ui);
+    const bool changed = ComponentInspector::DrawGeneric(*this, ui);
+    return DrawActions(ui) || changed;
+}
+
+Component::ActionResult Component::RunAction(const std::string& name)
+{
+    for (const Action& action : GetActions())
+    {
+        if (action.name != name) continue;
+        if (!action.unavailable.empty()) return { false, true, action.unavailable };
+        return action.run();
+    }
+    return { false, true, GetTypeName() + " has no action named '" + name + "'" };
+}
+
+bool Component::DrawAction(Engine::Core::IInspectorUi& ui, const char* name,
+    const char* label, float width)
+{
+    for (const Action& action : GetActions())
+    {
+        if (action.name != name) continue;
+        const bool unavailable = !action.unavailable.empty();
+        ui.BeginDisabled(unavailable);
+        const bool pressed = ui.Button(label ? label : name, width);
+        ui.EndDisabled();
+        const std::string& tip = unavailable ? action.unavailable : action.help;
+        if (!tip.empty()) ui.Tooltip(tip.c_str());
+        return pressed && !unavailable && action.run().changed;
+    }
+    return false;
+}
+
+bool Component::DrawActions(Engine::Core::IInspectorUi& ui)
+{
+    bool changed = false;
+    std::size_t rowLength = 0;
+    for (const Action& action : GetActions())
+    {
+        if (!action.listed) continue;
+        if (rowLength == 0) ui.Separator();
+        // Short labels share a row; long ones start a new one.
+        else if (rowLength + action.name.size() <= 30) ui.SameLine();
+        else rowLength = 0;
+        rowLength += action.name.size() + 2;
+        changed = DrawAction(ui, action.name.c_str()) || changed;
+    }
+    return changed;
 }
 
 bool Component::DrawPropertiesMulti(Engine::Core::IInspectorUi& ui,

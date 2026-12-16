@@ -1481,6 +1481,8 @@ void EditorState::HandleSceneAssetDocumentClosures()
         }
         if (m_activeSceneAssetDocument == document)
             SetActiveSceneAssetDocument(nullptr);
+        // Frames in flight still draw this view and its scene.
+        if (m_renderer) m_renderer->WaitIdle();
         for (auto panel = m_panels.begin(); panel != m_panels.end(); ++panel)
             if (panel->get() == document->view)
             {
@@ -1651,6 +1653,8 @@ void EditorState::RemovePrefabPanels()
     {
         return panel.get() == m_prefabSceneView;
     };
+    // Frames in flight still draw this view.
+    if (m_renderer && m_prefabSceneView) m_renderer->WaitIdle();
     for (auto it = m_panels.begin(); it != m_panels.end();)
     {
         if (!isPrefabPanel(*it))

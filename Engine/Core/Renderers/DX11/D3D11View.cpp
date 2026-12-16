@@ -136,5 +136,46 @@ void D3D11View::Render(void* contextHandle, void* mainRtvHandle,
         overlayFn(context);
     }
     context->OMSetRenderTargets(1, &mainRtv, nullptr);
+    if (m_pixelsRequested) RecordPixelCopy(context);
+}
+
+void D3D11View::RecordPixelCopy(ID3D11DeviceContext* context)
+{
+    m_pixelsRequested = false;
+    Microsoft::WRL::ComPtr<ID3D11Device> device;
+    context->GetDevice(&device);
+    D3D11_TEXTURE2D_DESC description{};
+    m_texture->GetDesc(&description);
+    description.Usage = D3D11_USAGE_STAGING;
+    description.BindFlags = 0;
+    description.MiscFlags = 0;
+    description.CPUAccessFlags = D3D11_CPU_ACCESS_READ;
+    m_readback.Reset();
+    if (FAILED(device->CreateTexture2D(&description, nullptr, &m_readback))) return;
+    context->CopyResource(m_readback.Get(), m_texture.Get());
+    m_pixelsRecorded = true;
+}
+
+bool D3D11View::TakePixels(std::vector<uint8_t>& rgba, uint32_t& width, uint32_t& height)
+{
+    if (!m_pixelsRecorded || !m_readback) return false;
+    m_pixelsRecorded = false;
+    Microsoft::WRL::ComPtr<ID3D11Device> device;
+    m_readback->GetDevice(&device);
+    Microsoft::WRL::ComPtr<ID3D11DeviceContext> context;
+    device->GetImmediateContext(&context);
+    D3D11_TEXTURE2D_DESC description{};
+    m_readback->GetDesc(&description);
+    D3D11_MAPPED_SUBRESOURCE mapped{};
+    if (FAILED(context->Map(m_readback.Get(), 0, D3D11_MAP_READ, 0, &mapped))) return false;
+    width = description.Width;
+    height = description.Height;
+    rgba.resize(size_t(width) * height * 4u);
+    for (uint32_t y = 0; y < height; ++y)
+        std::memcpy(rgba.data() + size_t(y) * width * 4u,
+            static_cast<const uint8_t*>(mapped.pData) + size_t(y) * mapped.RowPitch, size_t(width) * 4u);
+    context->Unmap(m_readback.Get(), 0);
+    m_readback.Reset();
+    return true;
 }
 }

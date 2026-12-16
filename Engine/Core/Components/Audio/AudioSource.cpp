@@ -331,20 +331,20 @@ bool AudioSource::IsPlaying() const
                                   : ma_sound_is_playing(&m_impl->sound));
 }
 
-bool AudioSource::DrawProperties(Engine::Core::IInspectorUi& ui)
+std::vector<Engine::Core::Component::Action> AudioSource::GetActions()
 {
-    const bool changed = Component::DrawProperties(ui);
-    ui.Separator();
-    if (ui.Button(IsPlaying() ? "Restart" : "Play", 70.f))
-    {
+    const auto playFromStart = [this] {
         Stop();
         Play();
-    }
-    ui.SameLine();
-    if (ui.Button("Pause", 70.f)) Pause();
-    ui.SameLine();
-    if (ui.Button("Stop", 70.f)) Stop();
-    return changed;
+        return ActionResult{ false, false, "Playing" };
+    };
+    // One button, labelled after what the sound does now.
+    const bool playing = IsPlaying();
+    return {
+        { "Play", "Play from the start, also in Edit mode", playFromStart, "", !playing },
+        { "Restart", "Play from the start again", playFromStart, "", playing },
+        { "Pause", "Hold the sound where it is", [this] { Pause(); return ActionResult{ false, false, "Paused" }; } },
+        { "Stop", "Stop and go back to the start", [this] { Stop(); return ActionResult{ false, false, "Stopped" }; } } };
 }
 
 void AudioSource::Start()

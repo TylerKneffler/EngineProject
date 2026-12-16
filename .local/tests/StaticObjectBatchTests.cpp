@@ -99,6 +99,21 @@ int main()
     const std::string levels = WritePrefab("levels", Document(false, true));
     const std::string glass = WritePrefab("glass", Document(false, false, "Blend"));
     {
+        // A loaded instance's overrides must survive the next save.
+        Scene scene;
+        Object* crate = Add(scene, plain, 0.f, false);
+        crate->GetComponent<Material>()->roughnessFactor = .25f;
+        crate->InvalidatePrefabOverrideCache();
+        const auto saved = SceneSerializer::CaptureSceneDocument(scene);
+        Scene loaded, again;
+        Require(SceneSerializer::LoadFromValue(loaded, saved), "load the saved scene");
+        Object* copy = loaded.GetObjects().front().get();
+        Require(SceneSerializer::HasPrefabOverrides(*copy, false), "a loaded instance has its overrides");
+        Require(SceneSerializer::LoadFromValue(again, SceneSerializer::CaptureSceneDocument(loaded)), "load the second save");
+        Require(again.GetObjects().front()->GetComponent<Material>()->roughnessFactor == .25f,
+            "overrides survive loading and saving again");
+    }
+    {
         Scene scene;
         scene.settings.staticBatchSize = 64.f;
         Object* first = Add(scene, plain, 10.f);

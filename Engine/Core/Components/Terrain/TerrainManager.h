@@ -925,6 +925,7 @@ public:
     void OnAfterDeserialize(IGraphicsProvider* provider) override;
     void PrepareGraphicsResources(IGraphicsProvider* provider) override;
     bool DrawProperties(Engine::Core::IInspectorUi& ui) override;
+    std::vector<Action> GetActions() override;
 private:
     std::map<Cell, JsonValue> m_cells;
     mutable std::map<Cell, JsonValue> m_objectLayers;

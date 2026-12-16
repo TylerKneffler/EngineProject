@@ -56,7 +56,7 @@ void EditorHotReload::Update(bool editorFocused)
     }
     PollStaging();
     if (!m_process && !m_staging.valid() && m_stagedModule.empty() &&
-        editorFocused && m_dirty)
+        (editorFocused || m_requested) && m_dirty)
     {
         StartCompile();
     }
@@ -86,6 +86,7 @@ void EditorHotReload::StartCompile()
         m_pipe = nullptr;
         m_buildTreeLock.Release();
         Log(ConsoleView::Level::Error, "Could not start script compiler output capture.");
+        FinishReload(false);
         return;
     }
 
@@ -108,6 +109,7 @@ void EditorHotReload::StartCompile()
         m_pipe = nullptr;
         m_buildTreeLock.Release();
         Log(ConsoleView::Level::Error, "Could not start script compiler.");
+        FinishReload(false);
         return;
     }
 
@@ -128,6 +130,7 @@ void EditorHotReload::StartCompile()
         m_pipe = nullptr;
         m_buildTreeLock.Release();
         Log(ConsoleView::Level::Error, "Could not isolate the script compiler process.");
+        FinishReload(false);
         return;
     }
     ResumeThread(process.hThread);
@@ -201,6 +204,7 @@ void EditorHotReload::PollCompile()
         m_buildTreeLock.Release();
         Log(ConsoleView::Level::Error,
             "Script compilation failed; the last working scripts are still active.");
+        FinishReload(false);
         m_editorState.SetLoadingOverlay(false);
         m_editorState.CheckAssetLocations();
         return;
@@ -270,6 +274,7 @@ void EditorHotReload::PollStaging()
         m_editorState.SetLoadingOverlay(false);
         Log(ConsoleView::Level::Error,
             "Could not prepare compiled scripts; the last working scripts are still active.");
+        FinishReload(false);
         m_editorState.CheckAssetLocations();
         return;
     }
@@ -288,6 +293,7 @@ bool EditorHotReload::PublishPending()
     Log(applied ? ConsoleView::Level::Info : ConsoleView::Level::Error,
         applied ? "Scripts compiled and loaded." :
         "Could not load compiled scripts; the last working scripts are still active.");
+    FinishReload(applied);
     m_editorState.CheckAssetLocations();
     return true;
 }

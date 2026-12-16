@@ -24,6 +24,7 @@ public:
     JsonValue Serialize() const override;
     void Deserialize(const JsonValue& value) override;
     bool DrawProperties(Engine::Core::IInspectorUi& ui) override;
+    std::vector<Action> GetActions() override;
 private:
     void ApplyConstraints(Model& model, bool afterPhysics);
     struct DeformStep {

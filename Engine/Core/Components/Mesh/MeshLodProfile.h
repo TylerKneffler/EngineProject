@@ -43,9 +43,11 @@ public:
     JsonValue Serialize() const override;
     void Deserialize(const JsonValue& value) override;
     bool DrawProperties(Engine::Core::IInspectorUi& ui) override;
+    std::vector<Action> GetActions() override;
     bool RequiresUpdate() const override { return false; }
 
 private:
+    ActionResult GenerateLod(std::vector<std::string>& paths, size_t index);
     uint64_t GeometrySignature() const;
     void ApplySelectionPolicy(Mesh& mesh, size_t residentLodCount) const;
 

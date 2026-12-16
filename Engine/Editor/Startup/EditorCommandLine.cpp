@@ -2,7 +2,7 @@
 
 #include "Editor/Core/Importers/ModelImporter.h"
 #include "Editor/Core/Importers/ImportExtensions.h"
-#include "Editor/ProjectLauncher.h"
+#include "Editor/ProjectHub.h"
 
 #include <algorithm>
 #include <filesystem>
@@ -83,7 +83,7 @@ namespace Engine::Editor
         if (projects.size() == 1)
             return projects.front();
         for (const auto& project : projects)
-            ProjectLauncher::RememberProject(project);
+            RememberProject(project);
         return {};
     }
 
@@ -98,6 +98,14 @@ namespace Engine::Editor
     {
         for (size_t index = 1; index + 1 < arguments_.size(); ++index)
             if (arguments_[index] == L"--editor-renderer")
+                return std::filesystem::path(arguments_[index + 1]).string();
+        return {};
+    }
+
+    std::string EditorCommandLine::SceneOverride() const
+    {
+        for (size_t index = 1; index + 1 < arguments_.size(); ++index)
+            if (arguments_[index] == L"--scene")
                 return std::filesystem::path(arguments_[index + 1]).string();
         return {};
     }

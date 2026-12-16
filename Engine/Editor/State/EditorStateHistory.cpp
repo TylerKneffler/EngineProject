@@ -400,6 +400,35 @@ void EditorState::ResetHistory(bool sceneIsSaved)
     }
 }
 
+EditorState::HistoryStates EditorState::GetHistoryStates()
+{
+    HistoryStates states;
+    if (m_activeAnimationDocument || m_activeAssetDocument) return states;
+    const auto collect = [&states](const auto& undo, const std::string& baseline, const auto& redo,
+        const std::string& saved, const auto& text)
+    {
+        for (const auto& entry : undo) states.snapshots.push_back(&text(entry));
+        states.current = states.snapshots.size();
+        states.snapshots.push_back(&baseline);
+        for (auto entry = redo.rbegin(); entry != redo.rend(); ++entry) states.snapshots.push_back(&text(*entry));
+        states.saved = &saved;
+    };
+    if (m_activeSceneAssetDocument)
+    {
+        const SceneAssetDocument& document = *m_activeSceneAssetDocument;
+        collect(document.undo, document.baseline, document.redo, document.savedSnapshot,
+            [](const std::string& entry) -> const std::string& { return entry; });
+        return states;
+    }
+    // An edit still being compared belongs in the list.
+    TrackSceneChanges(true, false);
+    FlushHistoryCapture();
+    CommitPendingHistoryEdit();
+    collect(m_undoHistory, m_historyBaseline.scene, m_redoHistory, m_savedSceneSnapshot,
+        [](const HistoryEntry& entry) -> const std::string& { return entry.scene; });
+    return states;
+}
+
 void EditorState::SetHistoryLimit(uint32_t limit)
 {
     m_historyLimit = std::min(limit, 1000u);

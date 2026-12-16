@@ -1159,6 +1159,26 @@ if(WIN32)
     endforeach()
 endif()
 
+# `engine` — runs commands in an open editor from a terminal
+# (Engine/Tools/EngineCli.cpp). Without the Engine library, so it starts at
+# once and a project's build gets its own beside the editor.
+if(WIN32)
+    add_executable(EngineCli
+        "${ENGINE_ROOT}/Engine/Tools/EngineCli.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Commands/CommandPipe.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Commands/CommandRegistry.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Serialization/Json.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/ProjectHub.cpp")
+    target_include_directories(EngineCli PRIVATE "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(EngineCli PRIVATE NOMINMAX
+        ENGINE_ASSETS_PATH="${ENGINE_COMPILED_ASSETS_PATH}"
+        ENGINE_ROOT_PATH="${ENGINE_COMPILED_ROOT_PATH}")
+    target_link_libraries(EngineCli PRIVATE advapi32.lib ole32.lib shell32.lib uuid.lib)
+    # The PDB keeps another name: Windows would mix engine.pdb with Engine.pdb.
+    set_target_properties(EngineCli PROPERTIES OUTPUT_NAME engine PDB_NAME EngineCli)
+    add_dependencies(Editor EngineCli)
+endif()
+
 add_executable(VideoExporter
     ${VIDEO_EXPORTER_SOURCES}
     ${VIDEO_EXPORTER_HEADERS}
@@ -1477,6 +1497,24 @@ if(NOT ENGINE_PROJECT_DIR AND
         "${ENGINE_ROOT}/Engine/Core/Serialization/Json.cpp")
     target_include_directories(JsonWriterTests PRIVATE "${ENGINE_ROOT}/Engine")
     add_test(NAME JsonWriterCompatibility COMMAND JsonWriterTests)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND WIN32 AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/CommandRegistryTests.cpp")
+    enable_testing()
+    add_executable(CommandRegistryTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/CommandRegistryTests.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Commands/CommandPipe.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Commands/CommandRegistry.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Serialization/BinaryAsset.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Serialization/Json.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Commands/EditorCommandText.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Commands/ImageCompare.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Commands/SceneChanges.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/AssetReferences.cpp")
+    target_include_directories(CommandRegistryTests PRIVATE "${ENGINE_ROOT}/Engine")
+    target_link_libraries(CommandRegistryTests PRIVATE advapi32.lib)
+    add_test(NAME CommandRegistry COMMAND CommandRegistryTests)
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND

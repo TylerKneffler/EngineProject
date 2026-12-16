@@ -174,6 +174,7 @@ void AssetsExplorerView::ExtractModelAssets(const std::string& sourcePath)
         return;
     }
     m_error.clear();
+    m_extractedPath.clear();
     m_extractionAssetsPath = m_assetsPath;
     m_extractionControl = std::make_shared<AssetJobControl>();
     const auto control = m_extractionControl;
@@ -248,6 +249,7 @@ bool AssetsExplorerView::PollDirectoryCache()
             else if (result.success)
             {
                 m_error.clear();
+                m_extractedPath = result.outputDirectory;
                 if (OnAssetContentsChanged)
                     OnAssetContentsChanged(result.outputDirectory);
             }
@@ -297,15 +299,11 @@ void AssetsExplorerView::DrawTrackAnimationDialog(IEditorUi& ui)
     ui.BeginDisabled(m_trackAnimationPrefab.empty());
     if (ui.Button("Create .anim") && !m_trackAnimationPrefab.empty())
     {
-        if (AnimationPrefabBinder::ExportTrackAnimation(m_trackAnimationSource, m_trackAnimationPrefab,
+        if (CreateTrackAnimation(m_trackAnimationSource, m_trackAnimationPrefab,
                 m_trackAnimationOutput, m_trackAnimationError))
         {
-            const auto created = m_trackAnimationOutput;
             m_trackAnimationSource.clear();
-            m_error.clear();
-            m_previewCache.Clear();
-            SelectPath(created);
-            if (OnAssetContentsChanged) OnAssetContentsChanged(created);
+            SelectPath(m_trackAnimationOutput);
             ui.CloseModal();
         }
     }
@@ -426,7 +424,8 @@ void AssetsExplorerView::DrawPanel(IEditorUi& ui)
     }
     ui.Tooltip("Refresh Assets and check for moved files and folders");
     ui.SameLine();
-    if (ui.Button("New brush")) CreateBrush();
+    if (ui.Button("New brush"))
+        if (const std::string brush = CreateBrush(m_currentDirectory); !brush.empty()) SelectPath(brush);
     std::error_code selectedPathError;
     const bool selectedDirectory = !m_selectedPath.empty() &&
         fs::is_directory(fs::path(m_selectedPath), selectedPathError);
@@ -512,9 +511,11 @@ void AssetsExplorerView::DrawPanel(IEditorUi& ui)
     const EditorUiAssetCreateMenuResult create =
         ui.AssetWindowContextMenu(!m_clipboardPaths.empty());
     if (create.folderRequested)
-        CreateFolder();
+    {
+        if (const std::string folder = CreateFolder(m_currentDirectory); !folder.empty()) SelectPath(folder);
+    }
     if (create.scriptRequested)
-        CreateScript();
+        BeginScript();
     if (create.pasteRequested)
         PasteClipboard(m_currentDirectory);
 
@@ -600,14 +601,7 @@ void AssetsExplorerView::DrawCurrentDirectory(IEditorUi& ui)
                 if (menu.pasteRequested)
                     m_pendingPasteDirectory = entryPath;
                 if (menu.packMeshesRequested || menu.extractMeshesRequested)
-                {
-                    std::string error;
-                    const bool ok = menu.packMeshesRequested
-                        ? Engine::Model::MeshPackAsset::PackRig(entry.path(), error)
-                        : Engine::Model::MeshPackAsset::ExtractRig(entry.path(), error);
-                    m_error = ok ? std::string() : error;
-                    if (ok && OnAssetContentsChanged) OnAssetContentsChanged(entryPath);
-                }
+                    PackRigMeshes(entryPath, menu.packMeshesRequested);
                 if (menu.extractModelAssetsRequested)
                     ExtractModelAssets(entryPath);
                 if (menu.createTrackAnimationRequested)
@@ -723,14 +717,7 @@ void AssetsExplorerView::DrawGridDirectory(IEditorUi& ui)
             if (menu.pasteRequested)
                 m_pendingPasteDirectory = entryPath;
             if (menu.packMeshesRequested || menu.extractMeshesRequested)
-            {
-                std::string error;
-                const bool ok = menu.packMeshesRequested
-                    ? Engine::Model::MeshPackAsset::PackRig(entry.path(), error)
-                    : Engine::Model::MeshPackAsset::ExtractRig(entry.path(), error);
-                m_error = ok ? std::string() : error;
-                if (ok && OnAssetContentsChanged) OnAssetContentsChanged(entryPath);
-            }
+                PackRigMeshes(entryPath, menu.packMeshesRequested);
             if (menu.extractModelAssetsRequested)
                 ExtractModelAssets(entryPath);
             if (menu.createTrackAnimationRequested)
@@ -848,22 +835,6 @@ void AssetsExplorerView::DrawBreadcrumbs(IEditorUi& ui)
     }
 }
 
-void AssetsExplorerView::CreateFolder()
-{
-    fs::path destination = fs::path(m_currentDirectory) / "New Folder";
-    for (unsigned suffix = 2; fs::exists(destination); ++suffix)
-        destination = fs::path(m_currentDirectory) /
-            ("New Folder " + std::to_string(suffix));
-    std::error_code error;
-    if (!fs::create_directory(destination, error) || error)
-    {
-        m_error = "Could not create folder: " + error.message();
-        return;
-    }
-    m_error.clear();
-    SelectPath(destination.string());
-}
-
 namespace
 {
 std::string ScriptClassName(const std::string& fileName)
@@ -944,29 +915,98 @@ void ReplaceAll(std::string& text, const std::string& from,
 }
 }
 
-void AssetsExplorerView::CreateBrush()
+std::string AssetsExplorerView::CreateFolder(const std::string& directory, const std::string& name)
 {
-    fs::path path = fs::path(m_currentDirectory) / "New Brush.brush";
-    for (unsigned suffix = 2; fs::exists(path); ++suffix)
-        path = fs::path(m_currentDirectory) /
-            ("New Brush " + std::to_string(suffix) + ".brush");
-    Paint::BrushPreset preset;
-    preset.name = path.stem().string();
-    if (!Paint::SaveBrushPreset(path, preset, m_error)) return;
-    SelectPath(path.string());
-    if (OnAssetContentsChanged) OnAssetContentsChanged(path.string());
+    const std::string base = CleanAssetFileName(name);
+    if (base.empty()) { m_error = "Filename is empty or invalid."; return {}; }
+    fs::path destination = fs::path(directory) / base;
+    for (unsigned suffix = 2; fs::exists(destination); ++suffix)
+        destination = fs::path(directory) / (base + " " + std::to_string(suffix));
+    std::error_code error;
+    if (!fs::create_directory(destination, error) || error)
+    {
+        m_error = "Could not create folder: " + error.message();
+        return {};
+    }
+    m_error.clear();
+    return destination.string();
 }
 
-void AssetsExplorerView::CreateScript()
+std::string AssetsExplorerView::CreateBrush(const std::string& directory, const std::string& name)
 {
-    std::string base = "New Script";
-    fs::path basePath = fs::path(m_currentDirectory) / base;
+    const std::string base = CleanAssetFileName(name);
+    if (base.empty()) { m_error = "Filename is empty or invalid."; return {}; }
+    fs::path path = fs::path(directory) / (base + ".brush");
+    for (unsigned suffix = 2; fs::exists(path); ++suffix)
+        path = fs::path(directory) / (base + " " + std::to_string(suffix) + ".brush");
+    Paint::BrushPreset preset;
+    preset.name = path.stem().string();
+    if (!Paint::SaveBrushPreset(path, preset, m_error)) return {};
+    if (OnAssetContentsChanged) OnAssetContentsChanged(path.string());
+    return path.string();
+}
+
+std::string AssetsExplorerView::CreatePrefab(Engine::Core::Object& object, const std::string& directory)
+{
+    std::string base = object.name.empty() ? "Prefab" : object.name;
+    for (char& c : base)
+        if (c == '<' || c == '>' || c == ':' || c == '"' || c == '/' ||
+            c == '\\' || c == '|' || c == '?' || c == '*')
+            c = '_';
+
+    fs::path destination = fs::path(directory) / (base + ".prefab");
+    for (unsigned suffix = 2; fs::exists(destination); ++suffix)
+        destination = fs::path(directory) /
+            (base + " " + std::to_string(suffix) + ".prefab");
+
+    if (!Engine::Serialization::SceneSerializer::SavePrefab(object, destination.string()))
+    {
+        m_error = "Could not save " + destination.string();
+        return {};
+    }
+    Engine::Core::AssetRecord::Ensure(destination, destination,
+        { { "importer", std::string("native") } });
+    object.SetPrefab(destination.string());
+    // Records the file as what the instance's overrides are measured against;
+    // without it, later edits to the object were not saved with the scene.
+    Engine::Serialization::SceneSerializer::ApplyPrefabOverridesToAsset(object, true, nullptr);
+    if (OnPrefabCreated)
+        OnPrefabCreated(&object, destination.string());
+    m_error.clear();
+    return destination.string();
+}
+
+bool AssetsExplorerView::PackRigMeshes(const std::string& rig, bool pack)
+{
+    std::string error;
+    const bool ok = pack ? Engine::Model::MeshPackAsset::PackRig(rig, error)
+        : Engine::Model::MeshPackAsset::ExtractRig(rig, error);
+    m_error = ok ? std::string() : error;
+    if (ok && OnAssetContentsChanged) OnAssetContentsChanged(rig);
+    return ok;
+}
+
+bool AssetsExplorerView::CreateTrackAnimation(const std::string& track, const std::string& prefab,
+    const std::string& output, std::string& error)
+{
+    if (!AnimationPrefabBinder::ExportTrackAnimation(track, prefab, output, error)) return false;
+    m_error.clear();
+    m_previewCache.Clear();
+    if (OnAssetContentsChanged) OnAssetContentsChanged(output);
+    return true;
+}
+
+std::string AssetsExplorerView::CreateScript(const std::string& directory, const std::string& name)
+{
+    const std::string requested = CleanScriptFileName(name);
+    std::string base = requested;
+    fs::path basePath = fs::path(directory) / base;
     for (unsigned suffix = 2;
         fs::exists(basePath.string() + ".h") ||
         fs::exists(basePath.string() + ".cpp"); ++suffix)
     {
-        base = "New Script " + std::to_string(suffix);
-        basePath = fs::path(m_currentDirectory) / base;
+        base = requested + " " + std::to_string(suffix);
+        basePath = fs::path(directory) / base;
     }
 
     const std::string className = ScriptClassName(base);
@@ -975,7 +1015,7 @@ void AssetsExplorerView::CreateScript()
     if (!header || !source)
     {
         m_error = "Could not create script files.";
-        return;
+        return {};
     }
     header << "#pragma once\n"
         "#include \"Core/Script.h\"\n\n"
@@ -997,12 +1037,18 @@ void AssetsExplorerView::CreateScript()
         "void " << className << "::Update()\n{\n}\n";
     header.close();
     source.close();
+    m_error.clear();
+    return basePath.string();
+}
 
-    m_scriptBasePath = basePath.string();
-    strncpy_s(m_scriptName, base.c_str(), sizeof(m_scriptName));
+void AssetsExplorerView::BeginScript()
+{
+    const std::string created = CreateScript(m_currentDirectory);
+    if (created.empty()) return;
+    m_scriptBasePath = created;
+    strncpy_s(m_scriptName, fs::path(created).filename().string().c_str(), sizeof(m_scriptName));
     m_renamingScript = true;
     m_focusScriptName = true;
-    m_error.clear();
 }
 
 void AssetsExplorerView::CommitScriptRename()
@@ -1122,25 +1168,28 @@ void AssetsExplorerView::CommitAssetRename()
 {
     if (!m_renamingAsset || m_renamePath.empty())
         return;
+    m_renamingAsset = false;
+    const std::string path = std::exchange(m_renamePath, std::string());
+    if (const std::string renamed = RenameAsset(path, m_renameName); !renamed.empty() && renamed != path)
+        SelectPath(renamed);
+}
 
+std::string AssetsExplorerView::RenameAsset(const std::string& path, const std::string& name)
+{
     std::error_code error;
-    const fs::path oldPath = fs::weakly_canonical(m_renamePath, error);
+    const fs::path oldPath = fs::weakly_canonical(path, error);
     if (error || !fs::exists(oldPath))
     {
         m_error = "Asset no longer exists.";
-        m_renamingAsset = false;
-        m_renamePath.clear();
-        return;
+        return {};
     }
 
-    const std::string requested = CleanAssetFileName(m_renameName);
+    const std::string requested = CleanAssetFileName(name);
     if (requested.empty() || requested == "." || requested == ".." ||
         oldPath == fs::path(m_assetsPath))
     {
         m_error = "Filename is empty or invalid.";
-        m_renamingAsset = false;
-        m_renamePath.clear();
-        return;
+        return {};
     }
 
     fs::path destination = oldPath.parent_path() / requested;
@@ -1158,9 +1207,7 @@ void AssetsExplorerView::CommitAssetRename()
         if (error)
         {
             m_error = "Could not rename asset: " + error.message();
-            m_renamingAsset = false;
-            m_renamePath.clear();
-            return;
+            return {};
         }
 
         if (!fs::is_directory(destination, error))
@@ -1172,9 +1219,7 @@ void AssetsExplorerView::CommitAssetRename()
                 fs::rename(destination, oldPath, rollbackError);
                 m_error = "Could not move asset metadata: " +
                     recordError.message();
-                m_renamingAsset = false;
-                m_renamePath.clear();
-                return;
+                return {};
             }
         }
 
@@ -1185,12 +1230,10 @@ void AssetsExplorerView::CommitAssetRename()
         m_locationIndex.RecordKnownMove(oldPath, destination);
         AssetPreviewCache::MovePersistentPreview(oldPathString,
             destinationString);
-        SelectPath(destinationString);
     }
 
     m_error.clear();
-    m_renamingAsset = false;
-    m_renamePath.clear();
+    return destination == oldPath ? path : destination.string();
 }
 
 bool AssetsExplorerView::MoveAssetPath(const std::string& sourcePath,
@@ -1366,7 +1409,7 @@ void AssetsExplorerView::StartNextCopyJob()
                     std::ofstream output(to, std::ios::binary | std::ios::trunc);
                     if (!input || !output)
                         throw std::runtime_error("Could not open copied asset");
-                    std::array<char, 1024 * 1024> buffer;
+                    std::vector<char> buffer(1024 * 1024);
                     while (input)
                     {
                         AssetJobCheckpoint();
@@ -1456,6 +1499,7 @@ bool AssetsExplorerView::PollCopyJobs()
     if (m_copyPending.wait_for(std::chrono::seconds(0)) !=
         std::future_status::ready) return true;
     const CopyResult result = m_copyPending.get();
+    m_copiedPath = result.path;
     const bool cancelled = result.cancelled ||
         (m_copyControl && m_copyControl->cancelled.load(
             std::memory_order_acquire));
@@ -1477,7 +1521,10 @@ bool AssetsExplorerView::PollCopyJobs()
         fs::path(result.assetsRoot) == currentRoot)
     {
         if (!result.error.empty())
+        {
             m_error = "Could not copy asset: " + result.error;
+            m_copiedPath.clear();
+        }
         else
         {
             m_error.clear();
@@ -1726,26 +1773,10 @@ bool AssetsExplorerView::AcceptSceneObject(IEditorUi& ui, const std::string& dir
         }
         else if (object)
         {
-            std::string base = object->name.empty() ? "Prefab" : object->name;
-            for (char& c : base)
-                if (c == '<' || c == '>' || c == ':' || c == '"' || c == '/' ||
-                    c == '\\' || c == '|' || c == '?' || c == '*')
-                    c = '_';
-
-            fs::path destination = fs::path(directory) / (base + ".prefab");
-            for (unsigned suffix = 2; fs::exists(destination); ++suffix)
-                destination = fs::path(directory) /
-                    (base + " " + std::to_string(suffix) + ".prefab");
-
-            if (Engine::Serialization::SceneSerializer::SavePrefab(*object, destination.string()))
+            if (const std::string prefab = CreatePrefab(*object, directory); !prefab.empty())
             {
-                Engine::Core::AssetRecord::Ensure(destination, destination,
-                    { { "importer", std::string("native") } });
-                object->SetPrefab(destination.string());
-                SetSelectedPath(destination.string());
+                SetSelectedPath(prefab);
                 created = true;
-                if (OnPrefabCreated)
-                    OnPrefabCreated(object, destination.string());
             }
         }
     }

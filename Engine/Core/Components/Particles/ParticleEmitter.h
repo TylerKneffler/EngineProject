@@ -116,6 +116,7 @@ public:
     void Update() override;
     void Deserialize(const JsonValue& value) override;
     bool DrawProperties(Engine::Core::IInspectorUi& ui) override;
+    std::vector<Action> GetActions() override;
 
     void Reset();
     void Restart();

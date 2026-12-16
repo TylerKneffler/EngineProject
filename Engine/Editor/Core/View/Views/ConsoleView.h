@@ -2,6 +2,8 @@
 #include "pch.h"
 #include "Editor/Core/View/IEditorPanel.h"
 #include "Editor/Core/View/Views/ProblemsView.h"
+#include <chrono>
+#include <cstdint>
 
 namespace Engine::Editor
 {
@@ -24,6 +26,9 @@ public:
     {
         Level level;
         std::string message;
+        // Counts up from 1 and is never reused, also after Clear.
+        uint64_t sequence = 0;
+        std::chrono::system_clock::time_point time{};
     };
 
     ConsoleView();
@@ -43,11 +48,15 @@ public:
     // Defines the package-neutral Console panel.
     void DrawPanel(IEditorUi& ui) override;
     const std::vector<Entry>& GetEntries() const { return m_entries; }
+    uint64_t GetLastSequence() const { return m_lastSequence; }
+    const std::shared_ptr<EditorProblemStore>& GetProblemStore() const { return m_problemStore; }
+    static const char* LevelName(Level level);
     void SetPerformanceRecording(std::shared_ptr<PerformanceRecording> recording)
     { m_performanceRecording = std::move(recording); }
 
 private:
     std::vector<Entry> m_entries;
+    uint64_t m_lastSequence = 0;
     std::string m_textBlock;
     bool m_autoScroll     = true;
     bool m_scrollToBottom = false;

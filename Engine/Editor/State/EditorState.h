@@ -116,6 +116,20 @@ public:
     // that take a dragged multi-selection.
     const std::vector<Engine::Core::Object*>* GetHierarchySelection() const;
 
+    // ---- The document being edited ----
+    // The scene the Hierarchy and Properties show: the main scene, or the open
+    // prefab, model or mesh document that has focus. Commands act on it too.
+    Engine::Scene::Scene* GetActiveDocumentScene() const;
+    void SelectObject(Engine::Core::Object* object);
+    HierarchyView* GetHierarchy() const { return m_primaryHierarchy; }
+    PropertiesView* GetProperties() const { return m_primaryProperties; }
+    AssetsExplorerView* GetAssets() const { return m_primaryAssets; }
+    // The Scene View of that document that the toolbar drives; null when none is open.
+    SceneView* GetGlobalToolbarSceneView() const;
+    // A model, prefab, mesh or other asset as an object of the main scene.
+    Engine::Core::Object* InstantiateAsset(const std::string& path, bool recordChange = true,
+        bool showImportDialog = true);
+
     // ---- Combine into mesh (Tools > Combine into mesh, Tools/MeshCombineWindow.h) ----
     // The Hierarchy selection's meshes become one mesh per material (and per
     // LOD level), written next to the scene in Combined/, placed as a new
@@ -148,6 +162,24 @@ public:
     // Saves the main scene itself, whatever document has focus (tools that
     // rewrite its data on disk, e.g. the terrain generator). False if not saved.
     bool SaveMainSceneNow() { return SaveMainScene(); }
+    // Saves the main scene to another file, which becomes the open one.
+    bool SaveMainSceneAs(const std::string& path) { return SaveMainScene(path); }
+    bool HasMainSceneUnsavedChanges() const { return m_hasUnsavedChanges || m_mainMeshEdit.dirty; }
+    // False while the undo history still compares the last edit with the
+    // saved scene (a worker job): until then the line above can lag.
+    bool IsSceneEditSettled() const
+    { return m_historyCapturedRevision == m_sceneEditRevision && !m_historyCapture.valid(); }
+    // The last finished scene load and save. Both take several frames;
+    // serial counts up as each one ends.
+    struct SceneFileResult
+    {
+        uint64_t serial = 0;
+        bool succeeded = false;
+        std::string path, message;
+    };
+    bool IsSceneSaveRunning() const { return m_sceneSave.valid() || m_nextSceneSave.has_value(); }
+    const SceneFileResult& GetLastSceneLoad() const { return m_lastSceneLoad; }
+    const SceneFileResult& GetLastSceneSave() const { return m_lastSceneSave; }
     void SaveAll();
     uint32_t GetEditorMaxFps() const { return m_projectSettings.editorMaxFps; }
     void LoadScene(const std::string& path);
@@ -202,6 +234,8 @@ public:
     void StopAnimationPlayback();
     bool IsEditingPrefab() const;
     std::string GetActiveDocumentName() const;
+    // Its file: the prefab or scene asset being edited, else the scene. Empty without one.
+    std::string GetActiveDocumentPath() const;
     void BakeLighting();
     bool IsBakeJobRunning() const
     { return m_bakeJob.valid() || m_bakePublication.has_value(); }
@@ -293,6 +327,15 @@ public:
     bool CanUndo() const;
     bool CanRedo() const;
     void SetHistoryLimit(uint32_t limit);
+    // The states undo and redo step through, oldest first; `current` is the one
+    // shown now, `saved` the file's. Read them with SceneSerializer::ParseSceneText.
+    struct HistoryStates
+    {
+        std::vector<const std::string*> snapshots;
+        size_t current = 0;
+        const std::string* saved = nullptr;
+    };
+    HistoryStates GetHistoryStates();
     void ResetSceneEditInProgress() { m_sceneEditInProgress = false; }
     void ReportSceneEditInProgress(bool active)
     {
@@ -537,15 +580,12 @@ private:
     void CommitSkeletonEdit(Engine::Scene::Scene* scene);
     void InitializePanels();
     void WireupCallbacks();
-    Engine::Core::Object* InstantiateAsset(const std::string& path, bool recordChange = true,
-        bool showImportDialog = true);
     bool PollImportJob();
     bool PollBakeJob();
     void PublishImportJob(const std::string& primary,
         const std::string& source, bool intoScene,
         Engine::Scene::Scene* scene, Engine::Core::Object* reference);
     void CaptureImportReference(Engine::Core::Object* object);
-    void SelectObject(Engine::Core::Object* object);
     struct HistoryEntry
     {
         std::string scene;
@@ -574,7 +614,11 @@ private:
     void ResetHistory(bool sceneIsSaved);
     void CommitPendingHistoryEdit();
     void TrimHistory();
-    bool SaveMainScene();
+    // To the open scene's file (or the default scene's) without a destination.
+    bool SaveMainScene(std::string destination = {});
+    static void FinishSceneFile(SceneFileResult& result, bool succeeded,
+        std::string path, std::string message = {})
+    { result = { result.serial + 1, succeeded, std::move(path), std::move(message) }; }
     struct SceneSaveResult
     {
         std::string path, snapshot;
@@ -915,8 +959,6 @@ private:
     void StopSkeletonAnimationPreview(SceneAssetDocument& document);
     void RefreshSceneAssetDocumentTitle(SceneAssetDocument& document);
     void RefreshSceneDocumentTitle();
-    Engine::Scene::Scene* GetActiveDocumentScene() const;
-    SceneView* GetGlobalToolbarSceneView() const;
 
     // Core objects
     std::unique_ptr<::Engine::Core::Window> m_window;
@@ -980,6 +1022,7 @@ private:
     bool m_prefabHasUnsavedChanges = false;
     bool m_prefabDocumentFocused = false;
     bool m_hasUnsavedChanges = false;
+    SceneFileResult m_lastSceneLoad, m_lastSceneSave;
     bool m_showPreferences = false;
     bool m_loadingOverlayVisible = false;
     std::string m_loadingOverlayMessage;

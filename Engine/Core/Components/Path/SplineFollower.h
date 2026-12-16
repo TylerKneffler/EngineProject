@@ -53,6 +53,7 @@ public:
     void Start() override;
     void Update() override;
     bool DrawProperties(Engine::Core::IInspectorUi& ui) override;
+    std::vector<Action> GetActions() override;
     void Play();
     void Pause();
     void Restart();

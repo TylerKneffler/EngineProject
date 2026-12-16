@@ -1,6 +1,7 @@
 #pragma once
 #include <functional>
 #include <cstdint>
+#include <vector>
 
 
 namespace Engine::Renderers
@@ -73,5 +74,17 @@ public:
 
     // SRV slot index for resource cleanup
     virtual uint32_t GetSrvSlotIndex() const = 0;
+
+    // Reading the view image back (captures). RequestPixels makes the next
+    // Render copy the finished image; HasPixels says that a copy was recorded.
+    // Call TakePixels after the GPU finished that frame
+    // (IEditorRenderer::WaitIdle): tightly packed RGBA8, top row first.
+    void RequestPixels() { m_pixelsRequested = true; m_pixelsRecorded = false; }
+    bool HasPixels() const { return m_pixelsRecorded; }
+    virtual bool TakePixels(std::vector<uint8_t>& rgba, uint32_t& width, uint32_t& height) = 0;
+
+protected:
+    bool m_pixelsRequested = false;
+    bool m_pixelsRecorded = false;
 };
 }

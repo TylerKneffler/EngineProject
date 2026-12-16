@@ -680,6 +680,36 @@ void TerrainManager::PrepareGraphicsResources(IGraphicsProvider* provider)
     m_provider = provider;
 }
 
+std::vector<Engine::Core::Component::Action> TerrainManager::GetActions()
+{
+    const std::string playing = !Owner || !Owner->GetScene() ? "The terrain is not in a scene"
+        : Owner->GetScene()->HasStarted() ? "Stop playing first" : "";
+    return {
+        { "Bake all terrain cells for runtime", "Write every cell's built mesh into the runtime bake directory", [this]
+        {
+            ActionResult result;
+            if (runtimeBakeDirectory.empty())
+            {
+                runtimeBakeDirectory = !cellDataDirectory.empty()
+                    ? cellDataDirectory + "/BakedCells"
+                    : "Assets/TerrainBakes";
+                result.changed = true;
+            }
+            const bool baked = BakeRuntimeTerrain();
+            result.changed = result.changed || baked;
+            result.failed = !baked;
+            result.message = baked ? m_bakeStatus + ": " + GetRuntimeBakeArchivePath()
+                : GetCellCount() ? "The bake to " + runtimeBakeDirectory + " failed. " + m_bakeStatus
+                : "There are no terrain cells to bake";
+            return result;
+        }, playing },
+        { "Add center cell", "Add the terrain cell at 0, 0", [this]
+        {
+            const bool added = AddCell(0, 0);
+            return ActionResult{ added, !added, added ? "Added cell 0, 0" : "Cell 0, 0 exists already" };
+        } } };
+}
+
 bool TerrainManager::DrawProperties(Engine::Core::IInspectorUi& ui)
 {
     // A finished paint layer change is installed here, so marking the scene
@@ -910,18 +940,7 @@ bool TerrainManager::DrawProperties(Engine::Core::IInspectorUi& ui)
             changed = true;
         }
         changed |= ui.Checkbox("Require runtime terrain bake", &requireRuntimeBake);
-        if (ui.Button("Bake all terrain cells for runtime") &&
-            Owner && Owner->GetScene() && !Owner->GetScene()->HasStarted())
-        {
-            if (runtimeBakeDirectory.empty())
-            {
-                runtimeBakeDirectory = !cellDataDirectory.empty()
-                    ? cellDataDirectory + "/BakedCells"
-                    : "Assets/TerrainBakes";
-                changed = true;
-            }
-            changed |= BakeRuntimeTerrain();
-        }
+        changed |= DrawAction(ui, "Bake all terrain cells for runtime");
         if (!m_bakeStatus.empty()) ui.Label(m_bakeStatus.c_str());
     }
     if (priorAsync != asyncStreaming) InvalidatePrepared();
@@ -950,7 +969,7 @@ bool TerrainManager::DrawProperties(Engine::Core::IInspectorUi& ui)
         }
         if (ui.CollapsingHeader("Terrain cells and object layers", false))
         {
-            if (ui.Button("Add center cell")) changed |= AddCell(0, 0);
+            changed |= DrawAction(ui, "Add center cell");
             ui.Separator();
             ui.Label("Terrain object layers (one child per loaded cell)");
             char layerName[128]{};

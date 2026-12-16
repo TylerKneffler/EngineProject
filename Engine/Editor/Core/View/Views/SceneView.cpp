@@ -1,3 +1,4 @@
+#include "Editor/Core/CreateObjectPresets.h"
 #include "Editor/State/EditorViewState.h"
 #include "Core/Rendering/RenderSystem.h"
 #include "Core/Rendering/SceneRenderer.h"
@@ -17,7 +18,6 @@
 #include "Editor/Core/View/Templates/EditModes/Object/ObjectViewportTemplate.h"
 #include "Editor/Core/View/Templates/EditModes/Mesh/MeshViewportTemplate.h"
 #include "Editor/Core/View/Templates/EditModes/Skeleton/SkeletonViewportTemplate.h"
-#include "Editor/Core/PrimitiveObjectFactory.h"
 #include "Editor/Core/View/Templates/Common/AssetPathTemplate.h"
 #include "Editor/UI/IEditorUi.h"
 #include "Core/Scene/Scene.h"
@@ -39,10 +39,6 @@
 #include <vector>
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Transform.h"
-#include "Core/Components/Sprite/Sprite.h"
-#include "Core/Components/Particles/ParticleEmitter.h"
-#include "Core/Components/Sprite/SpriteAnimationManager.h"
-#include "Core/Components/Lighting/LightProbe.h"
 #include "Core/Graphics/IGraphicsContext.h"
 #include "Core/Graphics/IGraphicsProvider.h"
 #include "Editor/Core/View/Focus/WindowFocusHandler.h"
@@ -2102,74 +2098,25 @@ void SceneView::DrawPanel(IEditorUi& ui)
     const EditorUiContextMenuResult createMenu = AllowObjectCreation
         ? ui.ContextMenu(this, "Create", nullptr, true)
         : EditorUiContextMenuResult{};
-    if (m_scene && (createMenu.addRequested ||
-        !createMenu.primitive3D.empty() || createMenu.addSpriteRequested ||
-        createMenu.addParticleEmitterRequested ||
-        createMenu.addLightProbeRequested ||
-        createMenu.addLightProbeGroupRequested || createMenu.createItem >= 0))
+    if (const std::string preset = PresetFromMenu(createMenu); m_scene && !preset.empty())
     {
-        Engine::Core::Object* created = nullptr;
         glm::vec3 placement(0.f);
-        const bool hasPlacement = m_scene &&
-            ScenePlacementAndPicking::FindPrefabPlacement(
-                *m_scene, m_prefabPreview,
-                input.mousePosInViewport, input.available, placement);
-        try
+        const bool hasPlacement = ScenePlacementAndPicking::FindPrefabPlacement(
+            *m_scene, m_prefabPreview,
+            input.mousePosInViewport, input.available, placement);
+        std::string error;
+        bool editPath = false;
+        if (Engine::Core::Object* created = CreateObjectFromPreset(*m_scene, preset, error, &editPath))
         {
-            if (!createMenu.primitive3D.empty())
-                created = CreatePrimitiveObject(*m_scene, createMenu.primitive3D);
-            else if (createMenu.addSpriteRequested)
-            {
-                created = m_scene->AddObject("Sprite");
-                Engine::Components::SpriteAnimationManager* animationManager =
-                    created->AddComponent<Engine::Components::SpriteAnimationManager>();
-                Engine::Components::Sprite* sprite =
-                    created->AddComponent<Engine::Components::Sprite>();
-                sprite->SetAnimationManager(animationManager);
-            }
-            else if (createMenu.addParticleEmitterRequested)
-            {
-                created = m_scene->AddObject("Particle Emitter");
-                created->AddComponent<Engine::Components::ParticleEmitter>();
-            }
-            else if(createMenu.addLightProbeRequested)
-            {
-                created=m_scene->AddObject("Light Probe");
-                created->AddComponent<Engine::Components::LightProbe>();
-            }
-            else if(createMenu.addLightProbeGroupRequested)
-            {
-                created=m_scene->AddObject("Light Probe Volume");
-                created->AddComponent<Engine::Components::LightProbeGroup>();
-            }
-            else if (createMenu.createItem >= 0)
-            {
-                const CreateObjectItem& item = EditorExtensions::CreateItems().at(size_t(createMenu.createItem));
-                created = item.create(*m_scene);
-                // Its points are placed by clicking the ground: the path tool starts on.
-                if (created && item.editPath) m_splineTool.SetEnabled(true);
-                else if (!created) OutputDebugStringA(("[SceneView] " + item.failure + "\n").c_str());
-            }
-            else
-                created = m_scene->AddObject("GameObject");
-        }
-        catch (const std::exception& error)
-        {
-            if (created)
-            {
-                m_scene->RemoveObject(created);
-                created = nullptr;
-            }
-            OutputDebugStringA(("[SceneView] Create object failed: " +
-                std::string(error.what()) + "\n").c_str());
-        }
-        if (created)
-        {
+            // Its points are placed by clicking the ground: the path tool starts on.
+            if (editPath) m_splineTool.SetEnabled(true);
             if (hasPlacement)
                 created->transform.position = placement;
             if (OnObjectCreated)
                 OnObjectCreated(created);
         }
+        else
+            OutputDebugStringA(("[SceneView] " + error + "\n").c_str());
     }
     EditorUiViewportInput gizmoInput = input;
     const EditorTransformTool transformTool = m_toolbar.GetTransformTool();

@@ -1,0 +1,66 @@
+#pragma once
+
+#include "Editor/Commands/EditorCommandContext.h"
+
+#include <glm/glm.hpp>
+#include <string>
+#include <vector>
+
+namespace Engine::Core { class Component; class Object; }
+namespace Engine::Scene { class Scene; }
+namespace Engine::Editor { class SceneView; }
+
+// What the commands that edit a scene share: naming objects and components, and
+// finishing an edit the way the inspector does.
+namespace Engine::Editor
+{
+// The scene to act on: the focused document's. Null with the reason in error.
+Engine::Scene::Scene* CommandScene(const EditorCommandContext& context, std::string& error);
+
+// The Scene View that shows it, opened when its panel was closed. Null with the
+// reason in error.
+SceneView* CommandSceneView(const EditorCommandContext& context, std::string& error);
+
+// A file or folder of the project: as typed (EditorCommandContext::ResolvePath)
+// or below the assets folder, with "Assets/" or without. Spelled the way the
+// Assets panel does when it is in there. Empty with the reason in error.
+std::string ResolveAsset(const EditorCommandContext& context, const std::string& typed,
+    const std::string& callerDirectory, std::string& error);
+
+// "Parent/Child"; a sibling with the same name gets its number, "Child[2]".
+std::string ObjectPath(const Engine::Core::Object& object);
+// By path, by name when only one object has it, or by id ("#42").
+// Null with the reason, and the candidates, in error.
+Engine::Core::Object* FindObject(Engine::Scene::Scene& scene, const std::string& name, std::string& error);
+// All of them, or none and the first error.
+std::vector<Engine::Core::Object*> FindObjects(Engine::Scene::Scene& scene,
+    const std::vector<std::string>& names, std::string& error);
+
+// "Light", or "Light[2]" for an object's second one. "Transform" is every object's.
+Engine::Core::Component* FindComponent(Engine::Core::Object& object, const std::string& name, std::string& error);
+std::string ComponentName(const Engine::Core::Object& object, const Engine::Core::Component& component);
+// Splits "Light.intensity" (or "Light[2].layers.0.weight") into the component and its field.
+bool SplitField(const std::string& text, std::string& component, std::string& field);
+
+// Sets one field the way the inspector does: the component is written out, changed
+// and read back. `path` may be the end of a field's path. Returns what changed,
+// empty with the reason in error.
+std::string SetComponentField(const EditorCommandContext& context, Engine::Core::Component& component,
+    const std::string& path, const std::string& text, std::string& error);
+
+// Answers once the edit is a step in the undo history.
+Engine::Commands::CommandOutcome FinishEdit(EditorCommandContext& context, std::string text,
+    Engine::Commands::JsonValue data = Engine::Commands::JsonValue::MakeObject());
+Engine::Commands::JsonValue ObjectPaths(const std::vector<Engine::Core::Object*>& objects);
+std::string ListNames(const std::vector<Engine::Core::Object*>& objects);
+
+// Positions as [x, y, z] and rotations in degrees, rounded so that 45 does not
+// come back as 44.9999962.
+Engine::Commands::JsonValue Vector(const glm::dvec3& value);
+Engine::Commands::JsonValue Degrees(const glm::vec3& radians);
+// "1,2,3" or "[1, 2, 3]"
+bool ParseVector(const std::string& text, glm::dvec3& value);
+
+// The argument the commands name an object with.
+Engine::Commands::CommandArgument ObjectArgument(bool required = true);
+}

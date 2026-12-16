@@ -391,6 +391,39 @@ void MeshLodProfile::Deserialize(const JsonValue& value)
     MarkConfigurationDirty();
 }
 
+Engine::Core::Component::ActionResult MeshLodProfile::GenerateLod(
+    std::vector<std::string>& paths, size_t index)
+{
+    const std::string sourcePath = index == 0
+        ? (baseMeshAsset.empty() && Owner && Owner->GetComponent<Mesh>()
+            ? Owner->GetComponent<Mesh>()->GetFilePath() : baseMeshAsset)
+        : paths[index - 1];
+    std::vector<Engine::Model::MeshLodGenerator::Result> generated;
+    const std::string suffix = "_LOD" + std::to_string(index + 1);
+    if (!Engine::Model::MeshLodGenerator::Generate(sourcePath, 1,
+            .5f, generated, m_lastError, suffix))
+        return { false, true, m_lastError };
+    paths[index] = generated.front().path;
+    m_lastError.clear();
+    return { true, false, "Generated " + paths[index] + " from " + sourcePath };
+}
+
+std::vector<Engine::Core::Component::Action> MeshLodProfile::GetActions()
+{
+    // Each is drawn next to the mesh it generates.
+    std::vector<Action> actions;
+    const auto add = [&](const char* title, std::vector<std::string>& paths)
+    {
+        for (size_t index = 0; index < paths.size(); ++index)
+            actions.push_back({ std::string(title) + " " + std::to_string(index + 1) + ": generate LOD",
+                "Generate this mesh with half the triangles of the one before it",
+                [this, &paths, index] { return GenerateLod(paths, index); }, "", false });
+    };
+    add("Alternate mesh", alternateMeshes);
+    add("Shadow mesh", shadowMeshes);
+    return actions;
+}
+
 bool MeshLodProfile::DrawProperties(Engine::Core::IInspectorUi& ui)
 {
     bool changed = Component::DrawProperties(ui);
@@ -415,23 +448,8 @@ bool MeshLodProfile::DrawProperties(Engine::Core::IInspectorUi& ui)
                 paths[index] = buffer;
                 changed = true;
             }
-            if (ui.Button((std::string("Generate LOD ") +
-                    std::to_string(index + 1)).c_str()))
-            {
-                const std::string sourcePath = index == 0
-                    ? (baseMeshAsset.empty() && Owner && Owner->GetComponent<Mesh>()
-                        ? Owner->GetComponent<Mesh>()->GetFilePath() : baseMeshAsset)
-                    : paths[index - 1];
-                std::vector<Engine::Model::MeshLodGenerator::Result> generated;
-                const std::string suffix = "_LOD" + std::to_string(index + 1);
-                if (Engine::Model::MeshLodGenerator::Generate(sourcePath, 1,
-                        .5f, generated, m_lastError, suffix))
-                {
-                    paths[index] = generated.front().path;
-                    m_lastError.clear();
-                    changed = true;
-                }
-            }
+            changed = DrawAction(ui, (label + ": generate LOD").c_str(),
+                ("Generate LOD " + std::to_string(index + 1)).c_str()) || changed;
             ui.PopId();
         }
         if (paths.size() < maximum && ui.Button((std::string("Add ") + title).c_str()))

@@ -1111,6 +1111,46 @@ void AnimationManager::Deserialize(const JsonValue& value)
     }
 }
 
+void AnimationManager::UseDefaultPackPath()
+{
+    if (!packExportPath.empty()) return;
+    const std::filesystem::path directory = rigPaths.empty()
+        ? std::filesystem::path("Assets/Animations")
+        : std::filesystem::path(rigPaths.front()).parent_path();
+    packExportPath = (directory /
+        ((Owner && !Owner->name.empty() ? Owner->name : "Animations") +
+            ".animpack")).string();
+}
+
+std::vector<Engine::Core::Component::Action> AnimationManager::GetActions()
+{
+    return {
+        { "Play Editor Preview", "Play the active clip in Edit mode", [this] {
+            BeginEditorPreview();
+            return ActionResult{ false, false, "Playing " + (clip.empty() ? std::string("the first clip") : clip) }; } },
+        { "Stop Editor Preview", "Stop the clip that plays in Edit mode", [this] {
+            EndEditorPreview();
+            return ActionResult{ false, false, "Stopped" }; } },
+        { "Export Animation Pack", "Save the clips and playback data to Pack Path", [this] {
+            UseDefaultPackPath();
+            std::string error;
+            const auto pack = Engine::Model::AnimationPackAsset::Capture(*this);
+            const bool saved = pack.Save(packExportPath, error);
+            if (saved)
+                Engine::Core::AssetRecord::Ensure(packExportPath, packExportPath,
+                    { { "importer", std::string("animation-pack") } });
+            packExportStatus = saved ? "Saved " + packExportPath : error;
+            return ActionResult{ false, !saved, packExportStatus }; } },
+        { "Import Animation Pack", "Add the clips and playback data of Pack Path", [this] {
+            UseDefaultPackPath();
+            std::string error;
+            const auto pack = Engine::Model::AnimationPackAsset::Load(
+                packExportPath, error);
+            const bool applied = pack && pack->Apply(*this, error);
+            packExportStatus = applied ? "Applied " + packExportPath : error;
+            return ActionResult{ applied, !applied, packExportStatus }; } } };
+}
+
 bool AnimationManager::DrawProperties(Engine::Core::IInspectorUi& ui)
 {
     // The generic inspector calls virtual Serialize(), which builds a JSON
@@ -1122,11 +1162,7 @@ bool AnimationManager::DrawProperties(Engine::Core::IInspectorUi& ui)
     changed = ui.DragFloat("Speed", &speed, .05f) || changed;
     changed = ui.DragFloat("Time", &time, .01f, 0.f) || changed;
     if (changed) MarkConfigurationDirty();
-    if (IsEditorPreviewRunning())
-    {
-        if (ui.Button("Stop Editor Preview")) EndEditorPreview();
-    }
-    else if (ui.Button("Play Editor Preview")) BeginEditorPreview();
+    DrawAction(ui, IsEditorPreviewRunning() ? "Stop Editor Preview" : "Play Editor Preview");
     const auto available = GetAvailableClips();
     if (!available.empty())
     {
@@ -1171,43 +1207,13 @@ bool AnimationManager::DrawProperties(Engine::Core::IInspectorUi& ui)
     }
     if (ui.PropertyGroupHeader("Animation Pack", false))
     {
-        if (packExportPath.empty())
-        {
-            const std::filesystem::path directory = rigPaths.empty()
-                ? std::filesystem::path("Assets/Animations")
-                : std::filesystem::path(rigPaths.front()).parent_path();
-            packExportPath = (directory /
-                ((Owner && !Owner->name.empty() ? Owner->name : "Animations") +
-                    ".animpack")).string();
-        }
+        UseDefaultPackPath();
         char destination[1024]{};
         strncpy_s(destination, sizeof(destination), packExportPath.c_str(), _TRUNCATE);
         if (ui.InputText("Pack Path", destination, sizeof(destination)))
             packExportPath = destination;
-        if (ui.Button("Export Animation Pack"))
-        {
-            std::string error;
-            const auto pack = Engine::Model::AnimationPackAsset::Capture(*this);
-            if (pack.Save(packExportPath, error))
-            {
-                Engine::Core::AssetRecord::Ensure(packExportPath, packExportPath,
-                    { { "importer", std::string("animation-pack") } });
-                packExportStatus = "Saved " + packExportPath;
-            }
-            else packExportStatus = error;
-        }
-        if (ui.Button("Import Animation Pack"))
-        {
-            std::string error;
-            const auto pack = Engine::Model::AnimationPackAsset::Load(
-                packExportPath, error);
-            if (pack && pack->Apply(*this, error))
-            {
-                packExportStatus = "Applied " + packExportPath;
-                changed = true;
-            }
-            else packExportStatus = error;
-        }
+        changed = DrawAction(ui, "Export Animation Pack") || changed;
+        changed = DrawAction(ui, "Import Animation Pack") || changed;
         if (!packExportStatus.empty())
             ui.ValueLabel("Pack", packExportStatus.c_str());
     }

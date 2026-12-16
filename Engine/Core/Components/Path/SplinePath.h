@@ -65,6 +65,7 @@ public:
     size_t GetControlPointCount() const;
     uint64_t GetPointSignature() const { return BuildPointSignature(closed); }
     bool DrawProperties(Engine::Core::IInspectorUi& ui) override;
+    std::vector<Action> GetActions() override;
 
     // samples + 1 world positions evenly spaced along the curve (one pass
     // over the points, unlike as many EvaluatePosition calls).

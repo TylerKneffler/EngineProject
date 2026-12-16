@@ -10,6 +10,7 @@ struct EditorProblem
 {
     EditorProblemSeverity severity = EditorProblemSeverity::Warning;
     std::string message;
+    uint64_t sequence = 0;  // the store's Revision when it was added
 };
 
 class EditorProblemStore

@@ -29,6 +29,9 @@ struct NativeInputSnapshot
     // input has arrived (registration failed) or a benchmark drives the look.
     bool hasRawMouse = false;
     long rawMouseX = 0, rawMouseY = 0;
+    // Made by a command, not read from the devices: the game's cursor
+    // requests then leave the user's own cursor alone.
+    bool synthetic = false;
 };
 
 NativeInputSnapshot CaptureNativeInput(HWND window);

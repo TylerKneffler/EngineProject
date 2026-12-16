@@ -241,7 +241,7 @@ namespace
 // A file is looked at again at most once a second (its modification time),
 // so edits still show. The tree is shared read-only: copying it was most of
 // a cached load (2026-12-07).
-std::shared_ptr<const Engine::Serialization::JsonValue> ParseMaterialFile(const std::string& path)
+struct MaterialFileCache
 {
     struct Entry
     {
@@ -249,8 +249,14 @@ std::shared_ptr<const Engine::Serialization::JsonValue> ParseMaterialFile(const 
         std::filesystem::file_time_type written{};
         std::chrono::steady_clock::time_point checked{};
     };
-    static std::mutex mutex;
-    static std::unordered_map<std::string, Entry> cache;
+    std::mutex mutex;
+    std::unordered_map<std::string, Entry> entries;
+    static MaterialFileCache& Get() { static MaterialFileCache cache; return cache; }
+};
+
+std::shared_ptr<const Engine::Serialization::JsonValue> ParseMaterialFile(const std::string& path)
+{
+    auto& [mutex, cache] = MaterialFileCache::Get();
     const auto now = std::chrono::steady_clock::now();
     {
         std::lock_guard lock(mutex);
@@ -291,6 +297,13 @@ const std::pair<const char*, bool> kMaterialTextureKeys[] = {
     {"metallicRoughnessTexture", false}, {"normalTexture", false}, {"heightTexture", false},
     {"occlusionTexture", false}, {"emissiveTexture", true}, {"subsurfaceThicknessTexture", false},
 };
+}
+
+void Material::InvalidateFiles()
+{
+    auto& files = MaterialFileCache::Get();
+    std::lock_guard lock(files.mutex);
+    files.entries.clear();
 }
 
 void Material::PrewarmFile(const std::string& path)
@@ -486,7 +499,7 @@ bool Material::LoadFromFile(const std::string& path)
     }
 }
 
-bool Material::SaveToFile(const std::string& path) const
+Material::JsonValue Material::FileData(bool everything) const
 {
     JsonValue root = JsonValue::MakeObject();
     root.Set("version", JsonValue(1));
@@ -508,7 +521,7 @@ bool Material::SaveToFile(const std::string& path) const
     root.Set("subsurfaceTransmission", JsonValue(subsurfaceTransmission));
     root.Set("environmentDiffuseStrength", JsonValue(environmentDiffuseStrength));
     root.Set("reflectionStrength", JsonValue(reflectionStrength));
-    if (glassFresnel) root.Set("glassFresnel", JsonValue(glassFresnel));
+    if (everything || glassFresnel) root.Set("glassFresnel", JsonValue(glassFresnel));
     root.Set("interiorEnabled", JsonValue(interiorEnabled));
     root.Set("interiorRoomDepth", JsonValue(interiorRoomDepth));
     root.Set("interiorLitShare", JsonValue(interiorLitShare));
@@ -536,25 +549,25 @@ bool Material::SaveToFile(const std::string& path) const
     root.Set("toonTexture", JsonValue(TexturePath(toonTexture)));
     root.Set("alphaMode", JsonValue(alphaMode));
     root.Set("alphaCutoff", JsonValue(alphaCutoff));
-    if (alphaCoverageTransmission != 0.f)
+    if (everything || alphaCoverageTransmission != 0.f)
         root.Set("alphaCoverageTransmission", JsonValue(alphaCoverageTransmission));
-    if (alphaEdgeFade != 0.f) root.Set("alphaEdgeFade", JsonValue(alphaEdgeFade));
-    if (triplanarScale > 0.f) root.Set("triplanarScale", JsonValue(triplanarScale));
-    if (facadeBays > 0.f) root.Set("facadeBays", JsonValue(facadeBays));
-    if (facadeStoreys > 0.f) root.Set("facadeStoreys", JsonValue(facadeStoreys));
-    if (facadeTintVariation > 0.f) root.Set("facadeTintVariation", JsonValue(facadeTintVariation));
-    if (vertexAlphaMasksTextures) root.Set("vertexAlphaMasksTextures", JsonValue(true));
-    if (weathering > 0.f) root.Set("weathering", JsonValue(weathering));
-    if (groundOverlayPaint) root.Set("groundOverlayPaint", JsonValue(true));
-    if (foliageColorVariation > 0.f)
+    if (everything || alphaEdgeFade != 0.f) root.Set("alphaEdgeFade", JsonValue(alphaEdgeFade));
+    if (everything || triplanarScale > 0.f) root.Set("triplanarScale", JsonValue(triplanarScale));
+    if (everything || facadeBays > 0.f) root.Set("facadeBays", JsonValue(facadeBays));
+    if (everything || facadeStoreys > 0.f) root.Set("facadeStoreys", JsonValue(facadeStoreys));
+    if (everything || facadeTintVariation > 0.f) root.Set("facadeTintVariation", JsonValue(facadeTintVariation));
+    if (everything || vertexAlphaMasksTextures) root.Set("vertexAlphaMasksTextures", JsonValue(vertexAlphaMasksTextures));
+    if (everything || weathering > 0.f) root.Set("weathering", JsonValue(weathering));
+    if (everything || groundOverlayPaint) root.Set("groundOverlayPaint", JsonValue(groundOverlayPaint));
+    if (everything || foliageColorVariation > 0.f)
         root.Set("foliageColorVariation", JsonValue(foliageColorVariation));
-    if (foliageTranslucency > 0.f)
+    if (everything || foliageTranslucency > 0.f)
         root.Set("foliageTranslucency", JsonValue(foliageTranslucency));
-    if (foliageCrownScatter < 1.f)
+    if (everything || foliageCrownScatter < 1.f)
         root.Set("foliageCrownScatter", JsonValue(foliageCrownScatter));
-    if (foliageSpecular < 1.f)
+    if (everything || foliageSpecular < 1.f)
         root.Set("foliageSpecular", JsonValue(foliageSpecular));
-    if (impostorBillboard) root.Set("impostorBillboard", JsonValue(true));
+    if (everything || impostorBillboard) root.Set("impostorBillboard", JsonValue(impostorBillboard));
     root.Set("overrideTextureLod", JsonValue(overrideTextureLod));
     root.Set("textureLodEnabled", JsonValue(textureLod.enabled));
     root.Set("textureLodNearDistance", JsonValue(textureLod.nearDistance));
@@ -565,26 +578,26 @@ bool Material::SaveToFile(const std::string& path) const
     root.Set("textureLodAlphaMipBias", JsonValue(textureLod.alphaMipBias));
     root.Set("normalScale", JsonValue(normalScale));
     root.Set("heightScale", JsonValue(heightScale));
-    if (heightIsDepth) root.Set("heightIsDepth", JsonValue(true));
-    if (parallaxSelfShadow) root.Set("parallaxSelfShadow", JsonValue(true));
-    if (parallaxSelfShadow || parallaxShadowStrength != 1.f)
+    if (everything || heightIsDepth) root.Set("heightIsDepth", JsonValue(heightIsDepth));
+    if (everything || parallaxSelfShadow) root.Set("parallaxSelfShadow", JsonValue(parallaxSelfShadow));
+    if (everything || parallaxSelfShadow || parallaxShadowStrength != 1.f)
         root.Set("parallaxShadowStrength", JsonValue(parallaxShadowStrength));
-    if (parallaxClampUv) root.Set("parallaxClampUv", JsonValue(true));
-    if (parallaxDepthOffset) root.Set("parallaxDepthOffset", JsonValue(true));
+    if (everything || parallaxClampUv) root.Set("parallaxClampUv", JsonValue(parallaxClampUv));
+    if (everything || parallaxDepthOffset) root.Set("parallaxDepthOffset", JsonValue(parallaxDepthOffset));
     root.Set("terrainHeightBlendStrength", JsonValue(terrainHeightBlendStrength));
     root.Set("terrainMacroColor", J3(terrainMacroColor));
-    if (terrainUvScale != 1.f) root.Set("terrainUvScale", JsonValue(terrainUvScale));
-    if (terrainRegularTiling) root.Set("terrainRegularTiling", JsonValue(true));
+    if (everything || terrainUvScale != 1.f) root.Set("terrainUvScale", JsonValue(terrainUvScale));
+    if (everything || terrainRegularTiling) root.Set("terrainRegularTiling", JsonValue(terrainRegularTiling));
     // Written when changed, so other materials save as before.
-    if (lushTint != glm::vec3(.72f, .92f, .55f)) root.Set("lushTint", J3(lushTint));
-    if (lushStrength != 1.f) root.Set("lushStrength", JsonValue(lushStrength));
+    if (everything || lushTint != glm::vec3(.72f, .92f, .55f)) root.Set("lushTint", J3(lushTint));
+    if (everything || lushStrength != 1.f) root.Set("lushStrength", JsonValue(lushStrength));
     root.Set("heightMinSteps", JsonValue(heightMinSteps));
     root.Set("heightMaxSteps", JsonValue(heightMaxSteps));
     root.Set("occlusionStrength", JsonValue(occlusionStrength));
     root.Set("doubleSided", JsonValue(doubleSided));
-    if (shaderUsesTime) root.Set("shaderUsesTime", JsonValue(shaderUsesTime));
+    if (everything || shaderUsesTime) root.Set("shaderUsesTime", JsonValue(shaderUsesTime));
     root.Set("castsShadows", JsonValue(castsShadows));
-    if (shadowCasterOnly) root.Set("shadowCasterOnly", JsonValue(shadowCasterOnly));
+    if (everything || shadowCasterOnly) root.Set("shadowCasterOnly", JsonValue(shadowCasterOnly));
     root.Set("unlit", JsonValue(unlit));
     root.Set("lightingChannels", JsonValue(lightingChannels));
     root.Set("baseColorUvSet", JsonValue(baseColorUvSet));
@@ -593,18 +606,25 @@ bool Material::SaveToFile(const std::string& path) const
     root.Set("occlusionUvSet", JsonValue(occlusionUvSet));
     root.Set("emissiveUvSet", JsonValue(emissiveUvSet));
     root.Set("heightUvSet", JsonValue(heightUvSet));
-    if (baseColorTexture) root.Set("baseColorTexture", JsonValue(TexturePath(baseColorTexture)));
-    if (metallicRoughnessTexture) root.Set("metallicRoughnessTexture", JsonValue(TexturePath(metallicRoughnessTexture)));
-    if (normalTexture) root.Set("normalTexture", JsonValue(TexturePath(normalTexture)));
-    if (heightTexture) root.Set("heightTexture", JsonValue(TexturePath(heightTexture)));
-    if (occlusionTexture) root.Set("occlusionTexture", JsonValue(TexturePath(occlusionTexture)));
-    if (emissiveTexture) root.Set("emissiveTexture", JsonValue(TexturePath(emissiveTexture)));
-    if (subsurfaceThicknessTexture) root.Set("subsurfaceThicknessTexture",
+    if (everything || baseColorTexture) root.Set("baseColorTexture", JsonValue(TexturePath(baseColorTexture)));
+    if (everything || metallicRoughnessTexture) root.Set("metallicRoughnessTexture", JsonValue(TexturePath(metallicRoughnessTexture)));
+    if (everything || normalTexture) root.Set("normalTexture", JsonValue(TexturePath(normalTexture)));
+    if (everything || heightTexture) root.Set("heightTexture", JsonValue(TexturePath(heightTexture)));
+    if (everything || occlusionTexture) root.Set("occlusionTexture", JsonValue(TexturePath(occlusionTexture)));
+    if (everything || emissiveTexture) root.Set("emissiveTexture", JsonValue(TexturePath(emissiveTexture)));
+    if (everything || subsurfaceThicknessTexture) root.Set("subsurfaceThicknessTexture",
         JsonValue(TexturePath(subsurfaceThicknessTexture)));
+    return root;
+}
+
+bool Material::SaveToFile(const std::string& path) const
+{
     std::ofstream file(path);
     if (!file)
         return false;
-    file << JsonWrite(root);
+    file << JsonWrite(FileData());
+    file.close();
+    InvalidateFiles();
     return file.good();
 }
 

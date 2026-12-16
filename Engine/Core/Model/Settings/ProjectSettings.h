@@ -39,6 +39,9 @@ struct ProjectSettings
     uint32_t editorHistoryLimit = 100;
     std::string editorTheme = "Graphite";
     std::string codeEditor = "None";
+    // A running editor takes commands from the `engine` terminal program
+    // (same Windows user, this computer only). Editor/Commands.
+    bool commandAccess = true;
     std::vector<std::string> leftPanelTabs;
     std::vector<std::string> centerPanelTabs;
     std::vector<std::string> rightPanelTabs;

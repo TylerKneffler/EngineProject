@@ -243,14 +243,76 @@ void D3D12View::Render(void* cmdList,
         overlayFn(cmdList);
     }
 
+    const bool copied = m_pixelsRequested;
+    if (copied) RecordPixelCopy(d3dCmdList);
+
     D3D12_RESOURCE_BARRIER toSrv{};
     toSrv.Type                   = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
     toSrv.Transition.pResource   = m_texture.Get();
-    toSrv.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
+    toSrv.Transition.StateBefore = copied ? D3D12_RESOURCE_STATE_COPY_SOURCE : D3D12_RESOURCE_STATE_RENDER_TARGET;
     toSrv.Transition.StateAfter  = D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE;
     toSrv.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
     d3dCmdList->ResourceBarrier(1, &toSrv);
 
     d3dCmdList->OMSetRenderTargets(1, &mainRtvHandle, FALSE, nullptr);
+}
+
+void D3D12View::RecordPixelCopy(ID3D12GraphicsCommandList* commandList)
+{
+    m_pixelsRequested = false;
+    D3D12_RESOURCE_BARRIER barrier{};
+    barrier.Type                   = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+    barrier.Transition.pResource   = m_texture.Get();
+    barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
+    barrier.Transition.StateAfter  = D3D12_RESOURCE_STATE_COPY_SOURCE;
+    barrier.Transition.Subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
+    commandList->ResourceBarrier(1, &barrier);
+
+    ComPtr<ID3D12Device> device;
+    if (FAILED(commandList->GetDevice(IID_PPV_ARGS(&device)))) return;
+    const D3D12_RESOURCE_DESC source = m_texture->GetDesc();
+    UINT64 size = 0;
+    device->GetCopyableFootprints(&source, 0, 1, 0, &m_readbackLayout, nullptr, nullptr, &size);
+    D3D12_HEAP_PROPERTIES heap{};
+    heap.Type = D3D12_HEAP_TYPE_READBACK;
+    D3D12_RESOURCE_DESC buffer{};
+    buffer.Dimension = D3D12_RESOURCE_DIMENSION_BUFFER;
+    buffer.Width = size;
+    buffer.Height = 1;
+    buffer.DepthOrArraySize = 1;
+    buffer.MipLevels = 1;
+    buffer.SampleDesc.Count = 1;
+    buffer.Layout = D3D12_TEXTURE_LAYOUT_ROW_MAJOR;
+    m_readback.Reset();
+    if (FAILED(device->CreateCommittedResource(&heap, D3D12_HEAP_FLAG_NONE, &buffer,
+            D3D12_RESOURCE_STATE_COPY_DEST, nullptr, IID_PPV_ARGS(&m_readback))))
+        return;
+    D3D12_TEXTURE_COPY_LOCATION from{}, to{};
+    from.pResource = m_texture.Get();
+    from.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+    to.pResource = m_readback.Get();
+    to.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
+    to.PlacedFootprint = m_readbackLayout;
+    commandList->CopyTextureRegion(&to, 0, 0, 0, &from, nullptr);
+    m_pixelsRecorded = true;
+}
+
+bool D3D12View::TakePixels(std::vector<uint8_t>& rgba, uint32_t& width, uint32_t& height)
+{
+    if (!m_pixelsRecorded || !m_readback) return false;
+    m_pixelsRecorded = false;
+    width = m_readbackLayout.Footprint.Width;
+    height = m_readbackLayout.Footprint.Height;
+    void* mapped = nullptr;
+    if (FAILED(m_readback->Map(0, nullptr, &mapped))) return false;
+    rgba.resize(size_t(width) * height * 4u);
+    for (uint32_t y = 0; y < height; ++y)
+        std::memcpy(rgba.data() + size_t(y) * width * 4u,
+            static_cast<const uint8_t*>(mapped) + size_t(y) * m_readbackLayout.Footprint.RowPitch,
+            size_t(width) * 4u);
+    const D3D12_RANGE written{ 0, 0 };
+    m_readback->Unmap(0, &written);
+    m_readback.Reset();
+    return true;
 }
 }

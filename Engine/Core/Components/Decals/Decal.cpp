@@ -439,6 +439,15 @@ void Decal::OnDestroy()
     m_outputId = 0;
 }
 
+std::vector<Engine::Core::Component::Action> Decal::GetActions()
+{
+    return { { "Rebuild Decal", "Project the decal onto the surfaces again", [this]
+    {
+        m_signature = 0;
+        return ActionResult{ true, false, "The decal rebuilds at the next update" };
+    } } };
+}
+
 bool Decal::DrawProperties(Engine::Core::IInspectorUi& ui)
 {
     bool changed = DrawAssetPathPicker(ui, this, "image", "Image", "texture", image);
@@ -456,7 +465,7 @@ bool Decal::DrawProperties(Engine::Core::IInspectorUi& ui)
     std::snprintf(target, sizeof(target), "%s", targetObjectName.c_str());
     if (ui.InputText("Target Object (empty = any)", target, sizeof(target))) { targetObjectName = target; changed = true; }
     changed = ui.DragFloat("Terrain Sample Spacing (m)", &terrainSpacing, .01f, .02f, 10.f) || changed;
-    if (ui.Button("Rebuild Decal")) { m_signature = 0; changed = true; }
+    changed = DrawAction(ui, "Rebuild Decal") || changed;
     ui.DisabledLabel("The image spans X (width) and Y (height); it is projected along Z.");
     ui.DisabledLabel("Add a Material here to paint with your own material instead of the image.");
     if (!m_message.empty()) ui.ValueLabel("Geometry", m_message.c_str());

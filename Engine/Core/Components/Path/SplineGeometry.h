@@ -34,6 +34,7 @@ public:
     void PrepareGeometry(IGraphicsProvider* provider);
     void OnDestroy() override;
     bool DrawProperties(Engine::Core::IInspectorUi& ui) override;
+    std::vector<Action> GetActions() override;
     const std::string& GetBuildMessage() const { return m_message; }
 private:
     uint64_t m_signature = 0;
