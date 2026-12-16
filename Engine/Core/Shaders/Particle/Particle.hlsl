@@ -61,7 +61,7 @@ float4 FogParticle(float4 color, float3 worldPosition)
     // already carries the fog's in-scatter.
     [branch] if (particleParams.w < 0.5)
         return float4(color.rgb * AtmosphereFogTransmittance(worldPosition,
-            cameraPosition, fog0, particleFog[2], particleFog[4]), color.a);
+            cameraPosition, fog0, particleFog[2], particleFog[3], particleFog[4]), color.a);
     return float4(ApplyAtmosphereFog(color.rgb, worldPosition, cameraPosition,
         fog0, particleFog[2], particleFog[3], particleFog[4]), color.a);
 }

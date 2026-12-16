@@ -138,6 +138,8 @@ Engine::Game::GameBenchmarkOptions Parse(int argc, char** argv)
                 at = end + 1;
             }
         }
+        else if (key == "--render-mode-start") options.renderModeStart =
+            Number(value(), "render mode cycle start frame", 1000000, true);
         else if (key == "--render-mode-seconds") options.renderModeSeconds =
             std::max(0.1f, std::stof(value()));
         else if (key == "--bake-reflection-probes") options.bakeReflectionProbes = true;

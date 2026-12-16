@@ -64,6 +64,8 @@ public:
     void Toggle() { m_enabled.store(!m_enabled.load()); }
     // Canvas units to leave free above the panel (the flicker flag button).
     void SetTopOffset(float offset) { m_topOffset = offset; }
+    // The whole panel's size, 1 = as designed. Simulation thread.
+    void SetScale(float scale) { m_scale = std::clamp(scale, .25f, 2.f); }
 
     // Render thread: one sample per presented frame.
     void Push(const Sample& sample);
@@ -72,6 +74,7 @@ public:
     void Update(Engine::Scene::Scene& scene);
 
 private:
+    float m_scale = 1.f;
     // Once a second: samples the memory banks into the memory rows.
     void UpdateMemory(Engine::Scene::Scene& scene);
     // Each update: folds the renderer's last CPU sections and counts into

@@ -17,6 +17,7 @@
 #include <stb_image.h>
 #include <tinyexr.h>
 #include <ktx.h>
+#include <cstdio>
 #include <bc7decomp.h>
 #include <rgbcx.h>
 
@@ -789,13 +790,27 @@ void Texture::PublishQueued(IGraphicsProvider* graphicsProvider, size_t maxUploa
                 else texture->m_decodeFailed = true;
             }
             catch (...) { texture->m_decodeFailed = true; }
+            if (texture->m_decodeFailed)
+                std::fprintf(stderr, "[Texture] could not load %s\n", texture->m_filePath.c_str());
         }
         texture->m_queued = false;
         texture->m_queuedProvider = nullptr;
         if (!texture->m_decodeFailed)
         {
             ++attempted;
-            texture->PrepareImmediate(graphicsProvider);
+            if (!texture->PrepareImmediate(graphicsProvider))
+            {
+                if (texture->m_budgetDenied)
+                {
+                    // This frame's upload allowance (or the budget) was used up:
+                    // the next frames try again. Its materials may not ask again.
+                    texture->m_queued = true;
+                    texture->m_queuedProvider = graphicsProvider;
+                    std::lock_guard lock(s_publicationMutex);
+                    s_publications.emplace_back(texture, texture->m_generation);
+                }
+                else std::fprintf(stderr, "[Texture] could not upload %s\n", texture->m_filePath.c_str());
+            }
         }
     }
 }
@@ -914,6 +929,7 @@ bool Texture::UploadMipTail(IGraphicsProvider* provider, uint32_t firstMip, bool
     catch (const std::exception& error)
     {
         OutputDebugStringA(("[Texture streaming] "+m_filePath+": "+error.what()+"\n").c_str());
+        std::fprintf(stderr, "[Texture] %s: %s\n", m_filePath.c_str(), error.what());
         return false;
     }
     if (!resource || !resource->GetNativeHandle()) return false;
@@ -1032,7 +1048,11 @@ void Texture::StreamFrame(IGraphicsProvider* provider)
         {
             try { t.m_streamDecoded=t.m_streamDecode.get(); }
             catch (...) { t.m_streamDecoded.reset(); }
-            if (!t.m_streamDecoded) t.m_decodeFailed=true;
+            if (!t.m_streamDecoded)
+            {
+                t.m_decodeFailed=true;
+                std::fprintf(stderr, "[Texture] could not stream %s\n", t.m_filePath.c_str());
+            }
         }
         out.pixels=t.m_projectedPixels.exchange(0.f,std::memory_order_relaxed);
         out.coverage=t.m_screenCoverage.exchange(0.f,std::memory_order_relaxed);

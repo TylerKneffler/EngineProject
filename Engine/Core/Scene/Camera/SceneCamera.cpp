@@ -84,7 +84,7 @@ void Scene::UpdateWorldReadyGate()
             waitingOn && waitingOn->Owner ? " on " : "", waitingOn && waitingOn->Owner ? waitingOn->Owner->name.c_str() : "",
             waitingOn ? waitingOn->NotReadyReason() : "", quiet);
     const float waited = std::chrono::duration<float>(now - m_worldWaitStart).count();
-    if (ready || waited >= 30.f)
+    if (ready || waited >= settings.waitForWorldSeconds)
     {
         m_worldReadyLatched = true;
         m_scriptsHeld = false;

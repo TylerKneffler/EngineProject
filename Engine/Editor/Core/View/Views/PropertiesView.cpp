@@ -708,6 +708,12 @@ void PropertiesView::DrawPanel(IEditorUi& ui)
             if (ui.Checkbox("Wait for world before play", &m_scene->settings.waitForWorldBeforePlay) && OnComponentsChanged)
                 OnComponentsChanged();
             ui.Tooltip("On Play (editor and game) scripts such as the player and path cameras wait until the terrain, trees and textures around the viewer have loaded; streaming and rendering run meanwhile.");
+            if (m_scene->settings.waitForWorldBeforePlay)
+            {
+                if (ui.DragFloat("Longest wait (s)", &m_scene->settings.waitForWorldSeconds, 1.f, 1.f, 600.f) && OnComponentsChanged)
+                    OnComponentsChanged();
+                ui.Tooltip("Play starts after this long even when the world has not finished loading. A dense city needs more than 30 s.");
+            }
             ui.Tooltip("Width of every distance-driven detail transition as a share of its switch distance: a tree's levels dissolve into each other over this share centred on the switch (0.2: 270-330 m at 300 m), a terrain chunk's old and new mesh cross-fade over this share of the level's distance as the camera moves on, the distant terrain's node sets likewise. Both levels are drawn across the band; the fades follow the camera's distance only, so a still camera holds them and turning back runs them back.");
             if (ui.Checkbox("Batch Static Objects", &m_scene->settings.batchStaticObjects) && OnComponentsChanged)
                 OnComponentsChanged();
@@ -953,9 +959,10 @@ void PropertiesView::DrawPanel(IEditorUi& ui)
                 ui.Tooltip("Extinction per metre at the base height. 0.0002 "
                     "hides terrain about 15 km away; 0.002 about 1.5 km.");
                 fogChanged |= ui.DragFloat("Fog Height Falloff",
-                    &fog.heightFalloff, 0.0001f, 0.f, 1.f);
+                    &fog.heightFalloff, 0.0001f, -1.f, 1.f);
                 ui.Tooltip("How quickly fog thins with altitude, per metre. "
-                    "0.004 halves density every ~170 m; 0 is uniform fog.");
+                    "0.004 halves density every ~170 m; 0 is uniform fog. "
+                    "Negative thickens it upward: -0.025 doubles every ~28 m.");
                 fogChanged |= ui.DragFloat("Fog Base Height", &fog.baseHeight,
                     1.f, -100000.f, 100000.f);
                 ui.Tooltip("World height where the density applies; set near "
@@ -980,6 +987,30 @@ void PropertiesView::DrawPanel(IEditorUi& ui)
                     &fog.skyDistance, 100.f, 0.f, 1000000.f);
                 ui.Tooltip("Ray length used to haze the skybox toward the "
                     "horizon. 0 leaves the sky untouched.");
+                fogChanged |= ui.DragFloat("Fog Cloudiness", &fog.cloudiness,
+                    0.01f, 0.f, 1.f);
+                ui.Tooltip("Breaks the fog into drifting clouds with the odd "
+                    "clear gap. 0 is smooth fog.");
+                fogChanged |= ui.DragFloat("Ground Mist", &fog.groundMist,
+                    0.0005f, 0.f, 0.1f);
+                ui.Tooltip("Drifting banks of mist near the ground: extinction "
+                    "per metre. 0.01 halves the light in about 70 m.");
+                if (fog.groundMist > 0.f)
+                {
+                    fogChanged |= ui.DragFloat("Ground Mist Top", &fog.groundMistTop,
+                        0.5f, -100000.f, 100000.f);
+                    ui.Tooltip("World height the mist fills up to; it thins out "
+                        "over the six metres above.");
+                }
+                if (fog.cloudiness > 0.f || fog.groundMist > 0.f)
+                {
+                    fogChanged |= ui.DragFloat("Fog Cloud Size", &fog.cloudSize,
+                        1.f, 1.f, 2000.f);
+                    ui.Tooltip("Width of a billow in metres.");
+                    fogChanged |= ui.DragFloat("Fog Cloud Drift", &fog.cloudDrift,
+                        0.1f, -100.f, 100.f);
+                    ui.Tooltip("Speed of the cover along x, metres per second.");
+                }
                 fogChanged |= ui.Checkbox("Light Shafts", &fog.lightShafts);
                 ui.Tooltip("Shadowed haze: fog behind trees and ridges loses "
                     "the sun glow, so shafts of light show between them. "
