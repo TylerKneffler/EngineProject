@@ -208,6 +208,15 @@ void SplineFollower::ApplyCurrentPose()
     }
 }
 
+std::vector<Engine::Core::Component::Action> SplineFollower::GetActions()
+{
+    return {
+        { "Play", "Move along the path", [this] { Play(); return ActionResult{ false, false, "Playing" }; } },
+        { "Pause", "Hold the current place on the path", [this] { Pause(); return ActionResult{ false, false, "Paused" }; } },
+        { "Restart", "Play from the start of the path", [this] { Restart(); return ActionResult{ false, false, "Playing from the start" }; } },
+        { "Stop", "Go back to the start of the path", [this] { Stop(); return ActionResult{ false, false, "Stopped" }; } } };
+}
+
 bool SplineFollower::DrawProperties(Engine::Core::IInspectorUi& ui)
 {
     bool changed = false;
@@ -253,14 +262,11 @@ bool SplineFollower::DrawProperties(Engine::Core::IInspectorUi& ui)
     }
     changed = ui.DragFloat3("World Up", &worldUp.x, 0.01f, -1.f, 1.f) || changed;
     ui.Separator();
-    if (ui.Button(m_playing ? "Pause" : "Play"))
-        m_playing ? Pause() : Play();
+    changed = DrawAction(ui, m_playing ? "Pause" : "Play") || changed;
     ui.SameLine();
-    if (ui.Button("Restart"))
-        Restart();
+    changed = DrawAction(ui, "Restart") || changed;
     ui.SameLine();
-    if (ui.Button("Stop"))
-        Stop();
+    changed = DrawAction(ui, "Stop") || changed;
     char state[96]{};
     std::snprintf(state, sizeof(state), "%s  %.1f%%",
         m_playing ? "Playing" : (m_finished ? "Finished" : "Paused"),

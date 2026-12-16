@@ -53,6 +53,12 @@ bool PropertiesView::AddRegisteredComponent(const std::string& typeName, std::st
         message = "[Properties] Select an object before adding a component.";
         return false;
     }
+    return AddComponentTo(*m_selectedObject, typeName, message) != nullptr;
+}
+
+Engine::Core::Component* PropertiesView::AddComponentTo(Engine::Core::Object& object,
+    const std::string& typeName, std::string& message)
+{
     try
     {
         std::unique_ptr<Engine::Core::Component> component(
@@ -61,36 +67,37 @@ bool PropertiesView::AddRegisteredComponent(const std::string& typeName, std::st
         {
             message = "[Properties] Component '" + typeName +
                 "' is not compiled and registered; rebuild/register it before adding it.";
-            return false;
+            return nullptr;
         }
         if (component->singlecomponent)
         {
             const std::string serializedType = component->GetTypeName();
-            const auto duplicate = std::find_if(m_selectedObject->Components.begin(),
-                m_selectedObject->Components.end(), [&serializedType](const Engine::Core::Component* existing)
+            const auto duplicate = std::find_if(object.Components.begin(),
+                object.Components.end(), [&serializedType](const Engine::Core::Component* existing)
                 {
                     return existing && existing->GetTypeName() == serializedType;
                 });
-            if (duplicate != m_selectedObject->Components.end())
+            if (duplicate != object.Components.end())
             {
                 message = "[Properties] Object already has the single-instance component '" +
                     serializedType + "'.";
-                return false;
+                return nullptr;
             }
         }
-        m_selectedObject->AssertSceneOwner();
-        component->Owner = m_selectedObject;
+        object.AssertSceneOwner();
+        component->Owner = &object;
         component->OnAfterDeserialize(m_scene ? m_scene->GetGraphicsProvider() : nullptr);
-        m_selectedObject->Components.push_back(component.release());
-        m_selectedObject->NotifyStructureChanged();
-        m_selectedObject->InvalidatePrefabOverrideCache();
+        Engine::Core::Component* added = component.release();
+        object.Components.push_back(added);
+        object.NotifyStructureChanged();
+        object.InvalidatePrefabOverrideCache();
         message = "[Properties] Added component '" + typeName + "'";
-        return true;
+        return added;
     }
     catch (const std::exception& error)
     {
         message = "[Properties] Could not add component '" + typeName + "': " + error.what();
-        return false;
+        return nullptr;
     }
 }
 

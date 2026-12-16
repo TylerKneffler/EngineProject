@@ -26,6 +26,7 @@ public:
     uint32_t GetHeight() const override { return m_height; }
     void* GetUiTextureHandle() const override { return m_srv.Get(); }
     uint32_t GetSrvSlotIndex() const override { return m_srvSlotIndex; }
+    bool TakePixels(std::vector<uint8_t>& rgba, uint32_t& width, uint32_t& height) override;
 
 private:
     void CreateResources(ID3D11Device* device, uint32_t width, uint32_t height);
@@ -33,7 +34,12 @@ private:
     // supports for the scene formats.
     static uint32_t DesiredSamples(ID3D11Device* device);
 
+    // Copies m_texture into m_readback, which is created for the capture and
+    // released by TakePixels.
+    void RecordPixelCopy(ID3D11DeviceContext* context);
+
     Microsoft::WRL::ComPtr<ID3D11Texture2D> m_texture;
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> m_readback;
     Microsoft::WRL::ComPtr<ID3D11RenderTargetView> m_rtv;
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> m_srv;
     Microsoft::WRL::ComPtr<ID3D11Texture2D> m_depthTexture;

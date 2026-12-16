@@ -31,6 +31,27 @@ void SceneCameraController::SnapToDirection(Engine::Scene::Scene& scene,
         : glm::vec3(0.f, 1.f, 0.f);
 }
 
+void SceneCameraController::MoveToViewpoint(Engine::Scene::Scene& scene,
+    const Engine::Components::Camera& viewpoint)
+{
+    auto* camera = scene.editorCamera.GetComponent<Engine::Components::Camera>();
+    if (!camera) return;
+    // Keep the Scene View's orbit distance so orbiting and zoom
+    // behave as before; only the eye and view direction change.
+    const Engine::Components::Camera::Pose current = camera->GetWorldPose();
+    const double orbitDistance = std::clamp(
+        glm::length(current.target - current.eye), 1.0, 500.0);
+    Engine::Components::Camera::Pose pose = viewpoint.GetWorldPose();
+    const glm::dvec3 offset = pose.target - pose.eye;
+    const double length = glm::length(offset);
+    if (length > 1e-9)
+        pose.target = pose.eye + offset * (orbitDistance / length);
+    // Keep the Scene View upright like ordinary navigation.
+    pose.up = glm::vec3(0.f, 1.f, 0.f);
+    Engine::Editor::EditorViewState::For(scene).StopCameraFollow();
+    camera->SetWorldPose(pose);
+}
+
 void SceneCameraController::Apply(Engine::Scene::Scene& scene,
     float panDX, float panDY,
     float orbitDX, float orbitDY,

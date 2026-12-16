@@ -140,6 +140,15 @@ ProjectLoader::ProjectSettings ProjectLoader::LoadProject(const std::string& pro
     return settings;
 }
 
+void ProjectLoader::ReadPreferences(const pugi::xml_node& projectNode, ProjectSettings& settings)
+{
+    ParseMetadata(projectNode, settings);
+    ParsePaths(projectNode, settings);
+    ParseEditor(projectNode, settings);
+    ParseRendering(projectNode, settings);
+    ParseAspectRatio(projectNode, settings);
+}
+
 // ---------------------------------------------------------------------------
 // ParseMetadata
 // ---------------------------------------------------------------------------
@@ -267,6 +276,8 @@ void ProjectLoader::ParseEditor(const pugi::xml_node& projectNode, ProjectSettin
 
         if (auto codeEditor = prop.child("CodeEditor"))
             settings.codeEditor = codeEditor.child_value();
+        if (auto commandAccess = prop.child("CommandAccess"))
+            settings.commandAccess = commandAccess.text().as_bool(true);
 
     }
 

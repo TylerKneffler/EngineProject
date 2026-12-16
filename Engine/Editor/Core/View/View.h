@@ -83,6 +83,12 @@ public:
     // SRV slot index for resource cleanup
     uint32_t GetSrvSlotIndex() const;
 
+    // The view image for captures: IView::RequestPixels and TakePixels.
+    void RequestPixels() { if (m_viewBackend) m_viewBackend->RequestPixels(); }
+    bool HasPixels() const { return m_viewBackend && m_viewBackend->HasPixels(); }
+    bool TakePixels(std::vector<uint8_t>& rgba, uint32_t& width, uint32_t& height)
+    { return m_viewBackend && m_viewBackend->TakePixels(rgba, width, height); }
+
     // DrawPanel is implemented against the package-neutral UI facade.
     virtual void DrawPanel(IEditorUi& ui) = 0;
 
@@ -116,6 +122,7 @@ private:
     uint32_t m_requestedWidth = 0;
     uint32_t m_requestedHeight = 0;
     bool m_renderSizeChanged = false;
+    uint32_t m_freeWidth = 0, m_freeHeight = 0;     // the last size asked for without a fixed one
     uint32_t m_fixedWidth = 0;
     uint32_t m_fixedHeight = 0;
 };

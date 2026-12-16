@@ -25,6 +25,9 @@ public:
     ShaderSourceCache(const ShaderSourceCache&)=delete;
     ShaderSourceCache& operator=(const ShaderSourceCache&)=delete;
     void Poll();
+    // Every cache treats every source as changed at its next Poll, so all
+    // material shaders compile again. Any thread.
+    static void RequestReload();
     const Source& Resolve(const std::string& location, const std::string& requested,
         const std::function<SearchPaths()>& searchPaths);
     // Also used for the built-in source selected by an empty overlay path.

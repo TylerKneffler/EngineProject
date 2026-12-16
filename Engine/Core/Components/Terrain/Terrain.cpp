@@ -1208,6 +1208,36 @@ void Terrain::Start()
         LoadCache(Mesh::ResolveFilePath(bakedAssetPath), 0, m_provider);
 }
 
+std::vector<Engine::Core::Component::Action> Terrain::GetActions()
+{
+    return {
+        { "Assign layers by height", "Repaint the ground from the layers' height ranges", [this]
+        {
+            AssignLayersByHeight();
+            Rebuild();
+            MarkConfigurationDirty();
+            return ActionResult{ true, false, "Assigned " + std::to_string(layers.size()) + " layers" };
+        }, layers.empty() ? "The terrain has no material layers" : "" },
+        { "Bake terrain for runtime", "Save the built mesh to Runtime baked mesh", [this]
+        {
+            ActionResult result;
+            if (bakedAssetPath.empty())
+            {
+                std::string name = Owner ? Owner->name : "Terrain";
+                for (char& ch : name)
+                    if (!std::isalnum(static_cast<unsigned char>(ch)) && ch != '-' &&
+                        ch != '_') ch = '_';
+                bakedAssetPath = "Assets/TerrainBakes/" + name + ".terrainmesh";
+                MarkConfigurationDirty();
+                result.changed = true;
+            }
+            result.failed = !SaveCache(Mesh::ResolveFilePath(bakedAssetPath), 0);
+            m_bakeStatus = result.failed ? "Runtime terrain bake failed" : "Runtime terrain bake saved";
+            result.message = m_bakeStatus + ": " + bakedAssetPath;
+            return result;
+        } } };
+}
+
 bool Terrain::DrawProperties(Engine::Core::IInspectorUi& ui)
 {
     bool changed = false;
@@ -1281,24 +1311,9 @@ bool Terrain::DrawProperties(Engine::Core::IInspectorUi& ui)
         appearanceChanged |= ui.ColorEdit3("Preview color", &layers[l].previewColor.x);
         ui.PopId();
     }
-    if (ui.Button("Assign layers by height"))
-    { AssignLayersByHeight(); appearanceChanged = true; }
     if (appearanceChanged) { Rebuild(); MarkConfigurationDirty(); changed = true; }
-    if (ui.Button("Bake terrain for runtime"))
-    {
-        if (bakedAssetPath.empty())
-        {
-            std::string name = Owner ? Owner->name : "Terrain";
-            for (char& ch : name)
-                if (!std::isalnum(static_cast<unsigned char>(ch)) && ch != '-' &&
-                    ch != '_') ch = '_';
-            bakedAssetPath = "Assets/TerrainBakes/" + name + ".terrainmesh";
-            MarkConfigurationDirty();
-            changed = true;
-        }
-        m_bakeStatus = SaveCache(Mesh::ResolveFilePath(bakedAssetPath), 0)
-            ? "Runtime terrain bake saved" : "Runtime terrain bake failed";
-    }
+    changed = DrawAction(ui, "Assign layers by height") || changed;
+    changed = DrawAction(ui, "Bake terrain for runtime") || changed;
     if (!m_bakeStatus.empty()) ui.Label(m_bakeStatus.c_str());
     return changed;
 }

@@ -1,6 +1,7 @@
 #include "Core/Rendering/ShaderSourceCache.h"
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cctype>
 #include <cwctype>
@@ -16,8 +17,12 @@
 
 namespace Engine::Rendering
 {
+namespace { std::atomic<uint64_t> requestedReloads{0}; }
+void ShaderSourceCache::RequestReload() { ++requestedReloads; }
+
 struct ShaderSourceCache::State
 {
+    uint64_t seenReloads=requestedReloads.load();
     using Clock=std::chrono::steady_clock;
     struct Entry
     {
@@ -204,6 +209,8 @@ void ShaderSourceCache::Poll()
     fallback=true;
 #endif
     if(changed) ++m_state->stats.notifications;
+    if(const uint64_t requested=requestedReloads.load(); requested!=m_state->seenReloads)
+    { m_state->seenReloads=requested; changed=content=true; }
     const auto now=State::Clock::now();
     const bool retry=fallback && now>=m_state->fallbackAfter;
     if(retry) { m_state->fallbackAfter=now+std::chrono::seconds(1); m_state->incompleteWatches=false; }

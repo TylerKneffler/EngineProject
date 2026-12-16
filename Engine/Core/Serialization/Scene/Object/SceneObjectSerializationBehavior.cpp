@@ -758,6 +758,8 @@ bool SceneObjectBehavior::ApplyPrefabPatches(Engine::Core::Object& instance, con
     const Engine::Components::Transform placement = instance.transform;
     const bool applied = ApplyObjectState(instance, merged, graphicsProvider);
     instance.transform = placement;
+    // Instantiating marked the cache as "no overrides"; saving would drop these.
+    instance.PrefabOverrideCacheValid = false;
     return applied;
 }
 

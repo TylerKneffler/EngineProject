@@ -3,6 +3,7 @@
 #include "Core/Serialization/Json.h"
 #include "imgui.h"
 #include <algorithm>
+#include <cctype>
 #include <filesystem>
 #include <fstream>
 
@@ -256,6 +257,42 @@ std::string EditorKeyBindings::BindingLabel(
     if (binding.alt) result += "Alt+";
     result += binding.key;
     return result;
+}
+
+bool EditorKeyBindings::ParseBinding(const std::string& text,
+    EditorKeyBinding& binding, std::string& error)
+{
+    const auto same = [](const std::string& left, const std::string& right)
+    {
+        return left.size() == right.size() && std::equal(left.begin(), left.end(), right.begin(),
+            [](unsigned char a, unsigned char b) { return std::tolower(a) == std::tolower(b); });
+    };
+    binding = {};
+    for (std::size_t begin = 0; begin <= text.size();)
+    {
+        const std::size_t end = std::min(text.find('+', begin), text.size());
+        std::string part = text.substr(begin, end - begin);
+        begin = end + 1;
+        part.erase(0, std::min(part.find_first_not_of(' '), part.size()));
+        part.erase(part.find_last_not_of(' ') + 1);
+        if (same(part, "Ctrl") || same(part, "Control")) { binding.control = true; continue; }
+        if (same(part, "Shift")) { binding.shift = true; continue; }
+        if (same(part, "Alt")) { binding.alt = true; continue; }
+        if (part.empty() || same(part, "None") || same(part, "Unassigned")) continue;
+        if (!binding.key.empty()) { error = "'" + text + "' names two keys."; return false; }
+        for (const char* mouse : { "Mouse Left", "Mouse Right", "Mouse Middle", "Mouse X1", "Mouse X2", "Mouse Wheel" })
+            if (same(part, mouse)) binding.key = mouse;
+        for (int value = ImGuiKey_NamedKey_BEGIN; value < ImGuiKey_NamedKey_END && binding.key.empty(); ++value)
+            if (const char* name = ImGui::GetKeyName(static_cast<ImGuiKey>(value)); name && same(part, name))
+                binding.key = name;
+        if (binding.key.empty()) { error = "Unknown key '" + part + "'."; return false; }
+    }
+    if (binding.key.empty() && (binding.control || binding.shift || binding.alt))
+    {
+        error = "'" + text + "' names no key.";
+        return false;
+    }
+    return true;
 }
 
 std::string EditorKeyBindings::ShortcutLabel(EditorCommand command) const

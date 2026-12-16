@@ -449,6 +449,59 @@ void PropertiesView::DrawMultiSelection(IEditorUi& ui)
     ui.Unindent(8.f);
 }
 
+void PropertiesView::NotifyEdited(Engine::Core::Object& object)
+{
+    if (auto* body = object.GetComponent<Engine::Components::RigidBody>())
+        body->NotifyEditorTransformChanged();
+    object.InvalidatePrefabOverrideCache();
+    if (OnComponentsChanged) OnComponentsChanged();
+}
+
+void PropertiesView::NotifyTransformEdited(Engine::Core::Object& object, uint8_t channels)
+{
+    object.transform.NotifyEditorTransformChanged(channels);
+    NotifyEdited(object);
+}
+
+bool PropertiesView::MoveComponent(Engine::Core::Object& object,
+    Engine::Core::Component& reorderSource, Engine::Core::Component& reorderTarget)
+{
+    auto& components = object.Components;
+    const auto source = std::find(components.begin(), components.end(), &reorderSource);
+    const auto target = std::find(components.begin(), components.end(), &reorderTarget);
+    if (source == target || source == components.end() || target == components.end())
+        return false;
+    const bool sourceBeforeTarget =
+        std::distance(components.begin(), source) < std::distance(components.begin(), target);
+    components.splice(sourceBeforeTarget ? std::next(target) : target, components, source);
+    object.NotifyStructureChanged();
+    LogAssetDrop("[Properties] Moved component '" +
+        reorderSource.GetTypeName() + "' " +
+        (sourceBeforeTarget ? "down" : "up"));
+    if (OnComponentsChanged)
+        OnComponentsChanged();
+    return true;
+}
+
+void PropertiesView::RemoveComponent(Engine::Core::Object& object, Engine::Core::Component& component)
+{
+    object.AssertSceneOwner();
+    const std::string deletedType = component.GetTypeName();
+    object.Components.remove(&component);
+    object.NotifyStructureChanged();
+    if (object.GetScene())
+    {
+        object.GetScene()->WaitForSceneJobs();
+        object.GetScene()->WaitForGpuResourceDestruction();
+    }
+    component.FenceBackgroundWork();
+    component.DispatchDestroy();
+    delete &component;
+    LogAssetDrop("[Properties] Deleted component '" + deletedType + "'");
+    if (OnComponentsChanged)
+        OnComponentsChanged();
+}
+
 void PropertiesView::DrawPanel(IEditorUi& ui)
 {
     if (m_scene) m_scene->AssertOwnerThread();
@@ -1421,65 +1474,12 @@ void PropertiesView::DrawPanel(IEditorUi& ui)
     m_componentHeaderOverride = -1;
     m_componentJumpTarget = nullptr;
 
-    if (componentPropertiesChanged && OnComponentsChanged)
-    {
-        if (auto* body =
-            m_selectedObject->GetComponent<Engine::Components::RigidBody>())
-            body->NotifyEditorTransformChanged();
-        m_selectedObject->InvalidatePrefabOverrideCache();
-        OnComponentsChanged();
-    }
+    if (componentPropertiesChanged) NotifyEdited(*m_selectedObject);
 
-    if (reorderSource && reorderTarget && reorderSource != reorderTarget)
-    {
-        auto& components = m_selectedObject->Components;
-        const auto source = std::find(
-            components.begin(), components.end(), reorderSource);
-        const auto target = std::find(
-            components.begin(), components.end(), reorderTarget);
-        if (source != components.end() && target != components.end())
-        {
-            bool sourceBeforeTarget = false;
-            for (auto current = components.begin(); current != components.end(); ++current)
-            {
-                if (current == source)
-                {
-                    sourceBeforeTarget = true;
-                    break;
-                }
-                if (current == target)
-                    break;
-            }
-            const auto destination = sourceBeforeTarget
-                ? std::next(target)
-                : target;
-            components.splice(destination, components, source);
-            m_selectedObject->NotifyStructureChanged();
-            LogAssetDrop("[Properties] Moved component '" +
-                reorderSource->GetTypeName() + "' " +
-                (sourceBeforeTarget ? "down" : "up"));
-            if (OnComponentsChanged)
-                OnComponentsChanged();
-        }
-    }
-
+    if (reorderSource && reorderTarget)
+        MoveComponent(*m_selectedObject, *reorderSource, *reorderTarget);
     if (componentToDelete)
-    {
-        m_selectedObject->AssertSceneOwner();
-        const std::string deletedType = componentToDelete->GetTypeName();
-        m_selectedObject->Components.remove(componentToDelete);
-        m_selectedObject->NotifyStructureChanged();
-        if (m_selectedObject->GetScene())
-            m_selectedObject->GetScene()->WaitForSceneJobs();
-        if (m_selectedObject->GetScene())
-            m_selectedObject->GetScene()->WaitForGpuResourceDestruction();
-        componentToDelete->FenceBackgroundWork();
-        componentToDelete->DispatchDestroy();
-        delete componentToDelete;
-        LogAssetDrop("[Properties] Deleted component '" + deletedType + "'");
-        if (OnComponentsChanged)
-            OnComponentsChanged();
-    }
+        RemoveComponent(*m_selectedObject, *componentToDelete);
 
     if (!assetDropPreview.empty())
     {

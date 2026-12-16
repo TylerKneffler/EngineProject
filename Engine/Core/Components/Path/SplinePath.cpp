@@ -354,6 +354,37 @@ size_t SplinePath::GetControlPointCount() const
     return CollectPoints().size();
 }
 
+std::vector<Engine::Core::Component::Action> SplinePath::GetActions()
+{
+    const std::string noScene = Owner && Owner->GetScene() ? "" : "The object is not in a scene";
+    return {
+        { "Add Control Point", "Add a point 2 m after the last one", [this]
+        {
+            glm::dvec3 next(0.0);
+            for (const auto* child : Owner->Children)
+                if (child && !child->runtimeOnly)
+                    next=child->transform.position+glm::dvec3(0.0,0.0,2.0);
+            Engine::Core::Object* point = Owner->GetScene()->AddObject(
+                "Point " + std::to_string(GetControlPointCount() + 1u));
+            Owner->GetScene()->SetParentLocal(point, Owner);
+            point->transform.position=next;
+            return ActionResult{ true, false, "Added " + point->name };
+        }, noScene },
+        { "Follow Ground", "Put the control points on the ground below them (Ground settings)", [this]
+        {
+            const size_t moved = FollowGround();
+            return ActionResult{ moved > 0, false, moved ? "Moved " + std::to_string(moved) + " points"
+                : "No point moved: there is no ground below them, or they are on it already" };
+        }, noScene },
+        { "Resample Points", "Replace the points with evenly spaced ones (Resample settings)", [this]
+        {
+            const size_t before = GetControlPointCount();
+            const bool changed = ResamplePoints();
+            return ActionResult{ changed, !changed, changed ? std::to_string(before) + " points became " +
+                std::to_string(GetControlPointCount()) : "Nothing to resample: the path needs two or more points" };
+        }, noScene } };
+}
+
 bool SplinePath::DrawProperties(Engine::Core::IInspectorUi& ui)
 {
     bool changed = false;
@@ -367,18 +398,7 @@ bool SplinePath::DrawProperties(Engine::Core::IInspectorUi& ui)
         &arcLengthSamplesPerSegment, 4, 128) || changed;
     changed = ui.Checkbox("Include Disabled Points",
         &includeDisabledPoints) || changed;
-    if (Owner && Owner->GetScene() && ui.Button("Add Control Point"))
-    {
-        glm::dvec3 next(0.0);
-        for (const auto* child : Owner->Children)
-            if (child && !child->runtimeOnly)
-                next=child->transform.position+glm::dvec3(0.0,0.0,2.0);
-        Engine::Core::Object* point = Owner->GetScene()->AddObject(
-            "Point " + std::to_string(GetControlPointCount() + 1u));
-        Owner->GetScene()->SetParentLocal(point, Owner);
-        point->transform.position=next;
-        changed = true;
-    }
+    changed = DrawAction(ui, "Add Control Point") || changed;
     char summary[96]{};
     std::snprintf(summary, sizeof(summary), "%zu points, %.2f units",
         GetControlPointCount(), GetLength());
@@ -405,8 +425,7 @@ bool SplinePath::DrawProperties(Engine::Core::IInspectorUi& ui)
             "Flights clear ridges this way.");
         changed = ui.Checkbox("Follow On Terrain Edit", &followGroundOnTerrainEdit) || changed;
         ui.Tooltip("Run Follow ground again in the editor whenever the ground changes.");
-        if (ui.Button("Follow Ground"))
-            changed = FollowGround() > 0 || changed;
+        changed = DrawAction(ui, "Follow Ground") || changed;
     }
     if (ui.PropertyGroupHeader("Resample"))
     {
@@ -414,8 +433,7 @@ bool SplinePath::DrawProperties(Engine::Core::IInspectorUi& ui)
         ui.Tooltip("Metres between the new control points.");
         changed = ui.DragFloat("Simplify Tolerance (m)", &resampleTolerance, .01f, 0.f, 100.f) || changed;
         ui.Tooltip("Drop points while the shape stays within this many metres (0 keeps every evenly spaced point).");
-        if (ui.Button("Resample Points"))
-            changed = ResamplePoints() || changed;
+        changed = DrawAction(ui, "Resample Points") || changed;
     }
     return changed;
 }

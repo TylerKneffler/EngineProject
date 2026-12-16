@@ -1712,3 +1712,17 @@ open items below were folded into it). Kept here as written.
 - [x] **Half-resolution depth of field, lens flare, lens dirt** (lighting.md 9): small blurs stay at a large Max Blur,
   DX12 cost +2.2 to +0.7 ms at 1080p (4 % Max Blur, RTX A2000 Laptop). Flare and dirt off by default.
 - [x] **Default sky fades to near black below the horizon.**
+
+- [x] **Engine command interface, stage 1 (2026-12-16):** typed command registry, named pipe per editor and the `engine`
+  terminal program. Groups: info (status, version, log, wait, history), problems, scene, edit (undo, redo), play
+  (with single steps and game input), build (game, scripts, shaders, tests), settings (scene, every Preferences tab,
+  keybinds, export), editor and hub. Off switch in Preferences > Editor. Test: `CommandRegistryTests`.
+
+- [x] **Engine command interface, stage 2 (2026-12-16):** commands for objects, components (with the inspector's buttons,
+  `GetActions()`), prefabs, assets, materials, the Scene View, captures (`capture scene|game|compare`), previews, and
+  `edit history` / `scene changes`. Buttons and commands call the same functions.
+  Bugs found and fixed on the way: prefab overrides were dropped when a loaded scene was saved (since 2026-10-24);
+  an object made into a prefab did not record later overrides; copying an asset in the Assets panel crashed (1 MB
+  on a worker's stack); renaming or moving an asset left the open scene and its undo steps on the old path, and in
+  the Engine Sandbox updated nothing; closing a prefab could hang the GPU; three Scene View render modes could not
+  be chosen. Tests: `CommandRegistryTests`, `StaticObjectBatchTests`.

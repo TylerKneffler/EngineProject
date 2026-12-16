@@ -69,6 +69,34 @@ public:
     std::function<void(const std::string&)> OnCodeFileOpened;
     const std::string& GetCurrentDirectory() const { return m_currentDirectory; }
 
+    // What the menus, fields and drags run, and the editor's asset commands.
+    // They refresh the scenes that use the asset. What they make is returned,
+    // empty with the reason in GetError; a taken name gets a number.
+    const std::string& GetAssetsPath() const { return m_assetsPath; }
+    const std::string& GetError() const { return m_error; }
+    std::string CreateFolder(const std::string& directory, const std::string& name = "New Folder");
+    std::string CreateBrush(const std::string& directory, const std::string& name = "New Brush");
+    // A component class in <name>.h and <name>.cpp; returns the path without extension.
+    std::string CreateScript(const std::string& directory, const std::string& name = "New Script");
+    // Saves the object and links it to the new prefab.
+    std::string CreatePrefab(Engine::Core::Object& object, const std::string& directory);
+    // Renaming and moving also update the files that name the asset.
+    std::string RenameAsset(const std::string& path, const std::string& name);
+    bool MoveAssetPath(const std::string& sourcePath,
+        const std::string& destinationDirectory, std::string* movedPath = nullptr);
+    bool DeleteAssetPath(const std::string& path);
+    // A rig's meshes into one file beside it (pack), or back into separate ones.
+    bool PackRigMeshes(const std::string& rig, bool pack);
+    // A .anim of a motion track (.vmd), bound to a character prefab.
+    bool CreateTrackAnimation(const std::string& track, const std::string& prefab,
+        const std::string& output, std::string& error);
+    // Runs in the background, as copying does (CopyExternalPath).
+    void ExtractModelAssets(const std::string& sourcePath);
+    bool IsExtracting() const { return m_extractionPending.valid(); }
+    const std::string& GetExtractedPath() const { return m_extractedPath; }
+    bool IsCopying() const { return m_copyPending.valid() || !m_copyQueue.empty(); }
+    const std::string& GetCopiedPath() const { return m_copiedPath; }
+
 private:
     void DrawCurrentDirectory(IEditorUi& ui);
     void DrawGridDirectory(IEditorUi& ui);
@@ -76,20 +104,14 @@ private:
     void EnterDirectory(const std::string& path);
     void NavigateToDirectory(const std::string& path, bool addToHistory);
     void GoBack();
-    void CreateFolder();
-    void CreateScript();
-    void CreateBrush();
+    void BeginScript();
     void CommitScriptRename();
     void CommitAssetRename();
-    bool MoveAssetPath(const std::string& sourcePath,
-        const std::string& destinationDirectory, std::string* movedPath = nullptr);
-    bool DeleteAssetPath(const std::string& path);
     void QueueDeletePath(const std::string& path);
     void DeleteQueuedPaths();
     void CopySelectionToClipboard(const std::string& path, bool cut);
     void PasteClipboard(const std::string& directory);
     void ProcessPendingAssetDrop();
-    void ExtractModelAssets(const std::string& sourcePath);
     void BeginTrackAnimation(const std::string& sourcePath);
     void DrawTrackAnimationDialog(IEditorUi& ui);
 
@@ -141,6 +163,7 @@ private:
     std::future<Engine::Model::ModelImportResult> m_extractionPending;
     std::shared_ptr<AssetJobControl> m_extractionControl;
     std::string m_extractionAssetsPath;
+    std::string m_extractedPath, m_copiedPath;      // of the last finished job
     struct CopyRequest
     {
         std::filesystem::path source;

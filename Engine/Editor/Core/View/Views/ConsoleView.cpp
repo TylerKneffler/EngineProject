@@ -16,22 +16,22 @@ ConsoleView::ConsoleView()
     SetCursorBehaviorOnFocus(CursorBehaviorOnFocus::Visible);
 }
 
-namespace
-{
-const char* LevelName(ConsoleView::Level level)
+const char* ConsoleView::LevelName(Level level)
 {
     switch(level)
     {
-    case ConsoleView::Level::Warning: return "Warning";
-    case ConsoleView::Level::Error: return "Error";
-    case ConsoleView::Level::Build: return "Build";
+    case Level::Warning: return "Warning";
+    case Level::Error: return "Error";
+    case Level::Build: return "Build";
     default: return "Info";
     }
 }
 
+namespace
+{
 std::string DisplayText(const ConsoleView::Entry& entry)
 {
-    return std::string("[") + LevelName(entry.level) + "] " + entry.message;
+    return std::string("[") + ConsoleView::LevelName(entry.level) + "] " + entry.message;
 }
 
 bool ContainsDiagnostic(const std::string& message, const char* word)
@@ -50,7 +50,7 @@ void ConsoleView::AddLog(Level level,const std::string& message)
 {
     if (m_performanceRecording)
         m_performanceRecording->Event("console", LevelName(level), message);
-    m_entries.push_back({level,message});
+    m_entries.push_back({level,message,++m_lastSequence,std::chrono::system_clock::now()});
     if(!m_textBlock.empty()&&m_textBlock.back()!='\n')m_textBlock+='\n';
     m_textBlock+=DisplayText(m_entries.back());
     if(m_problemStore)

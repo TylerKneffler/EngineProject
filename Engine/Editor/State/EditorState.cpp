@@ -411,6 +411,8 @@ bool EditorState::PollSceneSave()
         std::future_status::ready) return false;
     SceneSaveResult result = m_sceneSave.get();
     FrameActivity::Mark(FrameActivity::Save);
+    FinishSceneFile(m_lastSceneSave, result.succeeded, result.path,
+        result.succeeded ? "" : "Failed to save scene: " + result.path);
     if (result.generation != m_sceneDocumentGeneration)
     {
         m_nextSceneSave.reset();
@@ -556,13 +558,13 @@ void EditorState::SaveScene()
     SaveMainScene();
 }
 
-bool EditorState::SaveMainScene()
+bool EditorState::SaveMainScene(std::string destination)
 {
     FrameActivity::Mark(FrameActivity::Save);
     if (!m_scene || !m_playModeSceneSnapshot.empty())
         return false;
 
-    std::string destination = m_currentScenePath;
+    if (destination.empty()) destination = m_currentScenePath;
     if (destination.empty() && !m_projectSettings.defaultScene.empty())
         destination = m_projectSettings.defaultScene;
 
@@ -665,6 +667,13 @@ void EditorState::SaveAll()
             projectSaved
                 ? "Saved all open documents and project settings."
                 : "Save All completed with errors.");
+}
+
+std::string EditorState::GetActiveDocumentPath() const
+{
+    if (m_activeSceneAssetDocument) return m_activeSceneAssetDocument->path;
+    if (m_prefabDocumentFocused && !m_activePrefabPath.empty()) return m_activePrefabPath;
+    return m_currentScenePath;
 }
 
 std::string EditorState::GetActiveDocumentName() const
@@ -806,6 +815,8 @@ void EditorState::ProcessPendingSceneLoad()
             const bool rolledBack = m_scene->RestoreTrustedSnapshot(
                 m_incrementalSceneRollback);
             m_scene->EndIncrementalRestore();
+            FinishSceneFile(m_lastSceneLoad, false, m_incrementalScenePath,
+                "Failed to restore scene: " + m_incrementalScenePath);
             if (m_primaryConsole)
                 m_primaryConsole->AddLog(ConsoleView::Level::Error,
                     "Failed to restore scene: " + m_incrementalScenePath +
@@ -852,6 +863,7 @@ void EditorState::ProcessPendingSceneLoad()
         RememberLastScene(m_projectFilePath, m_currentScenePath);
         RefreshSceneDocumentTitle();
         ResetHistory(true);
+        FinishSceneFile(m_lastSceneLoad, true, m_currentScenePath);
         if (OnSceneLoadConfirmed)
             OnSceneLoadConfirmed();
         if (m_primaryConsole)
@@ -915,6 +927,8 @@ void EditorState::ProcessPendingSceneLoad()
         m_incrementalSceneState = {};
         m_incrementalScenePath.clear();
         m_sceneLoadingMessage.clear();
+        FinishSceneFile(m_lastSceneLoad, false, path,
+            std::string("Failed to load scene: ") + error.what());
         if (m_primaryConsole)
             m_primaryConsole->AddLog(ConsoleView::Level::Error,
                 std::string("Failed to load scene: ") + error.what());
@@ -932,6 +946,9 @@ void EditorState::CancelSceneLoad()
 
 void EditorState::CancelPendingSceneLoad()
 {
+    if (IsSceneLoadPending())
+        FinishSceneFile(m_lastSceneLoad, false, m_queuedScenePath.empty()
+            ? m_incrementalScenePath : m_queuedScenePath, "The scene load was cancelled.");
     if (m_incrementalSceneRestoreActive && m_scene)
     {
         m_scene->RestoreTrustedSnapshot(m_incrementalSceneRollback);

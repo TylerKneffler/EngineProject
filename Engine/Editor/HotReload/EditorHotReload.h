@@ -21,6 +21,12 @@ public:
 
     void Update(bool editorFocused);
     bool PublishPending();
+    // Compiles and loads the scripts now, whether or not one changed and
+    // whether or not the editor has focus.
+    void RequestCompile() { m_dirty = m_requested = true; }
+    // Finished attempts, and how the last one ended.
+    uint64_t GetFinishedReloads() const { return m_finishedReloads; }
+    bool LastReloadSucceeded() const { return m_lastReloadSucceeded; }
     bool IsBusy() const
     {
         return m_process != nullptr || m_staging.valid() ||
@@ -36,6 +42,7 @@ private:
     using SetJobHost = void (*)(Engine::Threading::IScriptModuleJobs*);
 
     void StartCompile();
+    void FinishReload(bool succeeded) { ++m_finishedReloads; m_lastReloadSucceeded = succeeded; m_requested = false; }
     void DrainOutput();
     void PollCompile();
     void PollStaging();
@@ -70,6 +77,9 @@ private:
     std::filesystem::path m_stagedModule;
     uint64_t m_generation = 0;
     bool m_dirty = false;
+    bool m_requested = false;
+    uint64_t m_finishedReloads = 0;
+    bool m_lastReloadSucceeded = false;
     bool m_applying = false;
     bool m_waitingForBuildTree = false;
 };

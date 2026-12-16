@@ -16,6 +16,8 @@ namespace Engine::Editor
         std::string ResolveProject() const;
         bool HasArgument(const wchar_t* argument) const;
         std::string RendererOverride() const;
+        // "--scene <path>": opened instead of the last one; empty without it.
+        std::string SceneOverride() const;
 
     private:
         std::vector<std::wstring> arguments_;

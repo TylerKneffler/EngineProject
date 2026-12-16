@@ -261,6 +261,7 @@ public:
     void PrepareGraphicsResources(IGraphicsProvider* provider) override;
     void Start() override;
     bool DrawProperties(Engine::Core::IInspectorUi& ui) override;
+    std::vector<Action> GetActions() override;
 private:
     IGraphicsProvider* m_provider = nullptr;
     std::shared_ptr<Engine::Graphics::IGraphicsTexture> m_paintTexture;

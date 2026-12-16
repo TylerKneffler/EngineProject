@@ -19,6 +19,28 @@ before starting it.
 - Python tools in `tools/` run with the system `python`; they build scenes and assets, see each script's
   docstring.
 
+## Driving the editor from a terminal
+
+- `build/RelWithDebInfo/engine.exe` (built with `Editor`; on the PATH in the editor's Terminal panel) runs commands in
+  an open editor: `engine help`, `engine help <command>`, `engine help --json`. Start one with
+  `engine editor open --background [--scene <file>]`, check with `engine status` and `engine problems --errors --fail`.
+- Useful for checks: `scene open`, `play start` / `play step --frames N --keys W` / `play stop`, `settings get|set`,
+  `object find|get|set`, `component get|set|run`, `capture scene <file>`, `capture compare <a> <b>`, `scene changes`,
+  `edit undo`, `log --since <cursor>`, `build scripts`, `build test <name>`. `--json` adds data and the log; exit codes: 0 done,
+  1 failed, 2 wrong usage, 3 no editor, 4 timed out.
+- Close only an editor you started (`engine editor close --discard`); the user's may have unsaved changes. With
+  several open, pass `--instance <process id>`.
+- A new editor feature gets a command in `Engine/Editor/Commands` (`RegisterEditorCommand`; a project registers its own
+  in `ProjectEditorExtensions.cpp`), calling the same function as its button or shortcut.
+
+### Logs and helper commands (user rule, 2026-12-16)
+
+- When you add a command or feature, also add the logs and helper commands that make it usable without looking at the
+  window, where they make sense: what it did and to which file or object, why it failed and what to do next, a way to
+  list or read what it changes (`list`, `get`, `status`), and one to wait for or cancel long work.
+- Log to the Console (`ConsoleView::AddLog`) with a `[Topic]` prefix; warnings and errors reach `engine problems` by
+  their level. Log outcomes, not every frame, and add no helper that nothing would use.
+
 ## Check scenes and captures
 
 - Check rendering changes in these scenes: `Scenes/Showcases/lighting_showcase.scene` (lights, shadows,

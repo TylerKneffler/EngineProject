@@ -38,8 +38,9 @@ public:
         m_pendingDragged = m_pendingTarget = m_pendingPasteTarget = nullptr;
         m_pendingAddParent = m_pendingPrefabRoot = nullptr;
         m_pendingDeletes.clear();
-        m_hasPendingPaste = m_hasPendingAdd = m_hasPendingMove = false;
-        m_pendingPrefabAction = PendingPrefabAction::None;
+        m_hasPendingPaste = m_hasPendingMove = false;
+        m_pendingAddPreset.clear();
+        m_pendingPrefabAction = PrefabAction::None;
         m_debugDragSource = m_debugHoverTarget = nullptr;
         m_objectClipboard.clear();
         m_clipboardScene = nullptr;
@@ -53,7 +54,30 @@ public:
     Engine::Core::Object* GetSelectedObject() const  { return m_selectedObject; }
     const std::vector<Engine::Core::Object*>& GetSelectedObjects() const { return m_selectedObjects; }
     void    SetSelectedObject(Engine::Core::Object* obj);
+    void SetSelectedObjects(std::vector<Engine::Core::Object*> objects);
     void RequestDeleteSelectedObject();
+
+    // ---- Edits -----------------------------------------------------------------
+    // What the menus, shortcuts and drags run, and the editor's object commands.
+    // Each tells OnHierarchyChanged when it changed the scene (undo, unsaved mark).
+    using Placement = ::Engine::Scene::Scene::ObjectPlacement;
+    enum class PrefabAction { None, Apply, ApplyAll, Revert, Unpack };
+    // A preset of CreateObjectPresets.h; under a parent it starts at the parent's origin.
+    Engine::Core::Object* CreateObject(const std::string& preset, Engine::Core::Object* parent, std::string& error);
+    // Objects inside a prefab instance take the whole instance with them. Returns how many roots went.
+    size_t DeleteObjects(const std::vector<Engine::Core::Object*>& objects);
+    // Keeps world positions. All or none; error says why not.
+    bool MoveObjects(const std::vector<Engine::Core::Object*>& objects, Engine::Core::Object* target,
+        Placement placement, std::string& error);
+    void RenameObject(Engine::Core::Object& object, const std::string& name);
+    void SetObjectsEnabled(const std::vector<Engine::Core::Object*>& objects, bool enabled);
+    bool RunPrefabAction(Engine::Core::Object& instanceRoot, PrefabAction action);
+    void CopySelection();
+    void CutSelection();
+    // Returns what it pasted (or moved, after a cut), which is then selected.
+    std::vector<Engine::Core::Object*> PasteClipboard(Engine::Core::Object* target = nullptr,
+        bool useTarget = false);
+    bool HasClipboard() const { return !m_objectClipboard.empty(); }
     void SetDebugInteractionLogging(bool enabled);
     void SetObjectFilter(std::function<bool(const Engine::Core::Object*)> filter)
     { m_objectFilter = std::move(filter); }
@@ -77,17 +101,10 @@ public:
     std::function<void(const std::string&)> OnInteractionLog;
 
 private:
-    enum class PendingAddType { Empty, Primitive3D, Sprite, ParticleEmitter, LightProbe,
-        LightProbeGroup, Item };
-    enum class PendingPrefabAction { None, Apply, ApplyAll, Revert, Unpack };
     void DrawObjectNode(IEditorUi& ui, Engine::Core::Object* obj, int depth,
         bool lastSibling, uint64_t ancestorGuideMask = 0);
     void SelectSceneRoot();
     void LogInteraction(const std::string& message) const;
-    void CopySelection();
-    void CutSelection();
-    void PasteClipboard(Engine::Core::Object* target = nullptr,
-        bool useTarget = false);
     void NotifySelectionChanged();
     void QueueDeleteObject(Engine::Core::Object* object);
     bool MoveDraggedObjects(Engine::Core::Object* dragged,
@@ -105,11 +122,8 @@ private:
     Engine::Core::Object* m_pendingAddParent = nullptr;
     std::vector<Engine::Core::Object*> m_pendingDeletes;
     Engine::Core::Object* m_pendingPrefabRoot = nullptr;
-    PendingPrefabAction m_pendingPrefabAction = PendingPrefabAction::None;
-    PendingAddType m_pendingAddType = PendingAddType::Empty;
-    std::string m_pendingPrimitive3D;
-    int m_pendingCreateItem = -1;   // EditorExtensions::CreateItems
-    bool m_hasPendingAdd = false;
+    PrefabAction m_pendingPrefabAction = PrefabAction::None;
+    std::string m_pendingAddPreset;   // CreateObjectPresets.h; empty: nothing pending
     ::Engine::Scene::Scene::ObjectPlacement m_pendingPlacement = ::Engine::Scene::Scene::ObjectPlacement::AsChild;
     bool m_hasPendingMove = false;
     bool m_debugInteractionLogging = true;

@@ -8,7 +8,7 @@ void EditorProblemStore::Add(EditorProblemSeverity severity,
 {
     if (message.empty()) return;
     ++m_revision;
-    m_problems.push_back({ severity, message });
+    m_problems.push_back({ severity, message, m_revision });
     severity == EditorProblemSeverity::Error ? ++m_errorCount : ++m_warningCount;
     if (m_problems.size() <= kMaximumProblems) return;
     const EditorProblemSeverity removed = m_problems.front().severity;

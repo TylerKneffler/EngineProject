@@ -146,6 +146,7 @@ void RequestNativeCursorVisible(bool visible)
 
 void ApplyNativeCursorRequests(const NativeInputSnapshot& snapshot)
 {
+    if (snapshot.synthetic) return;
     if (snapshot.cursorPositionRequested)
         SetCursorPos(snapshot.requestedCursorPosition.x,
             snapshot.requestedCursorPosition.y);

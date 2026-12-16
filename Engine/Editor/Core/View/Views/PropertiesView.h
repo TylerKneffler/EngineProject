@@ -70,6 +70,20 @@ public:
     static bool AssignAssetToObject(Engine::Core::Object& object,
         const std::string& path, std::string& message);
 
+    // ---- Edits -----------------------------------------------------------------
+    // What the inspector runs, and the editor's component commands.
+    // Null with the reason in message. Follow it with NotifyEdited.
+    Engine::Core::Component* AddComponentTo(Engine::Core::Object& object,
+        const std::string& typeName, std::string& message);
+    void RemoveComponent(Engine::Core::Object& object, Engine::Core::Component& component);
+    // Puts source where target is.
+    bool MoveComponent(Engine::Core::Object& object, Engine::Core::Component& source,
+        Engine::Core::Component& target);
+    // After an object's fields changed: physics, prefab overrides, undo, unsaved mark.
+    void NotifyEdited(Engine::Core::Object& object);
+    // The same for a position, rotation or scale (Transform::EditorChannel).
+    void NotifyTransformEdited(Engine::Core::Object& object, uint8_t channels);
+
     std::function<void()> OnComponentsChanged;
     std::function<void(const std::string&, bool)> OnAssetDropLog;
     std::function<void(const std::string&, const std::string&)> OnAssetRenamed;

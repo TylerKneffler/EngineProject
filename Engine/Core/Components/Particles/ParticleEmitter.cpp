@@ -904,6 +904,39 @@ void ParticleEmitter::ResolveCollisions(const glm::mat4& emitterWorld,
     }
 }
 
+std::vector<Engine::Core::Component::Action> ParticleEmitter::GetActions()
+{
+    const auto done = [this](const char* what) {
+        return ActionResult{ false, false, std::string(what) + ", " + std::to_string(m_particles.size()) +
+            " live particles" };
+    };
+    const std::string noOwner = Owner ? "" : "The emitter is on no object";
+    return {
+        { "Play", "Emit, also in Edit mode", [this, done] {
+            Play();
+            m_editorPreviewRunning = true;
+            return done("Playing"); } },
+        { "Pause", "Hold the particles where they are", [this, done] {
+            Pause();
+            m_editorPreviewRunning = false;
+            return done("Paused"); } },
+        { "Restart", "Clear the particles and play from the start", [this, done] {
+            Restart();
+            m_editorPreviewRunning = true;
+            return done("Restarted"); } },
+        { "Clear", "Remove every particle", [this, done] { Reset(); return done("Cleared"); } },
+        { "Burst", "Emit one burst (Burst On Start, at least 1)", [this, done] {
+            Burst(std::max(1, burstOnStart));
+            // A paused preview has no scene clock. Materialize the burst through
+            // the same fixed simulation step used by Update and Seek.
+            if (!m_playing)
+                Advance(static_cast<float>(FixedStep), Owner->transform.GetWorldMatrix());
+            return done("Burst"); }, noOwner },
+        { "Step 1/60", "Advance one 60 Hz tick", [this, done] {
+            Advance(1.f / 60.f, Owner->transform.GetWorldMatrix());
+            return done("Stepped"); }, noOwner } };
+}
+
 bool ParticleEmitter::DrawProperties(Engine::Core::IInspectorUi& ui)
 {
     bool changed = false;
@@ -1044,37 +1077,16 @@ bool ParticleEmitter::DrawProperties(Engine::Core::IInspectorUi& ui)
         const std::string hitCount = std::to_string(m_collisionHits.size());
         ui.ValueLabel("Hits last advance", hitCount.c_str());
     }
-    if (ui.Button("Play", 65.f))
-    {
-        Play();
-        m_editorPreviewRunning = true;
-    }
+    DrawAction(ui, "Play", nullptr, 65.f);
     ui.SameLine();
-    if (ui.Button("Pause", 65.f))
-    {
-        Pause();
-        m_editorPreviewRunning = false;
-    }
+    DrawAction(ui, "Pause", nullptr, 65.f);
     ui.SameLine();
-    if (ui.Button("Restart", 75.f))
-    {
-        Restart();
-        m_editorPreviewRunning = true;
-    }
+    DrawAction(ui, "Restart", nullptr, 75.f);
     ui.SameLine();
-    if (ui.Button("Clear", 65.f)) Reset();
-    if (ui.Button("Burst", 65.f))
-    {
-        Burst(std::max(1, burstOnStart));
-        // A paused preview has no scene clock. Materialize the burst through
-        // the same fixed simulation step used by Update and Seek.
-        if (!m_playing && Owner)
-            Advance(static_cast<float>(FixedStep),
-                Owner->transform.GetWorldMatrix());
-    }
+    DrawAction(ui, "Clear", nullptr, 65.f);
+    DrawAction(ui, "Burst", nullptr, 65.f);
     ui.SameLine();
-    if (ui.Button("Step 1/60", 90.f) && Owner)
-        Advance(1.f / 60.f, Owner->transform.GetWorldMatrix());
+    DrawAction(ui, "Step 1/60", nullptr, 90.f);
     ui.DisabledLabel("Play previews in Edit mode; Step advances one 60 Hz tick.");
     float previewSeconds = static_cast<float>(
         static_cast<double>(m_simulationTicks) * FixedStep + m_stepRemainder);

@@ -6,6 +6,7 @@
 #include "Editor/Core/Paint/BrushPreview.h"
 #include "Editor/State/EditorState.h"
 #include "Editor/UI/IEditorUi.h"
+#include "Editor/Core/View/Views/Scene/SceneCameraController.h"
 #include "Editor/Core/View/Views/SceneView.h"
 #include "Editor/Core/View/Views/AnimationView.h"
 #include "Editor/Core/View/EditorViewportSettings.h"
@@ -217,22 +218,7 @@ void DrawViewpointMenu(Engine::Scene::Scene& scene, Engine::Core::Object* select
         const char* role = camera == gameCamera ? "game camera"
             : camera->active ? "active" : "viewpoint";
         if (ImGui::MenuItem(object->name.c_str(), role))
-        {
-            // Keep the Scene View's orbit distance so orbiting and zoom
-            // behave as before; only the eye and view direction change.
-            const Engine::Components::Camera::Pose current = editorCamera->GetWorldPose();
-            const double orbitDistance = std::clamp(
-                glm::length(current.target - current.eye), 1.0, 500.0);
-            Engine::Components::Camera::Pose pose = camera->GetWorldPose();
-            const glm::dvec3 offset = pose.target - pose.eye;
-            const double length = glm::length(offset);
-            if (length > 1e-9)
-                pose.target = pose.eye + offset * (orbitDistance / length);
-            // Keep the Scene View upright like ordinary navigation.
-            pose.up = glm::vec3(0.f, 1.f, 0.f);
-            Engine::Editor::EditorViewState::For(scene).StopCameraFollow();
-            editorCamera->SetWorldPose(pose);
-        }
+            SceneCameraController::MoveToViewpoint(scene, *camera);
         if (ImGui::IsItemHovered())
         {
             const glm::dvec3 eye = camera->GetWorldPose().eye;
@@ -1416,12 +1402,11 @@ void EditorState::DrawGlobalToolbar(IEditorUi& ui, ToolbarSection section,
         if (ImGui::BeginPopup("##ViewViewpointOptions"))
             DrawViewpointMenu(*scene, selected);
         int renderMode = view->GetSceneRenderMode();
-        const char* renderNames[]{ "Lit", "Unlit", "Wireframe", "Performance", "Detail", "Triangles", "Coverage",
-            "LOD levels", "Buildings" };
         if (row.Next(108.f))
         {
             ui.SetNextItemWidth(108.f);
-            if (ui.Combo("##GlobalRenderMode", &renderMode, renderNames, 9))
+            if (ui.Combo("##GlobalRenderMode", &renderMode, SceneView::RenderModeNames.data(),
+                static_cast<int>(SceneView::RenderModeNames.size())))
                 view->SetSceneRenderMode(renderMode);
             ui.Tooltip("Scene render mode");
         }

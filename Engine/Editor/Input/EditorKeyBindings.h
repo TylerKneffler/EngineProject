@@ -69,6 +69,9 @@ public:
     float Wheel(EditorCommand command) const;
 
     std::string BindingLabel(const EditorKeyBinding& binding) const;
+    // "Ctrl+Shift+B", "F5", "Mouse Left"; empty or "None" is no binding. False
+    // with a reason for an unknown key.
+    static bool ParseBinding(const std::string& text, EditorKeyBinding& binding, std::string& error);
     std::string ShortcutLabel(EditorCommand command) const;
     std::size_t BindingColumnCount() const;
     void AddBindingColumn();

@@ -49,6 +49,7 @@ public:
     // Editor-only export state; the pack itself contains the saved playback data.
     std::string packExportPath;
     std::string packExportStatus;
+    void UseDefaultPackPath();
     const Engine::Model::AnimationClip* FindClip(const std::string& name = {}) const;
     std::vector<const Engine::Model::AnimationClip*> GetAvailableClips() const;
     void Start() override;
@@ -61,6 +62,7 @@ public:
     JsonValue Serialize() const override;
     void Deserialize(const JsonValue& value) override;
     bool DrawProperties(Engine::Core::IInspectorUi& ui) override;
+    std::vector<Action> GetActions() override;
     // Consumed by PropertiesView after drawing; opening an editor does not
     // change component playback or mark the scene edited.
     std::string editAnimationRequest;

@@ -1,5 +1,6 @@
 #include "Editor/Core/EditorExtensions.h"
 
+#include "Editor/Core/CreateObjectPresets.h"
 #include "Editor/Core/Importers/ImportExtensions.h"
 
 #include <utility>
@@ -11,7 +12,7 @@ namespace
 struct Registry
 {
     std::vector<EditorExtensions::SceneToolFactory> tools;
-    std::vector<CreateObjectItem> createItems;
+    std::vector<CreateObjectItem> createItems = BuiltInCreateItems();
     std::vector<std::unique_ptr<IPathJoints>> pathJoints;
 };
 Registry& GetRegistry()

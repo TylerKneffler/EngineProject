@@ -1,6 +1,7 @@
 #pragma once
 #include "pch.h"
 #include "Core/ProjectLoader.h"
+#include "Core/Serialization/Json.h"
 #include "Editor/CodeEditorLink.h"
 #include <atomic>
 #include <cstdint>
@@ -44,6 +45,19 @@ public:
     // Get the modified settings
     Engine::Model::ProjectSettings GetSettings() const { return m_settings; }
 
+    // Replaces the settings from outside the window (terminal commands):
+    // applied like an edit in it, and unsaved until SaveSettings. False with
+    // a reason when the editor theme cannot be applied.
+    bool ApplySettings(Engine::Model::ProjectSettings settings, std::string& error);
+    // Writes the settings under a <Project> node as the project file stores
+    // them; some are only written over an element that exists.
+    void WriteSettings(pugi::xml_node projectNode) const;
+    // The Export tab's video settings; they last as long as the editor runs.
+    Engine::Serialization::JsonValue GetExportSettings();
+    void SetExportSettings(const Engine::Serialization::JsonValue& values);
+    bool HasUnsavedSettings() const { return m_hasUnsavedSettings; }
+    const std::string& GetProjectFile() const { return m_projFilePath; }
+
     // Save settings back to the project file
     bool SaveSettings();
     // The Performance panel's "Count GPU work": sets it and saves just that
@@ -73,9 +87,15 @@ private:
     void UpdatePortableExport();
     void StartVideoExport();
     void UpdateVideoExport();
-    void NotifyChanged() { if (OnSettingsChanged) OnSettingsChanged(); }
+    template<typename Visitor> void VisitExportSettings(Visitor&& visit);
+    void NotifyChanged()
+    {
+        m_hasUnsavedSettings = true;
+        if (OnSettingsChanged) OnSettingsChanged();
+    }
 
     bool m_isOpen = false;
+    bool m_hasUnsavedSettings = false;
     std::string m_projFilePath;
     Engine::Model::ProjectSettings m_settings;
 

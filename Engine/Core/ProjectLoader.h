@@ -28,6 +28,9 @@ public:
     // Loads and parses the project configuration file
     // Throws std::runtime_error if file cannot be read or parsed
     ProjectSettings LoadProject(const std::string& projFilePath);
+    // Reads the sections edited in Project Preferences over existing settings;
+    // what the node does not name is left as it is. Throws on invalid numbers.
+    void ReadPreferences(const pugi::xml_node& projectNode, ProjectSettings& settings);
 
 private:
     // Helper methods for parsing XML elements

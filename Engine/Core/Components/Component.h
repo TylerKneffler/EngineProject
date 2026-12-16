@@ -143,6 +143,33 @@ public:
     // only for specialized controls.
     // Returns true when an editor control changed serialized component data.
     virtual bool DrawProperties(Engine::Core::IInspectorUi& ui);
+    // ---- Actions ---------------------------------------------------------------
+    // What the inspector's buttons do ("Rebuild Decal", "Follow Ground"), declared
+    // once so that a button and `engine component run` call the same function.
+    struct ActionResult
+    {
+        bool changed = false; // Serialized data changed: the scene is now edited.
+        bool failed = false;
+        std::string message;  // What it did, or why it could not.
+    };
+    struct Action
+    {
+        std::string name; // The button's label.
+        std::string help;
+        std::function<ActionResult()> run;
+        std::string unavailable; // Why it cannot run now; empty when it can.
+        // False when a custom inspector shows the button elsewhere, under its own label.
+        bool listed = true;
+    };
+    // The default inspector draws these as buttons under the fields. A component
+    // that draws its own inspector places each one with DrawAction.
+    virtual std::vector<Action> GetActions() { return {}; }
+    // Runs an action by name; fails for an unknown or unavailable one.
+    ActionResult RunAction(const std::string& name);
+    // Draws one action's button. Returns true when running it changed serialized data.
+    bool DrawAction(Engine::Core::IInspectorUi& ui, const char* name,
+        const char* label = nullptr, float width = 0.f);
+    bool DrawActions(Engine::Core::IInspectorUi& ui);
     // Shared scene target control for custom inspectors.
     bool DrawReferenceProperty(Engine::Core::IInspectorUi& ui,
         const char* fieldKey, const char* label,

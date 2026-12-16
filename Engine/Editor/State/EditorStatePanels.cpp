@@ -13,6 +13,7 @@
 #include "Editor/Diagnostics/FrameActivity.h"
 #include "Core/Rendering/RenderJobs.h"
 #include "Editor/CodeEditorLink.h"
+#include "Editor/Core/AssetReferences.h"
 #include "Editor/Core/View/ViewFactory.h"
 #include "Editor/Core/View/IEditorPanel.h"
 #include "Editor/Core/View/View.h"
@@ -57,21 +58,8 @@ namespace
             return false;
         bool replaced = false;
         size_t position = 0;
-        while ((position = text.find(from, position)) != std::string::npos)
+        while ((position = AssetReferences::FindPath(text, from, position)) != std::string::npos)
         {
-            const size_t end = position + from.size();
-            const bool embeddedBefore = position > 0 &&
-                (std::isalnum(static_cast<unsigned char>(text[position - 1])) ||
-                    text[position - 1] == '_');
-            const bool embeddedAfter = end < text.size() &&
-                (std::isalnum(static_cast<unsigned char>(text[end])) ||
-                    text[end] == '_' || text[end] == '.' ||
-                    text[end] == '-' || text[end] == ' ');
-            if (embeddedBefore || embeddedAfter)
-            {
-                position = end;
-                continue;
-            }
             text.replace(position, from.size(), to);
             position += to.size();
             replaced = true;
@@ -347,7 +335,35 @@ void EditorState::WireupCallbacks()
     m_viewFactory->OnEditObjectAnimation = [this](Engine::Core::Object* object,
         const std::string& clipName) { QueueAnimationObjectOpen(object, clipName); };
 
-    m_viewFactory->OnAssetRenamed = [this](const std::string& oldPath,
+    // Loads an open scene again from its own document, changed by `edit` when
+    // there is one; nothing happens when that returns false.
+    const auto reloadScene = [this](Engine::Scene::Scene* scene,
+        const std::function<bool(Engine::Serialization::JsonValue&)>& edit)
+    {
+        if (!scene) return false;
+        auto snapshot = Engine::Serialization::SceneSerializer::CaptureSceneDocument(*scene);
+        if (edit && !edit(snapshot)) return false;
+        ::Engine::Scene::Scene::ObjectPath selectedPath;
+        const bool hadSelection = Engine::Editor::EditorViewState::For(*scene).selectedObject &&
+            scene->TryGetObjectPath(Engine::Editor::EditorViewState::For(*scene).selectedObject, selectedPath);
+        if (!scene->LoadFromValue(snapshot) && m_primaryConsole)
+            m_primaryConsole->AddLog(ConsoleView::Level::Error,
+                "Could not refresh a scene after asset contents changed.");
+        if (hadSelection)
+            if (Engine::Core::Object* selected = scene->FindObjectByPath(selectedPath))
+                Engine::Editor::EditorViewState::For(*scene).SelectObject(selected);
+        if (scene == GetActiveDocumentScene())
+        {
+            Engine::Core::Object* selected = Engine::Editor::EditorViewState::For(*scene).selectedObject;
+            if (m_primaryHierarchy)
+                m_primaryHierarchy->SetSelectedObject(selected);
+            if (m_primaryProperties)
+                m_primaryProperties->SetSelectedObject(selected);
+        }
+        return true;
+    };
+
+    m_viewFactory->OnAssetRenamed = [this, reloadScene](const std::string& oldPath,
         const std::string& newPath) {
         const std::string oldNormalized = NormalizeAssetPath(oldPath);
         const std::string newNormalized = NormalizeAssetPath(newPath);
@@ -391,6 +407,11 @@ void EditorState::WireupCallbacks()
             return normalized == oldNormalized ? newNormalized : value;
         };
 
+        // An edit still being compared gets its undo step before the paths change.
+        TrackSceneChanges(true, false);
+        FlushHistoryCapture();
+        CommitPendingHistoryEdit();
+
         bool sceneChanged = false;
         if (m_scene)
         {
@@ -428,33 +449,21 @@ void EditorState::WireupCallbacks()
             m_projectSettings.assetsDirectory.empty()
             ? std::filesystem::path("Assets")
             : std::filesystem::path(m_projectSettings.assetsDirectory);
+        // The Engine Sandbox has no project folder; its panel knows the place.
+        if (m_primaryAssets && !m_primaryAssets->GetAssetsPath().empty())
+            assetsDirectory = m_primaryAssets->GetAssetsPath();
         assetsDirectory = std::filesystem::weakly_canonical(assetsDirectory,
             error);
         if (!error && std::filesystem::exists(assetsDirectory))
         {
-            std::vector<std::string> oldCandidates = {
-                oldNormalized,
-                std::filesystem::path(oldNormalized).make_preferred().string()
-            };
-            std::vector<std::string> newCandidates = {
-                newNormalized,
-                std::filesystem::path(newNormalized).make_preferred().string()
-            };
-            const auto oldRelative = std::filesystem::path(oldNormalized)
-                .lexically_relative(assetsDirectory.parent_path());
-            const auto newRelative = std::filesystem::path(newNormalized)
-                .lexically_relative(assetsDirectory.parent_path());
-            if (!oldRelative.empty() && !newRelative.empty() &&
-                *oldRelative.begin() != ".." &&
-                *newRelative.begin() != "..")
-            {
-                oldCandidates.push_back(oldRelative.generic_string());
-                newCandidates.push_back(newRelative.generic_string());
-                oldCandidates.push_back(std::filesystem::path(oldRelative)
-                    .make_preferred().string());
-                newCandidates.push_back(std::filesystem::path(newRelative)
-                    .make_preferred().string());
-            }
+            std::vector<std::string> oldCandidates =
+                AssetReferences::Spellings(oldNormalized, assetsDirectory);
+            std::vector<std::string> newCandidates =
+                AssetReferences::Spellings(newNormalized, assetsDirectory);
+            // The short spelling exists only inside the project.
+            const size_t candidates = std::min(oldCandidates.size(), newCandidates.size());
+            oldCandidates.resize(candidates);
+            newCandidates.resize(candidates);
 
             for (const auto& entry :
                 std::filesystem::recursive_directory_iterator(assetsDirectory,
@@ -464,27 +473,7 @@ void EditorState::WireupCallbacks()
                     break;
                 if (!entry.is_regular_file())
                     continue;
-                const std::string extension =
-                    entry.path().extension().string();
-                if (extension == ".meta")
-                    continue;
-                const std::string lowerExtension = [&]() {
-                    std::string lower = extension;
-                    std::transform(lower.begin(), lower.end(),
-                        lower.begin(), [](unsigned char c) {
-                            return static_cast<char>(std::tolower(c));
-                        });
-                    return lower;
-                }();
-                if (lowerExtension != ".scene" &&
-                    lowerExtension != ".prefab" &&
-                    lowerExtension != ".rig" &&
-                    lowerExtension != ".anim" &&
-                    lowerExtension != ".animation" &&
-                    lowerExtension != ".material" &&
-                    lowerExtension != ".spriteanim" &&
-                    lowerExtension != ".spritesheet" &&
-                    lowerExtension != ".xml")
+                if (!AssetReferences::CanReference(entry.path()))
                     continue;
 
                 std::ifstream input(entry.path(), std::ios::binary);
@@ -532,6 +521,35 @@ void EditorState::WireupCallbacks()
                 if (output.good())
                     assetReferenceChanged = true;
             }
+
+            // Open scenes hold the paths in their components as well, and their
+            // undo steps would bring the old ones back.
+            const auto remapScene = [&](Engine::Serialization::JsonValue& document)
+            { return ReplaceAssetStrings(document, oldCandidates, newCandidates); };
+            const auto remapSnapshot = [&](std::string& snapshot)
+            {
+                if (snapshot.empty()) return;
+                using Engine::Serialization::SceneSerializer;
+                auto document = SceneSerializer::ParseSceneText(snapshot);
+                if (remapScene(document)) snapshot = SceneSerializer::EncodeSceneSnapshot(document);
+            };
+            for (auto& entry : m_undoHistory) remapSnapshot(entry.scene);
+            for (auto& entry : m_redoHistory) remapSnapshot(entry.scene);
+            remapSnapshot(m_historyBaseline.scene);
+            remapSnapshot(m_savedSceneSnapshot);
+            for (const auto& document : m_sceneAssetDocuments)
+            {
+                if (!document) continue;
+                for (auto& entry : document->undo) remapSnapshot(entry);
+                for (auto& entry : document->redo) remapSnapshot(entry);
+                remapSnapshot(document->baseline);
+                remapSnapshot(document->savedSnapshot);
+            }
+            sceneChanged = reloadScene(m_scene.get(), remapScene) || sceneChanged;
+            reloadScene(m_prefabScene.get(), remapScene);
+            for (const auto& document : m_sceneAssetDocuments)
+                if (document && !document->meshStage && !document->skeletonStage)
+                    reloadScene(document->scene.get(), remapScene);
         }
 
         if (sceneChanged || assetReferenceChanged)
@@ -543,29 +561,8 @@ void EditorState::WireupCallbacks()
             m_primaryAssets->RecordKnownMove(oldPath, newPath);
     };
 
-    m_viewFactory->OnAssetContentsChanged = [this](const std::string&) {
-        auto refresh = [this](Engine::Scene::Scene* scene)
-        {
-            if (!scene) return;
-            const auto snapshot = Engine::Serialization::SceneSerializer::CaptureSceneDocument(*scene);
-            ::Engine::Scene::Scene::ObjectPath selectedPath;
-            const bool hadSelection = Engine::Editor::EditorViewState::For(*scene).selectedObject &&
-                scene->TryGetObjectPath(Engine::Editor::EditorViewState::For(*scene).selectedObject, selectedPath);
-            if (!scene->LoadFromValue(snapshot) && m_primaryConsole)
-                m_primaryConsole->AddLog(ConsoleView::Level::Error,
-                    "Could not refresh a scene after asset contents changed.");
-            if (hadSelection)
-                if (Engine::Core::Object* selected = scene->FindObjectByPath(selectedPath))
-                    Engine::Editor::EditorViewState::For(*scene).SelectObject(selected);
-            if (scene == GetActiveDocumentScene())
-            {
-                Engine::Core::Object* selected = Engine::Editor::EditorViewState::For(*scene).selectedObject;
-                if (m_primaryHierarchy)
-                    m_primaryHierarchy->SetSelectedObject(selected);
-                if (m_primaryProperties)
-                    m_primaryProperties->SetSelectedObject(selected);
-            }
-        };
+    m_viewFactory->OnAssetContentsChanged = [this, reloadScene](const std::string&) {
+        const auto refresh = [&](Engine::Scene::Scene* scene) { reloadScene(scene, {}); };
         refresh(m_scene.get());
         refresh(m_prefabScene.get());
         for (const auto& document : m_sceneAssetDocuments)
