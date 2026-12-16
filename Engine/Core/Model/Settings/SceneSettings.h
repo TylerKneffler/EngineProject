@@ -68,7 +68,9 @@ struct AtmosphereFogSettings
     bool enabled = false;
     // Extinction per unit distance at baseHeight.
     float density = 0.0002f;
-    // Density falls off as exp(-heightFalloff * (y - baseHeight)).
+    // Density falls off as exp(-heightFalloff * (y - baseHeight)). Negative
+    // values thicken the fog with height instead: a murk overhead that
+    // swallows tower tops and the sky.
     float heightFalloff = 0.004f;
     float baseHeight = 0.f;
     // Fog starts this far from the camera (keeps the foreground crisp).
@@ -85,6 +87,17 @@ struct AtmosphereFogSettings
     float sunGlowAnisotropy = 0.7f;
     // Length of the view ray used to haze the sky toward the horizon.
     float skyDistance = 30000.f;
+    // Breaks the fog into drifting clouds: 0 = smooth fog, 1 = billows with
+    // clear gaps. Costs a twelve-step noise march per fogged pixel.
+    float cloudiness = 0.f;
+    // Width of a billow (whole metres) and how fast the cover drifts (m/s).
+    float cloudSize = 45.f;
+    float cloudDrift = 1.5f;
+    // Banks of mist hanging low, broken up by the same drifting noise at half
+    // the size: extinction per metre up to groundMistTop (world height),
+    // thinning over the six metres above it. 0 = none.
+    float groundMist = 0.f;
+    float groundMistTop = 0.f;
     // Shadowed in-scatter (light shafts): surfaces march the directional
     // cascade shadow map along their view ray, and shadowed stretches of fog
     // lose the sun glow. Costs lightShaftSamples shadow taps per fogged
@@ -100,7 +113,7 @@ struct AtmosphereFogSettings
     void Normalize()
     {
         density = std::clamp(density, 0.f, 1.f);
-        heightFalloff = std::clamp(heightFalloff, 0.f, 1.f);
+        heightFalloff = std::clamp(heightFalloff, -1.f, 1.f);
         startDistance = std::max(0.f, startDistance);
         maxOpacity = std::clamp(maxOpacity, 0.f, 1.f);
         inscatterColor = glm::max(inscatterColor, glm::vec3(0.f));
@@ -108,6 +121,10 @@ struct AtmosphereFogSettings
         sunGlowStrength = std::max(0.f, sunGlowStrength);
         sunGlowAnisotropy = std::clamp(sunGlowAnisotropy, 0.f, 0.95f);
         skyDistance = std::clamp(skyDistance, 0.f, 1000000.f);
+        cloudiness = std::clamp(cloudiness, 0.f, 1.f);
+        cloudSize = std::clamp(cloudSize, 1.f, 2000.f);
+        cloudDrift = std::clamp(cloudDrift, -100.f, 100.f);
+        groundMist = std::clamp(groundMist, 0.f, 0.1f);
         lightShaftSamples = std::clamp(lightShaftSamples, 0,
             MaximumLightShaftSamples);
         lightShaftStrength = std::clamp(lightShaftStrength, 0.f, 1.f);
@@ -422,8 +439,10 @@ struct SceneSettings
     // opt in: WaitsForWorld) wait until the world has loaded: every component ready for play
     // (terrain cells, their meshes and trees, far objects) and no texture
     // uploads for half a second. Streaming and rendering run meanwhile. Once
-    // released it holds no more until the next Play; 30 s at most.
+    // released it holds no more until the next Play; waitForWorldSeconds at
+    // most (a dense city needs more than the 30 s that suit play).
     bool waitForWorldBeforePlay = true;
+    float waitForWorldSeconds = 30.f;
     // On Play, static instances of the same prefab are drawn as instanced
     // batches instead of as scene objects (Core/Scene/StaticObjects.h). A batch
     // covers a square of this many metres: smaller culls tighter, larger makes

@@ -63,6 +63,8 @@ struct GameBenchmarkOptions
     // Each frame's mode is logged as render_mode. Empty: renderMode throughout.
     std::vector<int> renderModeCycle;
     float renderModeSeconds = 2.f;
+    // The frame the cycle starts on (where a recording's capture starts); its first mode until then.
+    uint32_t renderModeStart = 0;
     // Bakes the scene's reflection probes before the run counts frames: the
     // .hdr files and the scene using them (baked.scene) go into `output`.
     bool bakeReflectionProbes = false;

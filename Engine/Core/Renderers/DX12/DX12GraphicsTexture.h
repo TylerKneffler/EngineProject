@@ -111,7 +111,7 @@ private:
         std::shared_ptr<Engine::Graphics::IGraphicsTexture> owner;
     };
     std::vector<PendingUpload> m_uploads;
-    static constexpr uint32_t kMaxTextures = 1024;
+    static constexpr uint32_t kMaxTextures = 16384;    // a streamed texture holds up to three (tail, current, pending)
     ID3D12Device* m_device = nullptr;
     ID3D12CommandQueue* m_queue = nullptr;
     Microsoft::WRL::ComPtr<ID3D12DescriptorHeap> m_heap;

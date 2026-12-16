@@ -1,4 +1,5 @@
 #pragma once
+#include "Core/Components/PropertyMacros.h"
 #include "Core/Components/Script.h"
 
 // ---------------------------------------------------------------------------
@@ -12,6 +13,11 @@ class PerformanceOverlayView : public Engine::Core::Script
 {
 public:
     PerformanceOverlayView();
+
+    // The panel's size, 1 = as designed (ENGINE_PERF_OVERLAY_SCALE overrides it for a run).
+    PROPERTY(Inspector, EditAnywhere, Category = "Performance overlay", ClampMin = "0.25", ClampMax = "2")
+    float scale = 1.f;
+
     bool RequiresUpdate() const override { return false; }
     bool DrawProperties(Engine::Core::IInspectorUi& ui) override;
 };

@@ -236,11 +236,17 @@ void ViewLighting::BindPhotometryTextures(
     }
 }
 
+// Cells after which the fog's cloud noise repeats (AtmosphereCloudNoise).
+static constexpr double FogCloudPeriod = 64.0;
+// AtmosphereCloudFloor in AtmosphereFog.hlsli, metres.
+static constexpr float FogCloudFloor = 1024.f;
+
 std::array<glm::vec4, 4> ViewLighting::PackAtmosphereFog(
     const Engine::Model::AtmosphereFogSettings& fog,
     const glm::vec3& sunDirection,
     const glm::vec3& sunRadiance,
-    bool hasSun)
+    bool hasSun,
+    double elapsedTime)
 {
     std::array<glm::vec4, 4> packed{};
     if (!fog.enabled || fog.density <= 0.f)
@@ -273,6 +279,30 @@ std::array<glm::vec4, 4> ViewLighting::PackAtmosphereFog(
     packed[2] = { toSun, fog.sunGlowAnisotropy };
     packed[3] = { sunTint * fog.sunGlowStrength * fog.inscatterIntensity,
         fog.maxOpacity };
+    // Cloud cover rides on the same four vectors (AtmosphereFogClouds in
+    // AtmosphereFog.hlsli): fog2 is the sun direction times 1 + drift in
+    // cells, its w the cell size in whole metres + anisotropy; fog3.w is
+    // 2 * percent + max opacity + 256 * mist extinction in 0.0005 steps. The
+    // mist's top takes fog0.z, with the density restated at that height.
+    const float cloudPercent = std::round(std::clamp(fog.cloudiness, 0.f, 1.f) * 100.f);
+    const float mistSteps = std::round(std::clamp(fog.groundMist, 0.f, 0.1f) / 0.0005f);
+    if (cloudPercent >= 1.f || mistSteps >= 1.f)
+    {
+        const float size = std::max(std::round(fog.cloudSize), 1.f);
+        double drift = std::fmod(elapsedTime * fog.cloudDrift / size, FogCloudPeriod);
+        if (drift < 0.0)
+            drift += FogCloudPeriod;
+        packed[2] = { toSun * static_cast<float>(1.0 + drift),
+            size + std::clamp(fog.sunGlowAnisotropy, 0.f, 0.95f) };
+        packed[3].w = 256.f * mistSteps + 2.f * cloudPercent +
+            std::clamp(fog.maxOpacity, 0.f, 1.f);
+        if (mistSteps >= 1.f)
+        {
+            packed[0].x = fog.density * std::exp(std::clamp(
+                -fog.heightFalloff * (fog.groundMistTop - fog.baseHeight), -60.f, 60.f));
+            packed[0].z = fog.groundMistTop;
+        }
+    }
     return packed;
 }
 
@@ -309,14 +339,14 @@ std::array<glm::vec4, 4> ViewLighting::PackPhysicalAerialPerspective(
 
 void ViewLighting::SetSkyboxFog(SkyboxConstants& constants,
     const std::array<glm::vec4, 4>& atmosphereFog, float skyDistance,
-    float cameraHeight)
+    const glm::vec3& cameraPosition)
 {
     // Physical aerial perspective (w >= 100): the physical sky panorama
     // already holds the atmosphere.
     if (atmosphereFog[0].w <= 0.5f || atmosphereFog[0].w >= 99.5f || skyDistance <= 0.f)
         return;
     constants.rayX.w = atmosphereFog[0].x * std::exp(
-        std::clamp(-atmosphereFog[0].y * (cameraHeight - atmosphereFog[0].z), -60.f, 60.f));
+        std::clamp(-atmosphereFog[0].y * (cameraPosition.y - atmosphereFog[0].z), -60.f, 60.f));
     constants.rayY.w = atmosphereFog[0].y;
     constants.rayOrigin.w = skyDistance;
     constants.fogInscatter = { glm::vec3(atmosphereFog[1]), atmosphereFog[2].w };
@@ -324,7 +354,28 @@ void ViewLighting::SetSkyboxFog(SkyboxConstants& constants,
     // The fog glow needs the sun even when its disc is not drawn (zero
     // radiance keeps the disc and its halo off).
     if (glm::dot(glm::vec3(constants.sunDirection), glm::vec3(constants.sunDirection)) < 1e-8f)
-        constants.sunDirection = { glm::vec3(atmosphereFog[2]), constants.sunDirection.w };
+        constants.sunDirection = { glm::normalize(glm::vec3(atmosphereFog[2])),
+            constants.sunDirection.w };
+    // Cloudy fog: the camera in cloud cells, wrapped at the noise period, in
+    // the spare signs, fractions and lengths (Skybox.hlsl SkyFogClouds).
+    const float percent = std::floor(std::fmod(atmosphereFog[3].w, 256.f) * 0.5f);
+    if (atmosphereFog[3].w >= 2.f)
+    {
+        const double size = std::floor(atmosphereFog[2].w);
+        const double drift = glm::length(glm::dvec3(atmosphereFog[2])) - 1.0;
+        const auto wrap = [](double cells)
+        {
+            return static_cast<float>(cells - std::floor(cells / FogCloudPeriod) * FogCloudPeriod);
+        };
+        constants.rayOrigin.w = std::floor(skyDistance) + 0.009f * percent;
+        constants.displayParams.x = -1.f - wrap(cameraPosition.x / size + drift);
+        constants.sunDirection = { glm::vec3(constants.sunDirection) *
+            (1.f + std::max(0.f, static_cast<float>(
+                (cameraPosition.y - atmosphereFog[0].z + FogCloudFloor) / size))),
+            constants.sunDirection.w };
+        constants.fogInscatter.w += 4096.f * std::floor(atmosphereFog[3].w / 256.f);
+        constants.fogSunGlow.w = wrap(cameraPosition.z / size);
+    }
 }
 
 void ViewLighting::SetSkyboxRays(SkyboxConstants& constants,

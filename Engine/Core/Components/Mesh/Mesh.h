@@ -272,7 +272,9 @@ public:
         struct Slice
         {
             uint32_t firstInstance = 0, instanceCount = 0;
-            std::unique_ptr<IGraphicsBuffer> buffer;
+            // Shared, so that a recorded packet keeps it (TrackBuffer): instances
+            // replaced every frame are gone before the packet is replayed.
+            std::shared_ptr<IGraphicsBuffer> buffer;
         };
         std::vector<InstanceTransform> transforms;
         std::vector<Slice> slices;
@@ -285,7 +287,7 @@ public:
         }
         uint64_t editorSelectionPlacementId = 0;
         uint64_t editorSelectionRevision = 0;
-        std::unique_ptr<IGraphicsBuffer> editorSelectionBuffer;
+        std::shared_ptr<IGraphicsBuffer> editorSelectionBuffer;
         // Renderer scratch: the placement pool base found in the current
         // batching pass (shared part blocks are visited once per part).
         mutable uint64_t poolPass = 0;
