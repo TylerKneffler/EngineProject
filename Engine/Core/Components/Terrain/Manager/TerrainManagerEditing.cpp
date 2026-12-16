@@ -286,7 +286,7 @@ bool TerrainManager::RemoveCell(int x, int y)
     if (!cellDataDirectory.empty())
     {
         std::error_code error;
-        std::filesystem::remove(std::filesystem::path(cellDataDirectory) /
+        std::filesystem::remove(std::filesystem::path(CellDataFolder()) /
             (std::to_string(x) + "_" + std::to_string(y) + ".terrainedit"), error);
     }
     MarkConfigurationDirty();

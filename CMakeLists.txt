@@ -99,7 +99,9 @@ endif()
 set(ENGINE_VULKAN_ENABLED OFF)
 
 # Project Engine/ overlay (replaced and added engine files, merged shaders).
+# Asset features (feature code among the engine's assets) come first.
 include("${ENGINE_ROOT}/cmake/ProjectOverlay.cmake")
+engine_asset_features()
 engine_overlay_setup()
 
 if(ENGINE_DISTRIBUTION_BUILD)
@@ -637,9 +639,10 @@ if(ENGINE_VULKAN_ENABLED)
             -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
         DEPENDS "${SHADER_SOURCE}" VERBATIM)
     list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
-    # A project's own compute shaders (overlay Engine/Core/Shaders): its
-    # CMakeLists sets ENGINE_PROJECT_VULKAN_COMPUTE_SHADERS before adding the
-    # engine, one "<path under Core/Shaders>|<output name>" per shader, e.g.
+    # A project's own compute shaders (overlay Engine/Core/Shaders) and the asset
+    # features' (EngineShaders): the project's CMakeLists, before adding the
+    # engine, and each feature.cmake add to ENGINE_PROJECT_VULKAN_COMPUTE_SHADERS,
+    # one "<path under Core/Shaders>|<output name>" per shader, e.g.
     # "GrassBlades/GrassBlades.hlsl|GrassBlades.CS". Entry point CSMain.
     foreach(_project_shader IN LISTS ENGINE_PROJECT_VULKAN_COMPUTE_SHADERS)
         string(REPLACE "|" ";" _project_shader "${_project_shader}")
@@ -913,6 +916,8 @@ if(ENGINE_VULKAN_ENABLED)
         list(GET MATERIAL_SHADER_NAMESPACES ${ROOT_INDEX} MATERIAL_SHADER_NAMESPACE)
         file(GLOB_RECURSE MATERIAL_SHADER_SOURCES CONFIGURE_DEPENDS
             "${MATERIAL_SHADER_ROOT}/*.hlsl")
+        # Asset features' engine shaders are merged, not material shaders.
+        list(FILTER MATERIAL_SHADER_SOURCES EXCLUDE REGEX "/EngineShaders/")
         foreach(SHADER_SOURCE IN LISTS MATERIAL_SHADER_SOURCES)
             engine_read_material_shader("${SHADER_SOURCE}" MATERIAL_SHADER_TEXT MATERIAL_SHADER_DEPENDENCIES)
             if(NOT MATERIAL_SHADER_TEXT MATCHES "VSMain|Object.hlsl")
@@ -1064,7 +1069,7 @@ engine_source_group(FILES
     ${EDITOR_SOURCES} ${EDITOR_HEADERS} ${EDITOR_RESOURCE_FILES})
 if(ENGINE_PROJECT_DIR)
     source_group(TREE "${ENGINE_PROJECT_DIR}" PREFIX "Project" FILES
-        ${ASSET_SOURCES} ${PROJECT_BROWSE_FILES} ${PROJECT_ROOT_FILES})
+        ${PROJECT_ASSET_SOURCES} ${PROJECT_BROWSE_FILES} ${PROJECT_ROOT_FILES})
 endif()
 target_link_libraries(Editor PRIVATE Engine ImGui fastgltf::fastgltf assimp::assimp ufbx manifold shell32.lib ole32.lib comdlg32.lib)
 target_precompile_headers(Editor REUSE_FROM Engine)
@@ -1113,7 +1118,7 @@ engine_add_executable_icon(Game "${ENGINE_GAME_ICON}")
 engine_source_group(FILES ${GAME_SOURCES} ${GAME_HEADERS})
 if(ENGINE_PROJECT_DIR)
     source_group(TREE "${ENGINE_PROJECT_DIR}" PREFIX "Project" FILES
-        ${ASSET_SOURCES} ${PROJECT_BROWSE_FILES})
+        ${PROJECT_ASSET_SOURCES} ${PROJECT_BROWSE_FILES})
 endif()
 target_link_libraries(Game PRIVATE Engine comctl32.lib)
 target_precompile_headers(Game REUSE_FROM Engine)
@@ -1164,7 +1169,7 @@ engine_source_group(FILES
     ${VIDEO_EXPORTER_SOURCES} ${VIDEO_EXPORTER_HEADERS})
 if(ENGINE_PROJECT_DIR)
     source_group(TREE "${ENGINE_PROJECT_DIR}" PREFIX "Project" FILES
-        ${ASSET_SOURCES} ${PROJECT_BROWSE_FILES})
+        ${PROJECT_ASSET_SOURCES} ${PROJECT_BROWSE_FILES})
 endif()
 target_link_libraries(VideoExporter PRIVATE Engine shell32.lib)
 target_precompile_headers(VideoExporter REUSE_FROM Engine)
@@ -1226,7 +1231,7 @@ add_executable(Server
 engine_source_group(FILES ${SERVER_SOURCES} ${SERVER_HEADERS})
 if(ENGINE_PROJECT_DIR)
     source_group(TREE "${ENGINE_PROJECT_DIR}" PREFIX "Project" FILES
-        ${ASSET_SOURCES} ${PROJECT_BROWSE_FILES})
+        ${PROJECT_ASSET_SOURCES} ${PROJECT_BROWSE_FILES})
 endif()
 target_link_libraries(Server PRIVATE Engine)
 target_precompile_headers(Server REUSE_FROM Engine)

@@ -61,7 +61,7 @@ void TerrainGeneratorWindow::Prefill(EditorState& state)
     }
     m_paths.heights = Resolve(manager->heightArchive);
     m_paths.objectArchive = Resolve(manager->objectArchive);
-    m_paths.cellData = manager->cellDataDirectory;
+    m_paths.cellData = manager->CellDataFolder();
     m_sceneExtent = manager->ArchiveHalfExtent();
     // The map's own settings where the scene has them; otherwise the defaults
     // with the water level of the scene's lake plane, where it has one.

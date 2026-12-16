@@ -207,8 +207,8 @@ std::vector<std::string> TerrainManager::PaintLayerEditFiles() const
 {
     std::vector<std::string> files;
     std::error_code error;
-    if (cellDataDirectory.empty() || !fs::is_directory(cellDataDirectory, error)) return files;
-    for (const auto& entry : fs::directory_iterator(cellDataDirectory, error))
+    if (cellDataDirectory.empty() || !fs::is_directory(CellDataFolder(), error)) return files;
+    for (const auto& entry : fs::directory_iterator(CellDataFolder(), error))
         if (entry.path().extension() == ".terrainedit" && entry.is_regular_file(error))
             files.push_back(entry.path().string());
     std::sort(files.begin(), files.end());

@@ -137,7 +137,8 @@ const Engine::Components::Texture* SceneRenderer::ResolveSkyboxTexture()
     if (m_loadedSkyboxPath != FrameSettings().skyboxTexture)
     {
         m_loadedSkyboxPath = FrameSettings().skyboxTexture;
-        m_sceneSkyboxTexture = Engine::Components::Texture::Acquire(FrameSettings().skyboxTexture);
+        m_sceneSkyboxTexture = Engine::Components::Texture::Acquire(
+            Engine::Components::Mesh::ResolveFilePath(m_loadedSkyboxPath));
     }
     if (m_sceneSkyboxTexture && m_sceneSkyboxTexture->Prepare(m_graphicsProvider))
         return m_sceneSkyboxTexture.get();

@@ -145,7 +145,7 @@ std::shared_ptr<const TerrainField> TerrainManager::GetTerrainField()
     source->signature = m_farSourceSignature;
     source->extent = m_farHalfExtentCells;
     source->layout = {cellsX, cellsY, cellWidth, cellDepth};
-    source->dataDirectory = cellDataDirectory;
+    source->dataDirectory = CellDataFolder();
     source->builder = m_proceduralBuilder;
     if (m_fieldSource)
     {

@@ -1,6 +1,6 @@
 ---
 name: capture
-description: Render a scene with GameBackendCapture and look at the image, or A/B two runs (before/after a change). Use to check any visual change (rendering, shaders, animation, particles). Arguments - scene (lighting_showcase, animation_showcase, particle_showcase) and optionally "ab".
+description: Render a scene with GameBackendCapture and look at the image, or A/B two runs (before/after a change). Use to check any visual change (rendering, shaders, animation, particles). Arguments - scene (lighting_showcase, animation_showcase, particle_showcase, landscape_demo) and optionally "ab".
 ---
 
 # Capture and look
@@ -9,7 +9,8 @@ Arguments: `$ARGUMENTS` (scene name, default `lighting_showcase`; `ab` for a bef
 
 ## Rules
 
-- Default to `lighting_showcase`, `animation_showcase` or `particle_showcase`, and **always pass
+- Default to `lighting_showcase`, `animation_showcase` or `particle_showcase` (`landscape_demo` for terrain and
+  foliage), and **always pass
   `--scene`** (it also makes the choice explicit when the scene is lighting_showcase, the tool's default).
 - Always `--backend vulkan` (DX11 recompiles shaders for minutes at startup).
 
@@ -19,6 +20,8 @@ Arguments: `$ARGUMENTS` (scene name, default `lighting_showcase`; `ab` for a bef
    - lighting_showcase: `Engine/Core/Assets/Scenes/Showcases/lighting_showcase.scene`
    - animation_showcase: `Engine/Core/Assets/Scenes/Showcases/animation_showcase.scene`
    - particle_showcase: `Engine/Core/Assets/Scenes/Showcases/particle_showcase.scene`
+   - landscape_demo (terrain, grass, trails, water, forests): `Engine/Core/Assets/Scenes/terrain/landscape_demo.scene`,
+     with `--viewpoint ForestEdge` (or Vista, Trail, Cliffs) and `--warmup 1200`
 2. **Build** (in the background; it is EXCLUDE_FROM_ALL, so a normal build leaves it stale):
    `cmake --build --preset devoptimized --target GameBackendCapture`
    Shader edits also need `--target VulkanShaders`.

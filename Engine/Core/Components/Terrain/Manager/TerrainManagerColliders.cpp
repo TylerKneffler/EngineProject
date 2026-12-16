@@ -55,7 +55,7 @@ bool TerrainManager::NeighbourHeights(Cell cell, std::vector<float>& heights) co
 std::string TerrainManager::GetVolumeEditFilePath(Cell cell) const
 {
     return cellDataDirectory.empty() ? std::string{} :
-        (std::filesystem::path(cellDataDirectory) /
+        (std::filesystem::path(CellDataFolder()) /
             (std::to_string(cell.first) + "_" + std::to_string(cell.second) + ".volumeedit")).string();
 }
 
@@ -107,9 +107,9 @@ const std::set<TerrainManager::Cell>& TerrainManager::VolumeEditOwners() const
     if (m_volumeEditOwners) return *m_volumeEditOwners;
     m_volumeEditOwners.emplace();
     std::error_code error;
-    if (cellDataDirectory.empty() || !std::filesystem::is_directory(cellDataDirectory, error))
+    if (cellDataDirectory.empty() || !std::filesystem::is_directory(CellDataFolder(), error))
         return *m_volumeEditOwners;
-    for (const auto& entry : std::filesystem::directory_iterator(cellDataDirectory, error))
+    for (const auto& entry : std::filesystem::directory_iterator(CellDataFolder(), error))
     {
         if (entry.path().extension() != ".volumeedit") continue;
         int x = 0, z = 0;

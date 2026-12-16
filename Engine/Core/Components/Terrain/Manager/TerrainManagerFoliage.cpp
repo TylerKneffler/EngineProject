@@ -58,7 +58,7 @@ float Falloff(float distance, float radius, float falloff)
 std::string TerrainManager::GetFoliageFilePath(Cell cell) const
 {
     return cellDataDirectory.empty() ? std::string{} :
-        (std::filesystem::path(cellDataDirectory) /
+        (std::filesystem::path(CellDataFolder()) /
             (std::to_string(cell.first) + "_" + std::to_string(cell.second) + ".foliage")).string();
 }
 

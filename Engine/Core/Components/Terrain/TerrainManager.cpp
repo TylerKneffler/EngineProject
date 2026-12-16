@@ -769,9 +769,9 @@ bool TerrainManager::SaveEdit(Cell cell, const Terrain& terrain) const
         baseline.layers.size() != terrain.layers.size() ||
         baseline.layers.size() > 6) return false;
     std::error_code error;
-    std::filesystem::create_directories(cellDataDirectory, error);
+    std::filesystem::create_directories(CellDataFolder(), error);
     if (error) return false;
-    const auto target = std::filesystem::path(cellDataDirectory) /
+    const auto target = std::filesystem::path(CellDataFolder()) /
         (std::to_string(cell.first) + "_" + std::to_string(cell.second) + ".terrainedit");
     const auto temporary = target.string() + ".tmp";
     std::ofstream file(temporary, std::ios::binary | std::ios::trunc);
@@ -910,10 +910,15 @@ static bool LoadEditFile(const std::string& path, Terrain& terrain)
     return true;
 }
 
+std::string TerrainManager::CellDataFolder() const
+{
+    return cellDataDirectory.empty() ? std::string{} : Mesh::ResolveFilePath(cellDataDirectory);
+}
+
 std::string TerrainManager::GetEditFilePath(Cell cell) const
 {
     return cellDataDirectory.empty() ? std::string{} :
-        (std::filesystem::path(cellDataDirectory) /
+        (std::filesystem::path(CellDataFolder()) /
             (std::to_string(cell.first) + "_" + std::to_string(cell.second) +
                 ".terrainedit")).string();
 }
