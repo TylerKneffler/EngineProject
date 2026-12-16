@@ -16,6 +16,7 @@
 #include "Core/Renderers/DX11/DX11EditorRenderer.h"
 #include "Core/Renderers/DX12/DX12EditorRenderer.h"
 #include "Editor/UI/ImGui/EditorUI.h"
+#include "Editor/UI/ImGui/ImGuiCommandPointer.h"
 #include "Editor/Input/EditorKeyBindings.h"
 #include "Editor/State/EditorState.h"
 #include "Editor/Core/Paint/PaintInput.h"
@@ -316,6 +317,7 @@ void ImGuiUiBackend::DrawEditor(EditorState& state, PlayState playState,
     }
     m_presentation->SetGameBuildManager(buildManager);
     m_presentation->Render(playState);
+    DrawCommandPointer(state.GetCommandPointer());
     state.TrackSceneChanges(
         playState == PlayState::Stopped || playState == PlayState::BuildFailed,
         ImGui::IsAnyItemActive() || state.IsSceneEditInProgress());

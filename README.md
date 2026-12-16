@@ -107,6 +107,7 @@ engine log --follow
 - Edits to the scene are undone like any other edit; `engine edit history` lists them and `engine scene changes` shows what differs from the saved file. Commands that change files (`asset`, `material`, `prefab apply`) have no undo.
 - Project components add buttons with `GetActions()`; each is also `engine component run <object> <component> <action>`.
 - A command waits until its work is done. `--no-wait` returns at once, `--timeout <seconds>` gives up, `--json` prints data for scripts.
+- A red dot shows where a command clicks or drags the mouse, such as `engine view pick` or `engine play input --pointer 0.5,0.5 --click`. Your own cursor does not move, and captures do not show the dot. Turn it off in **File > Project Preferences > Editor**.
 - Commands that would lose unsaved changes stop unless you add `--save` or `--discard`; ones that overwrite a file need `--yes`.
 - With several editors open, `engine editor list` shows them and `--instance <process id or project>` picks one. Inside a project folder its editor is used.
 - Exit codes: 0 done, 1 failed, 2 wrong usage, 3 no editor, 4 timed out.

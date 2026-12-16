@@ -769,6 +769,9 @@ void PreferencesView::DrawEditorSection(IEditorUi& ui)
     if (ui.Checkbox("Allow commands from the terminal", &m_settings.commandAccess))
         NotifyChanged();
     ui.Tooltip("Lets the 'engine' program control this editor. Only for your Windows user, on this computer.");
+    if (ui.Checkbox("Show where commands use the mouse", &m_settings.commandPointer))
+        NotifyChanged();
+    ui.Tooltip("A red dot marks a command's clicks and drags. Your own cursor does not move; captures do not show it.");
     ui.Spacing();
     ui.Label("Appearance");
     ui.Separator();
@@ -2175,6 +2178,11 @@ void PreferencesView::WriteSettings(pugi::xml_node projectNode) const
             commandAccess = prop.append_child("CommandAccess");
         if (commandAccess)
             commandAccess.text().set(m_settings.commandAccess);
+        auto commandPointer = prop.child("CommandPointer");
+        if (!commandPointer && defaultSceneNode)
+            commandPointer = prop.append_child("CommandPointer");
+        if (commandPointer)
+            commandPointer.text().set(m_settings.commandPointer);
 
         auto editorTheme = prop.child("EditorTheme");
         if (editorTheme)

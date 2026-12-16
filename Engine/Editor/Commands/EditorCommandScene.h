@@ -8,7 +8,7 @@
 
 namespace Engine::Core { class Component; class Object; }
 namespace Engine::Scene { class Scene; }
-namespace Engine::Editor { class SceneView; }
+namespace Engine::Editor { class SceneView; class View; }
 
 // What the commands that edit a scene share: naming objects and components, and
 // finishing an edit the way the inspector does.
@@ -20,6 +20,9 @@ Engine::Scene::Scene* CommandScene(const EditorCommandContext& context, std::str
 // The Scene View that shows it, opened when its panel was closed. Null with the
 // reason in error.
 SceneView* CommandSceneView(const EditorCommandContext& context, std::string& error);
+// Puts the command pointer on a view's image, from 0,0 at its top left to 1,1.
+// Nothing while the panel is hidden or the setting is off.
+void ShowPointer(const EditorCommandContext& context, const View& view, float x, float y, bool down, bool click = false);
 
 // A file or folder of the project: as typed (EditorCommandContext::ResolvePath)
 // or below the assets folder, with "Assets/" or without. Spelled the way the

@@ -12,6 +12,7 @@
 #include "Core/Renderers/IEditorRenderer.h"
 #include "Core/Rendering/Lighting/ReflectionProbeBaker.h"
 #include "Editor/UI/IEditorUi.h"
+#include "Editor/Commands/CommandPointer.h"
 #include "Editor/Core/Gizmos/EditorGizmoSystem.h"
 #include "Editor/Core/View/Templates/EditModes/Skeleton/WeightPaintSurface.h"
 #include "Editor/Core/Paint/BrushPreset.h"
@@ -89,6 +90,8 @@ public:
         uint32_t lodSummaryCalls = 0;
     };
     ToolbarTimings& GetToolbarTimings() { return m_toolbarTimings; }
+    // Shows where commands click and drag; every command that uses the mouse tells it.
+    CommandPointer& GetCommandPointer() { return m_commandPointer; }
 
     EditorState(HINSTANCE hInstance, const Engine::Model::ProjectSettings& projectSettings,
         std::string projectFilePath);
@@ -1056,6 +1059,7 @@ private:
     bool m_mainSceneGizmoWasActive = false;
     bool m_gameViewFocused = false;
     ToolbarVisibility m_toolbarVisibility;
+    CommandPointer m_commandPointer;
     ToolbarTimings m_toolbarTimings;
     std::string m_toolbarPopupTool;
     Engine::Scene::Scene* m_toolbarPopupScene = nullptr;

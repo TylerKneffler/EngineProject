@@ -1,5 +1,6 @@
 #include "Core/Commands/CommandPipe.h"
 #include "Core/Commands/CommandRegistry.h"
+#include "Editor/Commands/CommandPointer.h"
 #include "Editor/Commands/EditorCommandText.h"
 #include "Editor/Commands/ImageCompare.h"
 #include "Editor/Commands/SceneChanges.h"
@@ -224,6 +225,27 @@ static void TestAssetPaths()
     CHECK(References::CanReference("a.scene") && !References::CanReference("a.png"));
 }
 
+static void TestPointer()
+{
+    using Pointer = Engine::Editor::CommandPointer;
+    Pointer pointer;
+    const auto start = Pointer::Clock::now();
+    const auto after = [&](int milliseconds) { return start + std::chrono::milliseconds(milliseconds); };
+    CHECK(!pointer.IsVisible(start));
+    pointer.Click({ 10.f, 20.f }, start);
+    CHECK(pointer.Opacity(after(900)) == 1.f && !pointer.IsDown());
+    CHECK(pointer.Ring(after(100)) < 1.f && pointer.Ring(after(500)) == 1.f);
+    CHECK(pointer.Trail().size() == 1);
+    CHECK(pointer.Opacity(after(1250)) > 0.f && pointer.Opacity(after(1250)) < 1.f);
+    CHECK(!pointer.IsVisible(after(1600)));
+    pointer.Update({ 0.f, 0.f }, true, after(2000));
+    pointer.Update({ 5.f, 0.f }, true, after(2100));
+    pointer.Update({ 5.f, 0.f }, true, after(2200));       // held still
+    pointer.Update({ 9.f, 0.f }, false, after(2300));
+    pointer.Update({ 50.f, 0.f }, false, after(2400));     // moving on is no drag
+    CHECK(pointer.Trail().size() == 3 && pointer.Trail().back().x == 9.f);
+}
+
 int main()
 {
     TestParsing();
@@ -234,6 +256,7 @@ int main()
     TestText();
     TestImageCompare();
     TestAssetPaths();
+    TestPointer();
     std::printf(failures ? "%d checks failed\n" : "All command tests passed\n", failures);
     return failures ? 1 : 0;
 }

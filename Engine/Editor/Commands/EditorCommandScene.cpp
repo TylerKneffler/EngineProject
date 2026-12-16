@@ -7,6 +7,7 @@
 #include "Core/Scene/Scene.h"
 #include "Editor/Commands/EditorCommandText.h"
 #include "Editor/Core/View/Views/AssetsExplorerView.h"
+#include "Editor/Core/View/Views/PreferencesView.h"
 #include "Editor/Core/View/Views/PropertiesView.h"
 #include "Editor/Core/View/Views/SceneView.h"
 #include "Editor/GameBuildManager.h"
@@ -84,6 +85,18 @@ SceneView* CommandSceneView(const EditorCommandContext& context, std::string& er
         }
     error = "This document has no Scene View.";
     return nullptr;
+}
+
+void ShowPointer(const EditorCommandContext& context, const View& view, float x, float y, bool down, bool click)
+{
+    const PreferencesView* preferences = context.state.GetPreferences();
+    if (preferences && !preferences->GetSettings().commandPointer) return;
+    const View::ScreenRect& rect = view.GetScreenRect();
+    if (!view.IsRenderVisible() || rect.right <= rect.left) return;
+    const CommandPointer::Point position{ rect.left + x * (rect.right - rect.left), rect.top + y * (rect.bottom - rect.top) };
+    CommandPointer& pointer = context.state.GetCommandPointer();
+    if (click) pointer.Click(position);
+    if (!click || down) pointer.Update(position, down);
 }
 
 std::string ResolveAsset(const EditorCommandContext& context, const std::string& typed,

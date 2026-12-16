@@ -278,6 +278,8 @@ void ProjectLoader::ParseEditor(const pugi::xml_node& projectNode, ProjectSettin
             settings.codeEditor = codeEditor.child_value();
         if (auto commandAccess = prop.child("CommandAccess"))
             settings.commandAccess = commandAccess.text().as_bool(true);
+        if (auto commandPointer = prop.child("CommandPointer"))
+            settings.commandPointer = commandPointer.text().as_bool(true);
 
     }
 
