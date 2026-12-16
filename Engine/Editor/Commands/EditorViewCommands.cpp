@@ -268,6 +268,27 @@ CommandOutcome SetDisplay(EditorCommandContext& context, const CommandArguments&
     EditorViewportSettings::Apply(*target.scene);
     return Describe(target);
 }
+
+CommandOutcome SetSnap(EditorCommandContext&, const CommandArguments& arguments)
+{
+    auto snap = EditorViewportSettings::GetSnap();
+    for (const char* name : { "move", "rotate", "scale" })
+        if (arguments.Has(name) && arguments.Number(name) <= 0.)
+            return CommandResult::Failure(std::string("--") + name + " must be above 0.", UsageError);
+    snap.move = static_cast<float>(arguments.Number("move", snap.move));
+    snap.rotate = static_cast<float>(arguments.Number("rotate", snap.rotate));
+    snap.scale = static_cast<float>(arguments.Number("scale", snap.scale));
+    if (arguments.Has("state")) snap.enabled = arguments.String("state") == "on";
+    EditorViewportSettings::SetSnap(snap);
+    const auto& now = EditorViewportSettings::GetSnap();
+    JsonValue data = JsonValue::MakeObject();
+    data.Set("enabled", JsonValue(now.enabled));
+    data.Set("move", JsonValue(now.move));
+    data.Set("rotate", JsonValue(now.rotate));
+    data.Set("scale", JsonValue(now.scale));
+    return CommandResult::Success(std::string("Snapping is ") + (now.enabled ? "on" : "off") + ": " + NumberText(now.move) + " m, " +
+        NumberText(now.rotate) + " degrees, scale " + NumberText(now.scale), Tidy(data));
+}
 }
 
 void RegisterViewCommands()
@@ -350,6 +371,16 @@ void RegisterViewCommands()
     command.arguments = { { "tool", ArgumentType::String, "which one", true, true, false, { "hand", "move", "rotate", "scale" } } };
     command.changesData = command.needsWindow = true;
     RegisterEditorCommand(command, SetTool);
+
+    command = {};
+    command.name = "view.snap";
+    command.help = "Shows or sets the steps the object handles move in. 'object set' is exact without them.";
+    command.arguments = { { "state", ArgumentType::String, "on or off", false, true, false, { "on", "off" } },
+        { "move", ArgumentType::Number, "metres" }, { "rotate", ArgumentType::Number, "degrees" },
+        { "scale", ArgumentType::Number, "change of the scale" } };
+    command.examples = { "view snap on --move 0.5 --rotate 45" };
+    command.changesData = true;
+    RegisterEditorCommand(command, SetSnap);
 
     command = {};
     command.name = "view.display";

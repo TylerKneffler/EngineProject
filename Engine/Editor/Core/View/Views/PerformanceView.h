@@ -12,6 +12,7 @@
 #include "Editor/Diagnostics/PerformanceMetrics.h"
 #include "Editor/Diagnostics/EditorFrameProfiler.h"
 #include "Core/Graphics/IGraphicsContext.h"
+#include "Core/Serialization/Json.h"
 
 namespace Engine::Scene { class Scene; }
 namespace Engine::Renderers { class IEditorRenderer; }
@@ -71,6 +72,18 @@ public:
     ~PerformanceView() override;
     void DrawPanel(IEditorUi& ui) override;
     bool IsRecording() const;
+    void StartRecording();
+    void StopRecording();
+    const std::string& GetRecordingPath() const { return m_recordingPath; }     // the running or last one
+    const std::string& GetRecordingError() const { return m_recordingError; }
+    // Keeps the counters running while the panel is closed.
+    void SetSampling(bool sampling) { m_sampling = sampling; }
+    bool NeedsFrames() const { return IsOpen() || KeepWhenClosed(); }
+    bool KeepWhenClosed() const override { return m_sampling || IsRecording(); }
+    // Frame, CPU, GPU and memory figures: frames since ResetFrameStatistics (at
+    // most the last MaximumMeasuredFrames), the counters as last sampled.
+    void ResetFrameStatistics() { m_measuredFrames.clear(); m_measuredGpu.clear(); m_measuredMainCpuMs = 0.; }
+    Engine::Serialization::JsonValue GetFigures() const;
     Engine::Scene::Scene* GetScene() const { return m_scene; }
     void SetScene(Engine::Scene::Scene* scene) { m_scene = scene; }
     void SetFrameTimings(const EditorFrameProfileSample& sample,
@@ -92,8 +105,6 @@ private:
     void DrawVisibility(IEditorUi& ui);
     void DrawRecording(IEditorUi& ui);
     void RecordSnapshot(float frameRate);
-    void StartRecording();
-    void StopRecording();
     void DrawMetric(IEditorUi& ui, const char* id, const char* title,
         const EditorUiPercentageSegment* segments, size_t count,
         const std::deque<float>& history, EditorUiColor historyColor);
@@ -139,6 +150,10 @@ private:
     bool m_gpuTimingsValid = false;
     bool m_hasFrameTimings = false;
     Engine::Rendering::RenderCpuTimings m_renderCpu;
+    static constexpr size_t MaximumMeasuredFrames = 100000;
+    bool m_sampling = false;
+    std::vector<double> m_measuredFrames, m_measuredGpu;    // ms
+    double m_measuredMainCpuMs = 0.;
     std::deque<double> m_frameIntervals;
     double m_frameIntervalTotal=0, m_statisticsElapsed=0;
     FrameStatistics m_frameStatistics;

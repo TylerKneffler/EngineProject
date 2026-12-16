@@ -1726,3 +1726,16 @@ open items below were folded into it). Kept here as written.
   on a worker's stack); renaming or moving an asset left the open scene and its undo steps on the old path, and in
   the Engine Sandbox updated nothing; closing a prefab could hang the GPU; three Scene View render modes could not
   be chosen. Tests: `CommandRegistryTests`, `StaticObjectBatchTests`.
+
+- [x] **Engine command interface, stage 3 (2026-12-16):** jobs (`job list|status|wait|cancel`, progress, `--no-wait`) and
+  `--headless`; `import`, `lighting`, `landscape`, `impostor`, `tool` (also the Python generators), `mesh
+  combine|boolean`, `export game|video` and `perf`. `landscape generate` gives the output of `LandscapeGenerate`.
+  Fixed: an exported game was looked for in the wrong folder, so every export failed. Test: `CommandJobsTests`.
+- [x] **Engine command interface, stage 4 (2026-12-16):** `ui` (tree, find, get, click, type, set, drag, scroll, key, menu,
+  wait, screenshot) and `layout`, on Dear ImGui's own test hooks (`Engine/Editor/UI/ImGui/Automation`). Widgets are
+  named by label, tooltip or the code's id. Test: `UiQueryTests`.
+- [x] **Engine command interface, stage 5 (2026-12-16):** `terrain`, `path`, `decal`, `animation` and `mesh` editing from
+  points and keys, through the code the panels and brushes use. New in the editor too: Snap for the object handles
+  (toolbar, `view snap`, kept per user) and Create > Path. Fixed: in the Engine Sandbox, saved meshes, rigs and new
+  clips went to `Assets/` at the repository root; undo and save in the Animation Editor switched the edited clip to the
+  primary one. Tests: `MeshEditToolsTests`, `SplineEditingTests`.

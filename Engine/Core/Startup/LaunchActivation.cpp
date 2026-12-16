@@ -12,6 +12,7 @@ namespace
 {
 // -1 = not decided yet, 0 = normal, 1 = background.
 std::atomic<int> g_background{ -1 };
+std::atomic<bool> g_hidden{ false };
 
 DWORD ParentProcessId(DWORD process)
 {
@@ -107,6 +108,17 @@ void SetBackgroundLaunch(bool background)
     g_background = background ? 1 : 0;
 }
 
+bool IsHiddenLaunch()
+{
+    return g_hidden;
+}
+
+void SetHiddenLaunch()
+{
+    g_hidden = true;
+    SetBackgroundLaunch(true);
+}
+
 bool DisablePowerThrottling()
 {
     PROCESS_POWER_THROTTLING_STATE state{};
@@ -137,7 +149,7 @@ bool IsAnotherProcessInForeground()
 
 void ShowStartupWindow(HWND window, int showCommand)
 {
-    if (!window)
+    if (!window || IsHiddenLaunch())
         return;
     if (!IsBackgroundLaunch())
     {

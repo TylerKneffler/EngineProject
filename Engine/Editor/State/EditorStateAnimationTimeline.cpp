@@ -324,26 +324,12 @@ void EditorState::DrawAnimationLayerTools(IEditorUi& ui,
         if (ImGui::BeginCombo("Primary animation", AnimationDropdownLabel(primary).c_str()))
         {
             if (ImGui::Selectable("None (rest pose)", track.clipIndex < 0))
-            {
-                AnimationTimelineEditing::Remove(track, track.clipIndex);
-                FocusAnimationRig(document, track.index);
-                document.clipIndex = track.clipIndex;
-                AnimationPlaybackChanged(document);
-            }
+                SetPrimaryAnimation(document, track.index, -1);
             for (int index = 0; index < static_cast<int>(available.size()); ++index)
             {
                 ImGui::PushID(index);
                 if (AnimationDropdownItem(available[index].clipName, track.clipIndex == index))
-                {
-                    AnimationTimelineEditing::Remove(track, index);
-                    track.clipIndex = index;
-                    track.startSeconds = 0.f;
-                    FocusAnimationRig(document, track.index);
-                    document.clipIndex = index;
-                    document.selectedKeys.clear();
-                    document.selectedRows.clear();
-                    AnimationPlaybackChanged(document);
-                }
+                    SetPrimaryAnimation(document, track.index, index);
                 ImGui::PopID();
             }
             ImGui::EndCombo();
@@ -354,16 +340,7 @@ void EditorState::DrawAnimationLayerTools(IEditorUi& ui,
             ImGui::TextUnformatted(available[index].clipName.c_str());
             const bool onTimeline = AnimationTimelineEditing::Contains(track, index);
             if (ImGui::SmallButton(onTimeline ? "Remove from timeline" : "Add to timeline"))
-            {
-                if (onTimeline) AnimationTimelineEditing::Remove(track, index);
-                else if (track.clipIndex < 0) track.clipIndex = index;
-                else track.stackedClips.push_back({index, 1.f});
-                FocusAnimationRig(document, track.index);
-                document.clipIndex = track.clipIndex;
-                document.selectedKeys.clear();
-                document.selectedRows.clear();
-                AnimationPlaybackChanged(document);
-            }
+                SetAnimationOnTimeline(document, track.index, index, !onTimeline);
             ImGui::SameLine();
             if (ImGui::SmallButton("Remove from model"))
             { removeClip = index; removeRig = track.index; }
@@ -380,21 +357,7 @@ void EditorState::DrawAnimationLayerTools(IEditorUi& ui,
     if (ImGui::InputTextWithHint("Pack file", "path/to/animations.animpack", path, sizeof(path)))
         packPath = path;
     if (ImGui::Button("Save animation pack"))
-    {
-        if (std::filesystem::path(packPath).extension() != ".animpack")
-            document.error = "Enter an .animpack file path.";
-        else
-        {
-            for (const auto& track : document.tracks)
-                if (track.index == document.rigIndex)
-                    AnimationTimelineEditing::Write(track, *document.sourceManager);
-            auto pack = Engine::Model::AnimationPackAsset::Capture(*document.sourceManager);
-            std::string ignored;
-            if (auto previous = Engine::Model::AnimationPackAsset::Load(packPath, ignored))
-                pack.sourceTracks = std::move(previous->sourceTracks);
-            if (pack.Save(packPath, document.error)) document.error.clear();
-        }
-    }
+        SaveAnimationPack(document, packPath);
     if (!document.error.empty()) ImGui::TextWrapped("%s", document.error.c_str());
 }
 

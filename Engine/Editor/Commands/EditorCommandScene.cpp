@@ -124,6 +124,16 @@ std::string ResolveAsset(const EditorCommandContext& context, const std::string&
     return inside == "." ? assets.string() : (assets / inside).lexically_normal().string();
 }
 
+std::string AssetReference(const EditorCommandContext& context, const std::string& path)
+{
+    namespace fs = std::filesystem;
+    if (path.empty() || !context.state.GetAssets()) return path;
+    std::error_code ignored;
+    const fs::path inside = fs::weakly_canonical(path, ignored).lexically_relative(
+        fs::weakly_canonical(context.state.GetAssets()->GetAssetsPath(), ignored));
+    return inside.empty() || *inside.begin() == ".." ? path : (fs::path("Assets") / inside).generic_string();
+}
+
 std::string ObjectPath(const Object& object)
 {
     std::string path = ShownName(object);
@@ -293,6 +303,32 @@ CommandOutcome FinishEdit(EditorCommandContext& context, std::string text, JsonV
         JsonValue result = data;
         result.Set("unsaved", JsonValue(context.state.HasActiveDocumentUnsavedChanges()));
         return CommandResult::Success(text, std::move(result));
+    });
+}
+
+CommandOutcome SaveAfter(EditorCommandContext& context, CommandOutcome outcome, bool save)
+{
+    if (!save) return outcome;
+    // The save runs on a worker: the answer waits for it.
+    const auto done = std::make_shared<std::optional<CommandResult>>();
+    const auto before = std::make_shared<uint64_t>(0);
+    return CommandOutcome::Poll([&context, outcome = std::move(outcome), done, before]() -> std::optional<CommandResult>
+    {
+        EditorState& state = context.state;
+        if (!*done)
+        {
+            *done = outcome.result ? outcome.result : outcome.poll();
+            if (!*done || !(*done)->Ok()) return *done;
+            if (state.GetCurrentScenePath().empty())
+                return CommandResult::Failure("Done, but the scene has no file yet. Use 'engine scene save-as <path>'.");
+            *before = state.GetLastSceneSave().serial;
+            if (!state.SaveMainSceneNow()) return CommandResult::Failure("Done, but the scene could not be saved.");
+        }
+        const auto& save = state.GetLastSceneSave();
+        if (save.serial == *before || state.IsSceneSaveRunning()) return std::nullopt;
+        if (!save.succeeded) return CommandResult::Failure("Done, but the scene could not be saved: " + save.message);
+        (*done)->text += "\nSaved " + save.path;
+        return *done;
     });
 }
 

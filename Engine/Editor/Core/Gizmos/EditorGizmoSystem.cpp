@@ -1788,6 +1788,8 @@ EditorGizmoResult EditorGizmoSystem::DrawAndHandle(
             if (m_dragWasBone && m_boneTranslationSnap > 0.f)
                 distance = std::round(distance / m_boneTranslationSnap) *
                     m_boneTranslationSnap;
+            else if (!m_dragWasBone)
+                distance = EditorViewportSettings::SnapMove(distance);
             const glm::vec3 worldDelta =
                 m_dragWorldAxis * distance;
             glm::vec3 localDelta = worldDelta;
@@ -1835,6 +1837,8 @@ EditorGizmoResult EditorGizmoSystem::DrawAndHandle(
                 const float step = glm::radians(m_boneRotationSnap);
                 angle = std::round(angle / step) * step;
             }
+            else if (!m_dragWasBone)
+                angle = EditorViewportSettings::SnapAngle(angle);
             const glm::quat parentOrientation = m_dragObject->Parent
                 ? glm::quat_cast(WorldRotation(*m_dragObject->Parent))
                 : glm::quat(1.f, 0.f, 0.f, 0.f);
@@ -1863,6 +1867,8 @@ EditorGizmoResult EditorGizmoSystem::DrawAndHandle(
             float change = pixels * 0.01f;
             if (m_dragWasBone && m_boneScaleSnap > 0.f)
                 change = std::round(change / m_boneScaleSnap) * m_boneScaleSnap;
+            else if (!m_dragWasBone)
+                change = EditorViewportSettings::SnapScale(change);
             const float requestedScale =
                 m_dragStartLocalScale[m_dragAxis] + change;
             m_dragObject->transform.scale[m_dragAxis] =

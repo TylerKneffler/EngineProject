@@ -83,6 +83,9 @@ public:
     // Adds a control point at a world position: at the end (index past the
     // last), or before the point at `index`. Returns the new object.
     Engine::Core::Object* InsertControlPoint(size_t index, const glm::dvec3& worldPosition);
+    // The index that inserts a point into the segment nearest to it (on the
+    // ground, x and z); the end for a path of fewer than two points.
+    size_t NearestInsertIndex(const glm::dvec3& worldPosition) const;
     // Moves a control point object to a world position.
     static void SetPointWorldPosition(Engine::Core::Object& point, const glm::dvec3& worldPosition);
 

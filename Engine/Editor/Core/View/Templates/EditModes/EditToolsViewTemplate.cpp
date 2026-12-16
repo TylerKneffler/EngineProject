@@ -420,7 +420,7 @@ float EditorState::GetToolbarSectionMinimumWidth(ToolbarSection section) const
         break;
     }
     case ToolbarSection::Transform:
-        controlWidth = 4.f * 28.f + 3.f * ImGui::GetStyle().ItemSpacing.x;
+        controlWidth = 4.f * 28.f + 48.f + 4.f * ImGui::GetStyle().ItemSpacing.x;
         break;
     case ToolbarSection::View:
         controlWidth = 28.f;
@@ -1317,6 +1317,26 @@ void EditorState::DrawGlobalToolbar(IEditorUi& ui, ToolbarSection section,
             if (row.Next(28.f) &&
                 TransformIconButton(toolIds[index], tools[index], selected, toolNames[index]))
                 view->SetTransformTool(tools[index]);
+        }
+        auto snap = EditorViewportSettings::GetSnap();
+        if (row.Next(48.f))
+        {
+            const bool snapping = snap.enabled;
+            if (snapping) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
+            if (ImGui::Button("Snap##HeaderSnap", { 48.f, 0.f })) snap.enabled = !snap.enabled;
+            if (snapping) ImGui::PopStyleColor();
+            ImGui::SetItemTooltip("Move, rotate and scale objects in steps (right-click: their sizes)");
+            if (ImGui::BeginPopupContextItem("##HeaderSnapSteps"))
+            {
+                ImGui::SetNextItemWidth(90.f);
+                ImGui::DragFloat("Move (m)", &snap.move, .01f, .001f, 1000.f, "%.3f");
+                ImGui::SetNextItemWidth(90.f);
+                ImGui::DragFloat("Rotate (degrees)", &snap.rotate, .5f, .1f, 180.f, "%.1f");
+                ImGui::SetNextItemWidth(90.f);
+                ImGui::DragFloat("Scale", &snap.scale, .01f, .001f, 100.f, "%.3f");
+                ImGui::EndPopup();
+            }
+            EditorViewportSettings::SetSnap(snap);
         }
     }
     if (section == ToolbarSection::View && m_toolbarVisibility.sceneDisplay)

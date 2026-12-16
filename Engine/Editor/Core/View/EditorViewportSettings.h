@@ -21,6 +21,23 @@ public:
     static void SetLightVolumesVisible(bool visible);
     static bool AreCameraFrustumsVisible();
     static void SetCameraFrustumsVisible(bool visible);
+    // Steps the move, rotate and scale handles of objects go in. (Bones and
+    // mesh elements have their own, in the skeleton and mesh editors.)
+    struct Snap
+    {
+        bool enabled = false;
+        float move = .25f;      // metres
+        float rotate = 15.f;    // degrees
+        float scale = .1f;
+        bool operator==(const Snap& other) const
+        { return enabled == other.enabled && move == other.move && rotate == other.rotate && scale == other.scale; }
+    };
+    static const Snap& GetSnap();
+    static void SetSnap(const Snap& snap);
+    // A drag's distance, angle (radians) or change of scale, in whole steps while snapping is on.
+    static float SnapMove(float distance);
+    static float SnapAngle(float radians);
+    static float SnapScale(float change);
     static void Apply(Engine::Scene::Scene& scene);
 };
 }

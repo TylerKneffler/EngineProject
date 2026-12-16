@@ -1,9 +1,9 @@
 #include "pch.h"
 #include "Editor/Tools/TerrainGeneratorWindow.h"
+#include "Editor/Tools/TerrainRegeneration.h"
 #include "Editor/State/EditorState.h"
 #include "Editor/Core/View/Views/ConsoleView.h"
 #include "Editor/Core/View/Views/Scene/SceneGeneratorGizmos.h"
-#include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
@@ -11,10 +11,7 @@
 
 #include <cmath>
 #include <cstdio>
-#include <cstring>
 #include <vector>
-#include <filesystem>
-#include <fstream>
 
 namespace Engine::Editor
 {
@@ -24,7 +21,7 @@ using Engine::Components::TerrainManager;
 using Engine::Serialization::JsonValue;
 
 // The scene object whose plane fills the lakes (build_landscape_demo.py):
-// moved to the new water level and resized with the map.
+// moved to the new water level.
 const char* const LakeWaterName = "Lake water";
 
 TerrainManager* FindManager(Engine::Scene::Scene* scene)
@@ -35,59 +32,26 @@ TerrainManager* FindManager(Engine::Scene::Scene* scene)
     return nullptr;
 }
 
-std::string Resolve(const std::string& path)
-{
-    return path.empty() ? path : Engine::Components::Mesh::ResolveFilePath(path);
-}
 }
 
 void TerrainGeneratorWindow::Open(EditorState& state)
 {
     m_open = true;
-    if (m_phase == Phase::Idle) Prefill(state);
+    if (!state.GetTerrainRegeneration().IsRunning()) Prefill(state);
 }
 
 void TerrainGeneratorWindow::Prefill(EditorState& state)
 {
-    m_paths = {};
-    m_status.clear();
-    auto* manager = FindManager(state.GetScene());
-    m_manager = manager;
-    m_fromBlock = false;
-    if (!manager || manager->heightArchive.empty())
-    {
-        m_status = "The open scene has no terrain manager with a height archive (e.g. the landscape demo).";
-        return;
-    }
-    m_paths.heights = Resolve(manager->heightArchive);
-    m_paths.objectArchive = Resolve(manager->objectArchive);
-    m_paths.cellData = manager->CellDataFolder();
-    m_sceneExtent = manager->ArchiveHalfExtent();
-    // The map's own settings where the scene has them; otherwise the defaults
-    // with the water level of the scene's lake plane, where it has one.
-    m_settings = {};
-    if (manager->generatorSettings)
-    {
-        m_settings = *manager->generatorSettings;
-        m_fromBlock = true;
-    }
-    else if (const auto* water = state.GetScene()->FindObjectByName(LakeWaterName))
-        m_settings.waterLevel = static_cast<float>(water->transform.GetWorldPositionD().y);
-    m_written = m_settings;
-    // The size and play area of the archive as it is (a block written before
-    // a command-line run may be behind it).
-    if (m_sceneExtent > 0) m_settings.halfExtentCells = m_sceneExtent;
-    std::ifstream file(m_paths.heights, std::ios::binary);
-    char header[44]{};
-    if (file.read(header, sizeof(header)))
-    {
-        int32_t fine = 0;
-        std::memcpy(&fine, header + 36, 4);
-        if (fine >= 0 && fine <= m_settings.halfExtentCells) m_settings.fineHalfExtentCells = fine;
-    }
+    const auto source = ReadTerrainGenerator(state);
+    m_manager = source.manager;
+    m_fromBlock = source.fromScene;
+    m_paths = source.paths;
+    m_status = source.problem;
+    if (!source.problem.empty()) return;
+    m_settings = source.settings;
     // Opening the window is not an edit: a scene without a block gets one
     // on the first change (or on Generate).
-    if (!m_fromBlock) m_written = m_settings;
+    m_written = m_fromBlock ? source.stored : m_settings;
 }
 
 void TerrainGeneratorWindow::SyncWithScene(EditorState& state)
@@ -250,118 +214,23 @@ void TerrainGeneratorWindow::DrawWaterOffer(EditorState& state)
 
 void TerrainGeneratorWindow::Start(EditorState& state)
 {
-    // The settings go with the scene, so it reopens with the map's values.
-    if (auto* manager = FindManager(state.GetScene()))
-    {
-        manager->generatorSettings = m_settings;
-        m_written = m_settings;
-        m_fromBlock = true;
-    }
-    if (!state.SaveMainSceneNow())
-    {
-        m_status = "Could not save the scene: generation not started.";
-        return;
-    }
-    m_scenePath = state.GetCurrentScenePath();
-    m_cancel = false;
-    m_fraction = 0.f;
-    m_stage = "Starting";
-    m_jobError.clear();
-    m_report = {};
-    m_phase = Phase::Generating;
-    const auto settings = m_settings;
-    const auto paths = m_paths;
-    m_job = std::async(std::launch::async, [this, settings, paths] {
-        return Engine::Components::GenerateLandscape(settings, paths, m_jobError,
-            [this](float fraction, const char* stage) {
-                std::lock_guard lock(m_progressMutex);
-                m_fraction = fraction;
-                m_stage = stage;
-            }, &m_cancel, &m_report);
-    });
+    std::string error;
+    if (!state.GetTerrainRegeneration().Start(state, ReadTerrainGenerator(state), m_settings, error)) m_status = error;
+    // The settings went into the scene's block with it.
+    m_written = m_settings;
+    m_fromBlock = true;
 }
 
 void TerrainGeneratorWindow::Draw(EditorState& state)
 {
-    // The steps after generating run whether or not the window is open.
-    auto* console = state.GetConsole();
-    const auto log = [&](ConsoleView::Level level, const std::string& text) {
-        if (console) console->AddLog(level, "[Terrain generator] " + text);
-    };
-    if (m_phase == Phase::Generating && m_job.valid() &&
-        m_job.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+    auto& generation = state.GetTerrainRegeneration();
+    const bool idle = !generation.IsRunning();
+    if (m_shownRun != generation.GetFinished())
     {
-        if (m_job.get())
-        {
-            char summary[256];
-            std::snprintf(summary, sizeof(summary),
-                "heights %.0f..%.0f m in %.1f s: %zu cells changed; re-seated %zu sculpt edits, %zu placements, "
-                "%zu object files, %zu volume edit files, %zu foliage files",
-                m_report.lowest, m_report.highest, m_report.seconds, m_report.changedCells,
-                m_report.sculptsMoved, m_report.placementsMoved, m_report.objectFilesMoved,
-                m_report.volumeEditsMoved, m_report.foliageCellsMoved);
-            m_status = summary;
-            log(ConsoleView::Level::Build, summary);
-            // Reload from disk without saving (see the header).
-            state.SetHasUnsavedChanges(false);
-            state.LoadScene(m_scenePath);
-            m_phase = Phase::Reloading;
-            m_settleFrames = 2;
-        }
-        else
-        {
-            m_status = "Generation failed: " + m_jobError;
-            log(ConsoleView::Level::Error, m_status);
-            m_phase = Phase::Idle;
-        }
-    }
-    else if ((m_phase == Phase::Reloading || m_phase == Phase::ReloadingResized) && !state.IsSceneLoadPending() &&
-        --m_settleFrames <= 0)
-    {
-        // The lake plane: over the whole map. Its height stays; the window
-        // offers to move it to a new water level (DrawWaterOffer).
-        auto* manager = FindManager(state.GetScene());
-        if (auto* water = state.GetScene()->FindObjectByName(LakeWaterName); water && manager &&
-            m_phase == Phase::Reloading && !water->Parent)
-        {
-            const double spanX = double(manager->cellsX) * manager->cellWidth;
-            const double spanZ = double(manager->cellsY) * manager->cellDepth;
-            const int cells = 2 * m_settings.halfExtentCells + 1;
-            const glm::dvec3 position(spanX / 2.0, water->transform.position.y, spanZ / 2.0);
-            const glm::vec3 scale(float(cells * spanX), 1.f, float(cells * spanZ));
-            if (water->transform.position != position || water->transform.scale != scale)
-            {
-                water->transform.position = position;
-                water->transform.scale = scale;
-                state.SetHasUnsavedChanges(true);
-            }
-        }
-        if (m_phase == Phase::Reloading && m_settings.halfExtentCells != m_sceneExtent)
-        {
-            // The new size: the manager's procedural cells (the archive
-            // already has it), saved, then loaded again.
-            if (auto* manager = FindManager(state.GetScene()))
-            {
-                manager->SetProceduralSquare(m_settings.halfExtentCells);
-                state.SetHasUnsavedChanges(true);
-                if (state.SaveMainSceneNow())
-                {
-                    state.LoadScene(m_scenePath);
-                    m_sceneExtent = m_settings.halfExtentCells;
-                    m_phase = Phase::ReloadingResized;
-                    m_settleFrames = 2;
-                    log(ConsoleView::Level::Build, "map resized to " +
-                        std::to_string(2 * m_settings.halfExtentCells + 1) + " cells a side");
-                    return;
-                }
-            }
-            log(ConsoleView::Level::Error, "could not apply the new map size to the scene");
-        }
-        m_phase = Phase::Idle;
+        m_shownRun = generation.GetFinished();
         Prefill(state);
+        m_status = generation.GetMessage();
     }
-
-    const bool idle = m_phase == Phase::Idle;
     if (m_open && idle) SyncWithScene(state);
     // The Scene View's feature handles, while the window is open.
     SceneGeneratorGizmos::Publish(state.GetScene(), m_open && idle && !m_paths.heights.empty() ? &m_settings : nullptr);
@@ -415,20 +284,11 @@ void TerrainGeneratorWindow::Draw(EditorState& state)
     if (!ready) ImGui::EndDisabled();
     if (!idle) ImGui::EndDisabled();
     if (idle && !m_paths.heights.empty()) DrawWaterOffer(state);
-    if (m_phase == Phase::Generating)
+    if (!idle)
     {
-        float fraction;
-        std::string stage;
-        {
-            std::lock_guard lock(m_progressMutex);
-            fraction = m_fraction;
-            stage = m_stage;
-        }
-        ImGui::ProgressBar(fraction, ImVec2(-1, 0), stage.c_str());
-        if (ImGui::Button("Cancel")) m_cancel = true;
+        ImGui::ProgressBar(generation.Fraction(), ImVec2(-1, 0), generation.Stage().c_str());
+        if (ImGui::Button("Cancel")) generation.Cancel();
     }
-    else if (m_phase != Phase::Idle)
-        ImGui::TextUnformatted("Reloading the scene...");
     if (!m_status.empty()) ImGui::TextWrapped("%s", m_status.c_str());
     ImGui::End();
 }

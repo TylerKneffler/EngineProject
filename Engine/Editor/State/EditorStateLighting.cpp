@@ -147,6 +147,7 @@ void EditorState::CancelBakeJob()
     {
         const auto root = m_bakePublication->outputRoot;
         m_bakePublication.reset();
+        FinishSceneFile(m_lastBake, false, {}, "The lighting bake was stopped, or the scene changed meanwhile.");
         if (m_scene)
         {
             Engine::Rendering::RenderSystem::For(*m_scene).ClearBakedLighting();
@@ -174,6 +175,8 @@ bool EditorState::PollBakeJob()
             m_bakeSceneRevision != m_sceneEditRevision;
         if (cancelled || stale || !result.status.succeeded)
         {
+            FinishSceneFile(m_lastBake, false, {}, cancelled ? "The lighting bake was stopped."
+                : stale ? "The scene changed while it baked: the result was thrown away." : result.status.message);
             const auto root = result.outputRoot;
             Engine::Threading::JobScheduler::Get().Submit([root] {
                 std::error_code ignored;
@@ -263,6 +266,8 @@ bool EditorState::PollBakeJob()
     }
     if (m_bakePublicationIndex == m_bakePublication->objects.size())
     {
+        FinishSceneFile(m_lastBake, !m_bakePublicationFailed, {}, m_bakePublicationFailed
+            ? std::string("Lighting bake publication failed.") : m_bakePublication->status.message);
         if (m_bakePublicationFailed)
         {
             const auto root = m_bakePublication->outputRoot;

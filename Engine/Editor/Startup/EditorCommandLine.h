@@ -18,8 +18,14 @@ namespace Engine::Editor
         std::string RendererOverride() const;
         // "--scene <path>": opened instead of the last one; empty without it.
         std::string SceneOverride() const;
+        // "--headless [command words]" (Editor/Commands/HeadlessRun.h): last on
+        // the line, what follows it belongs to the command.
+        bool IsHeadless() const { return headless_; }
+        const std::vector<std::string>& HeadlessWords() const { return words_; }
 
     private:
         std::vector<std::wstring> arguments_;
+        bool headless_ = false;
+        std::vector<std::string> words_;
     };
 }

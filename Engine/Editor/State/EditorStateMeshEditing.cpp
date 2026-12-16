@@ -28,6 +28,7 @@
 #include "Editor/Core/Paint/BrushTipMask.h"
 #include "Editor/Core/Paint/MeshTexturePaint.h"
 #include "Editor/Core/Paint/PngPaintWriter.h"
+#include "Editor/Core/Paint/VertexColorStroke.h"
 #include <glm/gtc/matrix_inverse.hpp>
 
 #include "Editor/State/EditorStateSupport.h"
@@ -756,13 +757,8 @@ bool EditorState::HandleMeshViewport(IEditorUi& ui,
             const bool useMirror = mirrorDistance < primaryDistance;
             const float distance = std::min(primaryDistance, mirrorDistance);
             if (distance > 1.f) continue;
-            float falloff = distance <= hardness ? 1.f :
-                hardness >= 1.f ? 0.f :
-                (1.f - distance) / (1.f - hardness);
-            if (session.vertexBrush.falloff == 0)
-                falloff = distance <= hardness ? 1.f : 0.f;
-            else if (session.vertexBrush.falloff == 2)
-                falloff = falloff * falloff * (3.f - 2.f * falloff);
+            const float falloff = Paint::VertexBrushFalloff(distance, hardness,
+                session.vertexBrush.falloff);
             const float tipAmount = vertexTip ? Paint::SampleTipMask(
                 vertexTip->GetPixels(), vertexTip->GetWidth(),
                 vertexTip->GetHeight(),
@@ -1430,13 +1426,14 @@ bool EditorState::SaveMeshEditSession(MeshEditSession& session)
     }
     Engine::Components::Mesh* mesh = session.activeMesh;
     std::error_code directoryError;
+    const std::string file = AssetFileToWrite(session.savePath);
     const std::filesystem::path parent =
-        std::filesystem::path(session.savePath).parent_path();
+        std::filesystem::path(file).parent_path();
     if (!parent.empty())
         std::filesystem::create_directories(parent, directoryError);
     if (directoryError)
         return false;
-    if (!Engine::Components::Mesh::SaveNativeFile(session.savePath,
+    if (!Engine::Components::Mesh::SaveNativeFile(file,
             mesh->GetVertices(), mesh->GetIndices()))
     {
         if (m_primaryConsole)
@@ -1480,14 +1477,15 @@ bool EditorState::SavePendingMeshEdits()
         if (!edit.dirty) continue;
         Engine::Components::Mesh geometry;
         std::error_code directoryError;
+        const std::string file = AssetFileToWrite(edit.savePath);
         const std::filesystem::path parent =
-            std::filesystem::path(edit.savePath).parent_path();
+            std::filesystem::path(file).parent_path();
         if (!parent.empty())
             std::filesystem::create_directories(parent, directoryError);
         if (edit.savePath.empty() ||
             directoryError ||
             !RestoreMeshSnapshot(geometry, edit.baseline) ||
-            !Engine::Components::Mesh::SaveNativeFile(edit.savePath,
+            !Engine::Components::Mesh::SaveNativeFile(file,
                 geometry.GetVertices(), geometry.GetIndices()))
         {
             if (m_primaryConsole)

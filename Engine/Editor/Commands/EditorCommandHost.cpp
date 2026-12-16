@@ -1,15 +1,9 @@
 #include "pch.h"
 #include "Editor/Commands/EditorCommandHost.h"
 
-#include "Core/Renderers/IEditorRenderer.h"
-#include "Core/Window.h"
+#include "Core/Startup/LaunchActivation.h"
 #include "Editor/Commands/EditorCommandContext.h"
-#include "Editor/Commands/EditorCommandScene.h"
 #include "Editor/Core/Importers/ImportExtensions.h"
-#include "Editor/Core/View/Views/ConsoleView.h"
-#include "Editor/Core/View/Views/GameView.h"
-#include "Editor/Core/View/Views/PreferencesView.h"
-#include "Editor/State/EditorState.h"
 
 #include <algorithm>
 #include <cmath>
@@ -20,12 +14,15 @@ using namespace Engine::Commands;
 
 namespace
 {
+using LogLevel = ProjectCommandContext::LogLevel;
 constexpr size_t MaximumHistory = 200;
 // A long scene load blocks the main thread; an open dialog blocks it until
 // somebody closes it.
 constexpr auto BusyNotice = std::chrono::seconds(2);
 constexpr auto DialogLimit = std::chrono::seconds(5);
 constexpr auto StartLimit = std::chrono::seconds(120);
+// A one-shot run whose caller never sent its command.
+constexpr auto RequestLimit = std::chrono::seconds(60);
 
 std::string Quoted(const std::string& word)
 {
@@ -96,6 +93,22 @@ void RegisterEngineCommands()
     RegisterCaptureCommands();
     RegisterPreviewCommands();
     RegisterHistoryCommands();
+    RegisterTerrainCommands();
+    RegisterTerrainStrokeCommands();
+    RegisterPathCommands();
+    RegisterAnimationCommands();
+    RegisterAnimationKeyCommands();
+    RegisterMeshEditCommands();
+    RegisterUiCommands();
+    RegisterLayoutCommands();
+    RegisterJobCommands();
+    RegisterLandscapeCommands();
+    RegisterImportCommands();
+    RegisterLightingCommands();
+    RegisterMeshCommands();
+    RegisterToolCommands();
+    RegisterExportCommands();
+    RegisterPerformanceCommands();
 }
 }
 
@@ -113,13 +126,26 @@ void RegisterEditorCommand(Command command, EditorCommandHandler handler)
     CommandRegistry::Get().Register(std::move(command));
 }
 
+void RegisterProjectCommand(Command command, ProjectCommandHandler handler)
+{
+    RegisterEngineCommands();
+    command.standalone = true;
+    command.run = [handler = std::move(handler)](CommandContext& context, const CommandArguments& arguments)
+    {
+        auto* project = dynamic_cast<ProjectCommandContext*>(&context);
+        return project ? handler(*project, arguments)
+            : CommandOutcome(CommandResult::Failure("This command needs a project."));
+    };
+    CommandRegistry::Get().Register(std::move(command));
+}
+
 void EnsureEditorCommandsRegistered()
 {
     RegisterEngineCommands();
     ImportExtensions::EnsureRegistered();   // runs RegisterProjectEditorExtensions
 }
 
-std::string EditorCommandContext::ResolvePath(const std::string& path, const std::string& callerDirectory) const
+std::string ProjectCommandContext::ResolvePath(const std::string& path, const std::string& callerDirectory) const
 {
     namespace fs = std::filesystem;
     std::error_code error;
@@ -138,9 +164,10 @@ std::string EditorCommandContext::ResolvePath(const std::string& path, const std
     return typed.string();
 }
 
-EditorCommandHost::EditorCommandHost(EditorCommandContext& context)
+EditorCommandHost::EditorCommandHost(ProjectCommandContext& context, void* window, bool oneShot)
     : m_context(context)
-    , m_window(context.window.GetHWND())
+    , m_window(window)
+    , m_oneShot(oneShot)
 {
     EnsureEditorCommandsRegistered();
 
@@ -162,6 +189,8 @@ EditorCommandHost::EditorCommandHost(EditorCommandContext& context)
     m_identity.Set("projectFile", JsonValue(context.projectFile));
     m_identity.Set("directory", JsonValue(std::filesystem::current_path().u8string()));
     m_identity.Set("executable", JsonValue(executablePath.u8string()));
+    m_identity.Set("headless", JsonValue(!window || Engine::Core::IsHiddenLaunch()));
+    m_identity.Set("oneShot", JsonValue(oneShot));
     UpdateAccess();
 }
 
@@ -180,17 +209,15 @@ EditorCommandHost::~EditorCommandHost()
 void EditorCommandHost::UpdateAccess()
 {
     const int forced = EnvironmentAccess();
-    const bool allowed = forced >= 0 ? forced != 0
-        : !m_context.state.GetPreferences() || m_context.state.GetPreferences()->GetSettings().commandAccess;
+    const bool allowed = forced >= 0 ? forced != 0 : m_context.AcceptsCommands();
     if (!allowed) m_accessFailed = false;
     if (allowed == m_server.IsRunning() || (allowed && m_accessFailed)) return;
-    auto* console = m_context.state.GetConsole();
     if (!allowed)
     {
         // The command that turned it off still gets its answer.
         if (!m_running.empty() || m_connections > 0) return;
         m_server.Stop();
-        if (console) console->AddLog("[Command] The editor no longer accepts commands.");
+        m_context.Log(LogLevel::Info, "[Command] The editor no longer accepts commands.");
         return;
     }
     std::string error;
@@ -200,8 +227,8 @@ void EditorCommandHost::UpdateAccess()
         try { Serve(connection); } catch (...) {}
         --m_connections;
     }, error);
-    if (m_accessFailed && console)
-        console->AddLog(ConsoleView::Level::Warning, "[Command] Commands are not available: " + error);
+    if (m_accessFailed)
+        m_context.Log(LogLevel::Warning, "[Command] Commands are not available: " + error);
 }
 
 // ---- Connection threads ----------------------------------------------------
@@ -230,9 +257,10 @@ void EditorCommandHost::Serve(CommandConnection& connection)
     {
         std::lock_guard lock(m_mutex);
         m_queue.push_back(request);
+        m_requested = true;
     }
     // Ends the idle wait of the main loop.
-    PostMessageW(static_cast<HWND>(m_window), WM_NULL, 0, 0);
+    if (m_window) PostMessageW(static_cast<HWND>(m_window), WM_NULL, 0, 0);
 
     const auto begin = Clock::now();
     bool noticed = false;
@@ -252,19 +280,30 @@ void EditorCommandHost::Serve(CommandConnection& connection)
             if (!answer)
             {
                 // A dialog (file picker, message box) disables the main window.
-                const bool dialog = !IsWindowEnabled(static_cast<HWND>(m_window));
+                const bool dialog = m_window && !IsWindowEnabled(static_cast<HWND>(m_window));
                 if (m_stopping)
                     answer = ResultMessage(CommandResult::Failure("The editor is closing.", NoEditor));
                 else if (!started && elapsed > (dialog ? DialogLimit : StartLimit))
                     answer = ResultMessage(CommandResult::Failure(dialog
                         ? "The editor is waiting on an open dialog. Close it and try again; the command did not run."
                         : "The editor did not respond. The command did not run.", TimedOut));
+                else if (started && dialog && elapsed > DialogLimit)
+                    answer = ResultMessage(CommandResult::Failure(
+                        "A dialog that only a person can answer is open in the editor. The command goes on when it is closed.", TimedOut));
                 else if (timeoutSeconds > 0. && elapsed > std::chrono::duration<double>(timeoutSeconds))
                     answer = ResultMessage(CommandResult::Failure(started
-                        ? request->changesData ? "Timed out; the command is still running in the editor." : "Timed out."
+                        ? request->job ? "Timed out; job " + std::to_string(request->job) + " is still running. 'engine job wait'"
+                                " waits for it, 'engine job cancel' stops it."
+                            : std::string(request->changesData ? "Timed out; the command is still running in the editor." : "Timed out.")
                         : "Timed out; the command did not run.", TimedOut));
-                else if (!wait && started)
-                    answer = ResultMessage(CommandResult::Success("Started."));
+                else if (!wait && request->begun)
+                {
+                    JsonValue data = JsonValue::MakeObject();
+                    if (request->job) data.Set("job", JsonValue(request->job));
+                    const std::string job = std::to_string(request->job);
+                    answer = ResultMessage(CommandResult::Success(request->job
+                        ? "Started job " + job + ". 'engine job wait " + job + "' waits for it." : "Started.", std::move(data)));
+                }
                 else if (!started && !noticed && elapsed > BusyNotice)
                 {
                     noticed = true;
@@ -289,7 +328,8 @@ void EditorCommandHost::Serve(CommandConnection& connection)
 void EditorCommandHost::Update()
 {
     ++m_context.frame;
-    if (auto* scene = m_context.state.GetScene()) m_context.input.Settle(*scene);
+    m_context.BeforeCommands();
+    m_context.jobs.Update();
 
     std::vector<std::shared_ptr<Request>> queue;
     {
@@ -321,17 +361,20 @@ void EditorCommandHost::Update()
         }
         std::optional<CommandResult> result = request.poll();
         ForwardLog(request);
-        if (!result) { ++index; continue; }
+        if (!result) { ForwardProgress(request); ++index; continue; }
         Finish(request, std::move(*result));
         m_running.erase(m_running.begin() + static_cast<std::ptrdiff_t>(index));
     }
-    if (const auto mouse = m_context.input.TakeMouse())
-        for (const auto& panel : m_context.state.GetPanels())
-            if (const auto* view = dynamic_cast<const GameView*>(panel.get()))
-            { ShowPointer(m_context, *view, mouse->x, mouse->y, mouse->down, mouse->pressed); break; }
-    if (!queue.empty() || !m_running.empty() || m_context.state.GetCommandPointer().IsVisible())
-        if (auto* renderer = m_context.state.GetRenderer()) renderer->MarkDirty();
+    m_context.AfterCommands();
+    if (!queue.empty() || !m_running.empty()) m_context.CommandsActive();
     UpdateAccess();
+}
+
+bool EditorCommandHost::IsFinished()
+{
+    if (!m_oneShot || m_connections > 0 || !m_running.empty() || m_context.jobs.Running()) return false;
+    std::lock_guard lock(m_mutex);
+    return m_queue.empty() && (m_requested || Clock::now() - m_created > RequestLimit);
 }
 
 void EditorCommandHost::Begin(const std::shared_ptr<Request>& request)
@@ -346,16 +389,21 @@ void EditorCommandHost::Begin(const std::shared_ptr<Request>& request)
         ? registry.Bind(message["command"].AsString(), message["arguments"])
         : registry.Parse(words);
 
-    auto* console = m_context.state.GetConsole();
     request->changesData = invocation.command && invocation.command->changesData &&
         !invocation.help && invocation.error.empty();
-    if (request->changesData && console) console->AddLog("[Command] " + request->line);
-    request->logSequence = console ? console->GetLastSequence() : 0;
+    if (request->changesData) m_context.Log(LogLevel::Info, "[Command] " + request->line);
+    request->logSequence = m_context.LogCursor();
+    const int lastJob = m_context.jobs.LastId();
 
     CommandOutcome outcome = registry.Run(invocation, m_context,
         message["directory"].IsString() ? message["directory"].AsString() : std::string());
     if (outcome.poll)
     {
+        {
+            std::lock_guard lock(m_mutex);
+            if (m_context.jobs.LastId() != lastJob) request->job = m_context.jobs.LastId();
+            request->begun = true;
+        }
         request->poll = std::move(outcome.poll);
         m_running.push_back(request);
         return;
@@ -365,24 +413,37 @@ void EditorCommandHost::Begin(const std::shared_ptr<Request>& request)
         : CommandResult::Failure("The command returned no result."));
 }
 
+void EditorCommandHost::ForwardProgress(Request& request)
+{
+    const Job* job = request.job ? m_context.jobs.Find(request.job) : nullptr;
+    if (!job || (job->stage.empty() && job->fraction < 0.f)) return;
+    // Every new stage and every tenth: a terminal keeps all of them.
+    std::string text = job->stage.empty() ? job->label : job->stage;
+    if (job->fraction >= 0.f) text += "  " + std::to_string(static_cast<int>(job->fraction * 10.f) * 10) + " %";
+    if (text == request.progress) return;
+    request.progress = text;
+    {
+        std::lock_guard lock(m_mutex);
+        if (request.abandoned) { return; }
+        request.outgoing.push_back(StatusMessage(text));
+    }
+    m_changed.notify_all();
+}
+
 void EditorCommandHost::ForwardLog(Request& request)
 {
-    const auto* console = m_context.state.GetConsole();
-    if (!console || console->GetLastSequence() == request.logSequence) return;
-    const auto& entries = console->GetEntries();
-    const auto first = std::upper_bound(entries.begin(), entries.end(), request.logSequence,
-        [](uint64_t sequence, const ConsoleView::Entry& entry) { return sequence < entry.sequence; });
+    if (m_context.LogCursor() == request.logSequence) return;
     std::vector<JsonValue> messages;
-    for (auto entry = first; entry != entries.end(); ++entry)
+    for (const auto& entry : m_context.LogSince(request.logSequence))
     {
         JsonValue message = JsonValue::MakeObject();
         message.Set("type", JsonValue("log"));
-        message.Set("level", JsonValue(ConsoleView::LevelName(entry->level)));
-        message.Set("message", JsonValue(entry->message));
-        message.Set("sequence", JsonValue(static_cast<double>(entry->sequence)));
+        message.Set("level", JsonValue(entry.level));
+        message.Set("message", JsonValue(entry.message));
+        message.Set("sequence", JsonValue(static_cast<double>(entry.sequence)));
         messages.push_back(std::move(message));
+        request.logSequence = entry.sequence;
     }
-    request.logSequence = console->GetLastSequence();
     {
         std::lock_guard lock(m_mutex);
         if (request.abandoned) return;
@@ -400,12 +461,17 @@ void EditorCommandHost::Finish(Request& request, CommandResult result)
     m_context.history.push_back({ std::chrono::system_clock::now(), request.line, result.error,
         result.exitCode, milliseconds });
     if (m_context.history.size() > MaximumHistory) m_context.history.pop_front();
+    m_lastExitCode = result.exitCode;
+    if (const std::string lost = m_oneShot && result.Ok() ? m_context.LostOnClose() : std::string(); !lost.empty())
+    {
+        m_context.Log(LogLevel::Warning, "[Command] " + lost);
+        ForwardLog(request);
+    }
 
-    auto* console = m_context.state.GetConsole();
     bool abandoned = false;
     JsonValue answer = ResultMessage(result);
     answer.Set("milliseconds", JsonValue(std::round(milliseconds)));
-    answer.Set("logCursor", JsonValue(static_cast<double>(console ? console->GetLastSequence() : 0)));
+    answer.Set("logCursor", JsonValue(static_cast<double>(m_context.LogCursor())));
     {
         std::lock_guard lock(m_mutex);
         abandoned = request.abandoned;
@@ -413,9 +479,10 @@ void EditorCommandHost::Finish(Request& request, CommandResult result)
     }
     m_changed.notify_all();
     // Nobody is waiting for it: the Console has the outcome instead.
-    if (console && (abandoned || request.changesData) && !result.Ok())
-        console->AddLog("[Command] Failed: " + request.line + ": " + result.error);
-    else if (console && abandoned)
-        console->AddLog("[Command] Finished: " + request.line);
+    const std::string topic = request.job ? "[Job " + std::to_string(request.job) + "] " : "[Command] ";
+    if ((abandoned || request.changesData) && !result.Ok())
+        m_context.Log(LogLevel::Info, topic + "Failed: " + request.line + ": " + result.error);
+    else if (abandoned)
+        m_context.Log(LogLevel::Info, topic + "Finished: " + request.line);
 }
 }

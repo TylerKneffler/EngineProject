@@ -108,6 +108,8 @@ CommandOutcome LoadScene(EditorCommandContext& context, const CommandArguments& 
     if (unsaved && arguments.Flag("save") && state.GetCurrentScenePath().empty())
         return CommandResult::Failure("The open scene has no file yet. Use 'engine scene save-as <path>' first.");
 
+    // A question that is still open is about another scene; this answers for it.
+    if (state.HasPendingSceneLoadWarning()) state.CancelSceneLoad();
     const uint64_t load = state.GetLastSceneLoad().serial, save = state.GetLastSceneSave().serial;
     state.RequestSceneLoad(path);
     if (state.HasPendingSceneLoadWarning() && !state.ConfirmSceneLoad(unsaved && arguments.Flag("save")))

@@ -53,4 +53,6 @@ __pycache__/
 !.local/tests/BuildingAssemblyTests.cpp
 !.local/tests/TerrainVolumeTests.cpp
 !.local/tests/CommandRegistryTests.cpp
+!.local/tests/CommandJobsTests.cpp
+!.local/tests/UiQueryTests.cpp
 

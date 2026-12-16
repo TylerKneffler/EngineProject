@@ -476,6 +476,11 @@ void PerformanceView::SetFrameTimings(const EditorFrameProfileSample& sample,
     if(sample.updateIntervalMs>0 && std::isfinite(sample.updateIntervalMs))
     {
         const double interval=sample.updateIntervalMs;
+        if (m_sampling && m_measuredFrames.size() < MaximumMeasuredFrames)
+        {
+            m_measuredFrames.push_back(interval);
+            m_measuredMainCpuMs += m_mainCpuMs;
+        }
         m_editorFrameRate.Add(interval);
         m_displayFrameRate=static_cast<float>(m_editorFrameRate.Fps());
         m_frameIntervals.push_back(interval); m_frameIntervalTotal+=interval; m_statisticsElapsed+=interval;
@@ -575,6 +580,7 @@ void PerformanceView::SetFrameTimings(const EditorFrameProfileSample& sample,
             m_gpuWorkloadValid = timing.gpuWorkloadValid;
             m_gpuSampleId=timing.gpuSampleId; m_gpuRegions=timing.gpuRegionCount; m_gpuTotalMs=0;
             if(m_gpuTimingsValid) for(double value:timing.gpuMilliseconds) m_gpuTotalMs+=value;
+            if(m_sampling && m_gpuTimingsValid && m_measuredGpu.size()<MaximumMeasuredFrames) m_measuredGpu.push_back(m_gpuTotalMs);
             if (m_gpuTimingsValid)
             {
                 using Stage = Graphics::GpuTimingStage;
@@ -1132,6 +1138,41 @@ void PerformanceView::StartRecording()
     }
 }
 
+Engine::Serialization::JsonValue PerformanceView::GetFigures() const
+{
+    using Engine::Serialization::JsonValue;
+    const auto frames = SummarizeFrames(m_measuredFrames), gpuFrames = SummarizeFrames(m_measuredGpu);
+    JsonValue frame = JsonValue::MakeObject();
+    frame.Set("count", JsonValue(static_cast<int>(m_measuredFrames.size())));
+    frame.Set("fps", JsonValue(frames.fps));
+    frame.Set("meanMs", JsonValue(frames.meanMs));
+    frame.Set("p95Ms", JsonValue(frames.p95Ms));
+    frame.Set("p99Ms", JsonValue(frames.p99Ms));
+    frame.Set("over60BudgetPercent", JsonValue(frames.over60BudgetPercent));
+    JsonValue cpu = JsonValue::MakeObject();
+    cpu.Set("name", JsonValue(m_hardware.cpuName));
+    cpu.Set("mainThreadMs", JsonValue(m_measuredFrames.empty() ? 0. : m_measuredMainCpuMs / m_measuredFrames.size()));
+    cpu.Set("processPercent", JsonValue(m_snapshot.processCpuPercent));
+    cpu.Set("systemPercent", JsonValue(m_snapshot.cpuUser + m_snapshot.cpuKernel));
+    JsonValue gpu = JsonValue::MakeObject();
+    gpu.Set("name", JsonValue(m_hardware.gpuName));
+    // The measured passes; null where the renderer or the GPU times none.
+    gpu.Set("frameMs", m_measuredGpu.empty() ? JsonValue() : JsonValue(gpuFrames.meanMs));
+    gpu.Set("p95Ms", m_measuredGpu.empty() ? JsonValue() : JsonValue(gpuFrames.p95Ms));
+    gpu.Set("memoryUsedBytes", JsonValue(static_cast<double>(m_snapshot.gpuMemoryUsed)));
+    gpu.Set("memoryBudgetBytes", JsonValue(static_cast<double>(m_snapshot.gpuMemoryBudget)));
+    JsonValue memory = JsonValue::MakeObject();
+    memory.Set("processBytes", JsonValue(static_cast<double>(m_snapshot.processMemory)));
+    memory.Set("usedBytes", JsonValue(static_cast<double>(m_snapshot.memoryUsed)));
+    memory.Set("totalBytes", JsonValue(static_cast<double>(m_snapshot.memoryTotal)));
+    JsonValue figures = JsonValue::MakeObject();
+    figures.Set("frame", std::move(frame));
+    figures.Set("cpu", std::move(cpu));
+    figures.Set("gpu", std::move(gpu));
+    figures.Set("memory", std::move(memory));
+    return figures;
+}
+
 void PerformanceView::StopRecording()
 {
     if (!m_recording || !m_recording->IsRecording()) return;
@@ -1593,8 +1634,7 @@ void PerformanceView::DrawPanel(IEditorUi& ui)
         m_lastPanelDrawMs = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - drawStart).count();
     };
-    const bool sampleActive = m_open ||
-        (m_recording && m_recording->IsRecording());
+    const bool sampleActive = NeedsFrames();
     bool wakeSampler = false;
     {
         std::lock_guard lock(m_samplerMutex);
@@ -1606,6 +1646,7 @@ void PerformanceView::DrawPanel(IEditorUi& ui)
     }
     if (wakeSampler) m_samplerWake.notify_one();
     if (sampleActive) Refresh(frameRate);
+    if (!m_open) { finishDraw(); return; }
     if (!ui.BeginWindow(m_title.c_str(), &m_open))
     {
         ui.EndWindow();

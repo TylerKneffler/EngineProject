@@ -3,6 +3,7 @@
 #include "Core/Components/Lighting/Light.h"
 #include "Core/Components/Lighting/LightProbe.h"
 #include "Core/Components/Particles/ParticleEmitter.h"
+#include "Core/Components/Path/SplinePath.h"
 #include "Core/Components/Sprite/Sprite.h"
 #include "Core/Components/Sprite/SpriteAnimationManager.h"
 #include "Core/Scene/Object.h"
@@ -71,7 +72,13 @@ CreateObjectItem LightItem(const char* name, const char* tooltip, Engine::Compon
 std::vector<CreateObjectItem> BuiltInCreateItems()
 {
     using Type = Engine::Components::Light::Type;
+    CreateObjectItem path;
+    path.label = "Path";
+    path.tooltip = "A curve through points that you place by clicking the ground (SplinePath)";
+    path.create = With<::SplinePath>("Path");
+    path.editPath = true;
     return {
+        std::move(path),
         LightItem("Directional Light", "Lights the whole scene from its rotation, like the sun", Type::Directional),
         LightItem("Point Light", "Lights all round, within its range", Type::Point),
         LightItem("Spot Light", "Lights a cone along its forward axis", Type::Spot) };

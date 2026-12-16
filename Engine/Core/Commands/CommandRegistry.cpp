@@ -586,6 +586,7 @@ JsonValue CommandRegistry::HelpJson(const std::string& topic) const
         entry.Set("examples", strings(command->examples));
         entry.Set("changesData", JsonValue(command->changesData));
         entry.Set("needsWindow", JsonValue(command->needsWindow));
+        entry.Set("standalone", JsonValue(command->standalone));
         entry.Set("needsConfirmation", JsonValue(command->needsConfirmation));
         list.Push(std::move(entry));
     }

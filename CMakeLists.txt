@@ -187,6 +187,8 @@ set_source_files_properties(${ENGINE_RESOURCE_FILES} PROPERTIES HEADER_FILE_ONLY
 file(GLOB_RECURSE EDITOR_SOURCES CONFIGURE_DEPENDS
     "${ENGINE_ROOT}/Engine/Editor/*.cpp"
 )
+# Part of the ImGui library, which calls it.
+list(FILTER EDITOR_SOURCES EXCLUDE REGEX "ImGuiTestHooks\\.cpp$")
 file(GLOB_RECURSE EDITOR_HEADERS CONFIGURE_DEPENDS
     "${ENGINE_ROOT}/Engine/Editor/*.h"
     "${ENGINE_ROOT}/Engine/Editor/*.hpp"
@@ -302,6 +304,7 @@ set(IMGUI_SOURCES
     ${imgui_SOURCE_DIR}/backends/imgui_impl_win32.cpp
     ${imgui_SOURCE_DIR}/backends/imgui_impl_dx12.cpp
     ${imgui_SOURCE_DIR}/backends/imgui_impl_dx11.cpp
+    "${ENGINE_ROOT}/Engine/Editor/UI/ImGui/Automation/ImGuiTestHooks.cpp"
 )
 if(ENGINE_VULKAN_ENABLED)
     list(APPEND IMGUI_SOURCES ${imgui_SOURCE_DIR}/backends/imgui_impl_vulkan.cpp)
@@ -311,7 +314,9 @@ target_include_directories(ImGui PUBLIC
     ${imgui_SOURCE_DIR}
     ${imgui_SOURCE_DIR}/backends
 )
-target_compile_definitions(ImGui PUBLIC IMGUI_ENABLE_DOCKING)
+target_include_directories(ImGui PRIVATE "${ENGINE_ROOT}/Engine")
+# The test hooks of ImGui itself: 'engine ui' reads and drives the editor through them.
+target_compile_definitions(ImGui PUBLIC IMGUI_ENABLE_DOCKING IMGUI_ENABLE_TEST_ENGINE)
 if(ENGINE_VULKAN_ENABLED)
     target_link_libraries(ImGui PUBLIC volk::volk Vulkan::Headers)
     target_compile_definitions(ImGui PUBLIC VK_USE_PLATFORM_WIN32_KHR VK_NO_PROTOTYPES)
@@ -1516,6 +1521,32 @@ if(NOT ENGINE_PROJECT_DIR AND WIN32 AND
     target_include_directories(CommandRegistryTests PRIVATE "${ENGINE_ROOT}/Engine")
     target_link_libraries(CommandRegistryTests PRIVATE advapi32.lib)
     add_test(NAME CommandRegistry COMMAND CommandRegistryTests)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/CommandJobsTests.cpp")
+    enable_testing()
+    add_executable(CommandJobsTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/CommandJobsTests.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Commands/CommandJobs.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Commands/CommandRegistry.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Serialization/BinaryAsset.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Serialization/Json.cpp")
+    target_include_directories(CommandJobsTests PRIVATE "${ENGINE_ROOT}/Engine")
+    add_test(NAME CommandJobs COMMAND CommandJobsTests)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/UiQueryTests.cpp")
+    enable_testing()
+    add_executable(UiQueryTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/UiQueryTests.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Serialization/BinaryAsset.cpp"
+        "${ENGINE_ROOT}/Engine/Core/Serialization/Json.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Commands/EditorCommandText.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Commands/UiQuery.cpp")
+    target_include_directories(UiQueryTests PRIVATE "${ENGINE_ROOT}/Engine")
+    add_test(NAME UiQuery COMMAND UiQueryTests)
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND

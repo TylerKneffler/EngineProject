@@ -103,9 +103,12 @@ engine problems --errors
 engine log --follow
 ```
 
-- `engine help` lists the commands, `engine help scene open` explains one. The groups are `status`, `log`, `problems`, `wait`, `history`, `scene`, `edit`, `object`, `component`, `prefab`, `asset`, `material`, `view`, `capture`, `preview`, `play`, `build`, `settings`, `editor` and `hub`.
+- `engine help` lists the commands, `engine help scene open` explains one. The groups are `status`, `log`, `problems`, `wait`, `history`, `scene`, `edit`, `object`, `component`, `prefab`, `asset`, `material`, `view`, `capture`, `preview`, `play`, `build`, `settings`, `editor` and `hub`; for tools `job`, `import`, `lighting`, `landscape`, `impostor`, `tool`, `export` and `perf`; for detailed editing `terrain`, `path`, `decal`, `animation` and `mesh`; for the window itself `ui` and `layout`.
 - Edits to the scene are undone like any other edit; `engine edit history` lists them and `engine scene changes` shows what differs from the saved file. Commands that change files (`asset`, `material`, `prefab apply`) have no undo.
 - Project components add buttons with `GetActions()`; each is also `engine component run <object> <component> <action>`.
+- Long work (imports, bakes, exports) runs as a job: `engine job list` shows it, `engine job wait` and `engine job cancel` act on it.
+- `--headless` runs a command without an open editor, for example `engine landscape settings --headless`. `engine help --json` marks the commands that need a window (`needsWindow`).
+- `engine ui` uses the editor as a person does, by label: `engine ui menu Tools "Mesh boolean..."`, `engine ui tree Properties`, `engine ui set Properties Enabled off`, `engine ui screenshot`. Prefer a command that does the work itself where there is one.
 - A command waits until its work is done. `--no-wait` returns at once, `--timeout <seconds>` gives up, `--json` prints data for scripts.
 - A red dot shows where a command clicks or drags the mouse, such as `engine view pick` or `engine play input --pointer 0.5,0.5 --click`. Your own cursor does not move, and captures do not show the dot. Turn it off in **File > Project Preferences > Editor**.
 - Commands that would lose unsaved changes stop unless you add `--save` or `--discard`; ones that overwrite a file need `--yes`.

@@ -617,17 +617,40 @@ float SceneView::TerrainBrushPressureStrength() const
     return m_terrainBrushLoaded ? Paint::PressureScale(m_terrainBrushPreset.pressureStrength) : 1.f;
 }
 
-glm::dvec3 SceneView::ScatterTerrainDab(const glm::dvec3& local, float radius)
+Engine::Components::TerrainStrokeSettings SceneView::TerrainStroke(bool invert) const
 {
-    if (!m_terrainBrushLoaded || m_terrainBrushPreset.scatter <= 0.f) return local;
-    const auto next = [this] {
-        m_terrainRandom ^= m_terrainRandom << 13; m_terrainRandom ^= m_terrainRandom >> 17;
-        m_terrainRandom ^= m_terrainRandom << 5;
-        return (m_terrainRandom & 0xffffffu) / double(0x1000000);
-    };
-    const double distance = m_terrainBrushPreset.scatter * radius * std::sqrt(next());
-    const double angle = 6.283185307179586 * next();
-    return {local.x + std::cos(angle) * distance, local.y, local.z + std::sin(angle) * distance};
+    using Tool = Engine::Components::TerrainStrokeTool;
+    static_assert(kPaintBrush == int(Tool::Paint) && kObjectBrush == int(Tool::Place) &&
+        kErodeBrush == int(Tool::Erode) && kTerraceBrush == int(Tool::Terrace) &&
+        kStampTool == int(Tool::Stamp) && kMeshStampTool == int(Tool::MeshStamp));
+    Engine::Components::TerrainStrokeSettings settings;
+    settings.tool = static_cast<Tool>(m_terrainBrush);
+    // Pen pressure varies each dab of the shaped tools.
+    const bool pressure = ShapedTerrainTool();
+    settings.radius = m_terrainRadius * (pressure ? TerrainBrushPressureSize() : 1.f);
+    settings.strength = m_terrainStrength * (pressure ? TerrainBrushPressureStrength() : 1.f);
+    settings.hardness = m_terrainHardness;
+    settings.falloff = m_terrainFalloff;
+    settings.invert = invert;
+    if (m_terrainBrushLoaded) settings.brush = &m_terrainBrushPreset;
+    if (!m_terrainBrushPath.empty()) settings.shape = Engine::Components::TerrainBrushShape::Load(m_terrainBrushPath);
+    settings.yawDegrees = m_terrainShapeYawDegrees;
+    settings.realignObjects = m_terrainRealignObjects;
+    settings.layer = m_terrainLayer;
+    settings.lushness = m_terrainPaintLushness;
+    settings.objectLayer = m_terrainObjectLayer;
+    settings.stampBacked = m_terrainStampBacked;
+    settings.stampHeightScale = m_terrainStampHeightScale;
+    settings.operation = m_brushOperation;
+    settings.volumeDetail = m_volumeDetail;
+    settings.stampMesh = m_volumeStampMesh;
+    settings.stampMaterial = m_volumeStampMaterial;
+    settings.stampScale = m_volumeStampScale;
+    settings.stampSink = m_volumeStampSink;
+    settings.stampBand = m_volumeStampBand;
+    settings.stampCarve = m_volumeStampCarve;
+    settings.stampMerge = m_volumeStampMerge;
+    return settings;
 }
 
 void SceneView::DrawTerrainShapeToolbar(const std::function<bool(float)>& next)
@@ -1433,13 +1456,21 @@ void SceneView::DrawPanel(IEditorUi& ui)
     };
     if (!input.leftDown)
     {
-        m_terrainFlattenSampled = false;
+        m_terrainStroke.End();
         m_terrainObjectStrokeReported = false;
     }
+    // A dab of the tool in hand, at a point of the target's space.
+    const auto dab = [&](const glm::dvec3& local) {
+        return m_terrainStroke.Dab(*m_scene, manager, manager ? nullptr : terrain, TerrainStroke(invert), local,
+            ImGui::GetIO().DeltaTime * 30.f, m_terrainRandom);
+    };
     if (m_terrainSettingChanged) { m_terrainEditActive = true; m_terrainSettingChanged = false; }
     if (!objectBrush || !input.leftDown || !input.hovered ||
         input.rightDown || input.middleDown)
+    {
         m_terrainObjectStroke = false;
+        if (objectBrush) m_terrainStroke.End();
+    }
     if (objectBrush)
     {
         // Reserve the stroke even on a miss, so painting cannot select its own objects.
@@ -1471,29 +1502,9 @@ void SceneView::DrawPanel(IEditorUi& ui)
                 drawRing(local, TerrainBrushPlaces() ? m_terrainHardness : 0.f, ringColor);
             int changed = 0;
             if (AllowObjectCreation && input.leftDown && TerrainBrushPlaces())
-            {
                 // A Place brush: a dab each time the cursor has moved the
                 // brush's spacing (a share of its diameter).
-                const float radius = m_terrainRadius * TerrainBrushPressureSize();
-                const float spacing = std::max(.1f, m_terrainBrushPreset.spacing * 2.f * radius);
-                if (!m_terrainObjectStroke || glm::distance(position, m_lastTerrainObjectPosition) >= spacing)
-                {
-                    Engine::Components::TerrainPlacementDab dab;
-                    dab.center = ScatterTerrainDab(local, radius);
-                    dab.radius = radius;
-                    dab.strength = std::clamp(m_terrainStrength * TerrainBrushPressureStrength(), 0.f, 1.f);
-                    dab.erase = invert;
-                    dab.layer = m_terrainObjectLayer;
-                    dab.shape = placeShape;
-                    dab.yaw = shapeYaw;
-                    dab.hardness = m_terrainHardness;
-                    dab.falloff = m_terrainFalloff;
-                    changed = Engine::Components::ApplyPlacementBrush(*m_scene, manager,
-                        manager ? nullptr : terrain, m_terrainBrushPreset, dab, m_terrainRandom);
-                    m_lastTerrainObjectPosition = position;
-                    m_terrainObjectStroke = true;
-                }
-            }
+                changed = dab(local);
             else if (AllowObjectCreation && input.leftDown && invert)
                 changed = SceneTerrainTools::Erase(terrainTarget, local, m_terrainRadius,
                     m_terrainObjectPrefab);
@@ -1513,13 +1524,6 @@ void SceneView::DrawPanel(IEditorUi& ui)
                     m_terrainRadius, settings, m_terrainRandom);
                 m_lastTerrainObjectPosition = position;
                 m_terrainObjectStroke = true;
-            }
-            if (changed > 0 && manager)
-            {
-                // The macro colour map's canopy follows the placements.
-                const double spanX = double(manager->cellsX) * manager->cellWidth;
-                const double spanZ = double(manager->cellsY) * manager->cellDepth;
-                manager->MarkMacroCellsDirty({int(std::floor(local.x / spanX)), int(std::floor(local.z / spanZ))});
             }
             if (changed > 0)
             {
@@ -1549,16 +1553,7 @@ void SceneView::DrawPanel(IEditorUi& ui)
             if (input.leftDown)
             {
                 terrainConsumedClick = true;
-                Engine::Components::TerrainFoliageDab dab;
-                dab.radius = m_terrainRadius * TerrainBrushPressureSize();
-                dab.centre = glm::vec3(ScatterTerrainDab(local, dab.radius));
-                dab.centre.y = static_cast<float>(local.y);
-                dab.strength = std::clamp(m_terrainStrength * TerrainBrushPressureStrength() *
-                    ImGui::GetIO().DeltaTime * 30.f, 0.f, 1.f);
-                dab.erase = invert;
-                dab.hardness = m_terrainHardness;
-                const bool changed = Engine::Components::ApplyFoliageBrush(*manager, m_terrainBrushPreset, dab);
-                m_terrainEditActive = m_terrainEditActive || changed;
+                if (dab(local) > 0) m_terrainEditActive = true;
             }
         }
     }
@@ -1616,46 +1611,13 @@ void SceneView::DrawPanel(IEditorUi& ui)
                 // A press on the terrain belongs to the stroke even where the
                 // brush changes nothing, so it cannot select objects underneath.
                 terrainConsumedClick = true;
-                if (!m_terrainFlattenSampled)
-                {
-                    m_terrainFlattenHeight = static_cast<float>(local.y);
-                    m_terrainFlattenSampled = true;
-                }
-                Engine::Components::Terrain::BrushOptions options;
-                options.hardness = m_terrainHardness;
-                options.falloff = m_terrainFalloff;
-                options.rules = TerrainBrushRules();
-                options.flattenHeight = m_terrainFlattenHeight;
-                options.erase = erase;
-                options.lushness = brush == Engine::Components::Terrain::Brush::Paint && m_terrainPaintLushness;
-                options.shape = shape;
-                options.shapeYaw = shapeYaw;
-                options.backed = stampTool && m_terrainStampBacked;
-                // The stamp stands on the ground where the stroke began and
-                // grows into its own shape, no further.
-                options.stopAtStamp = stampTool;
-                options.stampBase = m_terrainFlattenHeight;
-                options.stampHeightScale = m_terrainStampHeightScale;
-                // Pen pressure and the brush's scatter vary each dab.
-                const float radius = m_terrainRadius * TerrainBrushPressureSize();
-                const float strength = m_terrainStrength * TerrainBrushPressureStrength() *
-                    ImGui::GetIO().DeltaTime * 30.f;
-                const glm::dvec3 centre = ScatterTerrainDab(local, radius);
-                const bool changed = manager
-                    ? manager->ApplyBrush(centre.x, centre.z, radius, strength,
-                        brush, m_terrainLayer, m_terrainRealignObjects, options)
-                    : terrain->ApplyBrush(static_cast<float>(centre.x),
-                        static_cast<float>(centre.z), radius, strength,
-                        brush, m_terrainLayer, m_terrainRealignObjects, options);
-                m_terrainEditActive = m_terrainEditActive || changed;
+                if (dab(local) > 0) m_terrainEditActive = true;
             }
         }
     }
     // Volume sculpting: a stroke lays volume edits along its path, one each
     // time the brush has moved a third of its radius across the ground
-    // (holding still adds nothing more), as capsules from the last dab so a
-    // stroke is a few smooth edits rather than a string of spheres.
-    if (!input.leftDown) m_volumeStroke = false;
+    // (holding still adds nothing more); Mesh stamp one mesh a click.
     if (terrainTools && manager && VolumeTerrainTool())
     {
         glm::dvec3 hit{};
@@ -1666,7 +1628,6 @@ void SceneView::DrawPanel(IEditorUi& ui)
         {
             const glm::dvec3 local = SceneTerrainTools::ToLocal(terrainTarget, hit);
             const bool ledge = m_terrainBrush == kLedgeTool;
-            const bool detailOnly = m_terrainBrush == kDetailTool;
             const bool stamp = m_terrainBrush == kMeshStampTool;
             const bool carve = !ledge && (stamp ? m_volumeStampCarve != invert
                 : (m_terrainBrush == kCarveTool) != invert);
@@ -1675,77 +1636,7 @@ void SceneView::DrawPanel(IEditorUi& ui)
             if (input.leftDown)
             {
                 terrainConsumedClick = true;
-                const float radius = std::clamp(m_terrainRadius, .25f, 60.f);
-                const bool first = !m_volumeStroke;
-                if (first)
-                {
-                    m_volumeStroke = true;
-                    m_volumeLast = local;
-                    m_volumeLedgeHeight = static_cast<float>(local.y);
-                }
-                const double across = glm::length(glm::dvec2(local.x - m_volumeLast.x, local.z - m_volumeLast.z));
-                if (stamp)
-                {
-                    // One mesh per click, at the hit point less the sink,
-                    // turned with the brush's rotation.
-                    using Edit = Engine::Components::TerrainVolumeEdit;
-                    if (first && !m_volumeStampMesh.empty())
-                    {
-                        Edit edit;
-                        edit.shape = Edit::Shape::Mesh;
-                        edit.meshPath = m_volumeStampMesh;
-                        edit.subtract = carve;
-                        edit.a = {float(local.x), float(local.y) - m_volumeStampSink, float(local.z)};
-                        edit.b = glm::vec3(std::max(m_volumeStampScale, .01f));
-                        edit.yaw = m_terrainShapeYawDegrees;
-                        edit.blend = .02f + .3f * (1.f - std::clamp(m_terrainHardness, 0.f, 1.f));
-                        edit.detail = m_volumeDetail;
-                        edit.stitch = m_volumeStampMerge;
-                        edit.band = std::clamp(m_volumeStampBand, 0.f, 50.f);
-                        edit.materialPath = m_volumeStampMaterial;
-                        if (edit.ResolveMesh())
-                            m_terrainEditActive = manager->AddVolumeEdit(edit, true) || m_terrainEditActive;
-                    }
-                }
-                else if (first || across >= std::max(.33 * radius, .25))
-                {
-                    using Edit = Engine::Components::TerrainVolumeEdit;
-                    const float blend = .5f + radius * .6f * (1.f - std::clamp(m_terrainHardness, 0.f, 1.f));
-                    bool changed = false;
-                    if (ledge)
-                    {
-                        Edit cut;
-                        cut.shape = Edit::Shape::Box;
-                        cut.subtract = true;
-                        cut.a = {float(local.x), m_volumeLedgeHeight + radius, float(local.z)};
-                        cut.b = {radius, radius, radius};
-                        cut.radius = radius * .25f;
-                        cut.blend = blend;
-                        Edit fill = cut;
-                        fill.subtract = false;
-                        fill.a.y = m_volumeLedgeHeight - radius * .5f;
-                        fill.b.y = radius * .5f;
-                        cut.detail = fill.detail = m_volumeDetail;
-                        changed = manager->AddVolumeEdit(cut, true);
-                        changed = manager->AddVolumeEdit(fill, true) || changed;
-                    }
-                    else
-                    {
-                        Edit edit;
-                        edit.shape = Edit::Shape::Capsule;
-                        edit.subtract = carve;
-                        edit.a = glm::vec3(first ? local : m_volumeLast);
-                        edit.b = glm::vec3(local);
-                        edit.radius = radius;
-                        edit.blend = blend;
-                        edit.detail = m_volumeDetail;
-                        edit.detailOnly = detailOnly;
-                        if (detailOnly) edit.detail = std::max(edit.detail, 2);
-                        changed = manager->AddVolumeEdit(edit, !detailOnly);
-                    }
-                    m_volumeLast = local;
-                    m_terrainEditActive = m_terrainEditActive || changed;
-                }
+                if (dab(local) > 0) m_terrainEditActive = true;
             }
         }
     }
@@ -1769,39 +1660,7 @@ void SceneView::DrawPanel(IEditorUi& ui)
             if (input.leftDown)
             {
                 terrainConsumedClick = true;
-                auto op = m_brushOperation;
-                op.kind = RegionOperationKind(BrushOperationKind(m_terrainBrush));
-                const float rate = std::clamp(m_terrainStrength * ImGui::GetIO().DeltaTime * 30.f,
-                    0.f, 4.f);
-                const float spacing = manager ? std::max(manager->cellWidth, manager->cellDepth)
-                    : std::max(terrain->cellWidth, terrain->cellDepth);
-                op.strength = 1.f;
-                switch (m_terrainBrush)
-                {
-                case kErodeBrush:
-                    // About half a droplet per covered sample per frame at
-                    // strength 1, new droplets every frame.
-                    op.dropletDensity = .5f * rate / std::max(1e-4f, spacing * spacing);
-                    op.seed = m_brushSeed++;
-                    break;
-                case kWeatherBrush:
-                    op.iterations = 1;
-                    op.strength = std::min(1.f, rate);
-                    break;
-                case kNoiseBrush:
-                    op.noiseAmplitude = m_brushOperation.noiseAmplitude * .1f * rate *
-                        (invert ? -1.f : 1.f);
-                    break;
-                default:
-                    op.strength = std::min(1.f, .2f * rate);
-                    break;
-                }
-                const auto mask = Engine::Components::TerrainRegionMask::Circle(
-                    {local.x, local.z}, m_terrainRadius, m_terrainHardness);
-                const bool changed = manager
-                    ? manager->EditRegion(mask, op, m_terrainRealignObjects)
-                    : terrain->EditRegion(mask, op, m_terrainRealignObjects);
-                m_terrainEditActive = m_terrainEditActive || changed;
+                if (dab(local) > 0) m_terrainEditActive = true;
             }
         }
     }

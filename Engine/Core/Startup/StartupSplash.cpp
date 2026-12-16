@@ -33,6 +33,8 @@ StartupSplash::StartupSplash(HINSTANCE instance, std::wstring title,
     : m_title(std::move(title)), m_backgroundPath(backgroundPath),
       m_saved(LoadWindowPlacement(placementKey))
 {
+    if (IsHiddenLaunch())
+        return;
     m_thread = std::thread([this, instance] { ThreadMain(instance); });
     std::unique_lock lock(m_mutex);
     m_created.wait(lock, [this] { return m_ready; });

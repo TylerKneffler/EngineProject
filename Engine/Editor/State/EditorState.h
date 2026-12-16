@@ -57,10 +57,14 @@ class SceneView;
 class AssetDocumentView;
 class AnimationView;
 class IEditorUi;
+struct AnimationEditing;
+struct MeshEditing;
 
 // ---------------------------------------------------------------------------
 // EditorState — Encapsulates all editor application state
 // ---------------------------------------------------------------------------
+class TerrainRegeneration;
+
 class EditorState
 {
 public:
@@ -146,6 +150,9 @@ public:
     // Returns the result's root (null on failure); report: what it did or why not.
     Engine::Core::Object* CombineSelectionIntoMesh(const MeshCombineSettings& settings, std::string& report);
 
+    // Tools > Terrain generator at work (Tools/TerrainRegeneration.h).
+    TerrainRegeneration& GetTerrainRegeneration();
+
     // ---- Mesh boolean (Tools > Mesh boolean, Tools/MeshBooleanWindow.h) ----
     // The Hierarchy selection: the first object is the target, the others the
     // cutters (Core/Mesh/ObjectCombine.h BooleanObjects). Written next to the
@@ -183,6 +190,9 @@ public:
     bool IsSceneSaveRunning() const { return m_sceneSave.valid() || m_nextSceneSave.has_value(); }
     const SceneFileResult& GetLastSceneLoad() const { return m_lastSceneLoad; }
     const SceneFileResult& GetLastSceneSave() const { return m_lastSceneSave; }
+    // The same for the last lighting bake and asset import.
+    const SceneFileResult& GetLastBake() const { return m_lastBake; }
+    const SceneFileResult& GetLastImport() const { return m_lastImport; }
     void SaveAll();
     uint32_t GetEditorMaxFps() const { return m_projectSettings.editorMaxFps; }
     void LoadScene(const std::string& path);
@@ -258,6 +268,7 @@ public:
     // while running: stops).
     void BakeReflectionProbes();
     bool IsBakingReflectionProbes() const { return m_probeBaker.IsRunning(); }
+    const Engine::Rendering::ReflectionProbeBaker& GetReflectionProbeBaker() const { return m_probeBaker; }
     void ImportAsset();
     void OpenCodeEditor();
     bool RequestCodeEditorAttach(bool openWorkspace = false);
@@ -346,7 +357,15 @@ public:
         if (active)
             MarkSceneEdited();
     }
-    bool IsSceneEditInProgress() const { return m_sceneEditInProgress; }
+    bool IsSceneEditInProgress() const { return m_sceneEditInProgress || m_sceneEditHolds > 0; }
+    // An edit that takes several frames without a held mouse button (a terminal
+    // command's stroke): one undo step, recorded after EndSceneEdit. In pairs.
+    void BeginSceneEdit() { ++m_sceneEditHolds; }
+    void EndSceneEdit()
+    {
+        --m_sceneEditHolds;
+        MarkSceneEdited();
+    }
 
     bool IsShowingPreferences() const { return m_showPreferences; }
     void SetShowPreferences(bool show) { m_showPreferences = show; }
@@ -360,6 +379,10 @@ public:
     void UpdateDeltaTime();
 
 private:
+    // The terminal's animation commands (Editor/Commands/EditorCommandAnimation.h).
+    friend struct AnimationEditing;
+    // The terminal's mesh commands (Editor/Commands/EditorMeshEditCommands.cpp).
+    friend struct MeshEditing;
     struct MeshEditSession
     {
         struct EdgeCache
@@ -942,6 +965,31 @@ private:
         std::vector<Engine::Model::AnimationClip> before,
         std::optional<AnimationTimelineEditing::Playback> playbackBefore = std::nullopt);
     bool SaveAnimationDocument(AnimationDocument& document);
+    // Edits without the mouse, which the panels and the terminal's commands
+    // share (EditorStateAnimationEditing.cpp). Keys: document.selectedKeys.
+    bool MoveAnimationKeys(AnimationDocument& document, float delta);
+    bool DeleteAnimationKeys(AnimationDocument& document);
+    // A clip as the rig's primary animation; -1: none (the rest pose).
+    void SetPrimaryAnimation(AnimationDocument& document, size_t rigIndex, int clipIndex);
+    void SetAnimationOnTimeline(AnimationDocument& document, size_t rigIndex,
+        int clipIndex, bool onTimeline);
+    // Every selected rig. False with document.error.
+    bool SaveAnimationRigs(AnimationDocument& document);
+    bool SaveAnimationPack(AnimationDocument& document, const std::string& path);
+    // The pose shown now; of these model nodes only, when given.
+    Engine::Model::RigAsset::Pose CaptureAnimationPose(const AnimationDocument& document,
+        const std::string& name, const std::unordered_set<unsigned>* nodes) const;
+    // With the document's blend, mirror and key settings.
+    bool ApplyAnimationPose(AnimationDocument& document, const Engine::Model::RigAsset::Pose& pose);
+    // After a change of the rig's poses, bone pairs or controls.
+    void AnimationRigChanged(AnimationDocument& document);
+    // After a change of the preview model's RigConstraints.
+    void AnimationRigConstraintsChanged(AnimationDocument& document);
+    // The IK target, pole and blend of a limb at the playhead.
+    void ReadAnimationLimbControls(AnimationDocument& document, Engine::Core::Object& upper,
+        Engine::Core::Object& lower, Engine::Core::Object& tip, unsigned tipNode);
+    // Accepts the bone indices of channels without a bone path.
+    bool ConfirmAnimationMappings(AnimationDocument& document);
     bool StepAnimationHistory(AnimationDocument& document, bool redo);
     void RefreshAnimationDocumentTitle(AnimationDocument& document);
     void DrawObjectStageTools(IEditorUi& ui, SceneAssetDocument& document);
@@ -1025,7 +1073,8 @@ private:
     bool m_prefabHasUnsavedChanges = false;
     bool m_prefabDocumentFocused = false;
     bool m_hasUnsavedChanges = false;
-    SceneFileResult m_lastSceneLoad, m_lastSceneSave;
+    SceneFileResult m_lastSceneLoad, m_lastSceneSave, m_lastBake, m_lastImport;
+    std::shared_ptr<TerrainRegeneration> m_terrainRegeneration;
     bool m_showPreferences = false;
     bool m_loadingOverlayVisible = false;
     std::string m_loadingOverlayMessage;
@@ -1056,6 +1105,7 @@ private:
     bool m_hasPendingHistoryEdit = false;
     bool m_assetPreviewActive = false;
     bool m_sceneEditInProgress = false;
+    int m_sceneEditHolds = 0;
     bool m_mainSceneGizmoWasActive = false;
     bool m_gameViewFocused = false;
     ToolbarVisibility m_toolbarVisibility;

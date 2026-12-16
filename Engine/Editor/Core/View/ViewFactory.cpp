@@ -115,8 +115,9 @@ std::unique_ptr<IEditorPanel> ViewFactory::Create(const std::string& typeName)
     if (IsSingleton(typeName))
     {
         auto it = m_singletonInstances.find(typeName);
-        if (it != m_singletonInstances.end() && it->second->IsOpen())
+        if (it != m_singletonInstances.end() && (it->second->IsOpen() || it->second->KeepWhenClosed()))
         {
+            it->second->SetOpen(true);
             return nullptr;
         }
     }
