@@ -30,9 +30,5 @@ Design:
 - Stage 6 is done (todo_history.md, 2026-12-16): `engine run`, `engine build --restart` and the agent guide.
 - Stage 7 and the items left over from stages 1 to 6 are done (todo_history.md, 2026-12-16).
 
-### Left over
-- [ ] DX11 draws `landscape_demo.scene` far darker than DX12 and Vulkan (mean 38/49/38 against 94/106/62, as if the sun
-  were missing; the same on NVIDIA and Intel). The three showcase scenes match.
-
 Not planned: network access, macOS and Linux, commands in shipped games, recording user sessions, an MCP server (the
 terminal program has been enough).
