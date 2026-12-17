@@ -46,6 +46,9 @@ public:
     static float SnapMove(float distance);
     static float SnapAngle(float radians);
     static float SnapScale(float change);
+    // Metres the Scene View's camera flies for each step of the wheel (Alt+wheel).
+    static float GetFlyStep();
+    static void SetFlyStep(float metres);
     static void Apply(Engine::Scene::Scene& scene);
 };
 }

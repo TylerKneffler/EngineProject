@@ -112,6 +112,7 @@ engine log --follow
 - `engine run checks.txt` runs a file of commands, one a line (`#` starts a comment), and stops at the first that fails. With `--headless` one unseen editor runs them all; `engine run -` reads what is piped in.
 - `engine build --restart` is for changes to the engine: it closes the editor, builds it and opens it again with the same scene. If the build fails, the old editor opens again. Scene scripts need no restart.
 - A command waits until its work is done. `--no-wait` returns at once, `--timeout <seconds>` gives up, `--json` prints data for scripts.
+- In the Scene View the mouse wheel zooms toward the focus point, in smaller steps the nearer it is. **Alt + wheel** flies straight ahead at a constant speed, the same distance for every step; set it under **Fly step (m)** in the toolbar's Scene View visuals menu or with `engine view fly --step 0.5`. `engine view fly 10` flies from a terminal, `engine ui wheel landscape_demo.scene --by 10 --alt` turns the wheel as the mouse would.
 - A red dot shows where a command clicks or drags the mouse, such as `engine view pick` or `engine play input --pointer 0.5,0.5 --click`. Your own cursor does not move, and captures do not show the dot. Turn it off in **File > Project Preferences > Editor**.
 - Commands that would lose unsaved changes stop unless you add `--save` or `--discard`; ones that overwrite a file need `--yes`.
 - With several editors open, `engine editor list` shows them and `--instance <process id or project>` picks one. Inside a project folder its editor is used.

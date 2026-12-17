@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
 #include <deque>
 #include <functional>
 #include <iterator>
@@ -304,6 +305,27 @@ public:
         {
             Button(button, true);
             Button(button, false);
+        }
+        Keys(std::move(up));
+        Frames(2);
+    }
+
+    // One step a frame, as a wheel turned by hand gives them. Positive is away from the user.
+    void Wheel(int steps, const std::vector<std::string>& modifiers = {})
+    {
+        std::vector<std::pair<std::string, bool>> down, up;
+        for (const std::string& key : modifiers) { down.push_back({ key, true }); up.push_back({ key, false }); }
+        Keys(std::move(down));
+        for (int step = 0; step < std::abs(steps); ++step)
+        {
+            Then([this, steps]
+            {
+                UiInput input;
+                input.wheel = steps > 0 ? 1.f : -1.f;
+                Send(std::move(input));
+                return true;
+            });
+            Frames(1);
         }
         Keys(std::move(up));
         Frames(2);

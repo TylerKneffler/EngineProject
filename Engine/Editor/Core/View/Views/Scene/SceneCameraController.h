@@ -14,6 +14,10 @@ public:
         float panDX, float panDY,
         float orbitDX, float orbitDY,
         float zoom, float dolly);
+    // Moves eye and target along the view direction, the same distance for
+    // every wheel step (EditorViewportSettings::GetFlyStep) however near the
+    // target is. A 2D view has no depth: it zooms.
+    static void Fly(Engine::Scene::Scene& scene, float steps);
     static void SnapToDirection(Engine::Scene::Scene& scene,
         const glm::vec3& cameraDirection);
     // Gives the Scene View a scene camera's eye and direction.
