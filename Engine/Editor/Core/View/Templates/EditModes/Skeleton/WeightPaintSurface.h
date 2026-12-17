@@ -15,6 +15,7 @@ struct Topology
     std::vector<uint32_t> indices;
     std::vector<std::array<uint32_t, 3>> faces;
     std::vector<std::vector<uint32_t>> neighbors;
+    std::vector<uint32_t> weld;     // WeldByPosition, or empty
 };
 
 // For each vertex the first one at the same place: meshes split vertices at
@@ -43,6 +44,7 @@ inline Topology BuildTopology(const std::vector<uint32_t>& indices,
     Topology result;
     result.vertexCount = vertexCount;
     result.indices = indices;
+    result.weld = weld;
     const size_t count = indices.empty() ? vertexCount : indices.size();
     result.faces.resize(count / 3);
     result.neighbors.resize(result.faces.size());
@@ -70,6 +72,15 @@ inline Topology BuildTopology(const std::vector<uint32_t>& indices,
             for (uint32_t b : incident)
                 if (a != b) result.neighbors[a].push_back(b);
     return result;
+}
+
+// Vertices at one place take the most any of them got, so that no seam opens.
+inline void ShareCoverage(const std::vector<uint32_t>& weld, std::vector<float>& coverage)
+{
+    if (weld.size() != coverage.size()) return;
+    for (size_t id = 0; id < coverage.size(); ++id)
+        coverage[weld[id]] = std::max(coverage[weld[id]], coverage[id]);
+    for (size_t id = 0; id < coverage.size(); ++id) coverage[id] = coverage[weld[id]];
 }
 
 // Propagate a stroke only through faces connected to the hit face. Each face

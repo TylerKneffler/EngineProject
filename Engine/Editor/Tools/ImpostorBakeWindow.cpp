@@ -1,8 +1,7 @@
 #include "pch.h"
 #include "Editor/Tools/ImpostorBakeWindow.h"
-#include "Editor/Tools/AssetGeneratorRunner.h"
+#include "Editor/Tools/AssetBake.h"
 #include "Editor/State/EditorState.h"
-#include "Editor/Core/View/Views/ConsoleView.h"
 #include "imgui.h"
 
 #include <algorithm>
@@ -10,13 +9,6 @@
 
 namespace Engine::Editor
 {
-namespace
-{
-// Measured: a small oak at the default 8 x 8 views of 128 px (2026-12-03).
-constexpr double SecondsPerDefaultTree = 40.0;
-
-}
-
 void ImpostorBakeWindow::Open()
 {
     m_open = true;
@@ -29,13 +21,12 @@ void ImpostorBakeWindow::Scan(EditorState& state)
     ScanImpostors(state, m_trees, m_objects, m_scanNote);
 }
 
-void ImpostorBakeWindow::Draw(EditorState& state, AssetGeneratorRunner& runner)
+void ImpostorBakeWindow::Draw(EditorState& state)
 {
     if (!m_open) return;
-    const bool running = runner.IsRunning();
-    // A run just finished (ours or another generator): impostors may exist now.
-    if (m_wasRunning && !running) m_scanned = false;
-    m_wasRunning = running;
+    AssetBake& bake = state.GetAssetBake();
+    // A bake just finished: impostors may exist now.
+    if (std::exchange(m_finishedBakes, bake.GetFinished()) != bake.GetFinished()) m_scanned = false;
     if (!m_scanned) Scan(state);
 
     ImGui::SetNextWindowSize(ImVec2(460.f, 560.f), ImGuiCond_FirstUseEver);
@@ -149,49 +140,30 @@ void ImpostorBakeWindow::Draw(EditorState& state, AssetGeneratorRunner& runner)
 
     const bool other = m_otherPrefab[0] != '\0';
     const size_t jobs = count + (other ? 1u : 0u) + objectCount;
-    double estimate = other ? SecondsPerDefaultTree : 0.0;
-    for (const auto& tree : m_trees)
-        if (tree.selected)
-            estimate += SecondsPerDefaultTree * (double(tree.viewCount) / 64.0) *
-                (double(tree.viewSize * tree.viewSize) / (128.0 * 128.0));
-    for (const auto& object : m_objects)
-        if (object.selected && object.problem.empty())
-            estimate += SecondsPerDefaultTree * (double(object.viewCount) / 64.0) *
-                (double(object.viewSize * object.viewSize) / (128.0 * 128.0));
     ImGui::Separator();
-    ImGui::BeginDisabled(running || jobs == 0);
+    ImGui::BeginDisabled(bake.IsRunning() || jobs == 0);
     char label[96];
     std::snprintf(label, sizeof(label), "Bake %zu impostor%s", jobs, jobs == 1 ? "" : "s");
     if (ImGui::Button(label))
     {
-        std::vector<std::string> prefabs, objectJobs;
+        std::vector<std::string> prefabs;
+        std::vector<Bake::ImpostorJob> objects;
         for (const auto& tree : m_trees) if (tree.selected) prefabs.push_back(tree.asset);
         if (other) prefabs.push_back(m_otherPrefab);
         for (const auto& object : m_objects)
-            if (object.selected && object.problem.empty()) objectJobs.push_back(object.job);
-        AssetGeneratorRunner::Generator bake;
-        std::string error;
-        PrepareImpostorBake(runner, prefabs, objectJobs, bake, error);
-        auto* console = state.GetConsole();
-        if (error.empty() && runner.Start(bake, &error))
-        {
-            m_message.clear();
-            if (console) console->AddLog(ConsoleView::Level::Build, "[Generators] Bake impostors started (" +
-                std::to_string(jobs) + (jobs == 1 ? " impostor)" : " impostors)"));
-        }
-        else
-        {
-            m_message = error;
-            if (console) console->AddLog(ConsoleView::Level::Error, "[Generators] " + error);
-        }
+            if (object.selected && object.problem.empty()) objects.push_back(object.job);
+        m_message.clear();
+        StartImpostorBake(state, std::move(prefabs), std::move(objects), m_message);
     }
     ImGui::EndDisabled();
-    ImGui::SameLine();
-    if (running)
-        ImGui::TextDisabled("Running: %s (%.0f s); progress in the Console", runner.RunningLabel().c_str(),
-            runner.RunningSeconds());
-    else if (jobs)
-        ImGui::TextDisabled("about %.0f min", std::max(1.0, estimate / 60.0));
+    if (bake.IsRunning())
+    {
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel")) bake.Cancel();
+        ImGui::ProgressBar(bake.Fraction(), ImVec2(-1.f, 0.f), bake.Stage().c_str());
+    }
+    else if (bake.GetFinished() && m_message.empty())
+        ImGui::TextWrapped("%s: %s", bake.GetLabel().c_str(), bake.GetMessage().c_str());
     if (!m_message.empty()) ImGui::TextColored(ImVec4(1.f, .4f, .4f, 1.f), "%s", m_message.c_str());
     ImGui::End();
 }

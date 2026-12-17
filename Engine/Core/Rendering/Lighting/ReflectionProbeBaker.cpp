@@ -185,6 +185,7 @@ bool ReflectionProbeBaker::Start(Engine::Scene::Scene& scene, std::filesystem::p
     m_probe = 0;
     m_face = 0;
     m_ticks = 0;
+    m_misfits = 0;
     m_stepStart = std::chrono::steady_clock::now();
     auto& renderer = RenderSystem::For(scene);
     renderer.reflectionProbes.SetEnabled(false);
@@ -210,7 +211,9 @@ void ReflectionProbeBaker::AimCamera()
     // side. Its shape is known once a first copy was taken (Tick repeats a
     // face that was not covered).
     const auto& readback = RenderSystem::For(*m_scene).sceneColorReadback;
-    const float aspect = readback.height ? float(readback.width) / float(readback.height) : 1.f;
+    // From the projection: the image can have another shape than the panel.
+    const float aspect = readback.height && std::abs(readback.projection[0][0]) > 1e-6f
+        ? std::abs(readback.projection[1][1] / readback.projection[0][0]) : 1.f;
     m_camera->fov = glm::degrees(2.f * std::atan(1.02f / std::min(aspect, 1.f)));
 }
 
@@ -236,8 +239,8 @@ void ReflectionProbeBaker::Tick()
     const auto state = readback.state.load(std::memory_order_acquire);
     if (state == SceneColorReadback::State::Unsupported)
     {
-        Finish(false, "Reflection probes cannot be captured from this view. Multisampling must be off, "
-            "and the editor needs Vulkan: its DirectX views cannot be copied.");
+        Finish(false, "Reflection probes cannot be captured from this view: multisampling must be off "
+            "(Project Preferences > anti-aliasing).");
         return;
     }
     if (state == SceneColorReadback::State::Idle)
@@ -267,7 +270,12 @@ void ReflectionProbeBaker::Tick()
     if (covers) ReadFace();
     readback.state.store(SceneColorReadback::State::Idle, std::memory_order_release);
     nextStep();
-    if (!covers) return;
+    if (!covers)
+    {
+        if (++m_misfits > 5u) Finish(false, "Reflection probe bake stopped: the Game view is too narrow. Widen it and bake again.");
+        return;
+    }
+    m_misfits = 0;
     if (++m_face < 6u) return;
     m_face = 0;
     if (!WriteProbe()) return;

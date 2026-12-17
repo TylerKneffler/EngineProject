@@ -82,6 +82,7 @@ private:
     std::vector<std::string> m_files;
     size_t m_probe = 0;
     uint32_t m_face = 0, m_ticks = 0;
+    uint32_t m_misfits = 0; // copies that did not cover their face
     std::chrono::steady_clock::time_point m_stepStart;
     uint32_t m_faceSize = 0;
     std::array<std::vector<glm::vec3>, 6> m_faces;

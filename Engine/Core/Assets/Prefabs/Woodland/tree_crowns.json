@@ -1,5 +1,5 @@
 {
-  "description": "Crown radius (m) and leaf area seen from above (m^2) per tree at scale 1, from LOD0 (tools/measure_tree_crowns.py). Read by LandscapeDriver for the far canopy.",
+  "description": "Crown radius (m) and leaf area seen from above (m^2) per tree at scale 1, from LOD0 ('engine foliage measure-crowns'). TerrainManager reads it for the far canopy (canopyCrownTable).",
   "crowns": {
     "Oaks/Big_oak_tree_001": {
       "radius": 8.68,

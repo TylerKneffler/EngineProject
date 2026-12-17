@@ -40,6 +40,8 @@ bool Commit(Engine::Scene::Scene& scene,
     }
     skeleton.inverseBindMatrices = std::move(inverseBind);
     skeleton.MarkConfigurationDirty();
+    // So that the scene stores the bones' places as overrides of the instance.
+    if (skeleton.Owner) skeleton.Owner->InvalidatePrefabOverrideCache();
     for (const auto& object : scene.GetObjects())
         if (object)
             if (auto* skin = object->GetComponent<Engine::Components::SkinnedMesh>();
@@ -53,7 +55,7 @@ bool Commit(Engine::Scene::Scene& scene,
     return true;
 }
 
-bool Restore(Engine::Components::Skeleton& skeleton)
+bool Restore(Engine::Components::Skeleton& skeleton, bool* moved)
 {
     auto* model = skeleton.ResolveModel();
     const auto& joints = skeleton.ResolveJoints();
@@ -84,6 +86,17 @@ bool Restore(Engine::Components::Skeleton& skeleton)
             ? joint->Parent->transform.GetWorldMatrix() : glm::mat4(1.f);
         if (std::abs(glm::determinant(parentWorld)) < 1e-8f)
         { complete = false; continue; }
+        // The way through matrices and back changes the last digits.
+        const glm::mat4 current = joint->transform.GetWorldMatrix();
+        float difference = 0.f, size = 1e-3f;
+        for (int column = 0; column < 4; ++column)
+            for (int row = 0; row < 3; ++row)
+            {
+                difference = std::max(difference, std::abs(current[column][row] - world[column][row]));
+                size = std::max(size, std::abs(world[column][row]));
+            }
+        if (difference <= 1e-5f * size) continue;
+        if (moved) *moved = true;
         const glm::mat4 local = glm::inverse(parentWorld) * world;
         glm::vec3 scale, translation, skew;
         glm::vec4 perspective;

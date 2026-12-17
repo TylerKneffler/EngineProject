@@ -9,8 +9,11 @@
 #include "Editor/Tools/WrittenAssets.h"
 #include "imgui.h"
 
+#include <algorithm>
+
 namespace Engine::Editor
 {
+namespace fs = std::filesystem;
 namespace
 {
 bool IsBusy(PlayState state)
@@ -33,7 +36,8 @@ void ImGuiMainMenu::Draw(EditorState& state, PlayState playState,
     }
     if (m_meshCombine) m_meshCombine->Draw(state);
     if (m_meshBoolean) m_meshBoolean->Draw(state);
-    if (m_impostorBake && m_generators) m_impostorBake->Draw(state, *m_generators);
+    if (m_impostorBake) m_impostorBake->Draw(state);
+    if (m_treeTools) m_treeTools->Draw(state);
     if (!ImGui::BeginMainMenuBar()) return;
     DrawFileMenu(state, playState, buildManager);
     if (ImGui::BeginMenu("Import"))
@@ -110,13 +114,19 @@ void ImGuiMainMenu::DrawToolsMenu(EditorState& state) const
         ImGui::SetTooltip("Union, difference or intersect of the Hierarchy selection (the first selected is the target)");
     if (ImGui::MenuItem("Bake impostors..."))
     {
-        if (!m_generators) m_generators = std::make_unique<AssetGeneratorRunner>();
         if (!m_impostorBake) m_impostorBake = std::make_unique<ImpostorBakeWindow>();
         m_impostorBake->Open();
     }
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Octahedral impostors for objects with an Impostor component and for tree prefabs "
             "(what far trees draw past the terrain's impostor distance)");
+    if (ImGui::MenuItem("Tree tools..."))
+    {
+        if (!m_treeTools) m_treeTools = std::make_unique<TreeToolsWindow>();
+        m_treeTools->Open();
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Foliage lighting, level coverage, card crowns and the crown table of trees and bushes");
     ImGui::Separator();
     if (!m_generators) m_generators = std::make_unique<AssetGeneratorRunner>();
     auto* console = state.GetConsole();
@@ -136,16 +146,21 @@ void ImGuiMainMenu::DrawToolsMenu(EditorState& state) const
         const auto& generators = m_generators->Generators();
         if (generators.empty())
             ImGui::TextDisabled("No tools/generate_*.py scripts found");
+        const fs::path* folder = nullptr;
         for (const auto& generator : generators)
         {
+            // The project's own come first.
+            if (folder && *folder != generator.directory) ImGui::Separator();
+            folder = &generator.directory;
             if (ImGui::MenuItem(generator.label.c_str())) start(generator);
             if (!generator.summary.empty() && ImGui::IsItemHovered())
                 ImGui::SetTooltip("%s (%s)", generator.summary.c_str(),
-                    generator.script.filename().string().c_str());
+                    generator.script.string().c_str());
         }
         ImGui::Separator();
         // Order matters: clusters are baked from the conifers.
-        if (ImGui::MenuItem("Run all woodland generators"))
+        if (std::any_of(generators.begin(), generators.end(), [](const auto& generator) { return generator.script.stem() == "generate_conifers"; }) &&
+            ImGui::MenuItem("Run all woodland generators"))
             for (const char* name : { "generate_conifers", "generate_boulders",
                      "generate_forest_clusters", "generate_sky_sprites" })
                 for (const auto& generator : generators)
@@ -172,7 +187,7 @@ void ImGuiMainMenu::PollAssetGenerators(EditorState& state) const
     if (!m_generators->Poll(result)) return;
     for (const auto& line : m_generators->TakeNewOutput())
         if (console && !line.empty()) console->AddLog(ConsoleView::Level::Build, "  " + line);
-    const size_t textures = ReloadWrittenAssets(state, result.changedFiles, m_generators->AssetsRoot(), result.exitCode == 0);
+    const size_t textures = ReloadWrittenAssets(state, result.changedFiles, result.assets, result.exitCode == 0);
     if (console)
     {
         char summary[256];

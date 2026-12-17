@@ -396,6 +396,13 @@ int main()
             for (size_t i = 0; same && i < covered.size(); ++i)
                 if (glm::length(places[i]) < .79f) same = std::abs(covered[i] - coverage[grid.indices[i]]) < 1.e-4f;
             Check(same);
+            // One covered corner covers every vertex at its place, and no other.
+            std::vector<float> shared(places.size(), 0.f);
+            shared.back() = .5f;
+            Engine::Editor::WeightPaintSurface::ShareCoverage(weld, shared);
+            bool together = true;
+            for (size_t i = 0; i < places.size(); ++i) together = together && shared[i] == (places[i] == places.back() ? .5f : 0.f);
+            Check(together);
             Check(Weights::BuildNeighbors({}, places.size(), weld)[0].size() == Weights::BuildNeighbors(grid.indices, positions.size())[grid.indices[0]].size());
         }
     }

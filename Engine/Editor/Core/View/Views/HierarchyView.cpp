@@ -2,6 +2,7 @@
 #include "Core/Inspection/ComponentInspector.h"
 #include "Editor/Core/View/Views/HierarchyView.h"
 #include "Editor/Core/CreateObjectPresets.h"
+#include "Editor/Core/PrefabInstanceEdits.h"
 #include "Editor/UI/IEditorUi.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Scene/Object.h"
@@ -76,11 +77,10 @@ bool CanMoveInPrefabContext(Engine::Scene::Scene* scene, Engine::Core::Object* o
         ? target : (target ? target->Parent : nullptr);
     Engine::Core::Object* destinationRoot = destinationParent
         ? destinationParent->GetPrefabInstanceRoot() : nullptr;
-    if (!sourceRoot)
-        return true;
-    if (object == sourceRoot)
-        return destinationRoot == nullptr;
-    return destinationRoot == sourceRoot;
+    // An instance takes no other objects, and its own stay where the prefab
+    // has them (LinkedInstanceProblem); as a whole it moves freely.
+    return !destinationRoot && (!sourceRoot ||
+        (object == sourceRoot && !LinkedInstanceProblem(object->Parent).size()));
 }
 }
 
@@ -123,7 +123,7 @@ bool HierarchyView::MoveDraggedObjects(Engine::Core::Object* dragged,
     std::string error;
     const bool moved = MoveObjects(inSelection ? m_selectedObjects
         : std::vector<Engine::Core::Object*>{ dragged }, target, placement, error);
-    if (!moved) LogInteraction(error);
+    if (!moved) ReportProblem(error);
     return moved;
 }
 
@@ -148,7 +148,9 @@ bool HierarchyView::MoveObjects(const std::vector<Engine::Core::Object*>& object
             }
         if (!CanMoveInPrefabContext(m_scene, root, target, placement))
         {
-            error = "'" + ObjectName(root) + "' cannot move in or out of a prefab instance; unpack the prefab first";
+            Engine::Core::Object* parent = placement == Placement::AsChild ? target : target ? target->Parent : nullptr;
+            error = "'" + ObjectName(root) + "' cannot move there: " + LinkedInstanceProblem(
+                parent && parent->GetPrefabInstanceRoot() ? parent : root);
             return false;
         }
     }
@@ -205,6 +207,8 @@ Engine::Core::Object* HierarchyView::CreateObject(const std::string& preset,
     Engine::Core::Object* parent, std::string& error)
 {
     if (!m_scene) { error = "No scene is open"; return nullptr; }
+    error = LinkedInstanceProblem(parent);
+    if (!error.empty()) return nullptr;
     Engine::Core::Object* created = CreateObjectFromPreset(*m_scene, preset, error);
     if (!created) return nullptr;
     if (parent)
@@ -361,7 +365,7 @@ void HierarchyView::DrawPanel(IEditorUi& ui)
         std::string error;
         if (!CreateObject(std::exchange(m_pendingAddPreset, {}),
                 std::exchange(m_pendingAddParent, nullptr), error))
-            LogInteraction(error);
+            ReportProblem(error);
     }
     const EditorUiHierarchyDropResult backgroundDrop = m_objectFilter
         ? EditorUiHierarchyDropResult{}
@@ -531,7 +535,12 @@ std::vector<Engine::Core::Object*> HierarchyView::PasteClipboard(Engine::Core::O
                 remaining.push_back(m_objectClipboard[index]);
         }
         m_objectClipboard = std::move(remaining);
-        if (movedObjects.empty()) return {};
+        if (movedObjects.empty())
+        {
+            const std::string problem = LinkedInstanceProblem(target);
+            if (!problem.empty()) ReportProblem(problem);
+            return {};
+        }
         m_selectedObjects = std::move(movedObjects);
         m_selectedObject = m_selectedObjects.back();
         m_selectionAnchor = m_selectedObject;
@@ -541,6 +550,14 @@ std::vector<Engine::Core::Object*> HierarchyView::PasteClipboard(Engine::Core::O
         LogInteraction("Moved " + std::to_string(m_selectedObjects.size()) +
             " object hierarchy(s)");
         return m_selectedObjects;
+    }
+    // A copy of an instance's object goes beside the original, inside the instance.
+    for (Engine::Core::Object* source : sources)
+    {
+        const std::string problem = LinkedInstanceProblem(useTarget ? pasteTarget : source ? source->Parent : nullptr);
+        if (problem.empty()) continue;
+        ReportProblem(problem);
+        return {};
     }
     std::vector<Engine::Core::Object*> pastedObjects;
     std::vector<Engine::Core::Object*> pastedByIndex(m_objectClipboard.size(), nullptr);
@@ -608,6 +625,11 @@ void HierarchyView::SetDebugInteractionLogging(bool enabled)
         m_debugHoverPosition = EditorUiHierarchyDropPosition::None;
         m_debugDropDepth = -1;
     }
+}
+
+void HierarchyView::ReportProblem(const std::string& message) const
+{
+    if (OnInteractionLog) OnInteractionLog("[Hierarchy] " + message);
 }
 
 void HierarchyView::LogInteraction(const std::string& message) const

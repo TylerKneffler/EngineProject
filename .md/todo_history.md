@@ -1750,3 +1750,21 @@ open items below were folded into it). Kept here as written.
   game builds; undo leaves the Scene View's camera alone; terrain bakes in the Engine Sandbox go to the engine's assets.
 - [x] **NonEuclidean on the current engine (2026-12-16):** 43 stale overrides merged. `ObjectGPUData` is full, so the
   project's `sphereView` is a `mat3x4` and the portal plane took its unused column.
+- [x] **Engine command interface, left over from stages 1 to 6 (2026-12-16):** `--import-model` is gone (LandscapeCity's
+  zombie script uses `engine import asset`). Reflection probes bake in the editor on DX11 and DX12 as on Vulkan
+  (`IView::ShareSceneTargets`; probe means differ by 0.0015 at most). Panels and commands refuse changes to a linked
+  prefab instance that the scene would not keep. Skeleton mode: no empty undo step, and bind, save, undo and redo name
+  the right mesh file. `editor open --scene Assets/...` works in the Engine Sandbox. New: `editor open --device <part of
+  the GPU's name>`; `engine status` names the GPU. "Auto" on DX11 takes the fastest GPU (was: the first, on a laptop
+  the Intel one). The crash in `igc64.dll` was on the laptop and did not recur on an Intel UHD Graphics 770 (driver
+  32.0.101.7088): four scenes, same pictures as on NVIDIA. Not tried again on the laptop. Also fixed: `scene reload`
+  with a selection could crash; a probe bake in a narrow Game view never ended; `scene save` left mesh edits unsaved.
+- [x] **Engine command interface, stage 7 (2026-12-16):** Python tools are C++ now, in `Engine/Editor/Tools/Bake`:
+  `impostor bake|list` (Tools > Bake impostors; 4.5 s instead of 49 s for two trees), `foliage` (Tools > Tree tools: crown
+  lighting, level coverage, card crowns, crown table), all jobs with cancel. Compared with the Python tools on the same
+  trees: equal meshes and tables, colours within 0.12/255. Tools > Asset generators and `tool list` also have the open
+  project's `tools/`. The impostor view math stays in two places (`ImpostorViews.h` and the shader): sharing one file
+  changed the compiled shaders.
+- [x] **Weight brush across split vertices (2026-12-16, user decision):** the panel's brush, smooth, bucket and mirror go
+  on across vertices split at seams and hard edges, as `skeleton paint` does (`WeightPaintSurface::ShareCoverage`).
+  Strokes on the fox left no place with two weights. The bucket was not clicked. Tests: `MeshEditToolsTests`.

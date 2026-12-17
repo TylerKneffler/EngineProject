@@ -28,25 +28,11 @@ Design:
 - Stages 3 to 5 are done (todo_history.md, 2026-12-16): jobs and `--headless`, the UI as a person uses it, and terrain,
   path, decal, animation and mesh editing as data.
 - Stage 6 is done (todo_history.md, 2026-12-16): `engine run`, `engine build --restart` and the agent guide.
+- Stage 7 and the items left over from stages 1 to 6 are done (todo_history.md, 2026-12-16).
 
 ### Left over
-- [ ] Remove the editor's `--import-model` once LandscapeCity's `tools/apocalypse_zombies.py` uses `engine import asset`.
-- [ ] Reflection probe capture in the editor on DX11 and DX12: the views do not hand over scene depth and colour (it
-  works on Vulkan; the error says so).
-- [ ] DX11 editor on the Intel GPU: crash in the driver's `igc64.dll` soon after loading; objects draw flat orange before.
-- [ ] Say so, or refuse, when the Skeleton panel or `object create --parent` changes a linked prefab instance: the scene
-  does not keep those changes (the `skeleton` commands refuse).
-- [ ] Skeleton mode: entering it in prefab mode can add an empty undo step; `skeleton bind`, `save`, undo and redo point
-  back at the old mesh file.
-- [ ] `editor open --scene Assets/...` (relative) is not found in the Engine Sandbox.
-- [ ] The panel's weight brush stops at split vertices, the command's crosses them: use one (user decides).
-
-### Stage 7: Python tools to C++
-- [ ] `bake_octahedral_impostors.py` (first: the editor needs Python and numpy for it, and its view math is kept in
-  step with the shader by hand).
-- [ ] From LandscapeCity: `cook_foliage_lighting.py` (the foliage shading reads its data), `measure_tree_crowns.py`
-  (`TerrainManager` reads its table), then `match_lod_coverage.py` and `bake_card_crowns.py`.
-- [ ] Tools > Asset generators also lists the open project's `tools/` folder (it reads only the engine's).
+- [ ] DX11 draws `landscape_demo.scene` far darker than DX12 and Vulkan (mean 38/49/38 against 94/106/62, as if the sun
+  were missing; the same on NVIDIA and Intel). The three showcase scenes match.
 
 Not planned: network access, macOS and Linux, commands in shipped games, recording user sessions, an MCP server (the
 terminal program has been enough).

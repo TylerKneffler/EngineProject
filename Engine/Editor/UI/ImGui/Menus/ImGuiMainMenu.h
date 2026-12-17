@@ -8,6 +8,7 @@
 #include "Editor/Tools/MeshCombineWindow.h"
 #include "Editor/Tools/MeshBooleanWindow.h"
 #include "Editor/Tools/ImpostorBakeWindow.h"
+#include "Editor/Tools/TreeToolsWindow.h"
 
 namespace Engine::Editor
 {
@@ -29,7 +30,7 @@ private:
     void DrawToolbarMenu(EditorState& state) const;
     void DrawRenderingMenu(EditorState& state, PlayState playState) const;
     void OpenPanel(EditorState& state, const char* type) const;
-    // Tools > Asset generators (tools/generate_*.py, tools/cook_*.py).
+    // Tools > Asset generators (the engine's and the project's tools/generate_*.py, cook_*.py).
     void DrawToolsMenu(EditorState& state) const;
     void PollAssetGenerators(EditorState& state) const;
     mutable std::unique_ptr<AssetGeneratorRunner> m_generators;
@@ -39,8 +40,10 @@ private:
     mutable std::unique_ptr<MeshCombineWindow> m_meshCombine;
     // Tools > Mesh boolean.
     mutable std::unique_ptr<MeshBooleanWindow> m_meshBoolean;
-    // Tools > Bake impostors (runs through m_generators).
+    // Tools > Bake impostors.
     mutable std::unique_ptr<ImpostorBakeWindow> m_impostorBake;
+    // Tools > Tree tools.
+    mutable std::unique_ptr<TreeToolsWindow> m_treeTools;
     mutable std::deque<AssetGeneratorRunner::Generator> m_generatorQueue;
     mutable bool m_openNewAnimationPopup = false;
     mutable char m_newAnimationName[128]{};

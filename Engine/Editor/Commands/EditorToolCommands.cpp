@@ -5,7 +5,6 @@
 #include "Editor/Commands/LandscapeCommandOptions.h"
 #include "Editor/State/EditorState.h"
 #include "Editor/Tools/AssetGeneratorRunner.h"
-#include "Editor/Tools/ImpostorBakeList.h"
 #include "Editor/Tools/TerrainRegeneration.h"
 #include "Editor/Tools/ToolProcess.h"
 #include "Editor/Tools/WrittenAssets.h"
@@ -22,7 +21,7 @@ using LogLevel = ProjectCommandContext::LogLevel;
 namespace
 {
 // The programs of the engine's build that make assets, beside the Python
-// scripts in tools/. They run as processes of their own: TextureCook cannot
+// scripts in the tools/ folders. They run as processes of their own: TextureCook cannot
 // share a binary with the engine, and ShaderPrecompile changes its folder.
 struct Program { const char* name; const char* executable; const char* summary; };
 constexpr Program Programs[]{
@@ -34,7 +33,9 @@ struct Tool
 {
     std::string name, summary;
     fs::path file;
-    bool python = false;
+    // A script: the folder it runs in and the assets it writes.
+    fs::path directory, assets;
+    bool IsScript() const { return !directory.empty(); }
 };
 
 // Beside this editor, or in the engine's build when this is a project's.
@@ -54,7 +55,7 @@ std::vector<Tool> FindTools(AssetGeneratorRunner& runner)
     for (const auto& program : Programs)
         tools.push_back({ program.name, program.summary, FindProgram(runner.EngineRoot(), program.executable) });
     for (const auto& generator : runner.Generators())
-        tools.push_back({ generator.script.stem().string(), generator.summary, generator.script, true });
+        tools.push_back({ generator.script.stem().string(), generator.summary, generator.script, generator.directory, generator.assets });
     return tools;
 }
 
@@ -99,10 +100,10 @@ CommandOutcome RunTool(ProjectCommandContext& context, const std::string& job, c
             int exitCode = 1;
             std::string error;
             // "python" on PATH, else the Windows "py" launcher. -u: unbuffered output.
-            bool ran = RunToolProcess((tool.python ? L"python -u " + file : file) + tail, directory, progress.CancelFlag(), onLine, exitCode, error);
-            if (!ran && tool.python && !progress.IsCancelled())
+            bool ran = RunToolProcess((tool.IsScript() ? L"python -u " + file : file) + tail, directory, progress.CancelFlag(), onLine, exitCode, error);
+            if (!ran && tool.IsScript() && !progress.IsCancelled())
                 ran = RunToolProcess(L"py -3 -u " + file + tail, directory, progress.CancelFlag(), onLine, exitCode, error);
-            if (!ran) return CommandResult::Failure(tool.python ? error + " It needs Python (python or py on PATH) with numpy." : error);
+            if (!ran) return CommandResult::Failure(tool.IsScript() ? error + " It needs Python (python or py on PATH) with numpy." : error);
             output->written = FilesWrittenSince(assets, begin);
             if (exitCode) return CommandResult::Failure("The tool ended with exit code " + std::to_string(exitCode) + "; the Console has its output.");
             JsonValue files = JsonValue::MakeArray();
@@ -155,7 +156,7 @@ CommandOutcome Run(ProjectCommandContext& context, const CommandArguments& argum
     std::vector<std::wstring> words;
     for (const auto& word : SplitCommandLine(arguments.String("args"))) words.push_back(fs::u8path(word).wstring());
     // A script without options of its own would ignore --help and do its work.
-    if (tool->python && std::any_of(words.begin(), words.end(), [](const std::wstring& word) { return word == L"--help" || word == L"-h"; }))
+    if (tool->IsScript() && std::any_of(words.begin(), words.end(), [](const std::wstring& word) { return word == L"--help" || word == L"-h"; }))
     {
         std::ifstream file(tool->file, std::ios::binary);
         const std::string source{ std::istreambuf_iterator<char>(file), {} };
@@ -166,75 +167,11 @@ CommandOutcome Run(ProjectCommandContext& context, const CommandArguments& argum
                 "\n(This script takes no options.)");
         }
     }
-    // The scripts expect the engine's folder; the programs take paths as typed.
-    const fs::path directory = tool->python ? runner.EngineRoot() : arguments.callerDirectory.empty()
+    // The programs take paths as typed.
+    const fs::path directory = tool->IsScript() ? tool->directory : arguments.callerDirectory.empty()
         ? fs::current_path() : fs::u8path(arguments.callerDirectory);
     return RunTool(context, "tool.run", "Run " + tool->name, *tool, words, directory,
-        tool->python ? runner.AssetsRoot() : runner.ProjectAssetsRoot());
-}
-
-// ---- Impostors -------------------------------------------------------------
-CommandOutcome ListImpostors(EditorCommandContext& context, const CommandArguments&)
-{
-    std::vector<ImpostorTree> trees;
-    std::vector<ImpostorObject> objects;
-    std::string note, text;
-    ScanImpostors(context.state, trees, objects, note);
-    JsonValue list = JsonValue::MakeArray();
-    const auto add = [&](const char* kind, const std::string& name, bool baked, const std::string& problem)
-    {
-        JsonValue item = JsonValue::MakeObject();
-        item.Set("kind", JsonValue(kind));
-        item.Set("name", JsonValue(name));
-        item.Set("baked", JsonValue(baked));
-        item.Set("problem", JsonValue(problem));
-        list.Push(std::move(item));
-        text += std::string(kind) + "  " + name + (!problem.empty() ? "  cannot bake: " + problem : baked ? "  baked" : "  not baked") + "\n";
-    };
-    for (const auto& object : objects) add("object", object.objectName, object.baked, object.problem);
-    for (const auto& tree : trees) add("prefab", tree.asset, tree.hasImpostor, tree.hasComponent ? "" : "no Impostor component with Bake on");
-    JsonValue data = JsonValue::MakeObject();
-    data.Set("impostors", std::move(list));
-    return CommandResult::Success(text.empty() ? (note.empty() ? "No impostors here." : note) : text, std::move(data));
-}
-
-CommandOutcome BakeImpostors(EditorCommandContext& context, const CommandArguments& arguments)
-{
-    std::vector<ImpostorTree> trees;
-    std::vector<ImpostorObject> objects;
-    std::string note, error;
-    ScanImpostors(context.state, trees, objects, note);
-    const auto names = arguments.Strings("names");
-    const bool missing = arguments.Flag("missing");
-    if (names.empty() && !missing)
-        return CommandResult::Failure("Name objects or prefabs, or add --missing for all that are not baked. 'engine impostor list' shows them.", UsageError);
-    std::vector<std::string> prefabs, jobs;
-    const auto wanted = [&](const std::string& name) { return std::find(names.begin(), names.end(), name) != names.end(); };
-    for (const auto& object : objects)
-    {
-        if (wanted(object.objectName) && !object.problem.empty())
-            return CommandResult::Failure(object.objectName + " cannot be baked: " + object.problem);
-        if (!object.job.empty() && (wanted(object.objectName) || (missing && !object.baked))) jobs.push_back(object.job);
-    }
-    if (missing)
-        for (const auto& tree : trees) if (tree.hasComponent && !tree.hasImpostor) prefabs.push_back(tree.asset);
-    for (const auto& name : names)
-    {
-        if (std::any_of(objects.begin(), objects.end(), [&](const ImpostorObject& object) { return object.objectName == name; })) continue;
-        if (Lower(fs::path(name).extension().string()) != ".prefab")
-            return CommandResult::Failure("No object '" + name + "' with an Impostor component (Bake on).");
-        const std::string path = ResolveAsset(context, name, arguments.callerDirectory, error);
-        if (path.empty()) return CommandResult::Failure(error);
-        if (std::find(prefabs.begin(), prefabs.end(), path) == prefabs.end()) prefabs.push_back(path);
-    }
-    if (prefabs.empty() && jobs.empty()) return CommandResult::Success("All impostors are baked.");
-    AssetGeneratorRunner runner;
-    AssetGeneratorRunner::Generator bake;
-    if (!PrepareImpostorBake(runner, prefabs, jobs, bake, error)) return CommandResult::Failure(error);
-    std::vector<std::wstring> words;
-    for (const auto& argument : bake.arguments) words.push_back(fs::path(argument).wstring());
-    return RunTool(context, "impostor.bake", "Bake " + Counted(prefabs.size() + jobs.size(), "impostor"),
-        { "bake_octahedral_impostors", {}, bake.script, true }, words, runner.EngineRoot(), bake.assets);
+        tool->IsScript() ? tool->assets : runner.ProjectAssetsRoot());
 }
 
 // ---- Terrain generator -----------------------------------------------------
@@ -263,7 +200,7 @@ void RegisterToolCommands()
 {
     Command command;
     command.name = "tool.list";
-    command.help = "The asset tools: the engine's programs and the Python generators in tools/.";
+    command.help = "The asset tools: the engine's programs and the Python generators in its tools/ and the project's.";
     RegisterProjectCommand(command, ListTools);
 
     command = {};
@@ -275,21 +212,6 @@ void RegisterToolCommands()
     command.examples = { "tool run generate_sky_sprites", "--headless tool run shader-precompile --args \"--list\"" };
     command.changesData = true;
     RegisterProjectCommand(command, Run);
-
-    command = {};
-    command.name = "impostor.list";
-    command.help = "What has an Impostor in the open scene, and whether it is baked.";
-    RegisterEditorCommand(command, ListImpostors);
-
-    command = {};
-    command.name = "impostor.bake";
-    command.help = "Bakes impostors with their component's settings (Tools > Bake impostors).";
-    command.arguments = {
-        { "names", ArgumentType::String, "objects of the scene, or prefabs", false, true, true },
-        { "missing", ArgumentType::Boolean, "all that are not baked yet" } };
-    command.examples = { "impostor bake --missing", "impostor bake Assets/Prefabs/Trees/Oak.prefab" };
-    command.changesData = true;
-    RegisterEditorCommand(command, BakeImpostors);
 
     command = {};
     command.name = "landscape.regenerate";

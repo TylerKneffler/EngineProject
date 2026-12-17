@@ -3,6 +3,7 @@
 #include "Editor/State/EditorState.h"
 #include "Editor/Diagnostics/FrameActivity.h"
 #include "Core/Rendering/RenderJobs.h"
+#include "Editor/Core/PrefabInstanceEdits.h"
 #include "Editor/Core/View/ViewFactory.h"
 #include "Editor/Core/View/IEditorPanel.h"
 #include "Editor/Core/View/View.h"
@@ -507,7 +508,10 @@ void EditorState::PublishImportJob(const std::string& primaryPath,
     if (!importedFormat || !importedFormat->motion)
     {
         Engine::Core::Object* object = InstantiateAsset(primary, true, false);
-        if (object && reference)
+        const std::string problem = LinkedInstanceProblem(reference);
+        if (!problem.empty() && m_primaryConsole)
+            m_primaryConsole->AddLog(ConsoleView::Level::Warning, "[Import] Placed in the scene instead: " + problem);
+        if (object && reference && problem.empty())
         {
             const auto position = object->transform.position;
             const auto rotation = object->transform.rotation;

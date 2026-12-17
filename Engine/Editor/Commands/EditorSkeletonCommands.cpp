@@ -12,6 +12,7 @@
 #include "Core/Scene/Scene.h"
 #include "Editor/Commands/EditorCommandText.h"
 #include "Editor/Core/Paint/SurfaceTextureStroke.h"
+#include "Editor/Core/PrefabInstanceEdits.h"
 #include "Editor/Core/View/Templates/EditModes/Skeleton/SkinBindingWeights.h"
 #include "Editor/Core/View/Templates/EditModes/Skeleton/WeightPaintBucket.h"
 #include "Editor/Core/View/Templates/EditModes/Skeleton/WeightPaintStroke.h"
@@ -109,14 +110,13 @@ struct SkeletonEditing
         return bone >= 0 && bone < static_cast<int>(joints.size()) && joints[static_cast<size_t>(bone)]
             ? joints[static_cast<size_t>(bone)]->name : "bone " + std::to_string(bone);
     }
-    // A linked prefab instance keeps no changes to its bones or bindings: the
-    // scene stores none of them.
+    // The scene stores no bones or bindings added, taken or moved to another
+    // parent inside a linked prefab instance. Values, as a bone's place, it does.
     bool CanChange(const Object& object)
     {
-        const Object* root = object.GetPrefabInstanceRoot();
-        if (root) error = ObjectPath(object) + " is part of the prefab instance " + ObjectPath(*root) +
-            ", which would not keep this. Open the prefab ('engine prefab open') or unpack the instance ('engine prefab unpack') first.";
-        return !root;
+        error = LinkedInstanceProblem(&object);
+        if (!error.empty()) error += " ('engine prefab open', 'engine prefab unpack')";
+        return error.empty();
     }
     bool CanChangeBones() { return Ok() && CanChange(*session->skeleton->Owner); }
     // A bone by number, name or object. False with the reason in error.
@@ -470,10 +470,11 @@ CommandOutcome Get(EditorCommandContext& context, const CommandArguments& argume
     return CommandResult::Success(text, std::move(data));
 }
 
-// Reads what a bone command acts on and selects it.
-bool TakeBone(SkeletonEditing& target, const CommandArguments& arguments, int& bone)
+// Reads what a bone command acts on and selects it. `values`: it only changes
+// values, which a linked prefab instance keeps too.
+bool TakeBone(SkeletonEditing& target, const CommandArguments& arguments, int& bone, bool values = false)
 {
-    if (!target.CanChangeBones() || !target.ReadBone(arguments, "bone", bone)) return false;
+    if (!(values ? target.Ok() : target.CanChangeBones()) || !target.ReadBone(arguments, "bone", bone)) return false;
     if (!target.Joints()[static_cast<size_t>(bone)]) { target.error = "Bone " + std::to_string(bone) + " has no object: the rig lost it."; return false; }
     target.SetSubmode(SkeletonEditing::Bones);
     target.SelectBone(bone);
@@ -537,7 +538,7 @@ CommandOutcome Move(EditorCommandContext& context, const CommandArguments& argum
 {
     SkeletonEditing target(context, arguments);
     int bone = -1;
-    if (!TakeBone(target, arguments, bone)) return CommandResult::Failure(target.error);
+    if (!TakeBone(target, arguments, bone, true)) return CommandResult::Failure(target.error);
     if (!arguments.Has("position") && !arguments.Has("by") && !arguments.Has("rotation"))
         return CommandResult::Failure("Say how: --position, --by or --rotation.", UsageError);
     if (!MoveBone(target, arguments)) return CommandResult::Failure(target.error, UsageError);
@@ -601,7 +602,7 @@ CommandOutcome MirrorBone(EditorCommandContext& context, const CommandArguments&
 CommandOutcome SetBindPose(EditorCommandContext& context, const CommandArguments& arguments)
 {
     SkeletonEditing target(context, arguments);
-    if (!target.CanChangeBones()) return CommandResult::Failure(target.error);
+    if (!target.Ok()) return CommandResult::Failure(target.error);
     target.SetSubmode(SkeletonEditing::Bones);
     if (!target.ApplyBone(SkeletonEditing::BindPose)) return CommandResult::Failure(target.error);
     return Finish(target, "The bones as they stand are the bind pose now.");
@@ -751,9 +752,7 @@ CommandOutcome PaintWeights(EditorCommandContext& context, const CommandArgument
     std::vector<char> painted(source.size(), 0);
     const auto apply = [&](int onBone, std::vector<float> coverage, const std::vector<float>& initial)
     {
-        for (size_t index = 0; index < coverage.size(); ++index)
-            coverage[weld[index]] = std::max(coverage[weld[index]], coverage[index]);
-        for (size_t index = 0; index < coverage.size(); ++index) coverage[index] = coverage[weld[index]];
+        WeightPaintSurface::ShareCoverage(weld, coverage);
         for (size_t index = 0; index < coverage.size(); ++index)
             if (WeightPaintStroke::PaintVertex(vertices, index, onBone, coverage[index], initial, brush, &neighbors, session.lockedBones))
                 painted[index] = 1;

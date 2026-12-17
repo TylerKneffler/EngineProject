@@ -3,6 +3,7 @@
 #include "Core/Renderers/GraphicsDebugLayer.h"
 #include "Core/Renderers/DX11/DX11EditorRenderer.h"
 #include "Core/Renderers/DX11/D3D11View.h"
+#include "Core/Renderers/DX11/DX11Adapter.h"
 #include "Core/Renderers/GraphicsDeviceName.h"
 
 namespace Engine::Renderers
@@ -55,30 +56,7 @@ bool DX11EditorRenderer::Init(void* hwndHandle, uint32_t width, uint32_t height)
         UINT flags = D3D11_CREATE_DEVICE_BGRA_SUPPORT;
         if (IsGraphicsDebugLayerEnabled())
             flags |= D3D11_CREATE_DEVICE_DEBUG;
-        Microsoft::WRL::ComPtr<IDXGIFactory1> dxgiFactory;
-        Microsoft::WRL::ComPtr<IDXGIAdapter1> selectedAdapter;
-        Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter;
-        if (!m_graphicsDevice.empty() && m_graphicsDevice != "Auto" &&
-            SUCCEEDED(CreateDXGIFactory1(IID_PPV_ARGS(&dxgiFactory))))
-        {
-            for (UINT index = 0; dxgiFactory->EnumAdapters1(index, &adapter) != DXGI_ERROR_NOT_FOUND; ++index)
-            {
-                DXGI_ADAPTER_DESC1 desc{};
-                adapter->GetDesc1(&desc);
-                const int nameLength = MultiByteToWideChar(CP_UTF8, 0, m_graphicsDevice.c_str(), -1,
-                    nullptr, 0);
-                std::wstring name(static_cast<size_t>(nameLength > 0 ? nameLength : 1), L'\0');
-                if (nameLength > 0)
-                    MultiByteToWideChar(CP_UTF8, 0, m_graphicsDevice.c_str(), -1,
-                        name.data(), nameLength);
-                if (!name.empty() && name.back() == L'\0') name.pop_back();
-                if (!(desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) && desc.Description == name)
-                { selectedAdapter = adapter; break; }
-                adapter.Reset();
-            }
-            if (!selectedAdapter)
-                throw std::runtime_error("Selected graphics device is no longer available: " + m_graphicsDevice);
-        }
+        const Microsoft::WRL::ComPtr<IDXGIAdapter1> selectedAdapter = Details::ChooseDX11Adapter(m_graphicsDevice);
         const auto createDevice = [&](UINT deviceFlags, const D3D_FEATURE_LEVEL* requestedLevels,
             UINT levelCount) -> HRESULT
         {

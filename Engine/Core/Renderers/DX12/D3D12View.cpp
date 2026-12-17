@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "Core/Graphics/DepthConvention.h"
 #include "Core/Renderers/DX12/D3D12View.h"
+#include "Core/Renderers/DX12/DX12GraphicsContext.h"
 #include "Core/Rendering/RenderingEffects.h"
 #include <algorithm>
 #include <cmath>
@@ -255,6 +256,14 @@ void D3D12View::Render(void* cmdList,
     d3dCmdList->ResourceBarrier(1, &toSrv);
 
     d3dCmdList->OMSetRenderTargets(1, &mainRtvHandle, FALSE, nullptr);
+}
+
+void D3D12View::ShareSceneTargets(Engine::Graphics::IGraphicsContextFactory* factory, bool share)
+{
+    auto* native = dynamic_cast<D3D12GraphicsContextFactory*>(factory);
+    if (!native) return;
+    native->SetSceneDepth(share ? m_depthBuffer.Get() : nullptr);
+    native->SetSceneColor(share ? m_postProcess.GetSceneCopySource() : nullptr);
 }
 
 void D3D12View::RecordPixelCopy(ID3D12GraphicsCommandList* commandList)

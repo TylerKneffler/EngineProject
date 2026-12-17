@@ -12,7 +12,7 @@ namespace Engine::Components
 class Material;
 class Mesh;
 
-// How the views are gathered (tools/bake_octahedral_impostors.py LAYOUTS; the
+// How the views are gathered (Editor/Tools/Bake/ImpostorBaker.h; the
 // vertex shader's captureLayout). Values are serialized: append only.
 enum class ImpostorLayout : int
 {
@@ -38,7 +38,7 @@ const ImpostorPreset* ImpostorPresets(int& count);
 // Marks its object's parts for Tools > Bake impostors: its own Mesh +
 // Material and, with includeChildren, every child's (native .mesh files; a
 // tree prefab's root carries it for the prefab's parts). The bake
-// (tools/bake_octahedral_impostors.py) renders the parts' LOD0 from the
+// (Editor/Tools/Bake/ImpostorBaker.h) renders the parts' LOD0 from the
 // layout's directions (hemisphere, sphere, ring, billboard or cross planes;
 // Preset picks common setups) into one atlas and writes
 // <outputFolder>/{Meshes,Materials,Textures}/<name>_Impostor.* and the

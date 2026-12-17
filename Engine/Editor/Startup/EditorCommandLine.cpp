@@ -1,12 +1,11 @@
 #include "Editor/Startup/EditorCommandLine.h"
 
-#include "Editor/Core/Importers/ModelImporter.h"
-#include "Editor/Core/Importers/ImportExtensions.h"
+#include "Core/Renderers/RendererFactory.h"
 #include "Editor/ProjectHub.h"
 
 #include <algorithm>
+#include <cctype>
 #include <filesystem>
-#include <fstream>
 #include <shellapi.h>
 
 #ifndef PROJECT_FILE
@@ -15,15 +14,6 @@
 
 namespace Engine::Editor
 {
-    namespace
-    {
-        void LogImportResult(const std::string& message)
-        {
-            std::ofstream log("editor-startup.log", std::ios::app);
-            if (log) log << message << '\n';
-        }
-    }
-
     EditorCommandLine::EditorCommandLine()
     {
         int count = 0;
@@ -38,30 +28,6 @@ namespace Engine::Editor
         for (auto word = headless + 1; word != arguments_.end(); ++word)
             words_.push_back(std::filesystem::path(*word).u8string());
         arguments_.erase(headless, arguments_.end());
-    }
-
-    std::optional<int> EditorCommandLine::RunImportCommand() const
-    {
-        if (arguments_.size() < 4) return std::nullopt;
-
-        // Kept for project tools that run it; new scripts use 'engine import asset'.
-        if (arguments_[1] != L"--import-model")
-            return std::nullopt;
-
-        // Format options (e.g. --pmx-physics-high) go to the source format's parser.
-        const std::string source = std::filesystem::path(arguments_[2]).string();
-        const auto* format = ImportExtensions::FindFormat(std::filesystem::path(source).extension().string());
-        Engine::Model::AssetImportSettings settings =
-            format && format->defaultSettings ? format->defaultSettings() : Engine::Model::AssetImportSettings{};
-        for (size_t index = 4; index < arguments_.size(); ++index)
-            if (format && format->parseArgument) format->parseArgument(arguments_[index], settings);
-        const Model::ModelImportResult result = ModelImporter::Import(
-            source, std::filesystem::path(arguments_[3]).string(), settings);
-        LogImportResult(result.success
-            ? "Asset imported: " + (result.primaryAssetPath.empty()
-                ? result.prefabPath : result.primaryAssetPath)
-            : "Model import failed: " + result.message);
-        return result.success ? 0 : 1;
     }
 
     std::string EditorCommandLine::ResolveProject() const
@@ -94,6 +60,24 @@ namespace Engine::Editor
         for (size_t index = 1; index + 1 < arguments_.size(); ++index)
             if (arguments_[index] == L"--editor-renderer")
                 return std::filesystem::path(arguments_[index + 1]).string();
+        return {};
+    }
+
+    std::string EditorCommandLine::DeviceOverride() const
+    {
+        const auto lower = [](std::string text)
+        {
+            std::transform(text.begin(), text.end(), text.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            return text;
+        };
+        for (size_t index = 1; index + 1 < arguments_.size(); ++index)
+            if (arguments_[index] == L"--editor-device")
+            {
+                const std::string wanted = std::filesystem::path(arguments_[index + 1]).string();
+                for (const auto& device : Engine::Renderers::RendererFactory::GetGraphicsDevices())
+                    if (lower(device).find(lower(wanted)) != std::string::npos) return device;
+                return wanted;
+            }
         return {};
     }
 

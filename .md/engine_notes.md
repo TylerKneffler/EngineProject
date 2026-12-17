@@ -175,8 +175,8 @@ tracing (all three backends) over hardware RT (BLAS/TLAS for every mesh, Vulkan/
   contact shadows +0.55 ms (AO stage 0.30 -> 0.34 ms, the rest the lookup in surface shaders), DOF 48 samples
   +2.5 ms; Vulkan base 17.1 ms, contact +0.9 ms (AO stage 0.59 -> 0.65 ms), DOF +0.45 ms. DX12 DOF is 5x
   Vulkan's: not looked into. DX11 renders both correctly (DOF visible, matches Vulkan) but the capture tool
-  records no GPU timings on DX11. On this laptop DX11 "Auto" picks the Intel iGPU, whose shader compiler
-  (`igc64.dll`) crashed after the 511 s fxc warm-up; pass `--device "NVIDIA RTX A2000 Laptop GPU"`.
+  records no GPU timings on DX11. On this laptop DX11 "Auto" picked the Intel iGPU, whose shader compiler
+  (`igc64.dll`) crashed after the 511 s fxc warm-up; since 2026-12-16 "Auto" takes the fastest GPU.
 - **Screen-space reflections** (`SceneSettings::screenSpaceReflections`, inspector "Screen-Space
   Reflections"; project switch and `reflectionStepScale` in Preferences). No new binding for Object.hlsl: in
   the AO pass `IGraphicsContext::CopySceneColor` (new; Vulkan and DX12 copy the RGBA16F scene target into a

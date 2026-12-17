@@ -108,6 +108,7 @@ void RegisterEngineCommands()
     RegisterLightingCommands();
     RegisterMeshCommands();
     RegisterToolCommands();
+    RegisterBakeCommands();
     RegisterExportCommands();
     RegisterPerformanceCommands();
 }

@@ -23,11 +23,13 @@ before starting it.
 
 - `build/RelWithDebInfo/engine.exe` (built with `Editor`; on the PATH in the editor's Terminal panel) runs commands in
   an open editor: `engine help`, `engine help <command>`, `engine help --json`. Start one with
-  `engine editor open --background [--scene <file>]`, check with `engine status` and `engine problems --errors --fail`.
+  `engine editor open --background [--scene <file>] [--renderer <api>] [--device <gpu>]`, check with `engine status` and `engine problems --errors --fail`.
 - Useful for checks: `scene open`, `play start` / `play step --frames N --keys W` / `play stop`, `settings get|set`,
   `object find|get|set`, `component get|set|run`, `capture scene <file>`, `capture compare <a> <b>`, `scene changes`,
   `edit undo`, `log --since <cursor>`, `build scripts`, `build test <name>`. `--json` adds data and the log; exit codes: 0 done,
   1 failed, 2 wrong usage, 3 no editor, 4 timed out.
+- `impostor bake` and `foliage` (crown lighting, level coverage, card crowns, crown table) finish tree models;
+  `tool list|run` has the Python generators in the engine's and the open project's `tools/`.
 - Long work is a job (`job list|wait|cancel`); `--headless` runs a command without a window or an open editor. Edit with
   `terrain`, `path`, `decal`, `animation`, `mesh` and `skeleton` (bones, weights; unpack a linked prefab instance or open
   the prefab first); `ui` and `layout` drive the window by label, for testing the UI

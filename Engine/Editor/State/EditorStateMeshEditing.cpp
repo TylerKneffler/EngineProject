@@ -1428,7 +1428,11 @@ bool EditorState::SaveMeshEditSession(MeshEditSession& session)
                 "Could not save mesh asset: " + session.savePath);
         return false;
     }
+    const bool newFile = mesh->GetFilePath() != session.savePath;
     mesh->SetAuthoredFilePath(session.savePath);
+    // The scene names the new file from here on, for undo and redo too.
+    if (newFile && mesh->Owner && mesh->Owner->GetScene())
+        RebaseDocumentHistory(*mesh->Owner->GetScene());
     session.baseline = CaptureMeshSnapshot(*mesh);
     session.savedSnapshot = session.baseline;
     session.dirty = false;
@@ -1459,6 +1463,19 @@ void EditorState::InvalidateMeshEditPointers()
 
 bool EditorState::SavePendingMeshEdits()
 {
+    // Undo can change a mesh whose mode was left since: its session has that
+    // state, the cache may not.
+    const auto keep = [&](const MeshEditSession& session)
+    {
+        if (!session.dirty || session.savePath.empty() || session.baseline.empty()) return;
+        MeshEditSession& cached = m_meshEditCache[AssetPathIdentity(session.savePath)];
+        cached = session;
+        cached.activeMesh = nullptr;
+    };
+    keep(m_mainMeshEdit);
+    keep(m_prefabMeshEdit);
+    for (const auto& document : m_sceneAssetDocuments)
+        if (document) keep(document->meshEdit);
     for (auto& [identity, edit] : m_meshEditCache)
     {
         if (!edit.dirty) continue;

@@ -103,7 +103,7 @@ engine problems --errors
 engine log --follow
 ```
 
-- `engine help` lists the commands, `engine help scene open` explains one. The groups are `status`, `log`, `problems`, `wait`, `history`, `scene`, `edit`, `object`, `component`, `prefab`, `asset`, `material`, `view`, `capture`, `preview`, `play`, `build`, `settings`, `editor` and `hub`; for tools `job`, `import`, `lighting`, `landscape`, `impostor`, `tool`, `export` and `perf`; for detailed editing `terrain`, `path`, `decal`, `animation`, `mesh` and `skeleton`; for the window itself `ui` and `layout`.
+- `engine help` lists the commands, `engine help scene open` explains one. The groups are `status`, `log`, `problems`, `wait`, `history`, `scene`, `edit`, `object`, `component`, `prefab`, `asset`, `material`, `view`, `capture`, `preview`, `play`, `build`, `settings`, `editor` and `hub`; for tools `job`, `import`, `lighting`, `landscape`, `impostor`, `foliage`, `tool`, `export` and `perf`; for detailed editing `terrain`, `path`, `decal`, `animation`, `mesh` and `skeleton`; for the window itself `ui` and `layout`.
 - Edits to the scene are undone like any other edit; `engine edit history` lists them and `engine scene changes` shows what differs from the saved file. Commands that change files (`asset`, `material`, `prefab apply`) have no undo.
 - Project components add buttons with `GetActions()`; each is also `engine component run <object> <component> <action>`.
 - Long work (imports, bakes, exports) runs as a job: `engine job list` shows it, `engine job wait` and `engine job cancel` act on it.

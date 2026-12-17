@@ -446,6 +446,9 @@ bool AddScene(const std::string& typed, const std::string& project, std::wstring
     std::error_code ignored;
     fs::path scene = fs::u8path(typed);
     if (fs::exists(scene, ignored)) scene = fs::absolute(scene, ignored);
+    // The Engine Sandbox's "Assets/..." are the engine's own.
+    else if (project.empty() && fs::exists(ProjectDirectory(project) / "Engine" / "Core" / scene, ignored))
+        scene = fs::weakly_canonical(ProjectDirectory(project) / "Engine" / "Core" / scene, ignored);
     else if (!fs::exists(ProjectDirectory(project) / scene, ignored)) { error = "Scene file not found: " + typed; return false; }
     line += L" --scene \"" + scene.wstring() + L"\"";
     return true;
@@ -475,6 +478,7 @@ CommandOutcome OpenEditor(CommandContext& context, const CommandArguments& argum
     const std::string scene = arguments.String("scene", options.scene);
     if (!scene.empty() && !AddScene(scene, project, line, problem)) return CommandResult::Failure(problem);
     if (arguments.Has("renderer")) line += L" --editor-renderer " + fs::path(arguments.String("renderer")).wstring();
+    if (arguments.Has("device")) line += L" --editor-device " + QuotedArgument(arguments.String("device"));
     if (options.headless) line += L" --headless";
     StartedEditor editor;
     if (!StartEditor(project, line, arguments.Flag("background") || options.headless, editor, problem))
@@ -509,7 +513,7 @@ CommandOutcome RestartEditor(CommandContext& context, const CommandArguments& ar
     Options options = static_cast<CliContext&>(context).options;
     const bool build = arguments.Flag("build");
     const auto status = [&](const std::string& text) { if (!options.quiet) PrintLine(stderr, text); };
-    std::string error, project, scene = arguments.String("scene", options.scene), renderer;
+    std::string error, project, scene = arguments.String("scene", options.scene), renderer, device;
     fs::path executable;
     const bool running = !FindCommandPipes().empty() || !options.instance.empty();
     std::optional<Instance> instance;
@@ -525,6 +529,7 @@ CommandOutcome RestartEditor(CommandContext& context, const CommandArguments& ar
         const JsonValue& values = state.result.data;
         project = values["projectFile"].AsString();
         renderer = values["renderer"].AsString();
+        device = values["deviceOption"].AsString();
         if (scene.empty()) scene = values["scene"].AsString();
         options.headless = Ask(instance->processId).headless;
         executable = Engine::Tools::ProcessExecutable(instance->processId);
@@ -537,6 +542,7 @@ CommandOutcome RestartEditor(CommandContext& context, const CommandArguments& ar
     std::wstring line;
     if (!scene.empty() && !AddScene(scene, project, line, error)) return CommandResult::Failure(error);
     if (!renderer.empty()) line += L" --editor-renderer " + fs::path(renderer).wstring();
+    if (!device.empty()) line += L" --editor-device " + QuotedArgument(device);
     if (options.headless) line += L" --headless";
 
     const fs::path tree = executable.empty() ? fs::path() : Engine::Tools::FindBuildTree(executable);
@@ -644,6 +650,7 @@ void RegisterLocalCommands()
     const std::vector<CommandArgument> openOptions = {
         { "scene", ArgumentType::Path, "open this scene instead of the last one" },
         { "renderer", ArgumentType::String, "DirectX11, DirectX12 or Vulkan for this run" },
+        { "device", ArgumentType::String, "the graphics device for this run, or a part of its name (intel)" },
         { "background", ArgumentType::Boolean, "start without taking the focus" },
         { "new", ArgumentType::Boolean, "start another even if it is already open" } };
     command = {};

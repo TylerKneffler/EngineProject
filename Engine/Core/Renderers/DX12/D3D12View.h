@@ -42,6 +42,8 @@ public:
         m_clearColor[2] = b; m_clearColor[3] = a;
     }
 
+    void ShareSceneTargets(Engine::Graphics::IGraphicsContextFactory* factory, bool share) override;
+
     float    GetAspect() const override { return m_aspect; }
     uint32_t GetWidth()  const override { return m_width;  }
     uint32_t GetHeight() const override { return m_height; }

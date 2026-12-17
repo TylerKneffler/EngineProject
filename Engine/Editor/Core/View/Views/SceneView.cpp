@@ -9,6 +9,7 @@
 #include "Core/Graphics/GraphicsCommandPacket.h"
 #include "Core/Component.h"
 #include "Core/Rendering/RenderJobs.h"
+#include "Editor/Core/PrefabInstanceEdits.h"
 #include "Editor/Core/View/EditorViewportSettings.h"
 #include "Editor/Core/View/Views/Scene/SceneCameraController.h"
 #include "Editor/Core/View/Views/Scene/SceneGeneratorGizmos.h"
@@ -342,7 +343,11 @@ void SceneView::DrawPoseToolbar(const std::function<bool(float)>& next,
                 ancestor = ancestor->Parent)
                 if ((model = ancestor->GetComponent<
                         Engine::Components::Model>())) break;
-            if (ImGui::Button("Add control point"))
+            const std::string problem = LinkedInstanceProblem(selected);
+            ImGui::BeginDisabled(!problem.empty());
+            const bool add = ImGui::Button("Add control point");
+            ImGui::EndDisabled();
+            if (add)
             {
                 auto* point = m_scene->AddObject("Control Point");
                 if (m_scene->MoveObject(point, selected,
@@ -370,8 +375,8 @@ void SceneView::DrawPoseToolbar(const std::function<bool(float)>& next,
                 }
                 else m_scene->RemoveObject(point);
             }
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip(model
+            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+                ImGui::SetTooltip("%s", !problem.empty() ? problem.c_str() : model
                     ? "Add a model-bound point without skinning weights. "
                       "Attach it to a hand, finger, prop, or another node."
                     : "Add a scene-only point under this object. "

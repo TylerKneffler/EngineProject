@@ -105,6 +105,8 @@ private:
         bool lastSibling, uint64_t ancestorGuideMask = 0);
     void SelectSceneRoot();
     void LogInteraction(const std::string& message) const;
+    // Shown always: something the user asked for was not done.
+    void ReportProblem(const std::string& message) const;
     void NotifySelectionChanged();
     void QueueDeleteObject(Engine::Core::Object* object);
     bool MoveDraggedObjects(Engine::Core::Object* dragged,

@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <vector>
 
+namespace Engine::Graphics { class IGraphicsContextFactory; }
 
 namespace Engine::Renderers
 {
@@ -53,6 +54,12 @@ public:
     // overlayFn: draws on the composed 8-bit view image after post-
     // processing (screen-space UI, as the game's IGameRenderer overlay): no
     // depth, full view viewport; pipelines use SetPresentationTarget.
+
+    // Inside drawFn, around drawing the scene: contexts the factory creates
+    // meanwhile can copy this view's depth and colour (ambient occlusion,
+    // reflections, reflection probe capture), as the game renderer's can.
+    // Vulkan contexts find them by the command buffer.
+    virtual void ShareSceneTargets(Engine::Graphics::IGraphicsContextFactory*, bool /*share*/) {}
 
     // Configure the colour used when clearing this offscreen view.
     virtual void SetClearColor(float r, float g, float b, float a = 1.0f) = 0;

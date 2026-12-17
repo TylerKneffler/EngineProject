@@ -20,6 +20,7 @@ struct ProjectCommandContext : Engine::Commands::CommandContext
 {
     std::string projectName;
     std::string projectFile;        // empty: Engine Sandbox
+    std::string deviceOption;       // the graphics device named for this run (--editor-device)
     std::string rendererName;       // the graphics API in use; empty without one
     Engine::Commands::JobList jobs;
 
