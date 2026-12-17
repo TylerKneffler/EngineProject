@@ -1,0 +1,14 @@
+{
+  "image": "atlas.png",
+  "animations": {
+    "Arrows": {
+      "loop": true,
+      "frames": [
+        { "x": 0,  "y": 0, "width": 16, "height": 16 },
+        { "x": 16, "y": 0, "width": 16, "height": 16 },
+        { "x": 32, "y": 0, "width": 16, "height": 16 },
+        { "x": 48, "y": 0, "width": 16, "height": 16 }
+      ]
+    }
+  }
+}

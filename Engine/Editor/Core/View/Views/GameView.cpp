@@ -104,6 +104,12 @@ void GameView::DrawPanel(IEditorUi& ui)
 // ---------------------------------------------------------------------------
 // Render3D
 // ---------------------------------------------------------------------------
+// The drawn image's own shape: a capture of a given size differs from the panel.
+float GameView::RenderAspect() const
+{
+    return GetWidth() && GetHeight() ? float(GetWidth()) / float(GetHeight()) : m_aspect;
+}
+
 void GameView::Render3D(void* cmd)
 {
     if (!m_scene)
@@ -130,7 +136,7 @@ void GameView::Render3D(void* cmd)
     {
         auto& renderSystem = Engine::Rendering::RenderSystem::For(*m_scene);
         renderSystem.SetUiDrawnAsOverlay(DrawsUiAsOverlay());
-        renderSystem.Render(ctx.get(), m_aspect, gameCamera, false,
+        renderSystem.Render(ctx.get(), RenderAspect(), gameCamera, false,
             GetRenderWidth(), GetRenderHeight());
         renderSystem.SetUiDrawnAsOverlay(false);
     }
@@ -170,10 +176,10 @@ void GameView::RecordRenderCommands(Engine::Graphics::GraphicsCommandPacket& sha
     const bool uiOverlay = overlay && DrawsUiAsOverlay();
     const auto uiDrawList = uiOverlay ? renderSystem.PrepareUiOverlay(GetWidth(), GetHeight()) : nullptr;
     const auto setupEnd=Clock::now();
-    renderSystem.Render(&shadow, m_aspect, camera, false, GetRenderWidth(), GetRenderHeight(), true, packet);
+    renderSystem.Render(&shadow, RenderAspect(), camera, false, GetRenderWidth(), GetRenderHeight(), true, packet);
     const auto shadowEnd=Clock::now();
     renderSystem.SetUiDrawnAsOverlay(uiOverlay);
-    renderSystem.Render(&color, m_aspect, camera, false, GetRenderWidth(), GetRenderHeight(), false, packet);
+    renderSystem.Render(&color, RenderAspect(), camera, false, GetRenderWidth(), GetRenderHeight(), false, packet);
     renderSystem.SetUiDrawnAsOverlay(false);
     if (uiOverlay)
         renderSystem.RecordUiOverlay(overlay, GetWidth(), GetHeight(), uiDrawList.get());
@@ -195,7 +201,7 @@ void GameView::RenderShadow3D(void* cmd)
     factory->SetCommandBuffer(cmd);
     auto ctx = factory->CreateContext();
     if (ctx)
-        Engine::Rendering::RenderSystem::For(*m_scene).Render(ctx.get(), m_aspect, camera, false,
+        Engine::Rendering::RenderSystem::For(*m_scene).Render(ctx.get(), RenderAspect(), camera, false,
             GetRenderWidth(), GetRenderHeight(), true);
 }
 

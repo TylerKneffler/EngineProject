@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "Editor/Core/View/Templates/Common/AssetPathTemplate.h"
 #include "Editor/State/EditorViewState.h"
 #include "Editor/State/EditorState.h"
 #include "Editor/Diagnostics/FrameActivity.h"
@@ -584,6 +585,11 @@ Engine::Core::Object* EditorState::InstantiateAsset(const std::string& path,
             if (!manager->LoadFromFile(path) ||
                 !sprite->Prepare(targetScene->GetGraphicsProvider()))
                 throw std::runtime_error("Could not load sprite animation");
+        }
+        else if (extension == ".spritesheet" || IsTextureAssetExtension(extension))
+        {
+            object = targetScene->AddObject(std::filesystem::path(path).stem().string());
+            object->AddComponent<Engine::Components::Sprite>()->SetImage(path);
         }
         else if (extension == ".scene" || extension == ".xml")
         {

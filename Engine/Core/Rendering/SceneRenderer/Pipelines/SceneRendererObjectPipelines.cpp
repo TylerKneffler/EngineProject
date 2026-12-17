@@ -5,6 +5,7 @@
 
 #include "Core/Graphics/IPipelineState.h"
 #include "Core/Rendering/SceneRenderer/Pipelines/SceneRendererDebugPipelines.h"
+#include "Core/Rendering/SceneRenderer/Pipelines/SceneRendererPipelines.h"
 #include "Core/Rendering/RenderUtilities.h"
 #include "Core/Graphics/IGraphicsProvider.h"
 
@@ -406,6 +407,8 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
     renderer.m_objectPreviewWireDoubleSidedPipeline =
         buildMaterialPipeline(true, true, true, true,
             "wireframe double-sided object preview");
+
+    SceneRendererPipelines::BuildSpritePipelines(renderer, { std::begin(layout), std::end(layout) });
 
     Engine::Rendering::SceneRendererDebugPipelines::BuildObjectDebugPipelines(renderer,
         vsShader.get(),

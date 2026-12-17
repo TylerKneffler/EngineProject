@@ -51,13 +51,15 @@ void PropertiesView::DrawTransform(IEditorUi& ui)
         const glm::vec3 previousScale = t.scale;
         if (m_scene && m_scene->IsMode2D())
         {
-            // In a 2D scene X/Y are spatial axes while Z is only the painter's
-            // ordering value.  Present that model directly instead of exposing
+            // In a 2D scene X/Y are spatial axes while Z only orders what overlaps.
+            // Present that model directly instead of exposing
             // three misleading 3D vector controls.
             glm::vec3 editedPosition(t.position);
             const bool positionChanged = ui.DragFloat("Position X", &editedPosition.x, 0.01f) |
                 ui.DragFloat("Position Y", &editedPosition.y, 0.01f) |
-                ui.DragFloat("Draw Order", &editedPosition.z, 0.01f);
+                ui.DragFloat("Depth (Z)", &editedPosition.z, 0.01f);
+            if (ui.IsItemHovered())
+                ui.Tooltip("The lower one is in front. A sprite's sorting layer comes first; meshes are layer 0.");
             if (positionChanged) t.position = glm::dvec3(editedPosition);
             transformChanged |= positionChanged;
             transformChanged |= ui.DragFloat("Rotation", &t.rotation.z, 0.01f);

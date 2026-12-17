@@ -79,6 +79,7 @@ private:
     glm::vec4 m_letterboxColor{0.f, 0.f, 0.f, 1.f};
 
     // Computed viewport aspect ratio
+    float RenderAspect() const;
     float m_aspect = 1.0f;
 };
 }

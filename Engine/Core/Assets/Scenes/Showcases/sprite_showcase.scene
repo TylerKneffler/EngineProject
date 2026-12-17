@@ -1,0 +1,535 @@
+<?xml version="1.0"?>
+<Scene xmlns:components="urn:engine-components" version="1">
+  <settings dimension="1" showGrid="true" gridHalfSize="10" gridCellSize="1" gridOpacity="0.31999999284744263" gridFadeDistance="80" skyboxEnabled="true" skyboxTexture="" hdriLightingEnabled="false" hdriIntensity="1" hdriExposure="0" hdriRotation="0" toneMapping="0" textureLodEnabled="false" textureLodNearDistance="20" textureLodFarDistance="80" textureLodMipBias="4" textureLodSimplifyShading="false" textureLodDisableAlphaAtFar="false" textureLodAlphaMipBias="0" outputExposure="0" bloomEnabled="false" bloomIntensity="0.039999999105930328" colorGradingEnabled="false" gradingBalance="0" gradingContrast="1" gradingSaturation="1" sunDiscEnabled="false" sunDiscAngularDiameter="0.52999997138977051" sunDiscIntensity="40" sunGlowIntensity="0.34999999403953552" renderMode="0" renderScaleMode="0" renderScale="1" dynamicInternalRenderScale="false" temporalUpscaling="false" renderScaleTargetMs="16.670000076293945" renderScaleMinimum="0.5" renderScaleMaximum="1" sceneViewUiOverlay="false" cpuOcclusionCulling="true" gpuOcclusionCulling="true" canopySkyShade="1" gpuOcclusionMaxCameraMove="10" gpuOcclusionMaxTurnDegrees="45" gpuOcclusionTwoPhase="true" gpuOcclusionPyramidWidth="256" parallelShadowRecording="true" prepassVisibilityCulling="true" terrainSeamlessSwaps="true" prefabBuildBudgetMs="3" prefabUploadsPerFrame="1" runtimeBuildBudgetMs="4" lodTransitionSeconds="0.5" lodTransitionFraction="0.11999999731779099" waitForWorldBeforePlay="true" waitForWorldSeconds="30" batchStaticObjects="true" staticBatchSize="64">
+    <graphicsQuality preset="0" geometry="-1" vegetation="-1" viewDistance="-1" texture="-1" material="-1" shadows="-1" renderScale="-1" />
+    <gridColor _arrayEncoding="spaceSeparatedNumbers">0.5 0.5 0.5</gridColor>
+    <gridOriginColor _arrayEncoding="spaceSeparatedNumbers">0.30000001192092896 0.5 0.80000001192092896</gridOriginColor>
+    <ambientColor _arrayEncoding="spaceSeparatedNumbers">0.11999999731779099 0.11999999731779099 0.11999999731779099</ambientColor>
+    <atmosphereFog enabled="false" density="0.00019999999494757503" heightFalloff="0.0040000001899898052" baseHeight="0" startDistance="0" maxOpacity="1" inscatterIntensity="1" sunGlowStrength="0.25" sunGlowAnisotropy="0.69999998807907104" skyDistance="30000" cloudiness="0" cloudSize="45" cloudDrift="1.5" groundMist="0" groundMistTop="0" lightShafts="false" lightShaftSamples="8" lightShaftStrength="1">
+      <inscatterColor _arrayEncoding="spaceSeparatedNumbers">0.55000001192092896 0.64999997615814209 0.80000001192092896</inscatterColor>
+    </atmosphereFog>
+    <volumetricClouds enabled="false" coverage="0.44999998807907104" density="0.029999999329447746" baseHeight="2600" thickness="1400" shapeScale="2400" detail="0.44999998807907104" windSpeed="6" windDirection="30" ambientIntensity="0.80000001192092896" sunIntensity="1" steps="48" resolutionDivisor="4" maxDistance="30000">
+      <ambientColor _arrayEncoding="spaceSeparatedNumbers">0.55000001192092896 0.62000000476837158 0.75</ambientColor>
+    </volumetricClouds>
+    <physicalSky enabled="false" groundHeight="0" rayleighScale="1" mieScale="1" mieScaleHeight="1200" mieAnisotropy="0.80000001192092896" ozoneScale="1" skyIntensity="1" attenuateSun="true" aerialPerspective="true">
+      <groundAlbedo _arrayEncoding="spaceSeparatedNumbers">0.30000001192092896 0.30000001192092896 0.30000001192092896</groundAlbedo>
+    </physicalSky>
+    <autoExposure enabled="false" minEv="-8" maxEv="4" speedUp="3" speedDown="1" lowPercent="0.5" highPercent="0.94999998807907104" groundWeight="0" />
+    <ambientOcclusion enabled="false" radius="1.5" intensity="1" temporalBlend="0.15000000596046448" specularOcclusion="0" />
+    <contactShadows enabled="false" length="0.60000002384185791" thickness="0.25" steps="12" intensity="1" />
+    <screenSpaceReflections enabled="false" intensity="1" maxRoughness="0.5" maxDistance="40" thickness="0.5" steps="24" edgeFade="0.10000000149011612" />
+    <screenSpaceGI enabled="false" intensity="1" radius="4" thickness="0.5" steps="8" temporalBlend="0.079999998211860657" maxBrightness="10" />
+    <cameraEffects physicalExposure="false" aperture="8" shutterSpeed="125" iso="100" referenceEv100="13" depthOfField="false" autoFocus="false" focusDistance="10" sensorHeight="24" maxBlur="4" focusSpeed="4" apertureBlades="0" bladeRotation="0" motionBlur="false" motionBlurStrength="1" vignetteIntensity="0" vignetteFalloff="2" grainIntensity="0" grainSize="1" chromaticAberration="0" lensFlareIntensity="0" lensFlareThreshold="2" lensFlareGhosts="5" lensFlareGhostSpacing="0.34999999403953552" lensFlareHalo="0.25" lensFlareHaloRadius="0.44999998807907104" lensFlareColorSpread="0.5" lensDirtTexture="" lensDirtIntensity="4" />
+    <gradingShadowTint _arrayEncoding="spaceSeparatedNumbers">0.89999997615814209 0.95999997854232788 1.0800000429153442</gradingShadowTint>
+    <gradingHighlightTint _arrayEncoding="spaceSeparatedNumbers">1.059999942779541 0.99000000953674316 0.89999997615814209</gradingHighlightTint>
+  </settings>
+  <objects>
+    <item name="Layer 3 (front)" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-4.5999999999999996 6.2 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" />
+        <components:Sprite Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="3" Sprite.pixelsPerUnit="10" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 0.34999999403953552 0.34999999403953552</Sprite.tint>
+        </components:Sprite>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Layer 2 (middle)" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-5.7000000000000002 6.2 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" />
+        <components:Sprite Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="2" Sprite.pixelsPerUnit="10" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.34999999403953552 1 0.34999999403953552</Sprite.tint>
+        </components:Sprite>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Layer 1 (back)" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-6.7999999999999998 6.2 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" />
+        <components:Sprite Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.40000000596046448 0.5 1</Sprite.tint>
+        </components:Sprite>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Depth 0 (front)" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">1.1000000000000001 6.2 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" />
+        <components:Sprite Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 0.34999999403953552 0.34999999403953552</Sprite.tint>
+        </components:Sprite>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Depth 1 (middle)" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 6.2 1</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" />
+        <components:Sprite Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.34999999403953552 1 0.34999999403953552</Sprite.tint>
+        </components:Sprite>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Depth 2 (back)" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-1.1000000000000001 6.2 2</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" />
+        <components:Sprite Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.40000000596046448 0.5 1</Sprite.tint>
+        </components:Sprite>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Over mesh" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">5.7000000000000002 6.2 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" />
+        <components:Sprite Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+        </components:Sprite>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Mesh backdrop" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">5.7000000000000002 6.2 0.80000000000000004</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">4 3 0.10000000149011612</Transform.scale>
+      </transform>
+      <components>
+        <components:Mesh Mesh.file="Assets/Mesh/cube.obj" Mesh.foliageWindStrength="0" Mesh.foliageWindTree="false" Mesh.deformationBoundsPadding="0" Mesh.useLightProbes="false" Mesh.shadowUpdates="0" Mesh.gpuLodSelection="false" Mesh.gpuLod1Distance="8" Mesh.ownLodDistances="false" Mesh.screenLodSelection="false" Mesh.distanceLodOverride="false" Mesh.screenLod1Pixels="300" Mesh.screenLod2Pixels="80" Mesh.screenLodHysteresis="0.10000000149011612" Mesh.gpuLod2Distance="16" />
+        <components:Material Material.useVertexColors="true" Material.shininess="32" Material.specularModel="MetallicRoughness" Material.emissiveColorAlpha="1" Material.emissiveColorTextureTintAlpha="1" Material.edgeWidth="0" Material.edgeEnabled="false" Material.sphereMode="0" Material.builtinToon="-1" Material.alphaMode="Opaque" Material.alphaCutoff="0.5" Material.alphaCoverageTransmission="0" Material.alphaEdgeFade="0" Material.triplanarScale="0" Material.facadeBays="0" Material.facadeStoreys="0" Material.facadeTintVariation="0" Material.vertexAlphaMasksTextures="false" Material.weathering="0" Material.groundOverlayPaint="false" Material.foliageColorVariation="0" Material.foliageTranslucency="0" Material.foliageCrownScatter="1" Material.foliageSpecular="1" Material.impostorBillboard="false" Material.doubleSided="false" Material.shaderUsesTime="false" Material.overrideTextureLod="false" Material.textureLodEnabled="false" Material.textureLodNearDistance="20" Material.textureLodFarDistance="80" Material.textureLodMipBias="4" Material.textureLodSimplifyShading="false" Material.textureLodDisableAlphaAtFar="false" Material.textureLodAlphaMipBias="0" Material.castsShadows="true" Material.shadowCasterOnly="false" Material.unlit="true" Material.lightingChannels="-1" Material.metallicFactor="0" Material.roughnessFactor="1" Material.subsurfaceEnabled="false" Material.subsurfaceWeight="0" Material.subsurfaceThickness="0" Material.subsurfaceTransmission="0" Material.environmentDiffuseStrength="1" Material.occlusionStrength="1" Material.reflectionStrength="1" Material.glassFresnel="false" Material.interiorEnabled="false" Material.interiorRoomDepth="4" Material.interiorLitShare="0.20000000298023224" Material.interiorLightBrightness="1.5" Material.interiorDaylight="0.34999999403953552" Material.interiorBlur="0.30000001192092896" Material.interiorBlindShare="0.40000000596046448" Material.interiorFurniture="0.60000002384185791" Material.interiorTransmission="0.80000001192092896" Material.useCustomReflectionEnvironment="false" Material.reflectionEnvironmentTexture="" Material.reflectionEnvironmentExposure="0" Material.reflectionEnvironmentRotation="0" Material.normalScale="1" Material.heightScale="0.05000000074505806" Material.heightIsDepth="false" Material.parallaxSelfShadow="false" Material.parallaxShadowStrength="1" Material.parallaxClampUv="false" Material.parallaxDepthOffset="false" Material.terrainHeightBlendStrength="0" Material.terrainUvScale="1" Material.terrainRegularTiling="false" Material.lushStrength="1" Material.heightMinSteps="8" Material.heightMaxSteps="32" Material.emissiveColorUvSet="0" Material.metallicRoughnessUvSet="0" Material.normalUvSet="0" Material.occlusionUvSet="0" Material.emissiveUvSet="0" Material.heightUvSet="0" Material.materialAsset="" Material.shader="" Material.sphereTexture="" Material.toonTexture="" Material.emissiveColorTexture="" Material.metallicRoughnessTexture="" Material.normalTexture="" Material.heightTexture="" Material.occlusionTexture="" Material.emissiveTexture="" Material.subsurfaceThicknessTexture="">
+          <Material.diffuse _arrayEncoding="spaceSeparatedNumbers">0.15000000596046448 0.34999999403953552 0.30000001192092896</Material.diffuse>
+          <Material.ambient _arrayEncoding="spaceSeparatedNumbers">0.10000000149011612 0.10000000149011612 0.10000000149011612</Material.ambient>
+          <Material.specular _arrayEncoding="spaceSeparatedNumbers">1 1 1</Material.specular>
+          <Material.emissiveColor _arrayEncoding="spaceSeparatedNumbers">0 0 0</Material.emissiveColor>
+          <Material.emissiveColorTextureTint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Material.emissiveColorTextureTint>
+          <Material.subsurfaceRadius _arrayEncoding="spaceSeparatedNumbers">0.0040000001899898052 0.0020000000949949026 0.0010000000474974513</Material.subsurfaceRadius>
+          <Material.subsurfaceColor _arrayEncoding="spaceSeparatedNumbers">1 0.44999998807907104 0.34999999403953552</Material.subsurfaceColor>
+          <Material.terrainMacroColor _arrayEncoding="spaceSeparatedNumbers">0 0 0</Material.terrainMacroColor>
+          <Material.lushTint _arrayEncoding="spaceSeparatedNumbers">0.72000002861022949 0.92000001668930054 0.55000001192092896</Material.lushTint>
+          <Material.edgeColor _arrayEncoding="spaceSeparatedNumbers">0 0 0 0</Material.edgeColor>
+          <Material.sphereTint _arrayEncoding="spaceSeparatedNumbers">1 1 1 1</Material.sphereTint>
+          <Material.toonTint _arrayEncoding="spaceSeparatedNumbers">1 1 1 1</Material.toonTint>
+        </components:Material>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Still" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-6.7999999999999998 2.4 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" />
+        <components:Sprite Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+        </components:Sprite>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Animated" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-3.3999999999999999 2.4 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="true" SpriteAnimationManager.frame="0" />
+        <components:Sprite Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+        </components:Sprite>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Rotated 45" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 2.4 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0.78539818525314331</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" />
+        <components:Sprite Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+        </components:Sprite>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Scaled" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">3.3999999999999999 2.4 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1.3999999761581421 0.69999998807907104 1</Transform.scale>
+      </transform>
+      <components>
+        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" />
+        <components:Sprite Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+        </components:Sprite>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Half transparent" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">6.7999999999999998 2.4 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" />
+        <components:Sprite Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="0.5">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+        </components:Sprite>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Smooth frame" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-13 -1.6 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/atlas.spritesheet" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Smooth" Sprite.sheetFrame="1">
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+        </components:Sprite>
+      </components>
+      <children />
+    </item>
+    <item name="Sharp pixels" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-11 -1.6 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/atlas.spritesheet" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest" Sprite.sheetFrame="1">
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+        </components:Sprite>
+      </components>
+      <children />
+    </item>
+    <item name="Small smooth frame" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-9.4 -1.6 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">0.2 0.2 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/atlas.spritesheet" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Smooth" Sprite.sheetFrame="1">
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+        </components:Sprite>
+      </components>
+      <children />
+    </item>
+    <item name="Flip X" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-7.6 -1.6 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/atlas.spritesheet" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest" Sprite.sheetFrame="2" Sprite.flipX="true">
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+        </components:Sprite>
+      </components>
+      <children />
+    </item>
+    <item name="Flip Y" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-5.6 -1.6 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Slime/slime_idle.spritesheet" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest" Sprite.flipY="true">
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+        </components:Sprite>
+      </components>
+      <children />
+    </item>
+    <item name="Pivot bottom left, turned" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-3 -1.6 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0.5235988</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/atlas.spritesheet" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest" Sprite.sheetFrame="3" Sprite.pivotX="0" Sprite.pivotY="0">
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+        </components:Sprite>
+      </components>
+      <children />
+    </item>
+    <item name="Outline shader" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0.6 -1.6 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Slime/slime_idle.spritesheet" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest">
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+        </components:Sprite>
+        <components:Material Material.shader="Assets/Shaders/SpriteOutline.hlsl">
+          <Material.emissiveColor _arrayEncoding="spaceSeparatedNumbers">1 0.8 0.1</Material.emissiveColor>
+          <Material.diffuse _arrayEncoding="spaceSeparatedNumbers">1 1 1</Material.diffuse>
+        </components:Material>
+      </components>
+      <children />
+    </item>
+    <item name="Depth mesh" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">8 -1.6 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">9.5 1.2 0.1</Transform.scale>
+      </transform>
+      <components>
+        <components:Mesh Mesh.file="Assets/Mesh/cube.obj" Mesh.foliageWindStrength="0" Mesh.foliageWindTree="false" Mesh.deformationBoundsPadding="0" Mesh.useLightProbes="false" Mesh.shadowUpdates="0" Mesh.gpuLodSelection="false" Mesh.gpuLod1Distance="8" Mesh.ownLodDistances="false" Mesh.screenLodSelection="false" Mesh.distanceLodOverride="false" Mesh.screenLod1Pixels="300" Mesh.screenLod2Pixels="80" Mesh.screenLodHysteresis="0.10000000149011612" Mesh.gpuLod2Distance="16" />
+        <components:Material Material.useVertexColors="true" Material.shininess="32" Material.specularModel="MetallicRoughness" Material.emissiveColorAlpha="1" Material.emissiveColorTextureTintAlpha="1" Material.edgeWidth="0" Material.edgeEnabled="false" Material.sphereMode="0" Material.builtinToon="-1" Material.alphaMode="Opaque" Material.alphaCutoff="0.5" Material.alphaCoverageTransmission="0" Material.alphaEdgeFade="0" Material.triplanarScale="0" Material.facadeBays="0" Material.facadeStoreys="0" Material.facadeTintVariation="0" Material.vertexAlphaMasksTextures="false" Material.weathering="0" Material.groundOverlayPaint="false" Material.foliageColorVariation="0" Material.foliageTranslucency="0" Material.foliageCrownScatter="1" Material.foliageSpecular="1" Material.impostorBillboard="false" Material.doubleSided="false" Material.shaderUsesTime="false" Material.overrideTextureLod="false" Material.textureLodEnabled="false" Material.textureLodNearDistance="20" Material.textureLodFarDistance="80" Material.textureLodMipBias="4" Material.textureLodSimplifyShading="false" Material.textureLodDisableAlphaAtFar="false" Material.textureLodAlphaMipBias="0" Material.castsShadows="true" Material.shadowCasterOnly="false" Material.unlit="true" Material.lightingChannels="-1" Material.metallicFactor="0" Material.roughnessFactor="1" Material.subsurfaceEnabled="false" Material.subsurfaceWeight="0" Material.subsurfaceThickness="0" Material.subsurfaceTransmission="0" Material.environmentDiffuseStrength="1" Material.occlusionStrength="1" Material.reflectionStrength="1" Material.glassFresnel="false" Material.interiorEnabled="false" Material.interiorRoomDepth="4" Material.interiorLitShare="0.20000000298023224" Material.interiorLightBrightness="1.5" Material.interiorDaylight="0.34999999403953552" Material.interiorBlur="0.30000001192092896" Material.interiorBlindShare="0.40000000596046448" Material.interiorFurniture="0.60000002384185791" Material.interiorTransmission="0.80000001192092896" Material.useCustomReflectionEnvironment="false" Material.reflectionEnvironmentTexture="" Material.reflectionEnvironmentExposure="0" Material.reflectionEnvironmentRotation="0" Material.normalScale="1" Material.heightScale="0.05000000074505806" Material.heightIsDepth="false" Material.parallaxSelfShadow="false" Material.parallaxShadowStrength="1" Material.parallaxClampUv="false" Material.parallaxDepthOffset="false" Material.terrainHeightBlendStrength="0" Material.terrainUvScale="1" Material.terrainRegularTiling="false" Material.lushStrength="1" Material.heightMinSteps="8" Material.heightMaxSteps="32" Material.emissiveColorUvSet="0" Material.metallicRoughnessUvSet="0" Material.normalUvSet="0" Material.occlusionUvSet="0" Material.emissiveUvSet="0" Material.heightUvSet="0" Material.materialAsset="" Material.shader="" Material.sphereTexture="" Material.toonTexture="" Material.emissiveColorTexture="" Material.metallicRoughnessTexture="" Material.normalTexture="" Material.heightTexture="" Material.occlusionTexture="" Material.emissiveTexture="" Material.subsurfaceThicknessTexture="">
+          <Material.diffuse _arrayEncoding="spaceSeparatedNumbers">0.15000000596046448 0.34999999403953552 0.30000001192092896</Material.diffuse>
+          <Material.ambient _arrayEncoding="spaceSeparatedNumbers">0.10000000149011612 0.10000000149011612 0.10000000149011612</Material.ambient>
+          <Material.specular _arrayEncoding="spaceSeparatedNumbers">1 1 1</Material.specular>
+          <Material.emissiveColor _arrayEncoding="spaceSeparatedNumbers">0 0 0</Material.emissiveColor>
+          <Material.emissiveColorTextureTint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Material.emissiveColorTextureTint>
+          <Material.subsurfaceRadius _arrayEncoding="spaceSeparatedNumbers">0.0040000001899898052 0.0020000000949949026 0.0010000000474974513</Material.subsurfaceRadius>
+          <Material.subsurfaceColor _arrayEncoding="spaceSeparatedNumbers">1 0.44999998807907104 0.34999999403953552</Material.subsurfaceColor>
+          <Material.terrainMacroColor _arrayEncoding="spaceSeparatedNumbers">0 0 0</Material.terrainMacroColor>
+          <Material.lushTint _arrayEncoding="spaceSeparatedNumbers">0.72000002861022949 0.92000001668930054 0.55000001192092896</Material.lushTint>
+          <Material.edgeColor _arrayEncoding="spaceSeparatedNumbers">0 0 0 0</Material.edgeColor>
+          <Material.sphereTint _arrayEncoding="spaceSeparatedNumbers">1 1 1 1</Material.sphereTint>
+          <Material.toonTint _arrayEncoding="spaceSeparatedNumbers">1 1 1 1</Material.toonTint>
+        </components:Material>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Layer 0, behind the mesh" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">4.4 -1.6 5</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/atlas.spritesheet" Sprite.sortingLayer="0" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest">
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+        </components:Sprite>
+      </components>
+      <children />
+    </item>
+    <item name="Layer 0, before the mesh" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">6.8 -1.6 -5</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/atlas.spritesheet" Sprite.sortingLayer="0" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest" Sprite.sheetFrame="1">
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+        </components:Sprite>
+      </components>
+      <children />
+    </item>
+    <item name="Layer 1, farther than the mesh" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">9.2 -1.6 5</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/atlas.spritesheet" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest" Sprite.sheetFrame="2">
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+        </components:Sprite>
+      </components>
+      <children />
+    </item>
+    <item name="Layer -1, nearer than the mesh" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">11.6 -1.6 -5</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/atlas.spritesheet" Sprite.sortingLayer="-1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest" Sprite.sheetFrame="3">
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+        </components:Sprite>
+      </components>
+      <children />
+    </item>
+    <item name="Simple panel" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-12.6 -5.8 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/panel.png" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest">
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+        </components:Sprite>
+      </components>
+      <children />
+    </item>
+    <item name="Sliced panel" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-8.4 -5.8 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/panel.png" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest" Sprite.drawMode="Sliced" Sprite.width="5" Sprite.height="3.2" Sprite.borderLeft="8" Sprite.borderTop="8" Sprite.borderRight="8" Sprite.borderBottom="8">
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+        </components:Sprite>
+      </components>
+      <children />
+    </item>
+    <item name="Tiled panel" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-2.8 -5.8 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/panel.png" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest" Sprite.drawMode="Tiled" Sprite.width="5" Sprite.height="3.2" Sprite.borderLeft="8" Sprite.borderTop="8" Sprite.borderRight="8" Sprite.borderBottom="8">
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+        </components:Sprite>
+      </components>
+      <children />
+    </item>
+    <item name="Blend backdrop" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">7.6 -5.8 1</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">12 3 0.1</Transform.scale>
+      </transform>
+      <components>
+        <components:Mesh Mesh.file="Assets/Mesh/cube.obj" Mesh.foliageWindStrength="0" Mesh.foliageWindTree="false" Mesh.deformationBoundsPadding="0" Mesh.useLightProbes="false" Mesh.shadowUpdates="0" Mesh.gpuLodSelection="false" Mesh.gpuLod1Distance="8" Mesh.ownLodDistances="false" Mesh.screenLodSelection="false" Mesh.distanceLodOverride="false" Mesh.screenLod1Pixels="300" Mesh.screenLod2Pixels="80" Mesh.screenLodHysteresis="0.10000000149011612" Mesh.gpuLod2Distance="16" />
+        <components:Material Material.useVertexColors="true" Material.shininess="32" Material.specularModel="MetallicRoughness" Material.emissiveColorAlpha="1" Material.emissiveColorTextureTintAlpha="1" Material.edgeWidth="0" Material.edgeEnabled="false" Material.sphereMode="0" Material.builtinToon="-1" Material.alphaMode="Opaque" Material.alphaCutoff="0.5" Material.alphaCoverageTransmission="0" Material.alphaEdgeFade="0" Material.triplanarScale="0" Material.facadeBays="0" Material.facadeStoreys="0" Material.facadeTintVariation="0" Material.vertexAlphaMasksTextures="false" Material.weathering="0" Material.groundOverlayPaint="false" Material.foliageColorVariation="0" Material.foliageTranslucency="0" Material.foliageCrownScatter="1" Material.foliageSpecular="1" Material.impostorBillboard="false" Material.doubleSided="false" Material.shaderUsesTime="false" Material.overrideTextureLod="false" Material.textureLodEnabled="false" Material.textureLodNearDistance="20" Material.textureLodFarDistance="80" Material.textureLodMipBias="4" Material.textureLodSimplifyShading="false" Material.textureLodDisableAlphaAtFar="false" Material.textureLodAlphaMipBias="0" Material.castsShadows="true" Material.shadowCasterOnly="false" Material.unlit="true" Material.lightingChannels="-1" Material.metallicFactor="0" Material.roughnessFactor="1" Material.subsurfaceEnabled="false" Material.subsurfaceWeight="0" Material.subsurfaceThickness="0" Material.subsurfaceTransmission="0" Material.environmentDiffuseStrength="1" Material.occlusionStrength="1" Material.reflectionStrength="1" Material.glassFresnel="false" Material.interiorEnabled="false" Material.interiorRoomDepth="4" Material.interiorLitShare="0.20000000298023224" Material.interiorLightBrightness="1.5" Material.interiorDaylight="0.34999999403953552" Material.interiorBlur="0.30000001192092896" Material.interiorBlindShare="0.40000000596046448" Material.interiorFurniture="0.60000002384185791" Material.interiorTransmission="0.80000001192092896" Material.useCustomReflectionEnvironment="false" Material.reflectionEnvironmentTexture="" Material.reflectionEnvironmentExposure="0" Material.reflectionEnvironmentRotation="0" Material.normalScale="1" Material.heightScale="0.05000000074505806" Material.heightIsDepth="false" Material.parallaxSelfShadow="false" Material.parallaxShadowStrength="1" Material.parallaxClampUv="false" Material.parallaxDepthOffset="false" Material.terrainHeightBlendStrength="0" Material.terrainUvScale="1" Material.terrainRegularTiling="false" Material.lushStrength="1" Material.heightMinSteps="8" Material.heightMaxSteps="32" Material.emissiveColorUvSet="0" Material.metallicRoughnessUvSet="0" Material.normalUvSet="0" Material.occlusionUvSet="0" Material.emissiveUvSet="0" Material.heightUvSet="0" Material.materialAsset="" Material.shader="" Material.sphereTexture="" Material.toonTexture="" Material.emissiveColorTexture="" Material.metallicRoughnessTexture="" Material.normalTexture="" Material.heightTexture="" Material.occlusionTexture="" Material.emissiveTexture="" Material.subsurfaceThicknessTexture="">
+          <Material.diffuse _arrayEncoding="spaceSeparatedNumbers">0.15000000596046448 0.34999999403953552 0.30000001192092896</Material.diffuse>
+          <Material.ambient _arrayEncoding="spaceSeparatedNumbers">0.10000000149011612 0.10000000149011612 0.10000000149011612</Material.ambient>
+          <Material.specular _arrayEncoding="spaceSeparatedNumbers">1 1 1</Material.specular>
+          <Material.emissiveColor _arrayEncoding="spaceSeparatedNumbers">0 0 0</Material.emissiveColor>
+          <Material.emissiveColorTextureTint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Material.emissiveColorTextureTint>
+          <Material.subsurfaceRadius _arrayEncoding="spaceSeparatedNumbers">0.0040000001899898052 0.0020000000949949026 0.0010000000474974513</Material.subsurfaceRadius>
+          <Material.subsurfaceColor _arrayEncoding="spaceSeparatedNumbers">1 0.44999998807907104 0.34999999403953552</Material.subsurfaceColor>
+          <Material.terrainMacroColor _arrayEncoding="spaceSeparatedNumbers">0 0 0</Material.terrainMacroColor>
+          <Material.lushTint _arrayEncoding="spaceSeparatedNumbers">0.72000002861022949 0.92000001668930054 0.55000001192092896</Material.lushTint>
+          <Material.edgeColor _arrayEncoding="spaceSeparatedNumbers">0 0 0 0</Material.edgeColor>
+          <Material.sphereTint _arrayEncoding="spaceSeparatedNumbers">1 1 1 1</Material.sphereTint>
+          <Material.toonTint _arrayEncoding="spaceSeparatedNumbers">1 1 1 1</Material.toonTint>
+        </components:Material>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Alpha" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">3.4 -5.8 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Slime/slime_idle.spritesheet" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest" Sprite.blend="Alpha">
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+        </components:Sprite>
+      </components>
+      <children />
+    </item>
+    <item name="Additive" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">6.199999999999999 -5.8 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Slime/slime_idle.spritesheet" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest" Sprite.blend="Additive">
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+        </components:Sprite>
+      </components>
+      <children />
+    </item>
+    <item name="Multiply" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">9.0 -5.8 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Slime/slime_idle.spritesheet" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest" Sprite.blend="Multiply">
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+        </components:Sprite>
+      </components>
+      <children />
+    </item>
+    <item name="Premultiplied" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">11.799999999999999 -5.8 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Slime/slime_idle.spritesheet" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest" Sprite.blend="Premultiplied">
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+        </components:Sprite>
+      </components>
+      <children />
+    </item>
+    <item name="Camera" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 -10</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Camera Camera.active="true" Camera.useTransformRotation="true" Camera.fov="60" Camera.near="0.0099999997764825821" Camera.far="100" Camera.orthographic="true" Camera.orthographicSize="8.5" Camera.pixelPerfect="true" Camera.pixelsPerUnit="10" Camera.overrideSceneEffects="false" Camera.physicalExposure="false" Camera.aperture="8" Camera.shutterSpeed="125" Camera.iso="100" Camera.referenceEv100="13" Camera.depthOfField="false" Camera.autoFocus="false" Camera.focusDistance="10" Camera.sensorHeight="24" Camera.maxBlur="4" Camera.focusSpeed="4" Camera.apertureBlades="0" Camera.bladeRotation="0" Camera.motionBlur="false" Camera.motionBlurStrength="1" Camera.vignetteIntensity="0" Camera.vignetteFalloff="2" Camera.grainIntensity="0" Camera.grainSize="1" Camera.chromaticAberration="0" Camera.lensFlareIntensity="0" Camera.lensFlareThreshold="2" Camera.lensFlareGhosts="5" Camera.lensFlareGhostSpacing="0.34999999403953552" Camera.lensFlareHalo="0.25" Camera.lensFlareHaloRadius="0.44999998807907104" Camera.lensFlareColorSpread="0.5" Camera.lensDirtTexture="" Camera.lensDirtIntensity="4">
+          <Camera.target _arrayEncoding="spaceSeparatedNumbers">0 0 0</Camera.target>
+          <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+        </components:Camera>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+  </objects>
+</Scene>

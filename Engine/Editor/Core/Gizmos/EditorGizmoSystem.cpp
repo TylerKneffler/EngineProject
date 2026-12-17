@@ -864,8 +864,9 @@ EditorGizmoResult EditorGizmoSystem::DrawAndHandle(
             if (const auto* sprite=object->GetComponent<Engine::Components::Sprite>())
             {
                 const glm::vec2 half=sprite->GetWorldSize()*.5f;
+                const glm::vec2 center=sprite->GetPivotOffset();
                 DrawWorldBox(ui,viewProjection,input.available,world,
-                    {-half.x,-half.y,0.f},{half.x,half.y,0.f},color);
+                    glm::vec3(center-half,0.f),glm::vec3(center+half,0.f),color);
             }
             if (const auto* emitter=object->GetComponent<Engine::Components::ParticleEmitter>())
             {

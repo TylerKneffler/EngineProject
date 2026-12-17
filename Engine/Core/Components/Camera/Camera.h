@@ -39,6 +39,15 @@ public:
     PROPERTY(Inspector, EditAnywhere, Category = "Camera | Projection", ClampMin = "0.01")
     float orthographicSize = 5.f;
 
+    // Orthographic and 2D views: every image pixel covers a whole number of screen pixels
+    // (SnapToPixels), so pixel art neither shimmers nor has uneven pixels.
+    PROPERTY(Inspector, EditAnywhere, Category = "Camera | Projection")
+    bool pixelPerfect = false;
+
+    // Image pixels in a world unit: the sprites' Pixels Per Unit.
+    PROPERTY(Inspector, EditAnywhere, Category = "Camera | Projection", ClampMin = "0.01")
+    float pixelsPerUnit = 100.f;
+
     // View settings — position is driven by the owner's Transform component.
     PROPERTY(Inspector, EditAnywhere, Category = "Camera | View")
     glm::vec3 target { 0.f, 0.f, 0.f };
@@ -95,11 +104,17 @@ public:
         float farPlane = 100.f;
         bool orthographic = false;
         float orthographicSize = 5.f;
+        bool pixelPerfect = false;
+        float pixelsPerUnit = 100.f;
     };
     Projection GetProjection() const
     {
-        return { fov, nearPlane, farPlane, orthographic, orthographicSize };
+        return { fov, nearPlane, farPlane, orthographic, orthographicSize, pixelPerfect, pixelsPerUnit };
     }
+    // Pixel Perfect for a view of this size: rounds the zoom to the nearest whole number of
+    // screen pixels for each image pixel (one at least), and moves the view so that the
+    // world's origin falls between two screen pixels.
+    static void SnapToPixels(Projection& projection, glm::mat4& view, uint32_t width, uint32_t height);
     static glm::dmat4 RenderProjectionMatrixD(const Projection& projection,
         double aspect, bool forceOrthographic = false);
     static glm::mat4 RenderProjectionMatrix(const Projection& projection,

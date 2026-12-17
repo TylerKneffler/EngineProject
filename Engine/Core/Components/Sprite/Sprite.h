@@ -2,6 +2,7 @@
 
 #include "Core/Component.h"
 #include "Core/Components/Mesh/Mesh.h"
+#include "Core/Rendering/Sprites/SpriteSheetAsset.h"
 #include <memory>
 
 namespace Engine::Components
@@ -9,8 +10,13 @@ namespace Engine::Components
 class Texture;
 class SpriteAnimationManager;
 
-// Sprite is rendering-only. Playback and clip selection belong to the
-// explicitly 2D SpriteAnimationManager component.
+// Sprite is rendering-only. It shows its own image (or one frame of a sheet);
+// without one, the current frame of a SpriteAnimationManager, which owns
+// playback and clip selection.
+//
+// In a 2D scene the sorting layer comes first (meshes are layer 0), then the
+// nearer object, the one with the lower Z, is in front; at the same Z the later
+// one in the hierarchy.
 class Sprite : public Engine::Core::Component
 {
 public:
@@ -25,10 +31,28 @@ public:
         const Texture* texture = nullptr;
         glm::vec4 uvRect{ 0.f, 0.f, 1.f, 1.f };
         glm::vec2 worldSize{ 1.f, 1.f };
+        glm::vec2 pivotOffset{ 0.f, 0.f }; // the quad's centre from the object's origin
+        // For Sprite.hlsl: flags (ShaderFlags), the smallest mip without neighbouring frames.
+        glm::vec4 parameters{ 0.f };
+        glm::vec4 border{ 0.f };  // left, top, right, bottom, in image pixels
+        glm::vec4 pixels{ 1.f };  // the size drawn and the frame's size, in image pixels
+        int blend = 0;            // BlendMode
     };
+    // SceneRenderer::m_spritePipelines is in this order.
+    enum class BlendMode { Alpha, Additive, Multiply, Premultiplied, Count };
+    // Sprite.hlsl reads these.
+    enum ShaderFlags { NearestFilter = 1, FlippedX = 2, FlippedY = 4, TiledMiddle = 8 };
 
     Sprite();
 
+    // An image, or a .spritesheet of which one frame is shown. Empty: the animation manager's frame.
+    PROPERTY(Inspector, EditAnywhere, Category = "Sprite")
+    std::string image;
+    // Which animation of the sheet (empty: its first) and which frame of that.
+    PROPERTY(Inspector, EditAnywhere, Category = "Sprite")
+    std::string sheetAnimation;
+    PROPERTY(Inspector, EditAnywhere, Category = "Sprite", ClampMin = "0")
+    int sheetFrame = 0;
     PROPERTY(Inspector, EditAnywhere, Category = "Sprite")
     std::string animationManager = "SpriteAnimationManager";
     PROPERTY(Inspector, EditAnywhere, Category = "Sprite")
@@ -37,6 +61,39 @@ public:
     int sortingLayer = 0;
     PROPERTY(Inspector, EditAnywhere, Category = "Sprite", ClampMin = "0.01")
     float pixelsPerUnit = 100.f;
+    // Smooth, or Nearest: hard pixels, for pixel art.
+    PROPERTY(Inspector, EditAnywhere, Category = "Sprite")
+    std::string filter = "Smooth";
+    // Alpha, Additive, Multiply or Premultiplied.
+    PROPERTY(Inspector, EditAnywhere, Category = "Sprite")
+    std::string blend = "Alpha";
+    PROPERTY(Inspector, EditAnywhere, Category = "Sprite | Shape")
+    bool flipX = false;
+    PROPERTY(Inspector, EditAnywhere, Category = "Sprite | Shape")
+    bool flipY = false;
+    // The point of the image at the object's position: 0,0 bottom left, 1,1 top right.
+    // Flipping mirrors the sprite about it.
+    PROPERTY(Inspector, EditAnywhere, Category = "Sprite | Shape")
+    float pivotX = 0.5f;
+    PROPERTY(Inspector, EditAnywhere, Category = "Sprite | Shape")
+    float pivotY = 0.5f;
+    // Simple: the image's own size. Sliced: width x height, the corners keep their size and
+    // the rest stretches. Tiled: the same, but the rest repeats.
+    PROPERTY(Inspector, EditAnywhere, Category = "Sprite | Shape")
+    std::string drawMode = "Simple";
+    PROPERTY(Inspector, EditAnywhere, Category = "Sprite | Shape", ClampMin = "0.0")
+    float width = 1.f;
+    PROPERTY(Inspector, EditAnywhere, Category = "Sprite | Shape", ClampMin = "0.0")
+    float height = 1.f;
+    // The edges that keep their size in Sliced and Tiled, in image pixels.
+    PROPERTY(Inspector, EditAnywhere, Category = "Sprite | Shape", ClampMin = "0.0")
+    float borderLeft = 0.f;
+    PROPERTY(Inspector, EditAnywhere, Category = "Sprite | Shape", ClampMin = "0.0")
+    float borderTop = 0.f;
+    PROPERTY(Inspector, EditAnywhere, Category = "Sprite | Shape", ClampMin = "0.0")
+    float borderRight = 0.f;
+    PROPERTY(Inspector, EditAnywhere, Category = "Sprite | Shape", ClampMin = "0.0")
+    float borderBottom = 0.f;
     PROPERTY(Inspector, EditAnywhere, Category = "Sprite | Color")
     glm::vec3 tint { 1.f, 1.f, 1.f };
     PROPERTY(Inspector, EditAnywhere, Category = "Sprite | Color")
@@ -47,8 +104,10 @@ public:
     void PrepareGraphicsResources(IGraphicsProvider* graphicsProvider) override;
     bool DrawProperties(Engine::Core::IInspectorUi& ui) override;
     void SetAnimationManager(SpriteAnimationManager* manager);
-    // Resolves the animation-manager component once and captures everything
-    // the renderer needs for this snapshot.
+    // Shows an image or a .spritesheet instead of an animation.
+    void SetImage(const std::string& path);
+    // Resolves the image or the animation manager's frame once and captures
+    // everything the renderer needs for this snapshot.
     bool PrepareRenderData(IGraphicsProvider* graphicsProvider, RenderData& data);
     bool Prepare(IGraphicsProvider* graphicsProvider);
     bool IsReady() const;
@@ -60,14 +119,32 @@ public:
     uint32_t GetVertexStride() const { return sizeof(Vertex); }
     glm::vec4 GetUvRect() const;
     glm::vec2 GetWorldSize() const;
+    // The centre of the drawn rectangle from the object's origin, before its transform.
+    glm::vec2 GetPivotOffset() const;
     const Texture* GetTexture() const;
 
 private:
+    // What is shown: a texture and the part of it. A null texture: nothing yet.
+    struct Source
+    {
+        const Texture* texture = nullptr;
+        const Engine::Model::SpriteSheetFrame* frame = nullptr; // null: the whole texture
+        glm::vec2 FrameSize() const;
+    };
     SpriteAnimationManager* ResolveAnimationManager() const;
+    void LoadImageSource();
+    const Engine::Model::SpriteSheetFrame* SelectedSheetFrame() const;
+    Source ResolveSource() const;
+    bool DrawsOwnSize() const { return drawMode == "Sliced" || drawMode == "Tiled"; }
+    glm::vec2 WorldSize(const Source& source) const;
 
     mutable SpriteAnimationManager* m_animationManager = nullptr;
     bool m_editorVisible = true;
     std::unique_ptr<IGraphicsBuffer> m_vertexBuffer;
+    std::string m_loadedImage;        // the `image` that m_sheet or m_imageTexture holds
+    std::string m_loadedTexturePath;  // m_imageTexture's file
+    Engine::Rendering::SpriteSheetAsset m_sheet;
+    std::shared_ptr<Texture> m_imageTexture;
 };
 }
 
