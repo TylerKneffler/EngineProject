@@ -93,6 +93,7 @@ void RegisterLayoutCommands();
 void RegisterLightingCommands();
 void RegisterMeshCommands();
 void RegisterToolCommands();
+void RegisterBakeCommands();
 void RegisterExportCommands();
 void RegisterPerformanceCommands();
 
@@ -103,4 +104,5 @@ void WatchImportJobs(EditorCommandContext& context);
 void WatchLandscapeJobs(EditorCommandContext& context);
 void WatchTerrainJobs(EditorCommandContext& context);
 void WatchExportJobs(EditorCommandContext& context);
+void WatchBakeJobs(EditorCommandContext& context);
 }

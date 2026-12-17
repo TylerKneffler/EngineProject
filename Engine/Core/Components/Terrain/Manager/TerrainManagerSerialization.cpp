@@ -932,7 +932,7 @@ bool TerrainManager::DrawProperties(Engine::Core::IInspectorUi& ui)
         };
         textField("Steep material", steepMaterial, "Steep faces far away take this material's macro colour "
             "(the rock volume cells show there). Empty: the paint's colour.");
-        textField("Canopy crowns", canopyCrownTable, "Tree crown table (tools/measure_tree_crowns.py): trees "
+        textField("Canopy crowns", canopyCrownTable, "Tree crown table (Tools > Tree tools, Measure crowns): trees "
             "with a crown here cover the macro map as forest canopy.");
         char bakeDirectory[512]{};
         std::memcpy(bakeDirectory, runtimeBakeDirectory.data(),

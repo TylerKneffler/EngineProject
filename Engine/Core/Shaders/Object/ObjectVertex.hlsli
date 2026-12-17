@@ -378,7 +378,7 @@ void VSMain(
     float3 worldTangent = mul((float3x3)objectData.world, localTangent);
     float3 worldUp = mul((float3x3)objectData.world, grassUp);
     float upLength = max(length(worldUp), 0.0001);
-    // Hemi-octahedral impostor (tools/bake_octahedral_impostors.py): N x N
+    // Hemi-octahedral impostor (Editor/Tools/Bake/ImpostorViews.h): N x N
     // views of the tree over the upper hemisphere, view (i, j) from the
     // direction that decodes from (i, j) / (N - 1). The mesh is three quads;
     // each takes one of the three views around the direction to the camera (or

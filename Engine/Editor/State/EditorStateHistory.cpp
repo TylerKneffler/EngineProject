@@ -384,6 +384,26 @@ void EditorState::ApplyHistoryEntry(
             std::string(operation) + " completed.");
 }
 
+void EditorState::RebaseDocumentHistory(Engine::Scene::Scene& scene, bool counts)
+{
+    for (const auto& document : m_sceneAssetDocuments)
+        if (document && document->scene.get() == &scene && !document->baseline.empty())
+        {
+            const bool clean = !counts && !document->dirty;
+            document->baseline = CaptureSceneAssetDocumentSnapshot(*document);
+            if (clean) document->savedSnapshot = document->baseline;
+            document->dirty = HistoryDiffers(document->baseline, document->savedSnapshot);
+            RefreshSceneAssetDocumentTitle(*document);
+        }
+    if (&scene != m_scene.get() || m_historyBaseline.scene.empty() || m_historyCapture.valid() ||
+        m_hasPendingHistoryEdit || m_historyCapturedRevision != m_sceneEditRevision) return;
+    const bool clean = !counts && !m_hasUnsavedChanges;
+    m_historyBaseline = CaptureHistoryEntry();
+    if (clean) m_savedSceneSnapshot = m_historyBaseline.scene;
+    m_hasUnsavedChanges = HistoryDiffers(m_historyBaseline.scene, m_savedSceneSnapshot);
+    RefreshSceneDocumentTitle();
+}
+
 void EditorState::ResetHistory(bool sceneIsSaved)
 {
     if (m_historyCapture.valid()) m_historyCapture = {};

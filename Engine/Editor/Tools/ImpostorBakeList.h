@@ -1,6 +1,6 @@
 #pragma once
 
-#include "Editor/Tools/AssetGeneratorRunner.h"
+#include "Editor/Tools/Bake/ImpostorBaker.h"
 
 #include <string>
 #include <vector>
@@ -31,7 +31,7 @@ struct ImpostorObject
     std::string layoutLabel;
     bool baked = false;
     bool selected = true;
-    std::string job;   // its --jobs entry (JSON), empty when it cannot be baked
+    Bake::ImpostorJob job;   // without parts when it cannot be baked
 };
 
 // Replaces both lists; `selected` survives for what was listed before. note:
@@ -39,8 +39,8 @@ struct ImpostorObject
 void ScanImpostors(EditorState& state, std::vector<ImpostorTree>& trees,
     std::vector<ImpostorObject>& objects, std::string& note);
 
-// The run of tools/bake_octahedral_impostors.py for these prefabs and objects
-// (ImpostorObject::job). False with the reason in error.
-bool PrepareImpostorBake(const AssetGeneratorRunner& runner, const std::vector<std::string>& prefabs,
-    const std::vector<std::string>& jobs, AssetGeneratorRunner::Generator& bake, std::string& error);
+// Bakes these prefabs and objects (ImpostorObject::job) as the editor's
+// AssetBake. False with the reason in error.
+bool StartImpostorBake(EditorState& state, std::vector<std::string> prefabs,
+    std::vector<Bake::ImpostorJob> jobs, std::string& error);
 }

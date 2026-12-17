@@ -1337,7 +1337,7 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
         const bool dedicatedShadowProxy=!shadowChain.empty();
         if(!dedicatedShadowProxy) shadowChain=chain;
         // The renderer's three resident bands support material changes per level.
-        // Every level is geometry (tools/bake_card_crowns.py), the same from
+        // Every level is geometry (`engine foliage bake-cards`), the same from
         // every side, so nothing changes as the camera moves round a tree.
         // A chain of more than three ends with its far crown (a few big
         // cards), which only far blocks draw (TerrainManager FarObjects:

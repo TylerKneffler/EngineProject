@@ -79,8 +79,8 @@ float3 ApplyFoliageVariation(float3 color, float3 worldPosition, float amount)
 }
 
 // Leaf lighting for masked foliage (Material::foliageTranslucency, carried in
-// subsurfaceTransmission.y; .md/todo.md Foliage Phase 1). Meshes cooked by
-// tools/cook_foliage_lighting.py carry crown data in uv1: x = canopy
+// subsurfaceTransmission.y; .md/todo.md Foliage Phase 1). Meshes with the lighting of
+// `engine foliage bake-lighting` carry crown data in uv1: x = canopy
 // occlusion (1 on the crown's outer shell, ~0.2 deep inside), y = 4 + depth
 // into the crown. Real UVs never reach 3.5, so that marks a cooked mesh.
 // Cooked vertex normals are bent toward the crown surface and point outward,

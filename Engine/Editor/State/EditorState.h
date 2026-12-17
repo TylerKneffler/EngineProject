@@ -64,6 +64,7 @@ struct MeshEditing;
 // EditorState — Encapsulates all editor application state
 // ---------------------------------------------------------------------------
 class TerrainRegeneration;
+class AssetBake;
 class TerrainBake;
 
 class EditorState
@@ -155,6 +156,8 @@ public:
     TerrainRegeneration& GetTerrainRegeneration();
     // A terrain's runtime bake over several frames (Tools/TerrainBake.h).
     TerrainBake& GetTerrainBake();
+    // Impostors, foliage and tree levels (Tools/AssetBake.h).
+    AssetBake& GetAssetBake();
 
     // ---- Mesh boolean (Tools > Mesh boolean, Tools/MeshBooleanWindow.h) ----
     // The Hierarchy selection: the first object is the target, the others the
@@ -174,9 +177,9 @@ public:
     void SaveScene();
     // Saves the main scene itself, whatever document has focus (tools that
     // rewrite its data on disk, e.g. the terrain generator). False if not saved.
-    bool SaveMainSceneNow() { return SaveMainScene(); }
+    bool SaveMainSceneNow() { return SavePendingMeshEdits() && SaveMainScene(); }
     // Saves the main scene to another file, which becomes the open one.
-    bool SaveMainSceneAs(const std::string& path) { return SaveMainScene(path); }
+    bool SaveMainSceneAs(const std::string& path) { return SavePendingMeshEdits() && SaveMainScene(path); }
     bool HasMainSceneUnsavedChanges() const { return m_hasUnsavedChanges || m_mainMeshEdit.dirty; }
     // False while the undo history still compares the last edit with the
     // saved scene (a worker job): until then the line above can lag.
@@ -519,6 +522,7 @@ private:
             const Engine::Components::Mesh* mesh = nullptr;
             size_t vertexCount = 0;
             std::vector<uint32_t> indices;
+            std::vector<uint32_t> weld;
             std::vector<std::vector<uint32_t>> neighbors;
         };
         bool enabled = false;
@@ -554,6 +558,7 @@ private:
         std::vector<bool> lockedBones;
         std::shared_ptr<WeightAdjacencyCache> adjacency;
         std::shared_ptr<WeightPaintSurface::Topology> surfaceTopology;
+        std::vector<glm::vec3> surfacePositions; // those its weld was made from
         Engine::Components::Skeleton* skeleton = nullptr;
         Engine::Components::Mesh* mesh = nullptr;
         Engine::Components::Mesh* bindingMesh = nullptr;
@@ -593,6 +598,9 @@ private:
         std::string error;
     };
     SkeletonEditSession* ActiveSkeletonEditSession();
+    // Takes the document's scene as it stands for where undo continues from,
+    // after a change that is no step of its own. counts: one to save.
+    void RebaseDocumentHistory(Engine::Scene::Scene& scene, bool counts = true);
     void SetSkeletonEditMode(Engine::Scene::Scene* scene,
         SkeletonEditSession& session, MeshEditSession& meshSession,
         bool enabled);
@@ -1089,6 +1097,7 @@ private:
     SceneFileResult m_lastSceneLoad, m_lastSceneSave, m_lastBake, m_lastImport;
     std::shared_ptr<TerrainRegeneration> m_terrainRegeneration;
     std::shared_ptr<TerrainBake> m_terrainBake;
+    std::shared_ptr<AssetBake> m_assetBake;
     bool m_showPreferences = false;
     bool m_loadingOverlayVisible = false;
     std::string m_loadingOverlayMessage;

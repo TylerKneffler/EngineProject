@@ -8,6 +8,7 @@
 #include "Core/Scene/StaticObjects.h"
 #include "Editor/Commands/EditorCommandText.h"
 #include "Editor/Core/CreateObjectPresets.h"
+#include "Editor/Core/PrefabInstanceEdits.h"
 #include "Editor/Core/View/Views/HierarchyView.h"
 #include "Editor/Core/View/Views/PreferencesView.h"
 #include "Editor/Core/View/Views/PropertiesView.h"
@@ -266,6 +267,8 @@ CommandOutcome CreateObject(EditorCommandContext& context, const CommandArgument
     Object* created = hierarchy.CreateObject(arguments.String("preset", "Empty"), target.First(), error);
     if (!created)
     {
+        if (!LinkedInstanceProblem(target.First()).empty())
+            return CommandResult::Failure(error + " ('engine prefab open', 'engine prefab unpack')");
         std::vector<std::string> names;
         for (const auto& preset : CreateObjectPresets()) names.push_back(preset.name);
         return CommandResult::Failure(error + ". There is " + Joined(names) +
@@ -312,7 +315,12 @@ CommandOutcome CopyObjects(EditorCommandContext& context, const CommandArguments
     hierarchy.CopySelection();
     if (action == "copy") return CommandResult::Success("Copied " + names, ObjectPaths(selected));
     const auto pasted = hierarchy.PasteClipboard();
-    if (pasted.empty()) return CommandResult::Failure("Could not duplicate " + names + ".");
+    if (pasted.empty())
+    {
+        std::string problem;
+        for (const Object* object : selected) if (problem.empty()) problem = LinkedInstanceProblem(object->Parent);
+        return CommandResult::Failure("Could not duplicate " + names + "." + (problem.empty() ? "" : " " + problem));
+    }
     return FinishEdit(context, "Created " + ListNames(pasted), ObjectPaths(pasted));
 }
 
@@ -323,7 +331,7 @@ CommandOutcome PasteObjects(EditorCommandContext& context, const CommandArgument
     HierarchyView& hierarchy = *context.state.GetHierarchy();
     if (!hierarchy.HasClipboard()) return CommandResult::Failure("Nothing was copied. Use 'engine object copy <object>'.");
     const auto pasted = hierarchy.PasteClipboard(target.First(), target.First() || arguments.Flag("root"));
-    if (pasted.empty()) return CommandResult::Failure("The copied objects cannot be pasted there.");
+    if (pasted.empty()) return CommandResult::Failure("The copied objects cannot be pasted there. " + LinkedInstanceProblem(target.First()));
     return FinishEdit(context, "Pasted " + ListNames(pasted), ObjectPaths(pasted));
 }
 

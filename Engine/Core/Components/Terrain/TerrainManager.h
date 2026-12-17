@@ -670,7 +670,7 @@ public:
     // contrast near shading adds); lush ground takes the tint near cells
     // show (Object.hlsl), steep faces steepMaterial's colour (none when
     // empty), and trees with
-    // a crown in canopyCrownTable (JSON from tools/measure_tree_crowns.py)
+    // a crown in canopyCrownTable (JSON from `engine foliage measure-crowns`)
     // cover the macro map as canopy.
     bool archiveFarTerrain = true;
     float archiveColorBrightness = .85f;

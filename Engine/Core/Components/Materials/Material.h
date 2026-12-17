@@ -134,7 +134,7 @@ public:
     PROPERTY(Inspector, EditAnywhere, Category = "Material | PBR")
     bool vertexAlphaMasksTextures { false };
 
-    // Hemi-octahedral tree impostor (tools/bake_octahedral_impostors.py): the
+    // Hemi-octahedral tree impostor (Editor/Tools/Bake/ImpostorBaker.h): the
     // mesh is three quads that Object.hlsl turns toward the camera (or the
     // sun), each showing one of the three baked views nearest that direction,
     // dither-blended. Far blocks draw them past
@@ -167,7 +167,7 @@ public:
 
     // Masked leaves (.md/todo.md Foliage Phase 1): sunlight passing through thin
     // leaves when the sun is behind them, and a soft wrapped diffuse. On
-    // meshes cooked by tools/cook_foliage_lighting.py the baked crown normal
+    // meshes cooked by `engine foliage bake-lighting` the baked crown normal
     // is kept on both card faces and uv1 adds canopy occlusion, so a crown
     // shades as one volume. 0 disables; 1 suits a typical broadleaf.
     PROPERTY(Inspector, EditAnywhere, Category = "Material | Alpha", Range = "0.0, 2.0")

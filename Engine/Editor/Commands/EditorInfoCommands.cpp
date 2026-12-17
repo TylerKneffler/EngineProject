@@ -82,6 +82,9 @@ CommandOutcome Status(EditorCommandContext& context, const CommandArguments&)
     data.Set("projectFile", JsonValue(context.projectFile));
     data.Set("directory", JsonValue(std::filesystem::current_path().u8string()));
     data.Set("renderer", JsonValue(context.rendererName));
+    const std::string device = state.GetRenderer() ? state.GetRenderer()->GetGraphicsDeviceName() : std::string();
+    data.Set("device", JsonValue(device));
+    data.Set("deviceOption", JsonValue(context.deviceOption));
     data.Set("scene", JsonValue(scene));
     data.Set("sceneUnsaved", JsonValue(state.HasMainSceneUnsavedChanges()));
     data.Set("anyUnsaved", JsonValue(state.HasUnsavedChanges()));
@@ -95,7 +98,7 @@ CommandOutcome Status(EditorCommandContext& context, const CommandArguments&)
     data.Set("logCursor", JsonValue(static_cast<double>(console ? console->GetLastSequence() : 0)));
 
     std::string text = context.projectName + "  (process " + std::to_string(GetCurrentProcessId()) + ", " +
-        context.rendererName + ")\n  scene     " + (scene.empty() ? "(none)" : scene) +
+        context.rendererName + (device.empty() ? "" : " on " + device) + ")\n  scene     " + (scene.empty() ? "(none)" : scene) +
         (state.HasMainSceneUnsavedChanges() ? "  [unsaved changes]" : "") +
         "\n  play      " + play + "\n  problems  " +
         std::to_string(problems ? problems->ErrorCount() : 0) + " errors, " +

@@ -1,16 +1,17 @@
 #include "pch.h"
 #include "Editor/Tools/ImpostorBakeList.h"
 #include "Editor/State/EditorState.h"
+#include "Editor/Tools/AssetBake.h"
+#include "Editor/Tools/Bake/BakeContext.h"
 #include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Mesh/Impostor.h"
 #include "Core/Components/Mesh/Mesh.h"
-#include "Core/Serialization/Json.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 
 #include <algorithm>
-#include <fstream>
+#include <filesystem>
 
 namespace Engine::Editor
 {
@@ -18,38 +19,17 @@ namespace fs = std::filesystem;
 
 namespace
 {
-// One --jobs entry (bake_octahedral_impostors.py bake_job): the object's
-// parts in its frame and its Impostor's settings.
-std::string ObjectJob(const Engine::Components::Impostor& impostor)
+Bake::ImpostorJob ObjectJob(const Engine::Components::Impostor& impostor)
 {
-    using Engine::Serialization::JsonValue;
-    JsonValue parts = JsonValue::MakeArray();
+    Bake::ImpostorJob job = Bake::MakeImpostorJob(impostor);
     for (const auto& part : impostor.Parts())
     {
-        JsonValue matrix = JsonValue::MakeArray();
-        for (int column = 0; column < 4; ++column)
-            for (int row = 0; row < 4; ++row)
-                matrix.Push(JsonValue(part.toObject[column][row]));
-        JsonValue entry = JsonValue::MakeObject();
-        entry.Set("mesh", JsonValue(part.mesh->GetFilePath()));
         // The material's file when it has one, else its own values.
-        entry.Set("material", part.material->GetFilePath().empty() ? part.material->Serialize()
-            : JsonValue(part.material->GetFilePath()));
-        entry.Set("matrix", std::move(matrix));
-        parts.Push(std::move(entry));
+        const std::string& file = part.material->GetFilePath();
+        job.parts.push_back({ part.mesh->GetFilePath(), file,
+            file.empty() ? part.material->Serialize() : Engine::Serialization::JsonValue(), glm::dmat4(part.toObject) });
     }
-    JsonValue job = JsonValue::MakeObject();
-    job.Set("name", JsonValue(impostor.BaseName()));
-    job.Set("parts", std::move(parts));
-    job.Set("layout", JsonValue(std::string(Engine::Components::ImpostorLayoutKey(impostor.Layout()))));
-    job.Set("grid", JsonValue(impostor.Views()));
-    job.Set("frame", JsonValue(impostor.ViewSize()));
-    job.Set("foliage", JsonValue(impostor.foliageShading));
-    job.Set("occlusion_floor", JsonValue(impostor.occlusionFloor));
-    job.Set("tint", JsonValue(impostor.tint));
-    job.Set("out_folder", JsonValue(impostor.outputFolder));
-    job.Set("prefab_out", JsonValue(impostor.PrefabAsset()));
-    return Engine::Serialization::JsonWriteCompact(job);
+    return job;
 }
 
 Engine::Components::TerrainManager* FindManager(Engine::Scene::Scene* scene)
@@ -131,26 +111,18 @@ void ScanImpostors(EditorState& state, std::vector<ImpostorTree>& trees,
         : std::string{};
 }
 
-bool PrepareImpostorBake(const AssetGeneratorRunner& runner, const std::vector<std::string>& prefabs,
-    const std::vector<std::string>& jobs, AssetGeneratorRunner::Generator& bake, std::string& error)
+bool StartImpostorBake(EditorState& state, std::vector<std::string> prefabs,
+    std::vector<Bake::ImpostorJob> jobs, std::string& error)
 {
-    bake.script = runner.EngineRoot() / "tools" / "bake_octahedral_impostors.py";
-    bake.label = "Bake impostors";
-    bake.assets = runner.ProjectAssetsRoot();
-    bake.arguments = { "--assets", bake.assets.string() };
-    for (const auto& prefab : prefabs) { bake.arguments.push_back("--prefab"); bake.arguments.push_back(prefab); }
-    if (jobs.empty()) return true;
-    // The objects' settings go in a job file (one entry per object).
-    std::string list = "{\"jobs\": [";
-    for (size_t index = 0; index < jobs.size(); ++index) list += (index ? ", " : "") + jobs[index];
-    list += "]}\n";
-    std::error_code tempError;
-    const fs::path jobFile = fs::temp_directory_path(tempError) / "engine_impostor_jobs.json";
-    std::ofstream out(jobFile, std::ios::binary | std::ios::trunc);
-    out << list;
-    if (!out) { error = "Could not write " + jobFile.string(); return false; }
-    bake.arguments.push_back("--jobs");
-    bake.arguments.push_back(jobFile.string());
-    return true;
+    const size_t count = prefabs.size() + jobs.size();
+    return state.GetAssetBake().Start(state, "Bake " + std::to_string(count) + (count == 1 ? " impostor" : " impostors"),
+        [prefabs = std::move(prefabs), jobs = std::move(jobs), count](Bake::Context& context) mutable
+        {
+            // Read first: one that cannot be baked stops the bake before it writes.
+            for (const auto& prefab : prefabs) jobs.push_back(Bake::ReadImpostorPrefab(prefab));
+            for (size_t index = 0; index < count; ++index)
+                Bake::BakeImpostor(context, jobs[index], float(index) / float(count), float(index + 1) / float(count));
+            return std::to_string(count) + (count == 1 ? " impostor baked." : " impostors baked.");
+        }, error);
 }
 }

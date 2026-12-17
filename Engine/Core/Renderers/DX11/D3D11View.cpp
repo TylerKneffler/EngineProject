@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "Core/Graphics/DepthConvention.h"
 #include "Core/Renderers/DX11/D3D11View.h"
+#include "Core/Renderers/DX11/DX11GraphicsContext.h"
 #include "Core/Rendering/RenderingEffects.h"
 
 namespace Engine::Renderers
@@ -137,6 +138,13 @@ void D3D11View::Render(void* contextHandle, void* mainRtvHandle,
     }
     context->OMSetRenderTargets(1, &mainRtv, nullptr);
     if (m_pixelsRequested) RecordPixelCopy(context);
+}
+
+void D3D11View::ShareSceneTargets(Engine::Graphics::IGraphicsContextFactory* factory, bool share)
+{
+    // The colour is whatever is bound (D3D11GraphicsContext::CopySceneColor).
+    if (auto* native = dynamic_cast<D3D11GraphicsContextFactory*>(factory))
+        native->SetSceneDepth(share ? m_depthSrv.Get() : nullptr);
 }
 
 void D3D11View::RecordPixelCopy(ID3D11DeviceContext* context)

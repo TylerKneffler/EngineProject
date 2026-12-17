@@ -184,7 +184,7 @@ read `<EngineDirectory>` the same way.
 
 - Moved from LandscapeCity's overlay: terrain components with cell streaming, the volume terrain,
   far tiles, object layers, brushes, paint and stamp tools, the landscape generator (editor window and
-  `engine landscape generate`), `Impostor` with its bake window and `tools/bake_octahedral_impostors.py`, `Decal`,
+  `engine landscape generate`), `Impostor` with its bake window and baker, `Decal`,
   and the renderer and shader changes they need.
 - Project code in LandscapeCity (user: single-use features are not engine components): roads (`Assets/Roads`),
   `WaterBody` (`Assets/Water`), static terrain batches and the city (buildings, interiors) in its overlay.

@@ -896,6 +896,9 @@ void EditorState::ProcessPendingSceneLoad()
             throw std::runtime_error("Scene file not found: " + path);
         if (OnSceneLoadRequested)
             OnSceneLoadRequested(path);
+        // Before its objects go: a quick load ends before the Hierarchy draws again.
+        if (m_primaryHierarchy && m_primaryHierarchy->GetScene() == m_scene.get())
+            m_primaryHierarchy->SetSelectedObject(nullptr);
         m_incrementalSceneRollback =
             Engine::Serialization::SceneSerializer::CaptureSceneDocument(*m_scene);
         Engine::Serialization::SceneSerializer::ClearLargePrefabDocumentCache();
@@ -994,6 +997,8 @@ void EditorState::LoadSceneNow(const std::string& path,
     // into the newly loaded scene.
     if (OnSceneLoadRequested)
         OnSceneLoadRequested(resolvedPath);
+    if (m_primaryHierarchy && m_primaryHierarchy->GetScene() == m_scene.get())
+        m_primaryHierarchy->SetSelectedObject(nullptr);
 
     // Load the scene
     try

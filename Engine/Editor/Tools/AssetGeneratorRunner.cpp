@@ -85,10 +85,11 @@ AssetGeneratorRunner::AssetGeneratorRunner()
 
 fs::path AssetGeneratorRunner::ProjectAssetsRoot() const
 {
-    // Relative (to the engine) in an engine build, absolute in a project's.
-    const fs::path compiled(ENGINE_ASSETS_PATH);
+    // An open project's folder is the working directory (EditorApplication).
     std::error_code error;
-    const fs::path root = fs::weakly_canonical(compiled.is_absolute() ? compiled : m_engineRoot / compiled, error);
+    const fs::path assets = fs::current_path(error) / "Assets";
+    if (error || !fs::is_directory(assets, error)) return m_assetsRoot;
+    const fs::path root = fs::weakly_canonical(assets, error);
     return error ? m_assetsRoot : root;
 }
 
@@ -137,17 +138,25 @@ void AssetGeneratorRunner::Rescan()
 {
     m_scanned = true;
     m_generators.clear();
-    std::error_code error;
-    for (const auto& entry : fs::directory_iterator(m_engineRoot / "tools", error))
+    const auto scan = [this](const fs::path& folder, const fs::path& assets)
     {
-        const auto& path = entry.path();
-        const std::string name = path.filename().string();
-        if (path.extension() != ".py") continue;
-        if (name.rfind("generate_", 0) != 0 && name.rfind("cook_", 0) != 0) continue;
-        m_generators.push_back({ path, LabelFor(path), SummaryOf(path) });
-    }
-    std::sort(m_generators.begin(), m_generators.end(),
-        [](const Generator& a, const Generator& b) { return a.label < b.label; });
+        std::vector<Generator> found;
+        std::error_code error;
+        for (const auto& entry : fs::directory_iterator(folder / "tools", error))
+        {
+            const auto& path = entry.path();
+            const std::string name = path.filename().string();
+            if (path.extension() != ".py" || (name.rfind("generate_", 0) != 0 && name.rfind("cook_", 0) != 0)) continue;
+            if (std::none_of(m_generators.begin(), m_generators.end(),
+                    [&](const Generator& known) { return known.script.filename() == path.filename(); }))
+                found.push_back({ path, LabelFor(path), SummaryOf(path), folder, assets });
+        }
+        std::sort(found.begin(), found.end(), [](const Generator& a, const Generator& b) { return a.label < b.label; });
+        m_generators.insert(m_generators.end(), found.begin(), found.end());
+    };
+    const fs::path projectAssets = ProjectAssetsRoot();
+    if (projectAssets != fs::weakly_canonical(m_assetsRoot)) scan(projectAssets.parent_path(), projectAssets);
+    scan(m_engineRoot, m_assetsRoot);
 }
 
 const std::vector<AssetGeneratorRunner::Generator>& AssetGeneratorRunner::Generators()
@@ -178,14 +187,12 @@ bool AssetGeneratorRunner::Start(const Generator& generator, std::string* error)
     startup.hStdOutput = writeEnd;
     startup.hStdError = writeEnd;
     PROCESS_INFORMATION process{};
-    const std::wstring workingDirectory = m_engineRoot.wstring();
+    const std::wstring workingDirectory = generator.directory.wstring();
     // "python" on PATH, else the Windows "py" launcher. -u: unbuffered output.
     BOOL started = FALSE;
     for (const wchar_t* interpreter : { L"python", L"py -3" })
     {
         std::wstring command = std::wstring(interpreter) + L" -u \"" + generator.script.wstring() + L"\"";
-        for (const auto& argument : generator.arguments)
-            command += L" \"" + fs::path(argument).wstring() + L"\"";
         std::vector<wchar_t> buffer(command.begin(), command.end());
         buffer.push_back(L'\0');
         started = CreateProcessW(nullptr, buffer.data(), nullptr, nullptr, TRUE,
@@ -205,7 +212,7 @@ bool AssetGeneratorRunner::Start(const Generator& generator, std::string* error)
     m_run->label = generator.label;
     m_run->started = std::chrono::steady_clock::now();
     m_run->startedOnDisk = fs::file_time_type::clock::now();
-    m_run->assetsRoot = generator.assets.empty() ? m_assetsRoot : generator.assets;
+    m_run->assetsRoot = generator.assets;
     m_run->process = process.hProcess;
     m_run->output = readEnd;
     m_run->worker = std::thread([run = m_run.get()] { run->Work(); });
@@ -239,6 +246,7 @@ bool AssetGeneratorRunner::Poll(Result& result)
     result.seconds = RunningSeconds();
     result.output = std::move(m_run->lines);
     result.changedFiles = std::move(m_run->changed);
+    result.assets = m_run->assetsRoot;
     CloseHandle(m_run->process);
     CloseHandle(m_run->output);
     m_run.reset();

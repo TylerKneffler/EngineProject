@@ -21,6 +21,8 @@
 #include "Editor/Core/View/Templates/EditModes/Skeleton/WeightPaintBucket.h"
 #include "Editor/Core/View/Templates/EditModes/Skeleton/WeightPaintStroke.h"
 #include "Editor/Core/Animation/SkeletonBindPose.h"
+#include "Editor/Core/PrefabInstanceEdits.h"
+#include "Editor/State/EditorStateSupport.h"
 #include "Editor/Core/Mesh/MeshEditSnapshot.h"
 #include "Editor/Core/Paint/PaintInput.h"
 #include "Editor/Core/Paint/BrushTipMask.h"
@@ -535,7 +537,10 @@ void EditorState::SyncSkeletonEditSelection(Engine::Scene::Scene* scene,
         session.observedBindTransforms.clear();
         if (chosen)
         {
-            SkeletonBindPose::Restore(*chosen);
+            bool moved = false;
+            SkeletonBindPose::Restore(*chosen, &moved);
+            // Showing the bind pose is no edit of the user's: no undo step.
+            if (moved) RebaseDocumentHistory(*scene, false);
             for (auto* joint : chosen->ResolveJoints())
                 if (joint)
                     session.observedBindTransforms.push_back(
@@ -583,8 +588,8 @@ void EditorState::SyncSkeletonEditSelection(Engine::Scene::Scene* scene,
                     auto* candidate = object->GetComponent<Engine::Components::Mesh>();
                     if (!candidate || candidate->GetVertices().empty()) continue;
                     if (!firstMesh) firstMesh = candidate;
-                    if (candidate == session.mesh || object.get() == selected)
-                    { mesh = candidate; break; }
+                    if (object.get() == selected) { mesh = candidate; break; }
+                    if (candidate == session.mesh) mesh = candidate;
                 }
         session.mesh = mesh ? mesh : firstMesh;
     }
@@ -619,6 +624,9 @@ bool EditorState::ApplySkinBindingAction(Engine::Scene::Scene* scene,
     auto* skeleton = session.skeleton;
     if (!scene || !mesh || !mesh->Owner || !skeleton)
         return fail("Select a mesh and skeleton first.");
+    if (action <= 1)
+        if (std::string problem = LinkedInstanceProblem(mesh->Owner); !problem.empty())
+            return fail(std::move(problem));
     const auto& targetJoints = skeleton->ResolveJoints();
     if (targetJoints.empty()) return fail("The target skeleton has no joints.");
     if (skeleton->inverseBindMatrices.size() != targetJoints.size())
@@ -808,8 +816,8 @@ bool EditorState::ApplySkinBindingAction(Engine::Scene::Scene* scene,
                 (original.stem().string() + "_skin_" +
                     std::to_string(skeleton->skinIndex) + "_" +
                     std::to_string(suffix) + ".mesh");
-            if (!std::filesystem::exists(candidate, pathError) && !pathError)
-            { forkSavePath = candidate.string(); break; }
+            if (!std::filesystem::exists(StateSupport::AssetFileToWrite(candidate.string()), pathError) && !pathError)
+            { forkSavePath = candidate.generic_string(); break; }
             if (pathError) break;
         }
         if (forkSavePath.empty())
@@ -823,6 +831,11 @@ bool EditorState::ApplySkinBindingAction(Engine::Scene::Scene* scene,
         if (edit->activeMesh != mesh && edit->dirty)
             return fail("Save the other edited mesh before changing this one.");
         const std::string before = CaptureMeshSnapshot(*mesh);
+        // The separate mesh is written now, so that the scene names it from this
+        // step on: saving, undo and redo find each step's own mesh file.
+        if (forkMeshAsset && !Engine::Components::Mesh::SaveNativeFile(
+                StateSupport::AssetFileToWrite(forkSavePath), vertices, mesh->GetIndices()))
+            return fail("Could not write the separate mesh asset " + forkSavePath + ".");
         if (!mesh->UpdateAuthoredVertices(std::move(vertices)))
             return fail("Mesh rejected the authored weight change.");
         if (edit->activeMesh != mesh)
@@ -845,17 +858,24 @@ bool EditorState::ApplySkinBindingAction(Engine::Scene::Scene* scene,
         }
         if (forkMeshAsset)
         {
-            if (!edit->savePath.empty())
-                m_meshEditCache.erase(MeshCacheKey(edit->savePath));
+            MeshEditSession cached = *edit;
+            cached.activeMesh = nullptr;
+            m_meshEditCache[MeshCacheKey(edit->savePath)] = std::move(cached);
+            mesh->SetAuthoredFilePath(forkSavePath);
             edit->savePath = forkSavePath;
+            edit->undo.clear();
+            edit->savedSnapshot = CaptureMeshSnapshot(*mesh);
         }
-        if (m_historyLimit > 0 && edit->undo.size() >= m_historyLimit)
-            edit->undo.pop_front();
-        if (m_historyLimit > 0) edit->undo.push_back(before);
+        else
+        {
+            if (m_historyLimit > 0 && edit->undo.size() >= m_historyLimit)
+                edit->undo.pop_front();
+            if (m_historyLimit > 0) edit->undo.push_back(before);
+            session.pendingBindingMeshHistory = true;
+        }
         edit->redo.clear();
         if (mesh->Owner)
             scene->TryGetObjectPath(mesh->Owner, session.historyMeshPath);
-        session.pendingBindingMeshHistory = true;
         edit->baseline = CaptureMeshSnapshot(*mesh);
         edit->dirty = edit->baseline != edit->savedSnapshot;
         if (!edit->savePath.empty())
@@ -887,12 +907,13 @@ bool EditorState::ApplySkinBindingAction(Engine::Scene::Scene* scene,
         RecordSkeletonHistory(session, SkeletonEditSession::HistoryKind::Mesh);
         session.pendingBindingMeshHistory = false;
     }
-    session.bindingStatus = animationRetargetNeeded
+    session.bindingStatus = forkMeshAsset
+        ? "Weights saved in a separate mesh for this binding: " + forkSavePath + "." + (animationRetargetNeeded
+            ? " Animation clips still target the original rig and may need retargeting." : "")
+        : animationRetargetNeeded
         ? "Weights remapped; animation clips still target the original rig and may need retargeting."
         : action == 0
         ? "Bound with existing weights. Animation node references were preserved."
-        : forkMeshAsset
-        ? "Weights updated; save to create a separate mesh asset for this binding."
         : "Weights updated. Save binding and weights to persist both assets.";
     return true;
 }
@@ -902,6 +923,9 @@ bool EditorState::ApplySkeletonBoneAction(Engine::Scene::Scene* scene,
 {
     auto* skeleton = session.skeleton;
     if (!scene || !skeleton) return false;
+    // The bind pose is values, which a linked prefab instance keeps.
+    session.error = action == 2 ? std::string() : LinkedInstanceProblem(skeleton->Owner);
+    if (!session.error.empty()) return false;
     auto* model = skeleton->ResolveModel();
     if (!model && skeleton->Owner)
         model = skeleton->Owner->AddComponent<Engine::Components::Model>();
@@ -1469,19 +1493,32 @@ bool EditorState::HandleSkeletonViewport(IEditorUi& ui,
     std::vector<float> original(source.size());
     for (size_t i = 0; i < source.size(); ++i)
         original[i] = BoneWeight(source[i], session.boneIndex);
+    // The surface goes on across split vertices, as for 'skeleton paint'.
+    std::vector<glm::vec3> positions(source.size());
+    for (size_t i = 0; i < source.size(); ++i)
+        positions[i] = { source[i].pos[0], source[i].pos[1], source[i].pos[2] };
+    auto& topologyCache = session.surfaceTopology;
+    if (!topologyCache || topologyCache->indices != indices ||
+        session.surfacePositions != positions)
+    {
+        topologyCache = std::make_shared<WeightPaintSurface::Topology>(
+            WeightPaintSurface::BuildTopology(indices, source.size(),
+                WeightPaintSurface::WeldByPosition(positions)));
+        session.surfacePositions = std::move(positions);
+    }
+    const auto& topology = *topologyCache;
     if (session.paintTool == 3)
     {
-        auto& topologyCache = session.surfaceTopology;
-        if (!topologyCache || topologyCache->vertexCount != source.size() ||
-            topologyCache->indices != indices)
-            topologyCache = std::make_shared<WeightPaintSurface::Topology>(
-                WeightPaintSurface::BuildTopology(indices, source.size()));
-        const auto filled = WeightPaintBucket::ConnectedVertices(
-            *topologyCache, original, hitFaceIndex, session.bucketTolerance);
+        std::vector<float> filled(source.size(), 0.f);
+        for (uint32_t index : WeightPaintBucket::ConnectedVertices(
+                 topology, original, hitFaceIndex, session.bucketTolerance))
+            filled[index] = 1.f;
+        WeightPaintSurface::ShareCoverage(topology.weld, filled);
         std::vector<Engine::Components::Mesh::Vertex> vertices(source);
         bool changed = false;
-        for (uint32_t index : filled)
+        for (size_t index = 0; index < filled.size(); ++index)
         {
+            if (filled[index] <= 0.f) continue;
             const float target = original[index] +
                 (session.brushPaintWeight - original[index]) *
                 session.bucketOpacity;
@@ -1507,13 +1544,15 @@ bool EditorState::HandleSkeletonViewport(IEditorUi& ui,
     {
         auto& cache = session.adjacency;
         if (!cache || cache->mesh != session.mesh ||
-            cache->vertexCount != source.size() || cache->indices != indices)
+            cache->vertexCount != source.size() || cache->indices != indices ||
+            cache->weld != topology.weld)
         {
             cache = std::make_shared<SkeletonEditSession::WeightAdjacencyCache>();
             cache->mesh = session.mesh;
             cache->vertexCount = source.size();
             cache->indices = indices;
-            cache->neighbors = WeightPaintStroke::BuildNeighbors(indices, source.size());
+            cache->weld = topology.weld;
+            cache->neighbors = WeightPaintStroke::BuildNeighbors(indices, source.size(), topology.weld);
         }
         neighbors = &cache->neighbors;
     }
@@ -1533,12 +1572,6 @@ bool EditorState::HandleSkeletonViewport(IEditorUi& ui,
         changed = WeightPaintStroke::PaintVertex(vertices, index, bone, falloff,
             initial, brush, neighbors, session.lockedBones) || changed;
     };
-    auto& topologyCache = session.surfaceTopology;
-    if (!topologyCache || topologyCache->vertexCount != source.size() ||
-        topologyCache->indices != indices)
-        topologyCache = std::make_shared<WeightPaintSurface::Topology>(
-            WeightPaintSurface::BuildTopology(indices, source.size()));
-    const auto& topology = *topologyCache;
     std::vector<glm::vec3> screenPositions(source.size());
     for (size_t i = 0; i < source.size(); ++i)
         screenPositions[i] = { projected[i].x, projected[i].y, 0.f };
@@ -1610,6 +1643,7 @@ bool EditorState::HandleSkeletonViewport(IEditorUi& ui,
                 paintTip->GetHeight(),
                 (projected[i].x - mouse.x) / radius,
                 (projected[i].y - mouse.y) / radius, tipUsesLuminance);
+    WeightPaintSurface::ShareCoverage(topology.weld, sourceCoverage);
     for (size_t i = 0; i < vertices.size(); ++i)
         paintVertex(i, session.boneIndex, sourceCoverage[i], original);
     if (session.mirrorBoneIndex >= 0)
@@ -1669,11 +1703,12 @@ bool EditorState::HandleSkeletonViewport(IEditorUi& ui,
                             glm::dot(delta, targetFrame.y) / worldRadius,
                             tipUsesLuminance);
                     };
-                const auto targetCoverage = WeightPaintStroke::MirrorCoverage(
+                auto targetCoverage = WeightPaintStroke::MirrorCoverage(
                     topology, worldVertices, targetOriginal, sourceFrame,
                     targetFrame, sourceCenter, worldRadius,
                     session.brushShape != 0, brush, tip, session.error);
                 mirrorReady = !targetCoverage.empty();
+                WeightPaintSurface::ShareCoverage(topology.weld, targetCoverage);
                 for (size_t i = 0; i < targetCoverage.size(); ++i)
                     paintVertex(i, session.mirrorBoneIndex,
                         targetCoverage[i], targetOriginal);

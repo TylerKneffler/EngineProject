@@ -26,6 +26,7 @@
 #include "Core/Rendering/RenderFramePlan.h"
 #include "Editor/Core/View/View.h"
 #include "Editor/State/EditorState.h"
+#include "Editor/Tools/AssetBake.h"
 #include "Editor/Tools/TerrainBake.h"
 #include "Editor/Tools/TerrainRegeneration.h"
 #include "Editor/GameBuildManager.h"
@@ -100,12 +101,6 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
     WriteStartupLog("Editor startup", true);
 
     const Engine::Editor::EditorCommandLine commandLine;
-    if (const auto importResult = commandLine.RunImportCommand())
-    {
-        if (SUCCEEDED(comResult)) CoUninitialize();
-        return *importResult;
-    }
-
     const bool headless = commandLine.IsHeadless();
     if (headless) Engine::Core::SetHiddenLaunch();
     std::string projectFile = commandLine.ResolveProject();
@@ -122,6 +117,8 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
         const std::string overrideApi = commandLine.RendererOverride();
         if (!overrideApi.empty())
             projectSettings.editorRenderingAPI = overrideApi;
+        if (const std::string device = commandLine.DeviceOverride(); !device.empty())
+            projectSettings.graphicsDevice = device;
         WriteStartupLog("Mode: Engine Sandbox");
         WriteStartupLog("Editor renderer: " + projectSettings.editorRenderingAPI);
     }
@@ -151,6 +148,8 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
                 const std::string overrideApi = commandLine.RendererOverride();
                 if (!overrideApi.empty())
                     projectSettings.editorRenderingAPI = overrideApi;
+                if (const std::string device = commandLine.DeviceOverride(); !device.empty())
+                    projectSettings.graphicsDevice = device;
                 WriteStartupLog("Project: " + projectFile);
                 WriteStartupLog("Editor renderer: " + projectSettings.editorRenderingAPI);
                 if (!headless) Engine::Editor::RememberProject(projectFile);
@@ -338,6 +337,7 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
     commandContext.projectFile = projectFile;
     commandContext.projectName = projectName;
     commandContext.rendererName = projectSettings.editorRenderingAPI;
+    commandContext.deviceOption = commandLine.DeviceOverride();
     commandContext.game = [&playGame] { return playGame.get(); };
     commandContext.ui = uiBackend->GetAutomation();
     Engine::Editor::WatchLightingJobs(commandContext);
@@ -345,6 +345,7 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
     Engine::Editor::WatchLandscapeJobs(commandContext);
     Engine::Editor::WatchTerrainJobs(commandContext);
     Engine::Editor::WatchExportJobs(commandContext);
+    Engine::Editor::WatchBakeJobs(commandContext);
     std::unique_ptr<Engine::Editor::EditorCommandHost> commandHost;
     unsigned playStartFollowupUpdates = 0;
     unsigned playStopFollowupUpdates = 0;
@@ -1101,7 +1102,10 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
                         else
                         {
                             if(renderedScene) Engine::Rendering::RenderSystem::For(*renderedScene).ResetRenderCpuTimings();
+                            auto* factory = renderer->GetGraphicsProvider()->GetContextFactory();
+                            view->ShareSceneTargets(factory, true);
                             view->Render3D(cmd);
+                            view->ShareSceneTargets(factory, false);
                             if(renderedScene)
                             {
                                 const auto viewCpu=Engine::Rendering::RenderSystem::For(*renderedScene).GetLastRenderCpuTimings();
@@ -1260,6 +1264,7 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
 
         editorState->GetTerrainRegeneration().Update(*editorState);
         editorState->GetTerrainBake().Update(*editorState);
+        editorState->GetAssetBake().Update(*editorState);
         if (auto* preferences = editorState->GetPreferences()) preferences->UpdateExports();
         if (commandHost)
         {

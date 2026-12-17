@@ -72,6 +72,9 @@ public:
                 std::function<void(void*)> preDrawFn = nullptr,
                 std::function<void(void*)> overlayFn = nullptr);
 
+    // IView::ShareSceneTargets.
+    void ShareSceneTargets(Engine::Graphics::IGraphicsContextFactory* factory, bool share)
+    { if (m_viewBackend) m_viewBackend->ShareSceneTargets(factory, share); }
     void SetClearColor(float r, float g, float b, float a = 1.0f);
 
     // Query rendering target properties
