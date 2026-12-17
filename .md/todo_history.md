@@ -1768,3 +1768,7 @@ open items below were folded into it). Kept here as written.
 - [x] **Weight brush across split vertices (2026-12-16, user decision):** the panel's brush, smooth, bucket and mirror go
   on across vertices split at seams and hard edges, as `skeleton paint` does (`WeightPaintSurface::ShareCoverage`).
   Strokes on the fox left no place with two weights. The bucket was not clicked. Tests: `MeshEditToolsTests`.
+- [x] **DX11: dark landscape_demo (2026-12-16):** `D3D11GraphicsContext::SetTexture` put the logical slots 16-23 (light
+  cookies and IES profiles) at t31-t38 and 24-26 (terrain virtual texture) at t39-t41; the shaders read t16-t23 and
+  t31-t33, as on DX12. Every light with a cookie was black on DX11, here the sun with its cloud shadows. Now the mean
+  differs from Vulkan by about 3 % in two views (was less than half as bright), the virtual texture looks right too.
