@@ -901,6 +901,7 @@ void EditorState::ProcessPendingSceneLoad()
             m_primaryHierarchy->SetSelectedObject(nullptr);
         m_incrementalSceneRollback =
             Engine::Serialization::SceneSerializer::CaptureSceneDocument(*m_scene);
+        DiscardTerrainFiles();   // the rollback brings them back
         Engine::Serialization::SceneSerializer::ClearLargePrefabDocumentCache();
         m_incrementalSceneDocument = std::move(parsed);
         m_incrementalScenePath = path;

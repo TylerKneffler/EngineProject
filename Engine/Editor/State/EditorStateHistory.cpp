@@ -24,6 +24,7 @@
 #include "Editor/Core/SnapshotHistory.h"
 
 #include "Editor/State/EditorStateSupport.h"
+#include "Editor/State/TerrainSnapshots.h"
 
 namespace Engine::Editor
 {
@@ -352,6 +353,15 @@ bool EditorState::CanRedo() const
 void EditorState::ApplyHistoryEntry(
     HistoryEntry entry, const char* operation)
 {
+    // A step that only moved, added or removed terrain placements leaves the scene loaded. What
+    // the scene is now went to the other list (Undo, Redo).
+    const auto& left = std::string_view(operation) == "Undo" ? m_redoHistory : m_undoHistory;
+    if (!left.empty() && TerrainSnapshots::RestoreObjects(*m_scene, left.back().scene, entry.scene))
+    {
+        CaptureHistorySelection(entry);
+        FinishHistoryEntry(std::move(entry), operation);
+        return;
+    }
     const KeepSceneCamera keepCamera(*m_scene);
     SelectObject(nullptr);
     if (!m_scene->LoadFromString(entry.scene))
@@ -372,6 +382,11 @@ void EditorState::ApplyHistoryEntry(
 
     SelectObject(entry.hasSelection
         ? m_scene->FindObjectByPath(entry.selectionPath) : nullptr);
+    FinishHistoryEntry(std::move(entry), operation);
+}
+
+void EditorState::FinishHistoryEntry(HistoryEntry entry, const char* operation)
+{
     // The restored source is itself the canonical history snapshot. Keeping
     // it avoids serializing the newly rebuilt scene for a second time.
     m_historyBaseline = std::move(entry);
@@ -382,6 +397,18 @@ void EditorState::ApplyHistoryEntry(
     if (m_primaryConsole)
         m_primaryConsole->AddLog(ConsoleView::Level::Info,
             std::string(operation) + " completed.");
+}
+
+void EditorState::DiscardTerrainFiles()
+{
+    if (!m_scene) return;
+    if (m_sceneSave.valid())
+    {
+        m_sceneSave.wait();
+        PollSceneSave();
+    }
+    if (m_hasUnsavedChanges || m_sceneEditRevision != m_savedSceneRevision)
+        TerrainSnapshots::DiscardFiles(*m_scene, m_savedSceneSnapshot);
 }
 
 void EditorState::RebaseDocumentHistory(Engine::Scene::Scene& scene, bool counts)

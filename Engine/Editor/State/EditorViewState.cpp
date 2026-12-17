@@ -8,6 +8,7 @@
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Particles/ParticleEmitter.h"
 #include "Core/Components/Terrain/Editing/TerrainPlacementHandle.h"
+#include "Core/Components/Terrain/TerrainManager.h"
 #include <algorithm>
 #include <cmath>
 #include <memory>
@@ -58,22 +59,78 @@ struct FocusBounds
     }
 };
 
+void IncludeBox(const glm::mat4& world, const glm::vec3& low, const glm::vec3& high, FocusBounds& bounds)
+{
+    for (int corner = 0; corner < 8; ++corner)
+        bounds.Include(glm::vec3(world * glm::vec4(corner & 1 ? high.x : low.x,
+            corner & 2 ? high.y : low.y, corner & 4 ? high.z : low.z, 1.f)));
+}
+
+// A terrain placement has no mesh of its own: the instance meshes that draw it, of its
+// layer or of a block that holds a copy of the layer's placements.
+void IncludePlacementBounds(const Engine::Components::TerrainPlacementHandle& handle, FocusBounds& bounds)
+{
+    using namespace Engine::Components;
+    auto* layer = handle.GetLayer();
+    auto* scene = layer ? layer->Owner->GetScene() : nullptr;
+    if (!scene || !handle.placementId) return;
+    constexpr uint64_t ownId = 0xffffffffffffull;   // a block adds its member above it
+    FocusBounds further;   // only a further level of detail draws it
+    const auto include = [&](const Mesh& mesh, const Mesh::InstanceData& data, size_t begin, size_t end)
+    {
+        const Mesh* source = mesh.GetInstanceSource();
+        if (!source || !source->HasBounds()) return;
+        for (size_t index = begin; index < end && index < data.transforms.size() && index < data.placementIds.size(); ++index)
+        {
+            if ((data.placementIds[index] & ownId) != (handle.placementId & ownId)) continue;
+            TerrainObjectLayer* drawnBy = nullptr;
+            if (index < data.placementLayers.size())
+            {
+                auto* object = scene->FindObjectById(data.placementLayers[index]);
+                drawnBy = object ? object->GetComponent<TerrainObjectLayer>() : nullptr;
+            }
+            else drawnBy = mesh.Owner->GetComponentInParent<TerrainObjectLayer>();
+            if (!drawnBy) continue;
+            const auto record = TerrainManager::FindPlacementSource(*drawnBy, data.placementIds[index]);
+            if (record.layer != layer->Owner || record.id != handle.placementId) continue;
+            glm::mat4 instance(1.f);
+            for (int row = 0; row < 3; ++row)
+                for (int column = 0; column < 4; ++column)
+                    instance[column][row] = data.transforms[index].rows[row][column];
+            IncludeBox(mesh.Owner->transform.GetWorldMatrix() * instance, source->GetBoundsMin(), source->GetBoundsMax(),
+                mesh.instanceLodBand > 0 ? further : bounds);
+        }
+    };
+    // A copy: looking up a far block's record can load a cell.
+    const auto meshes = scene->GetComponents<Mesh>();
+    for (const Mesh* mesh : meshes)
+    {
+        if (!mesh->Owner || !mesh->IsInstanced()) continue;
+        if (mesh->UsesInstanceBlocks())
+        {
+            for (const auto& block : mesh->GetInstanceBlocks())
+                if (block.data) include(*mesh, *block.data, 0, block.data->transforms.size());
+        }
+        else if (const auto& data = mesh->GetInstanceData()) include(*mesh, *data, 0, data->transforms.size());
+    }
+    if (bounds.hasPoints || !further.hasPoints) return;
+    bounds.Include(further.minimum);
+    bounds.Include(further.maximum);
+}
+
 void IncludeFocusBounds(const Engine::Core::Object& object,
     FocusBounds& meshes, FocusBounds& origins)
 {
     const glm::mat4 world = object.transform.GetWorldMatrix();
     origins.Include(glm::vec3(world[3]));
+    if (const auto* handle = object.GetComponent<Engine::Components::TerrainPlacementHandle>())
+        IncludePlacementBounds(*handle, meshes);
     if (const auto* mesh = object.GetComponent<Engine::Components::Mesh>();
         mesh && mesh->HasBounds())
     {
         const glm::vec3 low = mesh->GetBoundsMin();
         const glm::vec3 high = mesh->GetBoundsMax();
-        for (int x = 0; x < 2; ++x)
-            for (int y = 0; y < 2; ++y)
-                for (int z = 0; z < 2; ++z)
-                    meshes.Include(glm::vec3(world * glm::vec4(
-                        x ? high.x : low.x, y ? high.y : low.y,
-                        z ? high.z : low.z, 1.f)));
+        IncludeBox(world, low, high, meshes);
     }
     if (const auto* emitter = object.GetComponent<Engine::Components::ParticleEmitter>())
     {

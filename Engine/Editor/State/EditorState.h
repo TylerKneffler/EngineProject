@@ -180,6 +180,9 @@ public:
     bool SaveMainSceneNow() { return SavePendingMeshEdits() && SaveMainScene(); }
     // Saves the main scene to another file, which becomes the open one.
     bool SaveMainSceneAs(const std::string& path) { return SavePendingMeshEdits() && SaveMainScene(path); }
+    // The scene is about to go without its unsaved changes: the files its terrain wrote them
+    // to go back to what was saved.
+    void DiscardTerrainFiles();
     bool HasMainSceneUnsavedChanges() const { return m_hasUnsavedChanges || m_mainMeshEdit.dirty; }
     // False while the undo history still compares the last edit with the
     // saved scene (a worker job): until then the line above can lag.
@@ -658,6 +661,8 @@ private:
         if (m_renderer) m_renderer->MarkDirty();
     }
     void ApplyHistoryEntry(HistoryEntry entry, const char* operation);
+    // The scene is as the entry has it: undo continues from there.
+    void FinishHistoryEntry(HistoryEntry entry, const char* operation);
     void ResetHistory(bool sceneIsSaved);
     void CommitPendingHistoryEdit();
     void TrimHistory();
