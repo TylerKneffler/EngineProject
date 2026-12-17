@@ -33,6 +33,7 @@
 #include <glm/gtc/matrix_inverse.hpp>
 
 #include "Editor/State/EditorStateSupport.h"
+#include "Editor/State/EditorStateDocuments.h"
 
 namespace Engine::Editor
 {
@@ -47,8 +48,8 @@ EditorState::MeshEditSession* EditorState::ActiveMeshEditSession()
     if (m_activeSceneAssetDocument)
         return &m_activeSceneAssetDocument->meshEdit;
     if (m_prefabDocumentFocused && m_prefabScene)
-        return &m_prefabMeshEdit;
-    return &m_mainMeshEdit;
+        return &m_editSessions->prefabMesh;
+    return &m_editSessions->mainMesh;
 }
 
 Engine::Components::Mesh* EditorState::ResolveMeshForSelection(
@@ -89,7 +90,7 @@ void EditorState::SyncMeshEditSelection(Engine::Scene::Scene* scene,
         {
             MeshEditSession cached = session;
             cached.activeMesh = nullptr;
-            m_meshEditCache[AssetPathIdentity(session.savePath)] =
+            m_editSessions->meshCache[AssetPathIdentity(session.savePath)] =
                 std::move(cached);
         }
         session.activeMesh = mesh;
@@ -132,9 +133,9 @@ void EditorState::SyncMeshEditSelection(Engine::Scene::Scene* scene,
                         ".mesh")).string();
         }
         if (mesh && !session.savePath.empty())
-            if (auto found = m_meshEditCache.find(
+            if (auto found = m_editSessions->meshCache.find(
                     AssetPathIdentity(session.savePath));
-                found != m_meshEditCache.end())
+                found != m_editSessions->meshCache.end())
             {
                 const bool enabled = session.enabled;
                 session = found->second;
@@ -214,7 +215,7 @@ void EditorState::FinishVertexPaintStroke(MeshEditSession& session)
     {
         MeshEditSession cached = session;
         cached.activeMesh = nullptr;
-        m_meshEditCache[AssetPathIdentity(session.savePath)] =
+        m_editSessions->meshCache[AssetPathIdentity(session.savePath)] =
             std::move(cached);
     }
     session.vertexStrokeChanged = false;
@@ -1169,7 +1170,7 @@ bool EditorState::HandleMeshViewport(IEditorUi& ui,
                         {
                             MeshEditSession cached = session;
                             cached.activeMesh = nullptr;
-                            m_meshEditCache[AssetPathIdentity(session.savePath)] =
+                            m_editSessions->meshCache[AssetPathIdentity(session.savePath)] =
                                 std::move(cached);
                         }
                     }
@@ -1380,7 +1381,7 @@ bool EditorState::ApplyMeshHistory(bool redo)
     {
         MeshEditSession cached = *session;
         cached.activeMesh = nullptr;
-        m_meshEditCache[AssetPathIdentity(session->savePath)] = std::move(cached);
+        m_editSessions->meshCache[AssetPathIdentity(session->savePath)] = std::move(cached);
     }
     if (m_renderer) m_renderer->MarkDirty();
     return true;
@@ -1391,12 +1392,12 @@ bool EditorState::SaveMeshEditSession(MeshEditSession& session)
     FinishVertexPaintStroke(session);
     FinishTexturePaintStroke(session);
     if (session.activeMesh && session.savePath.empty() &&
-        &session == &m_mainMeshEdit && m_currentScenePath.empty())
+        &session == &m_editSessions->mainMesh && m_currentScenePath.empty())
         SaveMainScene();
     if (session.activeMesh && session.savePath.empty())
     {
-        const std::string source = &session == &m_mainMeshEdit
-            ? m_currentScenePath : (&session == &m_prefabMeshEdit
+        const std::string source = &session == &m_editSessions->mainMesh
+            ? m_currentScenePath : (&session == &m_editSessions->prefabMesh
                 ? m_activePrefabPath : std::string{});
         if (!source.empty())
             session.savePath = (std::filesystem::path(source).parent_path() /
@@ -1438,7 +1439,7 @@ bool EditorState::SaveMeshEditSession(MeshEditSession& session)
     session.dirty = false;
     MeshEditSession cached = session;
     cached.activeMesh = nullptr;
-    m_meshEditCache[AssetPathIdentity(session.savePath)] = std::move(cached);
+    m_editSessions->meshCache[AssetPathIdentity(session.savePath)] = std::move(cached);
     InvalidateMeshEditPointers();
     if (m_viewFactory && m_viewFactory->OnAssetContentsChanged)
         m_viewFactory->OnAssetContentsChanged(session.savePath);
@@ -1448,8 +1449,8 @@ bool EditorState::SaveMeshEditSession(MeshEditSession& session)
 
 void EditorState::InvalidateMeshEditPointers()
 {
-    m_mainMeshEdit.activeMesh = nullptr;
-    m_prefabMeshEdit.activeMesh = nullptr;
+    m_editSessions->mainMesh.activeMesh = nullptr;
+    m_editSessions->prefabMesh.activeMesh = nullptr;
     if (m_scene) Engine::Editor::EditorViewState::For(*m_scene).selectedMesh = nullptr;
     if (m_prefabScene) Engine::Editor::EditorViewState::For(*m_prefabScene).selectedMesh = nullptr;
     for (const auto& document : m_sceneAssetDocuments)
@@ -1468,15 +1469,15 @@ bool EditorState::SavePendingMeshEdits()
     const auto keep = [&](const MeshEditSession& session)
     {
         if (!session.dirty || session.savePath.empty() || session.baseline.empty()) return;
-        MeshEditSession& cached = m_meshEditCache[AssetPathIdentity(session.savePath)];
+        MeshEditSession& cached = m_editSessions->meshCache[AssetPathIdentity(session.savePath)];
         cached = session;
         cached.activeMesh = nullptr;
     };
-    keep(m_mainMeshEdit);
-    keep(m_prefabMeshEdit);
+    keep(m_editSessions->mainMesh);
+    keep(m_editSessions->prefabMesh);
     for (const auto& document : m_sceneAssetDocuments)
         if (document) keep(document->meshEdit);
-    for (auto& [identity, edit] : m_meshEditCache)
+    for (auto& [identity, edit] : m_editSessions->meshCache)
     {
         if (!edit.dirty) continue;
         Engine::Components::Mesh geometry;
@@ -1506,8 +1507,8 @@ bool EditorState::SavePendingMeshEdits()
             session.dirty = false;
             session.activeMesh = nullptr;
         };
-        markSaved(m_mainMeshEdit);
-        markSaved(m_prefabMeshEdit);
+        markSaved(m_editSessions->mainMesh);
+        markSaved(m_editSessions->prefabMesh);
         for (const auto& document : m_sceneAssetDocuments)
             if (document) markSaved(document->meshEdit);
         InvalidateMeshEditPointers();

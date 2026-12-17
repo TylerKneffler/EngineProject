@@ -6,6 +6,7 @@
 #include "Core/Graphics/IPipelineState.h"
 #include "Core/Rendering/SceneRenderer/Pipelines/SceneRendererDebugPipelines.h"
 #include "Core/Rendering/RenderUtilities.h"
+#include "Core/Graphics/IGraphicsProvider.h"
 
 #include <stdexcept>
 #include <string>

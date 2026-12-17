@@ -4,10 +4,10 @@
 
 namespace Engine::Rendering
 {
-struct SceneRenderer::NativeRenderPacket
+struct NativeRenderPacket
 {
     std::shared_ptr<const void> vertexBend;   // VertexBendSource::capture
-    std::vector<FrameRenderItem> items;
+    std::vector<SceneRenderer::FrameRenderItem> items;
     std::vector<uint32_t> renderSlotItemOffsets;
     std::vector<uint32_t> renderSlotItems;
     // The items' MeshRenderStates, each once (SceneRenderer::m_frameMeshStates):
@@ -31,7 +31,7 @@ struct SceneRenderer::NativeRenderPacket
     // sizes the upload buffers by it (preparation no longer grows them).
     uint32_t renderObjectSlotCount = 0;
     // Scene values recording reads (A1), as they were when the frame was prepared.
-    FrameConstants constants;
+    SceneRenderer::FrameConstants constants;
 };
 
 // Packets released by the render thread come back here so the next frame

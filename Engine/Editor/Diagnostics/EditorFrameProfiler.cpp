@@ -10,6 +10,8 @@
 #include "Core/Renderers/IEditorRenderer.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Components/Camera/Camera.h"
+#include "Core/Components/SpatialUpdateScheduler.h"
+#include "Core/Scene/SceneCounters.h"
 
 #include <cstdlib>
 #if defined(_WIN32)

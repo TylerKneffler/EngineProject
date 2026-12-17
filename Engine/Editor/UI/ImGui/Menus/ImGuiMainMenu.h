@@ -4,6 +4,7 @@
 #include <string>
 
 #include "Editor/Tools/AssetGeneratorRunner.h"
+#include "Editor/UI/ImGui/ImGuiEditorUi.h"
 #include "Editor/Tools/TerrainGeneratorWindow.h"
 #include "Editor/Tools/MeshCombineWindow.h"
 #include "Editor/Tools/MeshBooleanWindow.h"
@@ -27,11 +28,15 @@ private:
     void DrawFileMenu(EditorState& state, PlayState playState,
         GameBuildManager* buildManager) const;
     void DrawViewsMenu(EditorState& state) const;
-    void DrawToolbarMenu(EditorState& state) const;
+    // Tools > Settings: what the toolbar shows.
+    void DrawToolbarSettings(EditorState& state) const;
     void DrawRenderingMenu(EditorState& state, PlayState playState) const;
     void OpenPanel(EditorState& state, const char* type) const;
+    // The toolbar's controls, the tool windows and
     // Tools > Asset generators (the engine's and the project's tools/generate_*.py, cook_*.py).
-    void DrawToolsMenu(EditorState& state) const;
+    void DrawToolsMenu(EditorState& state, PlayState playState,
+        GameBuildManager* buildManager) const;
+    mutable ImGuiEditorUi m_ui;
     void PollAssetGenerators(EditorState& state) const;
     mutable std::unique_ptr<AssetGeneratorRunner> m_generators;
     // Tools > Terrain generator (map-scale base heights).

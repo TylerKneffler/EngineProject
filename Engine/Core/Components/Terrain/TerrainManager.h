@@ -512,6 +512,9 @@ public:
     // Why IsReadyForPlay last said no (for the [Play] wait log).
     mutable const char* m_notReadyReason = "";
     const char* NotReadyReason() const override { return m_notReadyReason; }
+    // Edit mode: what the scene view's surroundings still load, with how much
+    // is left; empty once all that will stream in for its camera is drawn.
+    std::string EditorLoadingStatus() const;
     // When set, procedural brush edits are stored as independent sparse files.
     std::string cellDataDirectory;
     // Where those files are: the project's folder, else the engine's assets

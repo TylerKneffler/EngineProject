@@ -25,19 +25,8 @@ SceneDecalTool::Result SceneDecalTool::Update(IEditorUi& ui, Engine::Scene::Scen
     if (input.hovered && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_G, false)) m_enabled = !m_enabled;
     if (m_enabled && input.hovered && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) m_enabled = false;
 
-    const ImVec2 cursor = ImGui::GetCursorScreenPos();
-    ImGui::SetCursorScreenPos({input.screenMax.x - 160.f, input.screenMax.y - 34.f});
-    if (m_enabled) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(.25f, .6f, .35f, .9f));
-    const bool toggled = ImGui::Button(m_enabled ? "Painting decals (G)" : "Paint decals (G)");
-    bool overUi = ImGui::IsItemHovered() || ImGui::IsItemActive();
-    if (m_enabled) ImGui::PopStyleColor();
-    ImGui::SetCursorScreenPos(cursor);
-    if (toggled) m_enabled = !m_enabled;
-    if (!m_enabled)
-    {
-        result.consumedClick = overUi;
-        return result;
-    }
+    if (!m_enabled) return result;
+    bool overUi = false;
     result.active = true;
     ui.DrawViewportText({14.f, input.available.y - 58.f},
         "Decals: click a wall, prop or the ground to paint the image; [ ] size, , . turn; G or Esc ends",

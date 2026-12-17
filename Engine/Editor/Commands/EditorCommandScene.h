@@ -2,6 +2,7 @@
 
 #include "Editor/Commands/EditorCommandContext.h"
 
+#include <chrono>
 #include <glm/glm.hpp>
 #include <string>
 #include <vector>
@@ -16,6 +17,25 @@ namespace Engine::Editor
 {
 // The scene to act on: the focused document's. Null with the reason in error.
 Engine::Scene::Scene* CommandScene(const EditorCommandContext& context, std::string& error);
+
+// What streams in around the Scene View's camera, or holds the running game's
+// scripts (SceneSettings::waitForWorldBeforePlay); empty when nothing does.
+std::string LoadingStatus(const EditorCommandContext& context);
+// Waits for that, and for half a second without texture uploads: loading runs by
+// the clock, so a number of frames says nothing about it. One per command.
+class LoadingWait
+{
+public:
+    // Once a frame. Shows the progress in the terminal every few seconds.
+    bool IsDone(EditorCommandContext& context);
+    double Seconds() const;
+    const std::string& Status() const { return m_status; }
+private:
+    using Clock = std::chrono::steady_clock;
+    Clock::time_point m_start = Clock::now(), m_quietSince = m_start, m_shown = m_start;
+    uint64_t m_uploads = 0;
+    std::string m_status;
+};
 
 // The Scene View that shows it, opened when its panel was closed. Null with the
 // reason in error.

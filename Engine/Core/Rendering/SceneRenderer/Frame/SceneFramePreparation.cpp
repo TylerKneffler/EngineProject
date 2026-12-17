@@ -39,6 +39,7 @@
 #include "Core/Rendering/SceneRenderer/Frame/SceneRendererVisibility.h"
 #include "Core/Rendering/SceneRenderer/Passes/SceneRendererLighting.h"
 #include "Core/Serialization/PrefabLoadProfile.h"
+#include "Core/Components/TransformHierarchy.h"
 
 #include <chrono>
 
@@ -644,7 +645,7 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
         const auto& prepared=m_scene.GatherPreparedTransforms();
         const auto transformCaptured=PrepareClock::now();
         transformGatherMs=std::chrono::duration<double,std::milli>(transformCaptured-transformBegin).count();
-        transforms=m_scene.m_transformHierarchy.Prepare(prepared);
+        transforms=m_scene.m_transformHierarchy->Prepare(prepared);
         if(!transforms.valid) throw std::runtime_error("Cannot prepare a cyclic or duplicate transform hierarchy");
     }
     // Streaming/object commit frames retain lazy owner validation. This avoids

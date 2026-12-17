@@ -19,6 +19,7 @@
 #include "Editor/GameBuildManager.h"
 #include "Editor/State/EditorState.h"
 #include "Editor/State/EditorViewState.h"
+#include "Editor/State/EditorStateDocuments.h"
 
 #include <algorithm>
 #include <cmath>

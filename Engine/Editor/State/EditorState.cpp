@@ -69,6 +69,7 @@
 #endif
 
 #include "Editor/State/EditorStateSupport.h"
+#include "Editor/State/EditorStateDocuments.h"
 
 namespace Engine::Editor
 {
@@ -126,7 +127,8 @@ bool EditorState::RequestCodeEditorAttach(bool openWorkspace)
 // ---------------------------------------------------------------------------
 EditorState::EditorState(HINSTANCE hInstance, const Engine::Model::ProjectSettings& projectSettings,
     std::string projectFilePath)
-    : m_projectSettings(projectSettings)
+    : m_editSessions(std::make_unique<EditSessions>())
+    , m_projectSettings(projectSettings)
     , m_projectFilePath(std::move(projectFilePath))
     , m_historyLimit(std::min(projectSettings.editorHistoryLimit, 1000u))
 {
@@ -164,13 +166,18 @@ EditorState::~EditorState()
     }
 }
 
+bool EditorState::HasMainSceneUnsavedChanges() const
+{
+    return m_hasUnsavedChanges || m_editSessions->mainMesh.dirty;
+}
+
 bool EditorState::HasUnsavedChanges() const
 {
     if (m_hasUnsavedChanges || m_prefabHasUnsavedChanges)
         return true;
-    if (m_mainMeshEdit.dirty || m_prefabMeshEdit.dirty)
+    if (m_editSessions->mainMesh.dirty || m_editSessions->prefabMesh.dirty)
         return true;
-    for (const auto& [path, edit] : m_meshEditCache)
+    for (const auto& [path, edit] : m_editSessions->meshCache)
         if (edit.dirty) return true;
     for (const auto& document : m_sceneAssetDocuments)
         if (document && (document->dirty || document->meshEdit.dirty))
@@ -191,10 +198,10 @@ bool EditorState::HasActiveDocumentUnsavedChanges() const
         return m_activeSceneAssetDocument->dirty ||
             m_activeSceneAssetDocument->meshEdit.dirty;
     if (m_prefabDocumentFocused && !m_activePrefabPath.empty())
-        return m_prefabHasUnsavedChanges || m_prefabMeshEdit.dirty;
+        return m_prefabHasUnsavedChanges || m_editSessions->prefabMesh.dirty;
     if (m_activeAssetDocument)
         return m_activeAssetDocument->IsDirty();
-    return m_hasUnsavedChanges || m_mainMeshEdit.dirty;
+    return m_hasUnsavedChanges || m_editSessions->mainMesh.dirty;
 }
 
 bool EditorState::IsEditingPrefab() const
@@ -711,7 +718,7 @@ std::string EditorState::GetActiveDocumentName() const
 
     std::string prefabName =
         std::filesystem::path(m_activePrefabPath).filename().string();
-    if (m_prefabHasUnsavedChanges || m_prefabMeshEdit.dirty)
+    if (m_prefabHasUnsavedChanges || m_editSessions->prefabMesh.dirty)
         prefabName += " *";
 
     return sceneName + " | " + prefabName;
@@ -853,8 +860,8 @@ void EditorState::ProcessPendingSceneLoad()
         ++m_sceneDocumentGeneration;
         m_nextSceneSave.reset();
         m_loadAfterSceneSave.clear();
-        m_mainMeshEdit = {};
-        m_mainSkeletonEdit = {};
+        m_editSessions->mainMesh = {};
+        m_editSessions->mainSkeleton = {};
         Engine::Editor::EditorViewState::For(*m_scene).selectedMesh = nullptr;
         Engine::Editor::EditorViewState::For(*m_scene).SetWeightPaint(nullptr, -1);
         Engine::Editor::EditorViewState::For(*m_scene).SetMeshEditPose(false);
@@ -1009,8 +1016,8 @@ void EditorState::LoadSceneNow(const std::string& path,
             ++m_sceneDocumentGeneration;
             m_nextSceneSave.reset();
             m_loadAfterSceneSave.clear();
-            m_mainMeshEdit = {};
-            m_mainSkeletonEdit = {};
+            m_editSessions->mainMesh = {};
+            m_editSessions->mainSkeleton = {};
             Engine::Editor::EditorViewState::For(*m_scene).selectedMesh = nullptr;
             Engine::Editor::EditorViewState::For(*m_scene).SetWeightPaint(nullptr, -1);
             Engine::Editor::EditorViewState::For(*m_scene).SetMeshEditPose(false);
@@ -1059,7 +1066,7 @@ bool EditorState::CapturePlayModeScene()
 {
     if (!m_scene || !m_playModeSceneSnapshot.empty()) return false;
 
-    FinishSkeletonPaintStroke(m_mainSkeletonEdit);
+    FinishSkeletonPaintStroke(m_editSessions->mainSkeleton);
     TrackSceneChanges(true, false);
     FlushHistoryCapture();
     CommitPendingHistoryEdit();
@@ -1144,27 +1151,27 @@ void EditorState::RestorePlayModeScene()
     if (restored)
     {
         RestoreProfile::Stage stage("restore_editor_state_after_scene");
-        m_mainSkeletonEdit.skeleton = nullptr;
-        m_mainSkeletonEdit.bindingMesh = nullptr;
-        m_mainSkeletonEdit.mesh = nullptr;
-        m_mainSkeletonEdit.adjacency.reset();
-        m_mainSkeletonEdit.observedBindTransforms.clear();
-        m_mainSkeletonEdit.observedSubmode = -1;
-        m_mainMeshEdit.activeMesh = nullptr;
+        m_editSessions->mainSkeleton.skeleton = nullptr;
+        m_editSessions->mainSkeleton.bindingMesh = nullptr;
+        m_editSessions->mainSkeleton.mesh = nullptr;
+        m_editSessions->mainSkeleton.adjacency.reset();
+        m_editSessions->mainSkeleton.observedBindTransforms.clear();
+        m_editSessions->mainSkeleton.observedSubmode = -1;
+        m_editSessions->mainMesh.activeMesh = nullptr;
         Engine::Editor::EditorViewState::For(*m_scene).SetWeightPaint(nullptr, -1);
-        Engine::Editor::EditorViewState::For(*m_scene).SetMeshEditPose(m_mainMeshEdit.enabled ||
-            m_mainSkeletonEdit.enabled);
+        Engine::Editor::EditorViewState::For(*m_scene).SetMeshEditPose(m_editSessions->mainMesh.enabled ||
+            m_editSessions->mainSkeleton.enabled);
         m_hasUnsavedChanges = m_prePlayHasUnsavedChanges;
         RefreshSceneDocumentTitle();
         SelectObject(m_prePlayHadObjectSelection
             ? m_scene->FindObjectByPath(m_prePlaySelectionPath) : nullptr);
-        if (m_mainSkeletonEdit.enabled)
+        if (m_editSessions->mainSkeleton.enabled)
         {
-            SyncSkeletonEditSelection(m_scene.get(), m_mainSkeletonEdit);
-            if (m_mainMeshEdit.dirty && m_mainSkeletonEdit.mesh &&
-                RestoreMeshSnapshot(*m_mainSkeletonEdit.mesh,
-                    m_mainMeshEdit.baseline))
-                m_mainMeshEdit.activeMesh = m_mainSkeletonEdit.mesh;
+            SyncSkeletonEditSelection(m_scene.get(), m_editSessions->mainSkeleton);
+            if (m_editSessions->mainMesh.dirty && m_editSessions->mainSkeleton.mesh &&
+                RestoreMeshSnapshot(*m_editSessions->mainSkeleton.mesh,
+                    m_editSessions->mainMesh.baseline))
+                m_editSessions->mainMesh.activeMesh = m_editSessions->mainSkeleton.mesh;
         }
         m_historyBaseline.scene = m_playModeSceneSnapshot;
         CaptureHistorySelection(m_historyBaseline);

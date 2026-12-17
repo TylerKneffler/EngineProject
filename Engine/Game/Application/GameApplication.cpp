@@ -65,6 +65,7 @@
 #pragma comment(lib, "Dbghelp.lib")
 #include "Core/Components/Controllers/PathCamera.h"
 #include "Core/Components/Utilities/PerformanceOverlayView.h"
+#include "Core/Scene/SceneCounters.h"
 #ifdef ENGINE_BUILTIN_ASSET_SCRIPTS
 #include "Core/Assets/Scripts/Gameplay/MainMenuGameManager.h"
 #include "Core/Assets/Scripts/Physics/FoxRagdollBlend.h"

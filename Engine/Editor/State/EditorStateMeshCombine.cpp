@@ -2,6 +2,7 @@
 #include "Editor/State/EditorState.h"
 #include "Editor/Core/View/Views/ConsoleView.h"
 #include "Core/Scene/Scene.h"
+#include "Editor/Core/Mesh/ObjectCombine.h"
 
 #include <filesystem>
 

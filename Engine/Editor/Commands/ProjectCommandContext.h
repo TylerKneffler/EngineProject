@@ -25,6 +25,8 @@ struct ProjectCommandContext : Engine::Commands::CommandContext
     Engine::Commands::JobList jobs;
 
     uint64_t frame = 0;             // host updates since startup
+    // Set by a command while it waits: what the terminal shows meanwhile.
+    std::string progress;
     struct HistoryEntry
     {
         std::chrono::system_clock::time_point time;

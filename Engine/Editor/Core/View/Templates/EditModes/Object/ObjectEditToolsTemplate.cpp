@@ -8,6 +8,8 @@
 #include "Core/Scene/Object.h"
 #include "Core/Components/Transform.h"
 #include "Core/Components/Physics/RigidBody.h"
+#include "Editor/State/EditorStateDocuments.h"
+#include "Core/Renderers/IEditorRenderer.h"
 
 namespace Engine::Editor
 {

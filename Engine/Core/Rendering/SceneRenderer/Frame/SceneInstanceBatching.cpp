@@ -2,6 +2,7 @@
 #include "Core/Rendering/SceneRenderer/Frame/MaterialRenderRecord.h"
 #include <cstdlib>
 #include "Core/Rendering/SceneRenderer/Frame/SceneInstanceBatching.h"
+#include "Core/Rendering/SceneRenderer/SceneRendererCaches.h"
 #include "Core/Rendering/RenderUtilities.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Mesh/MeshRenderState.h"
@@ -40,7 +41,7 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
     // this kind; unchanged views reuse the groups without a key compare. A key
     // built per draw was 0.38 ms of the camera view and its compare on a
     // worker 0.54 ms, waited on (Midtown loop, 1,340 keys, 2026-12-06).
-    auto& batchCache=renderer.m_drawBatchPreparation[shadowOnly ? 1:0];
+    auto& batchCache=renderer.m_caches->drawBatchPreparation[shadowOnly ? 1:0];
     auto& staging=batchCache.Staging();
     size_t stagedCount=0;
     bool stagedChanged=false;
@@ -227,7 +228,7 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
         if(data->poolPass!=pass)
         {
             ++renderer.PassTimings().instanceTileRegistrations;
-            data->poolBase=renderer.m_persistentInstances.Register(data,data->revision,data->transforms.data(),
+            data->poolBase=renderer.m_caches->persistentInstances.Register(data,data->revision,data->transforms.data(),
                 uint32_t(data->transforms.size()),data->stableId,data->placementIds,&data->poolHandle);
             data->poolPass=pass;
         }
@@ -255,7 +256,7 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
     // registration handle (PersistentInstancePool::FindUnchanged); the rest,
     // UINT32_MAX here, register in order below. ~0.5 ms in order, 2026-12-06.
     {
-        auto& pool=renderer.m_persistentInstances;
+        auto& pool=renderer.m_caches->persistentInstances;
         auto& slots=blockBases;
         const auto& firstSlot=inputBases;
         Engine::Rendering::RenderJobs::Get().For(drawIndexList.size(), 64, [&](size_t input)
@@ -340,7 +341,7 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
     tileInputs.resize(inputCount);
     renderer.PassTimings().instanceTileInputMs=std::chrono::duration<double,std::milli>(RenderClock::now()-tilePrepareStart).count();
     for(const auto& input:tileInputs) renderer.PassTimings().instanceTileRanges+=input.ranges.size();
-    const auto tileResult=renderer.m_instanceTilePreparation.Prepare(tileInputs,
+    const auto tileResult=renderer.m_caches->instanceTilePreparation.Prepare(tileInputs,
         renderer.FrameSerial(),shadowOnly ? 1u:0u);
     auto& instanceTiles = result.instanceTiles;
     instanceTiles.resize(preparedDraws.size());
@@ -354,9 +355,9 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
     if(!tileInputs.empty())
     {
         const auto uploadStart=RenderClock::now();
-        const auto allocations=renderer.m_persistentInstances.stats.allocations;
-        residentPlacementPool=renderer.m_persistentInstances.Upload(renderer.m_graphicsProvider);
-        renderer.PassTimings().instances.allocations+=renderer.m_persistentInstances.stats.allocations-allocations;
+        const auto allocations=renderer.m_caches->persistentInstances.stats.allocations;
+        residentPlacementPool=renderer.m_caches->persistentInstances.Upload(renderer.m_graphicsProvider);
+        renderer.PassTimings().instances.allocations+=renderer.m_caches->persistentInstances.stats.allocations-allocations;
         renderer.PassTimings().uploadMs+=std::chrono::duration<double,std::milli>(RenderClock::now()-uploadStart).count();
     }
 

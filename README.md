@@ -25,7 +25,7 @@ cmake --build --preset debug --target Editor --parallel
 .\build\Debug\Editor.exe
 ```
 
-Opening the editor from the repository starts **Engine Sandbox** with `Engine/Core/Assets`. Use F5 to play the current scene. To open the Project Hub explicitly:
+Opening the editor from the repository starts **Engine Sandbox** with `Engine/Core/Assets`. Use F5 to play the current scene. To open the Project Hub, choose **File > Project Hub** or run:
 
 ```powershell
 .\build\Debug\Editor.exe --project-hub
@@ -35,9 +35,10 @@ The Project Hub creates or opens a project and provides a shortcut in each gener
 
 ```powershell
 cmake --preset debug
-cmake --build --preset debug --parallel
-.\build\Debug\Debug\Editor.exe
-.\build\Debug\Debug\Game.exe
+cmake --build --preset devoptimized --target Editor --parallel
+cmake --build --preset devoptimized --target Game --parallel
+.\build\Debug\RelWithDebInfo\Editor.exe
+.\build\Debug\RelWithDebInfo\Game.exe
 ```
 
 ### Projects in their own repositories
@@ -52,6 +53,8 @@ A larger project keeps its own git repository, named `EngineProject-<Name>`, and
 | `Engine/overrides.json` | The engine commit and hash of every engine file the overlay replaces |
 
 `<EngineDirectory>` in `<Name>.proj` says where the engine is, relative to the project or absolute. The projects above use `../EngineProject`, so they share one engine checkout, and an engine change reaches each of them at its next build. When the folder is missing, configure stops with the `git clone` command (`<EngineRepository>`) and the engine commit the project was last tested with (`<EngineCommit>`).
+
+`<Libraries>` says where the third-party libraries' sources come from (Project Preferences > Paths, or `engine settings set project.Libraries`): `Engine` (default, also without the element) uses the engine checkout's downloads in `build/_deps`, `Project` downloads a copy into the project's own build folder, and a folder path shares one between the projects that name it. Configure the engine once (`cmake --preset debug`) so that there is something to share; a library whose version does not match is downloaded for the project. Only sources are shared: every project compiles them itself. A change applies at the next build, which compiles everything again.
 
 Overlay rules:
 - A file under the project's `Engine/` that has the same path as an engine file replaces it in the build. Any other file is added to the engine targets.

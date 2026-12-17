@@ -20,7 +20,7 @@ namespace
 constexpr const char* PreferencesTitle = "Project Preferences";
 
 struct ToolbarPart { const char* name; const char* help; bool EditorState::ToolbarVisibility::* shown; };
-// The entries of the Toolbar menu.
+// The entries of Tools > Settings.
 constexpr ToolbarPart ToolbarParts[]{
     { "play", "Play Controls", &EditorState::ToolbarVisibility::playControls },
     { "mode", "Edit Mode", &EditorState::ToolbarVisibility::editMode },

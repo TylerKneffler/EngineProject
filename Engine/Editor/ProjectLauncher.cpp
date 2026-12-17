@@ -136,10 +136,10 @@ std::string ProjectLauncher::Run(HINSTANCE instance)
         if (building || projectFile.empty()) return;
         RememberProject(projectFile);
         const fs::path root = fs::path(projectFile).parent_path();
-        const fs::path executable = root / "build" / "Debug" / "Engine" / "Debug" / "Editor.exe";
-        if (fs::exists(executable))
+        const std::string executable = FindProjectEditor(projectFile);
+        if (!executable.empty())
         {
-            if (LaunchProjectEditor(executable.string(), projectFile))
+            if (LaunchProjectEditor(executable, projectFile))
             { result.clear(); PostQuitMessage(0); }
             else
                 status = "The project editor did not finish startup. See " +
@@ -396,6 +396,10 @@ std::string ProjectLauncher::Run(HINSTANCE instance)
 
     window->Show();
     window->Run();
+    // Destroying the window still sends it messages: none may reach the UI
+    // and renderer released before it.
+    window->WndProcHook = nullptr;
+    window->OnResize = nullptr;
     uiBackend.reset();
     renderer.reset();
     window.reset();

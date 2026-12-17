@@ -3,6 +3,7 @@
 #include "Editor/UI/ImGui/Panels/ImGuiPanelHost.h"
 #include "Editor/State/EditorState.h"
 #include "Editor/GameBuildManager.h"
+#include "Editor/UI/ImGui/PlaybackControls.h"
 #include "Editor/Core/View/IEditorPanel.h"
 #include "Editor/Core/View/View.h"
 #include "Editor/Core/View/ViewFactory.h"
@@ -357,48 +358,19 @@ void ImGuiPanelHost::DrawToolbar(EditorState& state, PlayState playState,
                 ImGui::SetCursorPosX(ImGui::GetCursorPosX() +
                     std::max(0.f, (ImGui::GetContentRegionAvail().x - controlsWidth) * .5f + 8.f));
             }
-            const bool animationFocused = state.IsAnimationEditorFocused();
-            const bool animationPlaying = state.IsAnimationPlaying();
-            const bool canToggle = animationFocused
-                ? state.CanToggleAnimationPlayback() : buildManager &&
-                (playState == PlayState::Stopped ||
-                    playState == PlayState::BuildFailed ||
-                    playState == PlayState::Playing ||
-                    playState == PlayState::Paused);
-            ImGui::BeginDisabled(!canToggle);
-            const TransportIcon toggleIcon = animationPlaying ||
-                (!animationFocused && playState == PlayState::Playing)
-                ? TransportIcon::Pause : TransportIcon::Play;
-            if (TransportButton("##ToolbarPlayPause", toggleIcon))
-            {
-                if (animationFocused) state.ToggleAnimationPlayback();
-                else if (playState == PlayState::Paused) buildManager->Resume();
-                else if (playState == PlayState::Playing) buildManager->Pause();
-                else buildManager->PlayInEditor();
-            }
+            const PlaybackControls playback(state, playState, buildManager);
+            ImGui::BeginDisabled(!playback.CanToggle());
+            if (TransportButton("##ToolbarPlayPause", playback.ShowsPause() ? TransportIcon::Pause : TransportIcon::Play))
+                playback.Toggle();
             ImGui::EndDisabled();
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                ImGui::SetTooltip("%s", animationFocused
-                    ? (animationPlaying ? "Pause animation" : "Play animation")
-                    : playState == PlayState::Playing
-                    ? "Pause" : playState == PlayState::Paused
-                    ? "Resume" : playState == PlayState::Building
-                    ? "Building project" : playState == PlayState::BuildFailed
-                    ? "Last build failed; play to retry" : "Play in editor");
+                ImGui::SetTooltip("%s", playback.ToggleLabel());
             ImGui::SameLine();
-            ImGui::BeginDisabled(animationFocused
-                ? !state.CanStopAnimationPlayback()
-                : !buildManager || (playState != PlayState::Playing &&
-                    playState != PlayState::Paused));
-            if (TransportButton("##ToolbarStop", TransportIcon::Stop))
-            {
-                if (animationFocused) state.StopAnimationPlayback();
-                else buildManager->Stop();
-            }
+            ImGui::BeginDisabled(!playback.CanStop());
+            if (TransportButton("##ToolbarStop", TransportIcon::Stop)) playback.Stop();
             ImGui::EndDisabled();
             if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                ImGui::SetTooltip("%s", animationFocused
-                    ? "Stop animation" : "Stop");
+                ImGui::SetTooltip("%s", playback.StopLabel());
         };
         float centerWidth = 0.f;
         for (int index = 0; index < ToolbarSectionCount; ++index)

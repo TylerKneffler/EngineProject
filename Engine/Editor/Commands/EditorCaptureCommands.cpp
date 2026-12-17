@@ -38,6 +38,10 @@ struct Capture
     View* view = nullptr;
     fs::path path;
     int frames = 4, shown = 0, waited = 0;
+    bool loading = true;                // until everything in view has streamed in
+    double loadingSeconds = 0.;         // how long to wait for it at most
+    LoadingWait load;
+    std::string missing;                // what had not loaded by then
     bool requested = false, resized = false;
     View* behind = nullptr;             // was in front before
     Camera* camera = nullptr;           // the Scene View's, when a viewpoint replaced its pose
@@ -85,6 +89,12 @@ struct Capture
                 if (waited > PatienceFrames) return CommandResult::Failure("The panel did not come to the front.");
                 return std::nullopt;
             }
+            if (loading)
+            {
+                if (!load.IsDone(context) && load.Seconds() < loadingSeconds) return std::nullopt;
+                if (load.Seconds() >= loadingSeconds) missing = load.Status();
+                loading = false;
+            }
             if (shown++ < frames) return std::nullopt;
             view->RequestPixels();
             requested = true;
@@ -115,11 +125,21 @@ struct Capture
         const std::string file = fs::absolute(path, ignored).lexically_normal().string();
         const std::string text = file + "  (" + std::to_string(width) + "x" + std::to_string(height) + ")";
         if (context.state.GetConsole())
-            context.state.GetConsole()->AddLog(ConsoleView::Level::Info, "[Capture] Saved " + text);
+            context.state.GetConsole()->AddLog(missing.empty() ? ConsoleView::Level::Info : ConsoleView::Level::Warning,
+                "[Capture] Saved " + text + (missing.empty() ? "" : " while still loading " + missing));
         JsonValue data = JsonValue::MakeObject();
+        data.Set("loaded", JsonValue(missing.empty()));
         data.Set("path", JsonValue(file));
         data.Set("width", JsonValue(static_cast<int>(width)));
         data.Set("height", JsonValue(static_cast<int>(height)));
+        if (!missing.empty())
+        {
+            CommandResult result = CommandResult::Failure("Saved " + text + ", but after " +
+                std::to_string(static_cast<int>(loadingSeconds)) + " s it was still loading " + missing +
+                ". Give more time with --load-seconds.");
+            result.data = std::move(data);
+            return result;
+        }
         return CommandResult::Success("Saved " + text, std::move(data));
     }
 };
@@ -138,6 +158,10 @@ CommandOutcome Run(EditorCommandContext& context, const CommandArguments& argume
         return CommandResult::Failure("The size must be 16x16 to 7680x4320.", UsageError);
     capture->frames = arguments.Integer("frames", capture->frames);
     if (capture->frames < 1 || capture->frames > 100000) return CommandResult::Failure("--frames must be 1 to 100000.", UsageError);
+
+    capture->loading = !arguments.Flag("as-is");
+    capture->loadingSeconds = arguments.Integer("load-seconds", 300);
+    if (capture->loadingSeconds < 1) return CommandResult::Failure("--load-seconds must be at least 1.", UsageError);
 
     // Without a name, one file for each view and scene, replaced every time.
     const fs::path sceneFile = fs::u8path(context.state.GetCurrentScenePath());
@@ -266,7 +290,9 @@ void RegisterCaptureCommands()
         { "path", ArgumentType::Path, "the .png to write (default: .local/captures/<scene>_<view>.png, replaced each time)", false, true },
         { "width", ArgumentType::Integer, "the image's width (default: the panel's)" },
         { "height", ArgumentType::Integer, "the image's height" },
-        { "frames", ArgumentType::Integer, "frames to draw first (default 4); streamed trees and textures need hundreds" },
+        { "frames", ArgumentType::Integer, "frames to draw once everything has loaded (default 4)" },
+        { "load-seconds", ArgumentType::Integer, "how long terrain, trees and textures may take to load first (default 300); then it saves what there is and fails" },
+        { "as-is", ArgumentType::Boolean, "do not wait for them" },
         { "yes", ArgumentType::Boolean, "replace an existing file" } };
 
     Command command;
@@ -275,7 +301,7 @@ void RegisterCaptureCommands()
     command.aliases = { "capture" };
     command.arguments = shared;
     command.arguments.push_back({ "viewpoint", ArgumentType::String, "take it from this scene camera; the view goes back afterwards" });
-    command.examples = { "capture scene", "capture scene before.png --viewpoint Vista --width 1280 --height 720 --frames 300" };
+    command.examples = { "capture scene", "capture scene before.png --viewpoint Vista --width 1280 --height 720" };
     command.needsWindow = true;
     RegisterEditorCommand(command, [](EditorCommandContext& context, const CommandArguments& arguments)
         { return Run(context, arguments, false); });

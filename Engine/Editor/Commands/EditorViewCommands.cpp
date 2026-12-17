@@ -84,6 +84,7 @@ CommandResult Describe(const Target& target, const std::string& title = {})
     data.Set("height", JsonValue(static_cast<int>(target.view->GetHeight())));
     for (const Tool& tool : Tools)
         if (tool.tool == target.view->GetTransformTool()) data.Set("tool", JsonValue(tool.name));
+    if (target.view->IsDecalToolEnabled()) data.Set("tool", JsonValue("decal"));
     data.Set("mode", JsonValue(TypedName(SceneView::RenderModeNames[target.view->GetSceneRenderMode()])));
     data.Set("flyStep", JsonValue(EditorViewportSettings::GetFlyStep()));
     data.Set("grid", JsonValue(target.scene->settings.showGrid));
@@ -281,6 +282,12 @@ CommandOutcome SetTool(EditorCommandContext& context, const CommandArguments& ar
     if (!target.Ok()) return CommandResult::Failure(target.error);
     for (const Tool& tool : Tools)
         if (arguments.String("tool") == tool.name) target.view->SetTransformTool(tool.tool);
+    if (arguments.String("tool") == "decal")
+    {
+        if (target.view->GetEditMode() != SceneEditMode::Object)
+            return CommandResult::Failure("The decal tool needs the Object edit mode.");
+        target.view->SetDecalToolEnabled(true);
+    }
     return CommandResult::Success("The " + arguments.String("tool") + " tool is active.");
 }
 
@@ -407,8 +414,8 @@ void RegisterViewCommands()
 
     command = {};
     command.name = "view.tool";
-    command.help = "Chooses the tool of the Scene View's handles.";
-    command.arguments = { { "tool", ArgumentType::String, "which one", true, true, false, { "hand", "move", "rotate", "scale" } } };
+    command.help = "Chooses the Scene View's tool: a transform handle, or painting decals ('decal place' adds one by position).";
+    command.arguments = { { "tool", ArgumentType::String, "which one", true, true, false, { "hand", "move", "rotate", "scale", "decal" } } };
     command.changesData = command.needsWindow = true;
     RegisterEditorCommand(command, SetTool);
 

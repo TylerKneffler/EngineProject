@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Editor/Commands/EditorCommandScene.h"
-#include "Editor/State/EditorState.h"
+#include "Editor/State/EditorStateDocuments.h"
 
 #include <string>
 #include <unordered_set>

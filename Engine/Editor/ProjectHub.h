@@ -44,6 +44,7 @@ struct ProjectBuildResult
 };
 
 // The projects opened last, newest first.
+// Without the projects that no longer exist.
 std::vector<std::string> LoadRecentProjects();
 void SaveRecentProjects(const std::vector<std::string>& projects);
 void RememberProject(const std::string& projectFile);
@@ -58,8 +59,12 @@ std::string CreateProject(const std::string& name, const std::string& location,
 // Configures and builds the project's own editor; waits for it.
 ProjectBuildResult BuildProjectEditor(const std::string& projectFile,
     const std::shared_ptr<ProjectSetupProgress>& progress = {});
-// The newest editor built for a project; empty when there is none.
+// The newest Editor.exe in a project's build folder, of any configuration;
+// empty when there is none.
 std::string FindProjectEditor(const std::string& projectFile);
 // Starts it and waits for its window; tries DirectX 11 when it does not open.
 bool LaunchProjectEditor(const std::string& executable, const std::string& projectFile);
+// Opens the Project Hub in a process of its own; this editor stays open. Only
+// for the editor: it starts the running program with --project-hub.
+bool StartProjectHub(std::string& error);
 }

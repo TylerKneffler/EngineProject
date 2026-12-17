@@ -37,6 +37,7 @@
 #include <commdlg.h>
 
 #include "Editor/State/EditorStateSupport.h"
+#include "Editor/Core/Importers/ImportExtensions.h"
 
 namespace Engine::Editor
 {

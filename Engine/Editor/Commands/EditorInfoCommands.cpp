@@ -1,5 +1,5 @@
 #include "pch.h"
-#include "Editor/Commands/EditorCommandContext.h"
+#include "Editor/Commands/EditorCommandScene.h"
 
 #include "Core/Commands/CommandPipe.h"
 #include "Core/Scene/Scene.h"
@@ -8,7 +8,9 @@
 #include "Editor/Core/View/Views/PreferencesView.h"
 #include "Editor/GameBuildManager.h"
 #include "Editor/HotReload/EditorHotReload.h"
+#include "Editor/ProjectHub.h"
 #include "Editor/State/EditorState.h"
+#include "Core/Renderers/IEditorRenderer.h"
 
 #include <algorithm>
 #include <cctype>
@@ -104,6 +106,9 @@ CommandOutcome Status(EditorCommandContext& context, const CommandArguments&)
         std::to_string(problems ? problems->ErrorCount() : 0) + " errors, " +
         std::to_string(problems ? problems->WarningCount() : 0) + " warnings";
     if (!activity.empty()) text += "\n  busy      " + activity;
+    const std::string loading = LoadingStatus(context);
+    data.Set("loading", JsonValue(loading));
+    if (!loading.empty()) text += "\n  loading   " + loading;
     return CommandResult::Success(text, std::move(data));
 }
 
@@ -213,10 +218,16 @@ CommandOutcome Problems(EditorCommandContext& context, const CommandArguments& a
 CommandOutcome Wait(EditorCommandContext& context, const CommandArguments& arguments)
 {
     const uint64_t until = context.frame + static_cast<uint64_t>(std::max(0, arguments.Integer("frames", 2)));
-    return CommandOutcome::Poll([&context, until]() -> std::optional<CommandResult>
+    const bool loaded = arguments.Flag("loaded");
+    return CommandOutcome::Poll([&context, until, loaded, load = std::optional<LoadingWait>()]() mutable -> std::optional<CommandResult>
     {
         if (context.frame < until || !CurrentActivity(context).empty()) return std::nullopt;
-        return CommandResult::Success("Idle.");
+        if (loaded)
+        {
+            if (!load) load.emplace();
+            if (!load->IsDone(context)) return std::nullopt;
+        }
+        return CommandResult::Success(loaded ? "Idle, and everything around the camera has loaded." : "Idle.");
     });
 }
 
@@ -324,8 +335,9 @@ void RegisterInfoCommands()
     command = {};
     command.name = "wait";
     command.help = "Waits until nothing is loading, saving, building, baking or importing.";
-    command.arguments = { { "frames", ArgumentType::Integer, "also let this many editor frames pass (default 2)" } };
-    command.examples = { "wait", "wait --frames 60 --timeout 30" };
+    command.arguments = { { "frames", ArgumentType::Integer, "also let this many editor frames pass (default 2)" },
+        { "loaded", ArgumentType::Boolean, "also wait for terrain, trees and textures around the Scene View's camera ('status' shows what is left)" } };
+    command.examples = { "wait", "wait --loaded", "wait --frames 60 --timeout 30" };
     RegisterEditorCommand(command, Wait);
 
     command = {};
@@ -333,6 +345,16 @@ void RegisterInfoCommands()
     command.help = "The last commands this editor ran, with their outcome and time.";
     command.arguments = { { "limit", ArgumentType::Integer, "how many (default 30)" } };
     RegisterEditorCommand(command, History);
+
+    command = {};
+    command.name = "editor.hub";
+    command.help = "Opens the Project Hub window, as File > Project Hub does. 'hub list' and 'hub open' work without it.";
+    RegisterEditorCommand(command, [](EditorCommandContext&, const CommandArguments&) -> CommandOutcome
+    {
+        std::string error;
+        if (!StartProjectHub(error)) return CommandResult::Failure(error);
+        return CommandResult::Success("Opened the Project Hub in its own window; this editor stays open.");
+    });
 
     command = {};
     command.name = "editor.close";

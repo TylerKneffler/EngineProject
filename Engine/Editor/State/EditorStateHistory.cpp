@@ -25,6 +25,7 @@
 
 #include "Editor/State/EditorStateSupport.h"
 #include "Editor/State/TerrainSnapshots.h"
+#include "Editor/State/EditorStateDocuments.h"
 
 namespace Engine::Editor
 {
@@ -53,6 +54,13 @@ void EditorState::CaptureHistorySelection(HistoryEntry& entry) const
     Engine::Core::Object* selected = m_primaryHierarchy->GetSelectedObject();
     entry.hasSelection = selected &&
         m_scene->TryGetObjectPath(selected, entry.selectionPath);
+}
+
+void EditorState::MarkHistorySelectionChanged()
+{
+    if (!m_activeAnimationDocument)
+        m_historySelectionDirty = true;
+    if (m_renderer) m_renderer->MarkDirty();
 }
 
 void EditorState::MarkSceneEdited()
@@ -196,13 +204,13 @@ void EditorState::CommitPendingHistoryEdit()
         HistoryDiffers(m_pendingHistoryBefore.scene, m_historyBaseline.scene))
     {
         m_undoHistory.push_back(std::move(m_pendingHistoryBefore));
-        if (m_mainSkeletonEdit.enabled)
+        if (m_editSessions->mainSkeleton.enabled)
         {
-            RecordSkeletonHistory(m_mainSkeletonEdit,
-                m_mainSkeletonEdit.pendingBindingMeshHistory
+            RecordSkeletonHistory(m_editSessions->mainSkeleton,
+                m_editSessions->mainSkeleton.pendingBindingMeshHistory
                     ? SkeletonEditSession::HistoryKind::Binding
                     : SkeletonEditSession::HistoryKind::Scene);
-            m_mainSkeletonEdit.pendingBindingMeshHistory = false;
+            m_editSessions->mainSkeleton.pendingBindingMeshHistory = false;
         }
     }
     m_pendingHistoryBefore = {};
@@ -217,7 +225,7 @@ void EditorState::Undo()
     MeshEditSession* paint = m_activeSceneAssetDocument
         ? &m_activeSceneAssetDocument->meshEdit
         : (m_prefabDocumentFocused && m_prefabScene
-            ? &m_prefabMeshEdit : &m_mainMeshEdit);
+            ? &m_editSessions->prefabMesh : &m_editSessions->mainMesh);
     if (paint->enabled && paint->vertexPaintMode &&
         paint->paintTarget == 1 &&
         StepTexturePaintHistory(*paint, false)) return;
@@ -266,7 +274,7 @@ void EditorState::Redo()
     MeshEditSession* paint = m_activeSceneAssetDocument
         ? &m_activeSceneAssetDocument->meshEdit
         : (m_prefabDocumentFocused && m_prefabScene
-            ? &m_prefabMeshEdit : &m_mainMeshEdit);
+            ? &m_editSessions->prefabMesh : &m_editSessions->mainMesh);
     if (paint->enabled && paint->vertexPaintMode &&
         paint->paintTarget == 1 &&
         StepTexturePaintHistory(*paint, true)) return;
@@ -312,11 +320,11 @@ bool EditorState::CanUndo() const
     const MeshEditSession* edit = m_activeSceneAssetDocument
         ? &m_activeSceneAssetDocument->meshEdit
         : (m_prefabDocumentFocused && m_prefabScene
-            ? &m_prefabMeshEdit : &m_mainMeshEdit);
+            ? &m_editSessions->prefabMesh : &m_editSessions->mainMesh);
     const SkeletonEditSession* skeleton = m_activeSceneAssetDocument
         ? &m_activeSceneAssetDocument->skeletonEdit
         : (m_prefabDocumentFocused && m_prefabScene
-            ? &m_prefabSkeletonEdit : &m_mainSkeletonEdit);
+            ? &m_editSessions->prefabSkeleton : &m_editSessions->mainSkeleton);
     if (skeleton->enabled && !skeleton->undoOrder.empty()) return true;
     if (edit->enabled && edit->vertexPaintMode && edit->paintTarget == 1)
         return !edit->textureUndo.empty();
@@ -335,11 +343,11 @@ bool EditorState::CanRedo() const
     const MeshEditSession* edit = m_activeSceneAssetDocument
         ? &m_activeSceneAssetDocument->meshEdit
         : (m_prefabDocumentFocused && m_prefabScene
-            ? &m_prefabMeshEdit : &m_mainMeshEdit);
+            ? &m_editSessions->prefabMesh : &m_editSessions->mainMesh);
     const SkeletonEditSession* skeleton = m_activeSceneAssetDocument
         ? &m_activeSceneAssetDocument->skeletonEdit
         : (m_prefabDocumentFocused && m_prefabScene
-            ? &m_prefabSkeletonEdit : &m_mainSkeletonEdit);
+            ? &m_editSessions->prefabSkeleton : &m_editSessions->mainSkeleton);
     if (skeleton->enabled && !skeleton->redoOrder.empty()) return true;
     if (edit->enabled && edit->vertexPaintMode && edit->paintTarget == 1)
         return !edit->textureRedo.empty();
@@ -371,14 +379,14 @@ void EditorState::ApplyHistoryEntry(
                 std::string(operation) + " failed to restore the scene.");
         return;
     }
-    m_mainSkeletonEdit.skeleton = nullptr;
-    m_mainSkeletonEdit.bindingMesh = nullptr;
-    m_mainSkeletonEdit.mesh = nullptr;
-    m_mainSkeletonEdit.adjacency.reset();
-    m_mainSkeletonEdit.observedBindTransforms.clear();
+    m_editSessions->mainSkeleton.skeleton = nullptr;
+    m_editSessions->mainSkeleton.bindingMesh = nullptr;
+    m_editSessions->mainSkeleton.mesh = nullptr;
+    m_editSessions->mainSkeleton.adjacency.reset();
+    m_editSessions->mainSkeleton.observedBindTransforms.clear();
     Engine::Editor::EditorViewState::For(*m_scene).SetWeightPaint(nullptr, -1);
-    Engine::Editor::EditorViewState::For(*m_scene).SetMeshEditPose(m_mainMeshEdit.enabled ||
-        m_mainSkeletonEdit.enabled);
+    Engine::Editor::EditorViewState::For(*m_scene).SetMeshEditPose(m_editSessions->mainMesh.enabled ||
+        m_editSessions->mainSkeleton.enabled);
 
     SelectObject(entry.hasSelection
         ? m_scene->FindObjectByPath(entry.selectionPath) : nullptr);
@@ -487,8 +495,8 @@ void EditorState::SetHistoryLimit(uint32_t limit)
         while (session.redoOrder.size() > m_historyLimit)
             session.redoOrder.pop_front();
     };
-    trimSkeleton(m_mainSkeletonEdit);
-    trimSkeleton(m_prefabSkeletonEdit);
+    trimSkeleton(m_editSessions->mainSkeleton);
+    trimSkeleton(m_editSessions->prefabSkeleton);
     for (auto& document : m_sceneAssetDocuments)
         if (document)
         {

@@ -1,102 +1,71 @@
 #pragma once
 #include "Core/Scene/Object.h"
-#include <functional>
-#include <typeindex>
-#include <unordered_map>
-#include <unordered_set>
+#include <memory>
+#include <typeinfo>
+#include <utility>
+#include <vector>
 
 namespace Engine::Scene
 {
+// The scene's components by type: Get<T> lists every T. A type is listed from
+// the first time it is asked for and kept up to date from then on. Only what
+// needs the type is in this header, as every caller of Get compiles it.
 class ComponentRegistry
 {
     using Object=Core::Object;
     using Component=Core::Component;
-    template<class T> struct Typed
+    struct Type
     {
         uint64_t revision=1;
+        virtual ~Type()=default;
+        // The component as this type, null when it is not one.
+        virtual void* Cast(Component* component) const=0;
+        virtual void Append(void* component)=0;
+        // Goes on with a copy of the list without these. The old list lives on
+        // until Release: iterators held by callbacks stay valid until the
+        // scene's safe boundary.
+        virtual void Replace(const std::vector<void*>& removed)=0;
+        virtual void Release()=0;
+    };
+    template<class T> struct Typed final : Type
+    {
         std::vector<T*> components;
-        std::unordered_map<Object*,std::vector<std::pair<Component*,T*>>> owners;
-        // Preserve iterators held by callbacks until the scene's safe boundary.
         std::vector<std::vector<T*>> retired;
-        void Replace(Object* owner,std::vector<std::pair<Component*,T*>> next)
+        void* Cast(Component* component) const override { return dynamic_cast<T*>(component); }
+        void Append(void* component) override { components.push_back(static_cast<T*>(component)); }
+        void Replace(const std::vector<void*>& removed) override
         {
-            auto found=owners.find(owner);
-            if(found==owners.end() && next.empty()) return;
-            if(found!=owners.end() && found->second==next) return;
-            ++revision;
-            retired.push_back(std::move(components)); components=retired.back();
-            if(found!=owners.end())
-            {
-                std::unordered_set<T*> removed;
-                for(const auto& pair:found->second) removed.insert(pair.second);
-                components.erase(std::remove_if(components.begin(),components.end(),[&](T* value){return removed.count(value)!=0;}),components.end());
-            }
-            for(const auto& pair:next) components.push_back(pair.second);
-            if(next.empty()) owners.erase(owner); else owners[owner]=std::move(next);
+            std::vector<T*> next; next.reserve(components.size()+1);
+            for(T* component:components) if(!Contains(removed,component)) next.push_back(component);
+            retired.push_back(std::move(components)); components=std::move(next);
         }
-        void Refresh(Object* owner,bool removed)
-        {
-            std::vector<std::pair<Component*,T*>> next;
-            if(!removed) for(auto* component:owner->Components)
-                if(auto* typed=dynamic_cast<T*>(component)) next.emplace_back(component,typed);
-            Replace(owner,std::move(next));
-        }
-        void Remove(Component* component)
-        {
-            auto found=owners.find(component->Owner); if(found==owners.end()) return;
-            auto next=found->second;
-            next.erase(std::remove_if(next.begin(),next.end(),[&](const auto& pair){return pair.first==component;}),next.end());
-            Replace(component->Owner,std::move(next));
-        }
+        void Release() override { retired.clear(); }
     };
-    struct Entry
+    template<class T> Typed<T>& List(const std::vector<std::unique_ptr<Object>>& objects) const
     {
-        std::shared_ptr<void> data;
-        std::function<void(Object*,bool)> refresh;
-        std::function<void(Component*)> remove;
-        std::function<void()> release;
-    };
-    mutable std::unordered_map<std::type_index,Entry> m_types;
-    mutable std::unordered_set<Object*> m_live;
+        Type* type=Find(typeid(T));
+        if(!type) type=&Add(typeid(T),std::make_unique<Typed<T>>(),objects);
+        return static_cast<Typed<T>&>(*type);
+    }
+    static bool Contains(const std::vector<void*>& components,const void* component);
+    Type* Find(const std::type_info& type) const;
+    Type& Add(const std::type_info& type,std::unique_ptr<Type> list,
+        const std::vector<std::unique_ptr<Object>>& objects) const;
+    struct Data;
+    std::unique_ptr<Data> m_data;
 public:
-    bool Contains(Object* owner) const { return m_live.count(owner)!=0; }
+    ComponentRegistry();
+    ~ComponentRegistry();
+    bool Contains(Object* owner) const;
     template<class T> const std::vector<T*>& Get(const std::vector<std::unique_ptr<Object>>& objects) const
-    {
-        auto& entry=m_types[std::type_index(typeid(T))];
-        if(!entry.data)
-        {
-            auto state=std::make_shared<Typed<T>>();
-            for(const auto& object:objects)
-            {
-                m_live.insert(object.get());
-                for(auto* component:object->Components) if(auto* value=dynamic_cast<T*>(component))
-                { state->components.push_back(value); state->owners[object.get()].emplace_back(component,value); }
-            }
-            entry.data=state;
-            entry.refresh=[state](Object* owner,bool removed){state->Refresh(owner,removed);};
-            entry.remove=[state](Component* component){state->Remove(component);};
-            entry.release=[state]{state->retired.clear();};
-        }
-        return std::static_pointer_cast<Typed<T>>(entry.data)->components;
-    }
+    { return List<T>(objects).components; }
     template<class T> uint64_t Revision(const std::vector<std::unique_ptr<Object>>& objects) const
-    { Get<T>(objects); return std::static_pointer_cast<Typed<T>>(m_types.at(std::type_index(typeid(T))).data)->revision; }
-    void Adopt(Object* owner)
-    { m_live.insert(owner); for(auto& pair:m_types) pair.second.refresh(owner,false); }
-    void Changed(Object* owner)
-    { if(Contains(owner)) for(auto& pair:m_types) pair.second.refresh(owner,false); }
-    void Remove(Object* owner)
-    { m_live.erase(owner); for(auto& pair:m_types) pair.second.refresh(owner,true); }
-    void Remove(Component* component)
-    { if(component && Contains(component->Owner)) for(auto& pair:m_types) pair.second.remove(component); }
-    void Reconcile(const std::vector<std::unique_ptr<Object>>& objects)
-    {
-        std::unordered_set<Object*> live;
-        for(const auto& object:objects) live.insert(object.get());
-        for(auto* owner:m_live) if(!live.count(owner)) for(auto& pair:m_types) pair.second.refresh(owner,true);
-        m_live=std::move(live);
-        for(const auto& object:objects) Changed(object.get());
-    }
-    void ReleaseSnapshots() { for(auto& pair:m_types) pair.second.release(); }
+    { return List<T>(objects).revision; }
+    void Adopt(Object* owner);
+    void Changed(Object* owner);
+    void Remove(Object* owner);
+    void Remove(Component* component);
+    void Reconcile(const std::vector<std::unique_ptr<Object>>& objects);
+    void ReleaseSnapshots();
 };
 }

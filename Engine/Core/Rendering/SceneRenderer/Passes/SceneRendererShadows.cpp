@@ -8,6 +8,7 @@
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Mesh/MeshRenderState.h"
 #include "Core/Rendering/SceneRenderer/Frame/SceneRendererDrawPreparation.h"
+#include "Core/Rendering/SceneRenderer/SceneRendererCaches.h"
 #include "Core/Rendering/RenderJobs.h"
 
 #include <algorithm>
@@ -615,7 +616,7 @@ SceneRendererShadows::PrepareResult SceneRendererShadows::PrepareDirectionalShad
             // cascade's own redraw left a rotating object's shadow still for
             // two seconds, then faded it to the new position.
             std::array<bool, 4> contentUnchanged{};
-            auto& movingCasters = renderer.m_movingShadowCasters;
+            auto& movingCasters = renderer.m_caches->movingShadowCasters;
             if (const uint32_t movingFrames = MovingShadowRefreshFrames(
                     renderer.m_realtimeShadowSettings.movingRefreshFrames);
                 movingFrames > 0u && Engine::Rendering::SteppedShadowCascades() &&

@@ -6,7 +6,6 @@
 #include "Editor/Core/View/View.h"
 #include "Editor/UI/IEditorUi.h"
 #include "Core/Scene/Scene.h"
-#include "Core/Rendering/SceneRenderer.h"
 #include "Core/Components/Terrain/Terrain.h"
 #include "Core/Components/Terrain/Editing/TerrainBrushStroke.h"
 #include "Core/Components/Terrain/Editing/TerrainRegionEdit.h"
@@ -19,6 +18,8 @@
 #include "Editor/Core/View/Views/Scene/SceneSplineTool.h"
 #include "Core/Serialization/PreparedPrefab.h"
 #include "Editor/Core/View/Templates/EditModes/ViewportModeTemplate.h"
+
+namespace Engine::Rendering { struct NativeRenderPacket; }
 
 namespace Engine::Editor
 {
@@ -58,7 +59,7 @@ public:
     void RenderShadow3D(void* cmd) override;
     void RecordRenderCommands(Engine::Graphics::GraphicsCommandPacket& shadow,
         Engine::Graphics::GraphicsCommandPacket& color,
-        const Engine::Rendering::SceneRenderer::NativeRenderPacket* packet, RecordingTimings* timings = nullptr);
+        const Engine::Rendering::NativeRenderPacket* packet, RecordingTimings* timings = nullptr);
 
     // Shows the offscreen texture with letterboxing/pillarboxing based on
     // aspect ratio settings, captures mouse input, and drives the
@@ -75,7 +76,11 @@ public:
     EditorTransformTool GetTransformTool() const
     { return m_toolbar.GetTransformTool(); }
     void SetTransformTool(EditorTransformTool tool)
-    { m_toolbar.SetTransformTool(tool); }
+    { m_toolbar.SetTransformTool(tool); m_decalTool.SetEnabled(false); }
+    // The decal paint tool takes the place of the transform tools while it is on.
+    bool IsDecalToolEnabled() const
+    { return m_editMode == SceneEditMode::Object && m_decalTool.IsEnabled(); }
+    void SetDecalToolEnabled(bool enabled) { m_decalTool.SetEnabled(enabled); }
     void SetPoseEditing(bool enabled) { m_gizmos.SetPoseEditing(enabled); }
     void SetModelManipulation(bool enabled) { m_modelManipulation = enabled; }
     void SetModelSelectionMode(int mode)

@@ -20,6 +20,7 @@
 #include "VideoExporter/SimulationBakeCache.h"
 #include "VideoExporter/ExportFrameRate.h"
 #include "Core/Renderers/DX11/DX11GameRenderer.h"
+#include "Core/Physics/Physics.h"
 #include <algorithm>
 #include <cmath>
 #include <condition_variable>

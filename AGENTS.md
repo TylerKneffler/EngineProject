@@ -60,8 +60,11 @@ before starting it.
 - Check rendering changes in these scenes: `Scenes/Showcases/lighting_showcase.scene` (lights, shadows,
   materials), `Scenes/Showcases/animation_showcase.scene` (skinned animation),
   `Scenes/Showcases/particle_showcase.scene` (particles), `Scenes/terrain/landscape_demo.scene` (terrain, grass,
-  trails, water, forests at every LOD) with `--viewpoint ForestEdge`, `Vista` or `Trail` and `--frames 1200`
-  (GameBackendCapture: `--warmup`): trees and the far terrain arrive late, a shorter wait shows blobs and missing hills.
+  trails, water, forests at every LOD) with `--viewpoint ForestEdge`, `Vista` or `Trail`.
+- `engine capture` waits until terrain, trees and textures have loaded and fails if they have not (`--load-seconds`);
+  never guess a wait with `--frames`: loading runs by the clock, not by frames. `engine wait --loaded` waits without a
+  capture, `engine status` shows what is left. GameBackendCapture still needs a long `--warmup`: too short a one shows
+  missing trees and hills.
 - Run captures on Vulkan (`--renderer Vulkan`, GameBackendCapture: `--backend vulkan`). DX11 recompiles `Object.hlsl` with fxc at startup (minutes per entry
   point after a shader edit) and looks hung at "loading scene".
 - When working through `.md/todo.md`, prefer implementable feature items over perf/profiling items.

@@ -361,6 +361,7 @@ void EditorCommandHost::Update()
                 continue;
             }
         }
+        m_context.progress.clear();
         std::optional<CommandResult> result = request.poll();
         ForwardLog(request);
         if (!result) { ForwardProgress(request); ++index; continue; }
@@ -418,10 +419,14 @@ void EditorCommandHost::Begin(const std::shared_ptr<Request>& request)
 void EditorCommandHost::ForwardProgress(Request& request)
 {
     const Job* job = request.job ? m_context.jobs.Find(request.job) : nullptr;
-    if (!job || (job->stage.empty() && job->fraction < 0.f)) return;
-    // Every new stage and every tenth: a terminal keeps all of them.
-    std::string text = job->stage.empty() ? job->label : job->stage;
-    if (job->fraction >= 0.f) text += "  " + std::to_string(static_cast<int>(job->fraction * 10.f) * 10) + " %";
+    std::string text = m_context.progress;
+    if (text.empty())
+    {
+        if (!job || (job->stage.empty() && job->fraction < 0.f)) return;
+        // Every new stage and every tenth: a terminal keeps all of them.
+        text = job->stage.empty() ? job->label : job->stage;
+        if (job->fraction >= 0.f) text += "  " + std::to_string(static_cast<int>(job->fraction * 10.f) * 10) + " %";
+    }
     if (text == request.progress) return;
     request.progress = text;
     {

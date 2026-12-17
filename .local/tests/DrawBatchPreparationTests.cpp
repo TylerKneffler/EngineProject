@@ -67,6 +67,18 @@ struct DrawRecorder {
  { draw={2,count,instances,first,uint64_t(base),start}; }
  void DrawInstanced(uint32_t count,uint32_t instances,uint32_t first,uint32_t start)
  { draw={3,count,instances,first,start}; }
+ // The same order as IGraphicsContext::SubmitInstanceDraw.
+ void SubmitInstanceDraw(const InstanceDrawCommand& c)
+ {
+  SetPipeline(c.pipeline); SetConstantBuffer(0,c.constants);
+  SetStructuredBuffer(45,c.visible); SetStructuredBuffer(46,c.placements);
+  SetStructuredBuffer(10,c.morphDelta); SetStructuredBuffer(11,c.morphWeights);
+  SetVertexBuffer(0,c.vertices,c.stride,0);
+  if(c.indices) SetIndexBuffer(c.indices,c.indexCount,0);
+  if(c.indirect) DrawInstancesIndirect(c.visible,0,c.indices!=nullptr);
+  else if(c.indices) DrawIndexedInstanced(c.elementCount,c.instanceCount,c.firstElement,0,0);
+  else DrawInstanced(c.elementCount,c.instanceCount,c.firstElement,0);
+ }
 };
 static void reuseVisibilityAcrossPasses() {
  Buffer constants,visible,placements,vertices,indices,delta,weights;

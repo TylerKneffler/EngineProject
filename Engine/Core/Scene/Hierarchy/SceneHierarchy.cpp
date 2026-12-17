@@ -3,6 +3,9 @@
 #include <set>
 #include <cstdio>
 #include "Core/Scene/Scene.h"
+#include "Core/Scene/SceneCounters.h"
+#include "Core/Components/SpatialUpdateScheduler.h"
+#include "Core/Components/TransformHierarchy.h"
 #include "Core/Runtime/Game.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Materials/Material.h"
@@ -72,6 +75,9 @@ void Scene::RemoveObserver(ISceneObserver* observer)
 }
 
 Scene::Scene(PhysicsAdapterFactory physicsAdapterFactory)
+    : m_transformHierarchy(std::make_unique<Engine::Components::TransformHierarchy>()),
+      m_spatialUpdates(std::make_unique<Engine::Components::SpatialUpdateScheduler>()),
+      m_counters(std::make_unique<SceneCounters>())
 {
     m_physics = std::make_unique<Engine::Physics::Physics>(
         *this, physicsAdapterFactory ? physicsAdapterFactory(*this) : nullptr);
@@ -234,7 +240,7 @@ const std::vector<Engine::Components::Transform*>& Scene::GatherPreparedTransfor
 void Scene::PrepareTransformHierarchy()
 {
     // Shares the render preparation's list; both run on the owner thread.
-    m_transformHierarchy.Prepare(GatherPreparedTransforms());
+    m_transformHierarchy->Prepare(GatherPreparedTransforms());
 }
 
 float Scene::GetDeltaTime() const

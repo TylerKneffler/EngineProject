@@ -1,6 +1,7 @@
 #include "Grass/GrassStats.h"
 
 #include "Core/Scene/Scene.h"
+#include "Core/Scene/SceneCounters.h"
 
 #include <memory>
 #include <mutex>

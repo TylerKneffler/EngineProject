@@ -44,6 +44,8 @@
 #endif
 
 #include "Editor/State/EditorStateSupport.h"
+#include "Editor/State/EditorStateDocuments.h"
+#include "Editor/Core/Importers/ImportExtensions.h"
 
 namespace Engine::Editor
 {
@@ -161,37 +163,37 @@ void EditorState::InitializePanels()
                 mainSceneView->OnMeshViewportInput = [this](IEditorUi& ui,
                     const EditorUiViewportInput& input, EditorTransformTool tool)
                 {
-                    return m_mainSkeletonEdit.enabled
+                    return m_editSessions->mainSkeleton.enabled
                         ? HandleSkeletonViewport(ui, input, m_scene.get(),
-                            m_mainSkeletonEdit)
+                            m_editSessions->mainSkeleton)
                         : HandleMeshViewport(ui, input, m_scene.get(),
-                            m_mainMeshEdit, tool);
+                            m_editSessions->mainMesh, tool);
                 };
                 mainSceneView->OnDrawDocumentTools = [this, mainSceneView](IEditorUi& ui)
                 {
                     if (!ui.BeginViewportHeader("##SceneEditMode", 230.f))
                         return false;
-                    int mode = m_mainSkeletonEdit.enabled ? 2
-                        : m_mainMeshEdit.enabled ? 1
+                    int mode = m_editSessions->mainSkeleton.enabled ? 2
+                        : m_editSessions->mainMesh.enabled ? 1
                         : mainSceneView->GetEditMode() == SceneEditMode::Terrain ? 3 : 0;
                     const ViewportModeControl controls = DrawViewportModeControl(ui, mode);
                     if (controls.changed)
                     {
                         SetActiveSceneAssetDocument(nullptr);
                         SetPrefabDocumentFocused(false);
-                        SetSkeletonEditMode(m_scene.get(), m_mainSkeletonEdit,
-                            m_mainMeshEdit, false);
-                        SetMeshEditMode(m_scene.get(), m_mainMeshEdit, mode == 1);
+                        SetSkeletonEditMode(m_scene.get(), m_editSessions->mainSkeleton,
+                            m_editSessions->mainMesh, false);
+                        SetMeshEditMode(m_scene.get(), m_editSessions->mainMesh, mode == 1);
                         if (mode == 2)
-                            SetSkeletonEditMode(m_scene.get(), m_mainSkeletonEdit,
-                                m_mainMeshEdit, true);
+                            SetSkeletonEditMode(m_scene.get(), m_editSessions->mainSkeleton,
+                                m_editSessions->mainMesh, true);
                         if (mode == 3)
                             mainSceneView->SetEditMode(SceneEditMode::Terrain);
                     }
-                    if (m_mainMeshEdit.enabled)
-                        SyncMeshEditSelection(m_scene.get(), m_mainMeshEdit);
-                    if (m_mainSkeletonEdit.enabled)
-                        SyncSkeletonEditSelection(m_scene.get(), m_mainSkeletonEdit);
+                    if (m_editSessions->mainMesh.enabled)
+                        SyncMeshEditSelection(m_scene.get(), m_editSessions->mainMesh);
+                    if (m_editSessions->mainSkeleton.enabled)
+                        SyncSkeletonEditSelection(m_scene.get(), m_editSessions->mainSkeleton);
                     if (controls.showSave)
                     {
                         ui.SameLine();

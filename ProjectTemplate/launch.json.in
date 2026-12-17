@@ -2,6 +2,22 @@
   "version": "0.2.0",
   "configurations": [
     {
+      "name": "{{PROJECT_NAME}} Editor, Dev Optimized (fast + breakpoints)",
+      "type": "cppvsdbg",
+      "request": "launch",
+      "program": "${workspaceFolder}/build/Debug/RelWithDebInfo/Editor.exe",
+      "args": ["${workspaceFolder}/{{PROJECT_NAME}}.proj"],
+      "cwd": "${workspaceFolder}",
+      "stopAtEntry": false,
+      "preLaunchTask": "CMake: Build Editor Dev Optimized",
+      "symbolOptions": {
+        "searchPaths": [
+          "${workspaceFolder}/build/Debug/lib/RelWithDebInfo",
+          "${workspaceFolder}/build/Debug/.hotreload"
+        ]
+      }
+    },
+    {
       "name": "Debug {{PROJECT_NAME}} Editor",
       "type": "cppvsdbg",
       "request": "launch",

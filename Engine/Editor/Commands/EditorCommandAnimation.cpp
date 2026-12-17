@@ -11,6 +11,7 @@
 #include "Editor/Core/View/Views/AnimationView.h"
 #include "Editor/Core/View/Views/ConsoleView.h"
 #include "Editor/GameBuildManager.h"
+#include "Core/Renderers/IEditorRenderer.h"
 
 #include <algorithm>
 #include <cmath>

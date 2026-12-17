@@ -27,6 +27,8 @@
 #include "Editor/Core/Paint/PaintInput.h"
 #include "Editor/Core/Paint/BrushTipMask.h"
 #include "Editor/Core/SnapshotHistory.h"
+#include "Editor/State/EditorStateDocuments.h"
+#include "Core/Renderers/IEditorRenderer.h"
 #include <charconv>
 #include <string_view>
 #include <glm/gtc/matrix_inverse.hpp>
@@ -132,8 +134,8 @@ EditorState::SkeletonEditSession* EditorState::ActiveSkeletonEditSession()
     if (m_activeSceneAssetDocument)
         return &m_activeSceneAssetDocument->skeletonEdit;
     if (m_prefabDocumentFocused && m_prefabScene)
-        return &m_prefabSkeletonEdit;
-    return &m_mainSkeletonEdit;
+        return &m_editSessions->prefabSkeleton;
+    return &m_editSessions->mainSkeleton;
 }
 
 void EditorState::SetSkeletonEditMode(Engine::Scene::Scene* scene,
@@ -201,7 +203,7 @@ void EditorState::BeginSkeletonPaintStroke(SkeletonEditSession& session)
         {
             MeshEditSession cached = *edit;
             cached.activeMesh = nullptr;
-            m_meshEditCache[MeshCacheKey(edit->savePath)] =
+            m_editSessions->meshCache[MeshCacheKey(edit->savePath)] =
                 std::move(cached);
         }
         edit->activeMesh = session.mesh;
@@ -209,9 +211,9 @@ void EditorState::BeginSkeletonPaintStroke(SkeletonEditSession& session)
             m_activeSceneAssetDocument ? m_activeSceneAssetDocument->path
             : scene == m_prefabScene.get() ? m_activePrefabPath
             : m_currentScenePath);
-        if (auto cached = m_meshEditCache.find(
+        if (auto cached = m_editSessions->meshCache.find(
                 MeshCacheKey(edit->savePath));
-            !edit->savePath.empty() && cached != m_meshEditCache.end())
+            !edit->savePath.empty() && cached != m_editSessions->meshCache.end())
         {
             const bool enabled = edit->enabled;
             *edit = cached->second;
@@ -255,7 +257,7 @@ void EditorState::FinishSkeletonPaintStroke(SkeletonEditSession& session)
             {
                 MeshEditSession cached = *edit;
                 cached.activeMesh = nullptr;
-                m_meshEditCache[MeshCacheKey(edit->savePath)] = std::move(cached);
+                m_editSessions->meshCache[MeshCacheKey(edit->savePath)] = std::move(cached);
             }
         }
     }
@@ -345,12 +347,12 @@ bool EditorState::ApplySkeletonHistory(bool redo)
             {
                 MeshEditSession cached = *edit;
                 cached.activeMesh = nullptr;
-                m_meshEditCache[MeshCacheKey(edit->savePath)] =
+                m_editSessions->meshCache[MeshCacheKey(edit->savePath)] =
                     std::move(cached);
             }
-            if (auto found = m_meshEditCache.find(
+            if (auto found = m_editSessions->meshCache.find(
                     MeshCacheKey(action.meshSavePath));
-                found != m_meshEditCache.end())
+                found != m_editSessions->meshCache.end())
             {
                 const bool enabled = edit->enabled;
                 *edit = found->second;
@@ -400,8 +402,8 @@ bool EditorState::ApplySkeletonHistory(bool redo)
                             : scene == m_prefabScene.get()
                                 ? m_activePrefabPath : m_currentScenePath);
                     if (path.empty()) continue;
-                    if (auto cached = m_meshEditCache.find(MeshCacheKey(path));
-                        cached != m_meshEditCache.end() &&
+                    if (auto cached = m_editSessions->meshCache.find(MeshCacheKey(path));
+                        cached != m_editSessions->meshCache.end() &&
                         !cached->second.baseline.empty())
                         RestoreMeshSnapshot(*mesh, cached->second.baseline);
                 }
@@ -415,7 +417,7 @@ bool EditorState::ApplySkeletonHistory(bool redo)
             if (!mesh) continue;
             const std::string& snapshot = redo ? asset.after : asset.before;
             RestoreMeshSnapshot(*mesh, snapshot);
-            auto& cached = m_meshEditCache[MeshCacheKey(asset.savePath)];
+            auto& cached = m_editSessions->meshCache[MeshCacheKey(asset.savePath)];
             cached.activeMesh = nullptr;
             cached.savePath = asset.savePath;
             cached.baseline = snapshot;
@@ -844,7 +846,7 @@ bool EditorState::ApplySkinBindingAction(Engine::Scene::Scene* scene,
             {
                 MeshEditSession cached = *edit;
                 cached.activeMesh = nullptr;
-                m_meshEditCache[MeshCacheKey(edit->savePath)] =
+                m_editSessions->meshCache[MeshCacheKey(edit->savePath)] =
                     std::move(cached);
             }
             edit->activeMesh = mesh;
@@ -860,7 +862,7 @@ bool EditorState::ApplySkinBindingAction(Engine::Scene::Scene* scene,
         {
             MeshEditSession cached = *edit;
             cached.activeMesh = nullptr;
-            m_meshEditCache[MeshCacheKey(edit->savePath)] = std::move(cached);
+            m_editSessions->meshCache[MeshCacheKey(edit->savePath)] = std::move(cached);
             mesh->SetAuthoredFilePath(forkSavePath);
             edit->savePath = forkSavePath;
             edit->undo.clear();
@@ -882,7 +884,7 @@ bool EditorState::ApplySkinBindingAction(Engine::Scene::Scene* scene,
         {
             MeshEditSession cached = *edit;
             cached.activeMesh = nullptr;
-            m_meshEditCache[MeshCacheKey(edit->savePath)] = std::move(cached);
+            m_editSessions->meshCache[MeshCacheKey(edit->savePath)] = std::move(cached);
         }
         if (m_activeSceneAssetDocument)
             RefreshSceneAssetDocumentTitle(*m_activeSceneAssetDocument);
@@ -1132,7 +1134,7 @@ bool EditorState::ApplySkeletonBoneAction(Engine::Scene::Scene* scene,
             session.pendingAssetEdits.push_back(asset);
             if (!asset.savePath.empty())
             {
-                auto& cached = m_meshEditCache[MeshCacheKey(asset.savePath)];
+                auto& cached = m_editSessions->meshCache[MeshCacheKey(asset.savePath)];
                 cached.activeMesh = nullptr;
                 cached.savePath = asset.savePath;
                 cached.baseline = asset.after;
