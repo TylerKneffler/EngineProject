@@ -3,6 +3,7 @@
 
 #include "Core/Component.h"
 #include "Core/Components/Transform.h"
+#include "Core/Components/Terrain/Editing/TerrainPlacementHandle.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Scene/StaticObjects.h"
@@ -241,6 +242,11 @@ CommandOutcome SetObjectProperty(EditorCommandContext& context, const CommandArg
                 ? glm::dvec3(glm::inverse(object.Parent->transform.GetWorldMatrixD()) * glm::dvec4(value, 1.)) : value;
             properties.NotifyTransformEdited(object, Transform::EditorPosition);
         }
+        // A placed object's handle stands for a record of its terrain layer. The Scene View
+        // passes the edit on when it draws, which is too late for this command's undo step.
+        if (auto* handle = object.GetComponent<Engine::Components::TerrainPlacementHandle>();
+            handle && handle->Synchronize() == Engine::Components::TerrainPlacementHandle::SyncResult::PlacementMissing)
+            return CommandResult::Failure("The placed object is gone; pick it again.");
     }
     JsonValue data = Describe(context, object);
     const std::string key = property == "name" ? "path" : property;

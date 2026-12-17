@@ -59,6 +59,12 @@ public:
         const EditorUiVec2& viewportSize,
         bool preserveMeshChild = false,
         uint64_t* pickedPlacementId = nullptr);
+    // What a click on PickObjectInViewport's answer selects: for one of a terrain layer's
+    // placements its own handle object (TerrainPlacementHandle), so the gizmo and outline act on
+    // it alone, also where an impostor or far tree stands for it. A far one's cell loads first
+    // (loadedCell). Null: the placement is gone.
+    static Engine::Core::Object* SelectableObject(Engine::Scene::Scene& scene,
+        Engine::Core::Object* picked, uint64_t placementId, bool* loadedCell = nullptr);
     static Engine::Core::Object* PickBoneInViewport(
         const Engine::Scene::Scene& scene,
         const EditorUiVec2& mousePos,

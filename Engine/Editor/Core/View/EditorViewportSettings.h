@@ -21,6 +21,14 @@ public:
     static void SetLightVolumesVisible(bool visible);
     static bool AreCameraFrustumsVisible();
     static void SetCameraFrustumsVisible(bool visible);
+    // A blue outline round every impostor's square, in all views.
+    static bool AreImpostorBordersVisible();
+    static void SetImpostorBordersVisible(bool visible);
+    // The Scene View draws as the game camera does: occlusion culling, the game's ground shading,
+    // far trees and impostors past the loaded terrain cells. Off: everything in the frustum, and
+    // only the loaded cells' objects. On by default.
+    static bool IsGamePerformanceOn();
+    static void SetGamePerformance(bool on);
     // Steps the move, rotate and scale handles of objects go in. (Bones and
     // mesh elements have their own, in the skeleton and mesh editors.)
     struct Snap

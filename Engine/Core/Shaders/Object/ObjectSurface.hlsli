@@ -155,7 +155,9 @@ float4 ObjectSurfacePS(
         uv, uv1, uvChannels0, uvChannels1, uvChannels2,
         uvChannels3, uvChannels4);
     const float2 maskUvDx = ddx(maskUv), maskUvDy = ddy(maskUv);
+    g_impostorBorder = ImpostorBorder(objectData, uvChannels0, uvChannels3);
     if (!g_terrainVirtualTextureFill) ApplyGeometryFade(objectData, worldPos, pos.xy);
+    [branch] if (g_impostorBorder) return float4(0.0, 0.1, 1.0, 1.0);
     ApplyAlphaLod(objectData, worldPos);
     float textureBias = TextureLodBias(objectData, worldPos);
     uint flags = (uint)objectData.materialParams.w;
@@ -801,7 +803,11 @@ float4 ObjectSurfacePS(
                     ? max(heightValue[k] - (heightTop - 0.2), 0.0) : 0.0;
                 heightSum += finalWeight[k];
             }
-            const float heightBlend = materialDetail *
+            // Stones and tufts a pixel can no longer show mix by the plain weights, as
+            // the distant tiles do: a third of rock won nearly the whole ground and
+            // drew the repeats as a grey grid (user, 2026-12-16).
+            const float repeatsPerPixel = sqrt(length(projection.topDx) * length(projection.topDy));
+            const float heightBlend = materialDetail * (1.0 - smoothstep(0.06, 0.25, repeatsPerPixel)) *
                 (((masks.z & ((1u << selected[0]) | (1u << selected[1]) |
                     (1u << selected[2]))) != 0u) ? 1.0 : 0.0);
             [unroll] for (uint k = 0u; k < 3u; ++k)
@@ -1259,7 +1265,23 @@ float4 ObjectSurfacePS(
     if ((flags & 128u) && objectData.subsurfaceColorWeight.w > 0.0)
         subsurfaceThickness *= subsurfaceThicknessMap.SampleBias(
             materialSampler, baseUv, textureBias).r;
-    [branch] if ((flags & 2u) && materialDetail > 0.0)
+    // An impostor's self-shadowing (Impostor::sunShading) in the slot's place:
+    // the light reaching it along a direction is w + dot(xyz, direction).
+    const bool impostorSun = (flags & 2u) && IsImpostorFlags(flags);
+    float4 impostorLight = 0.0;
+    [branch] if (impostorSun)
+    {
+        const float4 fit = metallicRoughnessMap.SampleBias(materialSampler,
+            metallicRoughnessUv, textureBias);
+        const float3 slope = (fit.xyz - 0.5) * 3.5;
+        const float3 quadNormal = normalize(normal), quadTangent = normalize(tangent.xyz);
+        impostorLight.xyz = quadTangent * slope.x +
+            cross(quadNormal, quadTangent) * tangent.w * slope.y + quadNormal * slope.z;
+        impostorLight.w = fit.w * 2.0 - 0.5;
+        // The whole sky: the fit at its mean direction, half way up.
+        occlusion *= saturate(impostorLight.w + 0.5 * impostorLight.y);
+    }
+    else if ((flags & 2u) && materialDetail > 0.0)
     {
         float4 mr;
         [branch] if (triplanar)
@@ -1468,6 +1490,8 @@ float4 ObjectSurfacePS(
                 parallaxHit.fetches += shadowSteps;
         }
         if (index == terrainReliefLight) centerShadow *= terrainReliefShadow;
+        if (impostorSun)
+            centerShadow *= saturate(impostorLight.w + dot(impostorLight.xyz, lightDirection));
         // Leaves: the highlight scaled by Material::foliageSpecular (the
         // diffuse part stays; a crown's scattered normals glinted white).
         [branch] if (nDotL > 0.0)

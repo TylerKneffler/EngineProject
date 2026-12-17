@@ -37,6 +37,7 @@ struct ImpostorJob
     int views = 8, viewSize = 128;
     bool foliageShading = false;
     float occlusionFloor = .15f, tint = 1.f;
+    int sunDirections = 0;  // Impostor::sunShading; 0: no sun atlas
     // "Assets/..." paths of what it writes.
     std::string mesh, material, textureFolder, prefab;
 };

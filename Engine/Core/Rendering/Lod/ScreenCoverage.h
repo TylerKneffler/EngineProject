@@ -67,6 +67,15 @@ inline std::atomic<int>& GameViewRenderMode()
     static std::atomic<int> mode{-1};
     return mode;
 }
+// Debug: outlines every impostor's square in blue (Scene View visuals, "view
+// display --impostors"). ENGINE_IMPOSTOR_BORDERS=1 turns it on for a game run.
+inline std::atomic<bool>& ImpostorBorders()
+{
+    static std::atomic<bool> on{[] {
+        const char* value = std::getenv("ENGINE_IMPOSTOR_BORDERS");
+        return value && value[0] == '1'; }()};
+    return on;
+}
 // Whether instanced band `band` draws at review position p (lastBand: the
 // chain's last level, 1 for a two-level chain). Matches InstanceCull.hlsl.
 inline bool ReviewBandVisible(int band, float p, int lastBand)

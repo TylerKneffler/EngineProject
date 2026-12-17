@@ -633,6 +633,12 @@ bool ResolveOcclusionMark(uint instanceId)
 #include "../GrassWind.hlsli"
 #include "../AtmosphereFog.hlsli"
 // ApplyObjectAtmosphereFog follows the directional shadow functions below.
+#ifdef MATERIAL_VERTEX_OFFSET
+// Implemented by a material shader that defines MATERIAL_VERTEX_OFFSET: moves and
+// tints a vertex in world space by its uv1 and the mesh's range fades
+// (Mesh::placementFade*, placementThin*). It applies the grass wind itself.
+void MaterialVertexOffset(ObjectData object, float2 uv1, inout float3 position, inout float4 color);
+#endif
 #ifdef MATERIAL_VERTEX_BEND
 // Implemented by a material shader that defines MATERIAL_VERTEX_BEND: bends a
 // vertex from its rest pose by the scene's bend data (VertexBendData; count

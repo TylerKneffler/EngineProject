@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "baseColor": [
+    1,
+    1,
+    1
+  ],
+  "specularModel": "MetallicRoughness",
+  "metallic": 0,
+  "roughness": 0.86,
+  "ambientColor": [
+    0.1,
+    0.115,
+    0.065
+  ],
+  "foliageTranslucency": 0.7,
+  "foliageColorVariation": 0.7,
+  "foliageSpecular": 0.25,
+  "castsShadows": true,
+  "alphaEdgeFade": 1,
+  "baseColorTexture": "Assets/Models/Woodland/Scans/Textures/FernScan_03_Octa_Color.ktx2",
+  "normalTexture": "Assets/Models/Woodland/Scans/Textures/FernScan_03_Octa_Normal.ktx2",
+  "metallicRoughnessTexture": "",
+  "useVertexColors": false,
+  "alphaMode": "Mask",
+  "alphaCutoff": 0.5,
+  "normalScale": 1,
+  "doubleSided": true,
+  "impostorBillboard": true
+}

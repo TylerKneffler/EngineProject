@@ -62,6 +62,7 @@ public:
     // (loadedRadius plus the unload margin; the editor streams without one).
     int KeptRadius() const;
     // Scene view streams only editable, full-resolution cells around its camera.
+    // Past them it draws the far objects (SetEditorGamePerformance).
     int editorRadius = 6;
     // -1 follows loadedRadius for older scenes; larger values stream coarse cells.
     int farRadius = 8;
@@ -929,6 +930,17 @@ public:
     void UpdateEditorStreaming(const glm::dvec3& worldPosition,
         const Camera* camera = nullptr, int viewportHeight = 1080,
         float aspect = 16.f / 9.f);
+    // The editor's streaming draws as a game does: far objects and impostors past the loaded
+    // cells, near blocks, the unload margin. Off: only the cells within editorRadius, each
+    // drawing its own objects. The editor sets it (EditorViewportSettings).
+    void SetEditorGamePerformance(bool enabled) { m_editorGamePerformance = enabled; }
+    // The placement record behind one that is drawn: near and far blocks draw copies of the
+    // cells' placements. A far one's cell loads at once (it unloads again when nothing in it
+    // is selected and the view is elsewhere). layer null: no such placement.
+    struct PlacementSource { Engine::Core::Object* layer = nullptr; uint64_t id = 0; bool loadedCell = false; };
+    static PlacementSource FindPlacementSource(TerrainObjectLayer& drawnBy, uint64_t drawnId);
+    // Whether the layer is one of this manager's far blocks.
+    bool IsFarObjectLayer(const TerrainObjectLayer& layer) const;
     bool TryGetHeightAtWorldPosition(const glm::dvec3& worldPosition,
         double& height) const;
     void Update() override;
@@ -1084,6 +1096,8 @@ private:
         // farImpostors), by asset: the distance past which they draw as their
         // impostor (the nearest when layers differ).
         std::map<std::string, float> impostorDistances;
+        // Differs after the cell was edited, so its block rebuilds.
+        uint32_t revision = 0;
     };
     // A far block's placements (BuildFarBlockPlacements).
     struct FarBlockBuilt
@@ -1146,6 +1160,18 @@ private:
     std::vector<NearLayerEntry> m_nearLayers;
     uint64_t m_nearLayersKey = 0;
     void UpdateNearObjects();
+    // Edit mode: a cell layer being edited (a selected placement, a brush) leaves its near
+    // block and draws itself, so a drag rebuilds one cell, not a block. It leaves once its
+    // own batches are ready and returns once the block has it again (never a gap).
+    enum class NearEdit { Merged, Leaving, Own, Joining };
+    struct NearEditState
+    {
+        NearEdit state = NearEdit::Merged;
+        uint64_t revision = 0;
+        std::chrono::steady_clock::time_point changed{};
+    };
+    std::map<const TerrainObjectLayer*, NearEditState> m_nearEdits;
+    void UpdateNearEdits(int blockCells);
     // ENGINE_TRACK_TREES="x,z;x,z;...": each frame, one "[Track]" line per
     // point with the state of the placement nearest it (within 4 m): its
     // distance, which cell holds it and whether that cell is loaded, its
@@ -1192,6 +1218,9 @@ private:
     std::map<Cell, Cell> m_handoverAwaitBlock;   // cell -> its far block key
     void PublishCellHandover(int centerX, int centerY);
     std::set<Cell> m_farObjectPending;
+    // Edited since they were computed: drawn as they were until computed again.
+    std::set<Cell> m_farObjectStale;
+    uint32_t m_farObjectRevision = 0;
     std::vector<FarObjectJob> m_farObjectJobs;
     std::map<Cell, FarObjectBlock> m_farObjectBlocks;
     // Superseded or abandoned block builds: a std::async future waits for its
@@ -1249,6 +1278,7 @@ public:
     const DistantCover& GetDistantCover() const { return m_distantCover; }
 private:
     DistantCover m_distantCover;
+    void UpdateDistantCover();
     struct RenderBatch
     {
         Engine::Core::Object* object = nullptr;
@@ -1559,6 +1589,17 @@ private:
     std::atomic<bool> m_stopPrepareWorker{false};
     bool m_haveLastCenter = false;
     bool m_editorStreaming = false;
+    bool m_editorGamePerformance = false;
+    // Edit mode without the game's far and merged objects.
+    void PrefetchAhead(double cellX, double cellY);
+    bool EditorCellsOnly() const { return m_editorStreaming && !m_editorGamePerformance; }
+    int NearObjectBlockSize() const;
+    // Full-detail cells around the viewer: editorRadius while editing, else loadedRadius.
+    int FullDetailRadius() const;
+    // Cells with a selected placement (TerrainPlacementHandle): they stay loaded while editing.
+    std::set<Cell> PlacementEditCells() const;
+    // Where the view streaming follows is: the scene view's camera while editing, else the game's.
+    std::optional<glm::dvec3> ViewEye() const;
     Cell m_lastCenter{0, 0};
     std::optional<Cell> m_prefetchCenter;
     void LoadCell(Cell cell, int lodStride = 1);

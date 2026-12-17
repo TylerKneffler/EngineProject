@@ -52,6 +52,20 @@ void TerrainManager::UpdateStreaming(int centerX, int centerY)
     StreamCells(centerX, centerY);
 }
 
+// Near a cell's edge, the cells past it are prepared too.
+void TerrainManager::PrefetchAhead(double cellX, double cellY)
+{
+    const int centerX = static_cast<int>(std::floor(cellX));
+    const int centerY = static_cast<int>(std::floor(cellY));
+    const double fractionX = cellX - centerX;
+    const double fractionY = cellY - centerY;
+    const int aheadX = fractionX >= .875 ? 1 : fractionX < .125 ? -1 : 0;
+    const int aheadY = fractionY >= .875 ? 1 : fractionY < .125 ? -1 : 0;
+    m_prefetchCenter = asyncStreaming && prefetchAdjacentCells && (aheadX || aheadY)
+        ? std::optional<Cell>{{centerX + aheadX, centerY + aheadY}}
+        : std::nullopt;
+}
+
 void TerrainManager::UpdateStreamingAtPosition(
     const glm::dvec3& worldPosition)
 {
@@ -69,14 +83,7 @@ void TerrainManager::UpdateStreamingAtPosition(
     const double cellY = local.z / spanY;
     const int centerX = static_cast<int>(std::floor(cellX));
     const int centerY = static_cast<int>(std::floor(cellY));
-    const double fractionX = cellX - centerX;
-    const double fractionY = cellY - centerY;
-    const int aheadX = fractionX >= .875 ? 1 : fractionX < .125 ? -1 : 0;
-    const int aheadY = fractionY >= .875 ? 1 : fractionY < .125 ? -1 : 0;
-    m_prefetchCenter = asyncStreaming && prefetchAdjacentCells && !m_editorStreaming &&
-        (aheadX || aheadY)
-        ? std::optional<Cell>{{centerX + aheadX, centerY + aheadY}}
-        : std::nullopt;
+    PrefetchAhead(cellX, cellY);
     if (m_editorStreaming) InvalidatePrepared();
     m_editorStreaming = false;
     using StreamClock = std::chrono::steady_clock;
@@ -101,6 +108,24 @@ void TerrainManager::UpdateStreamingAtPosition(
     }
 }
 
+// Distant cover (G1): the first loaded cell with a published cover.
+void TerrainManager::UpdateDistantCover()
+{
+    DistantCover cover;
+    for (const auto& [cell, terrain] : m_loaded)
+        if (terrain && terrain->groundCover.strength > 0.f && terrain->groundCover.layerMask)
+        {
+            cover.color = terrain->groundCover.color;
+            cover.strength = terrain->groundCover.strength;
+            cover.rootShade = terrain->groundCover.rootShade;
+            cover.layerMask = terrain->groundCover.layerMask;
+            break;
+        }
+    // Keep the last known cover while no loaded cell publishes one
+    // (between streams), so the distant grass does not blink.
+    if (cover.strength > 0.f) m_distantCover = cover;
+}
+
 void TerrainManager::UpdateEditorStreaming(const glm::dvec3& worldPosition,
     const Camera* camera, int viewportHeight, float aspect)
 {
@@ -114,9 +139,9 @@ void TerrainManager::UpdateEditorStreaming(const glm::dvec3& worldPosition,
     if (!m_editorStreaming) InvalidatePrepared();
     m_editorStreaming = true;
     if (m_groundOverlay) m_groundOverlay->UpdateEditor();
-    // The editor draws and selects placements per cell.
     UpdateNearObjects();
     m_prefetchCenter.reset();
+    if (!EditorCellsOnly()) PrefetchAhead(local.x / spanX, local.z / spanZ);
     const int centerX = static_cast<int>(std::floor(local.x / spanX));
     const int centerY = static_cast<int>(std::floor(local.z / spanZ));
     if (manageAuthoredCellColliders)
@@ -128,6 +153,8 @@ void TerrainManager::UpdateEditorStreaming(const glm::dvec3& worldPosition,
         return;
     }
     StreamCells(centerX, centerY);
+    UpdateFarObjects(centerX, centerY);
+    UpdateDistantCover();
     UpdateArchiveMap(nullptr);
     if (m_farEnabled) UpdateFarTerrain(centerX, centerY, camera,
         viewportHeight, aspect);
@@ -313,7 +340,8 @@ void TerrainManager::StreamCells(int centerX, int centerY, int initialRadius)
     record(m_lastStreamingTiming.queueMs);
     int unloaded = 0;
     // Unload past the margin (unloadMarginCells): load and unload distances differ.
-    const int keep = radius + (initialRadius >= 0 || m_editorStreaming ? 0 :
+    const std::set<Cell> editCells = PlacementEditCells();
+    const int keep = radius + (initialRadius >= 0 || EditorCellsOnly() ? 0 :
         std::clamp(unloadMarginCells, 0, 8));
     for (auto it = m_loaded.begin(); it != m_loaded.end() &&
         unloaded < std::clamp(maxUnloadsPerUpdate, 1, 64); )
@@ -321,7 +349,7 @@ void TerrainManager::StreamCells(int centerX, int centerY, int initialRadius)
         const Cell cell = it->first;
         ++it;
         if ((std::abs(cell.first - centerX) > keep ||
-            std::abs(cell.second - centerY) > keep) &&
+            std::abs(cell.second - centerY) > keep) && !editCells.count(cell) &&
             (!m_farEnabled || farCovers(cell)))
         {
             UnloadCell(cell);
@@ -503,8 +531,8 @@ void TerrainManager::StreamCells(int centerX, int centerY, int initialRadius)
 
 int TerrainManager::KeptRadius() const
 {
-    return m_editorStreaming ? std::clamp(editorRadius, 0, 32)
-        : std::clamp(loadedRadius + std::clamp(unloadMarginCells, 0, 8), 0, 32);
+    return EditorCellsOnly() ? FullDetailRadius()
+        : std::clamp(FullDetailRadius() + std::clamp(unloadMarginCells, 0, 8), 0, 32);
 }
 
 Engine::Core::Object* TerrainManager::StreamingViewer() const
@@ -580,22 +608,7 @@ void TerrainManager::Update()
     else UpdateStreamingAtPosition(viewer->transform.GetWorldPositionD());
     SyncCollisionCuts();   // building pads into the loaded cells' collision chunks
     SyncHiddenObjects();   // placed objects in open road cuts not drawn
-    // Distant cover (G1): the first loaded cell with a published cover.
-    {
-        DistantCover cover;
-        for (const auto& [cell, terrain] : m_loaded)
-            if (terrain && terrain->groundCover.strength > 0.f && terrain->groundCover.layerMask)
-            {
-                cover.color = terrain->groundCover.color;
-                cover.strength = terrain->groundCover.strength;
-                cover.rootShade = terrain->groundCover.rootShade;
-                cover.layerMask = terrain->groundCover.layerMask;
-                break;
-            }
-        // Keep the last known cover while no loaded cell publishes one
-        // (between streams), so the distant grass does not blink.
-        if (cover.strength > 0.f) m_distantCover = cover;
-    }
+    UpdateDistantCover();
     {
         static const bool partLog = std::getenv("ENGINE_UPDATE_TYPE_LOG") != nullptr;
         const auto start = std::chrono::steady_clock::now();

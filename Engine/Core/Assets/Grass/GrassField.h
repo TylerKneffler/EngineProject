@@ -229,6 +229,26 @@ public:
     float innerRadius = 0.f;
     PROPERTY(Inspector, EditAnywhere, Category = "Grass | LOD", ClampMin = "0.5")
     float innerFadeWidth = 10.f;
+    // Sheets: above 0 the field grows no plants but this many see-through
+    // sheets that follow the ground, each showing the grass that reaches its
+    // height (materialPath's texture: grass seen from above, alpha its height;
+    // tools/generate_grass_sheet.py). For distances where the gaps between
+    // sheets are under a pixel or two (set innerRadius). Heights follow the
+    // tall fields and the blade heights above, as the GPU blades' do.
+    PROPERTY(Inspector, EditAnywhere, Category = "Grass | Sheets", ClampMin = "0", ClampMax = "12")
+    int sheetLayers = 0;
+    // Metres the texture covers before it repeats.
+    PROPERTY(Inspector, EditAnywhere, Category = "Grass | Sheets", ClampMin = "0.5")
+    float sheetTextureSize = 16.f;
+    // Metres the texture is bent by, so its repeats do not line up.
+    PROPERTY(Inspector, EditAnywhere, Category = "Grass | Sheets", ClampMin = "0", ClampMax = "8")
+    float sheetWarp = 3.f;
+    // Grid the sheets follow the ground on (metres).
+    PROPERTY(Inspector, EditAnywhere, Category = "Grass | Sheets", ClampMin = "0.5", ClampMax = "32")
+    float sheetSpacing = 4.f;
+    // Brightness at the roots as a share of the tips': light lost in the grass.
+    PROPERTY(Inspector, EditAnywhere, Category = "Grass | Sheets", ClampMin = "0", ClampMax = "1")
+    float sheetRootShade = .5f;
     // How strongly the terrain under and beyond procedural grass takes the
     // grass colour (darker roots between plants, the blade colour past the
     // grass range). 0 leaves the terrain layer untouched.
@@ -237,6 +257,11 @@ public:
     // Root colour between plants as a share of the mean grass colour.
     PROPERTY(Inspector, EditAnywhere, Category = "Grass | Ground", ClampMin = "0", ClampMax = "1")
     float groundRootShade = .55f;
+    // Brightness of the ground past the grass, per colour channel, as a share of
+    // the blades' mean colour: a field shades itself, so it looks darker than
+    // its blades. Match it to what stands there last (the sheets, else the blades).
+    PROPERTY(Inspector, EditAnywhere, Category = "Grass | Ground")
+    glm::vec3 groundColorScale{.45f, .45f, .45f};
 
     std::map<std::string, Engine::Components::ObjectLodProfileData>
         GetObjectLodProfiles() const override;
@@ -273,6 +298,9 @@ private:
     glm::vec3 m_sourceMinimum{0}, m_sourceMaximum{0};
     using Placement = Engine::Components::TerrainObjectLayer::Placement;
     using Clock = std::chrono::steady_clock;
+    struct TileState;
+    // The sheets over one tile (sheetLayers), relative to its tile object.
+    std::unique_ptr<Engine::Components::Mesh> BuildSheets(Tile tile, float originHeight) const;
     struct TileState
     {
         Engine::Core::Object* object = nullptr;

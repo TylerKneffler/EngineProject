@@ -139,7 +139,9 @@ public:
     // sun), each showing one of the three baked views nearest that direction,
     // dither-blended. Far blocks draw them past
     // TerrainManager::farImpostorDistance. Masked materials (shader flag
-    // 1024 + 32; 1024 alone is vertexAlphaMasksTextures, opaque only).
+    // 1024 + 32; 1024 alone is vertexAlphaMasksTextures, opaque only). Its
+    // metallic/roughness texture, if any, is the light the object lets through
+    // to itself by direction (Impostor::sunShading), not metal and roughness.
     PROPERTY(Inspector, EditAnywhere, Category = "Material | Alpha")
     bool impostorBillboard { false };
 

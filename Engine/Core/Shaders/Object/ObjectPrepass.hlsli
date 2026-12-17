@@ -30,7 +30,9 @@ void ShadowCoverage(
         uv, uv1, uvChannels0, uvChannels1, uvChannels2,
         uvChannels3, uvChannels4);
     const float2 baseUvDx = ddx(baseUv), baseUvDy = ddy(baseUv);
+    const bool impostorBorder = ImpostorBorder(objectData, uvChannels0, uvChannels3);
     ApplyGeometryFade(objectData, worldPos, pos.xy);
+    if (impostorBorder) return;
     ApplyAlphaLod(objectData, worldPos);
     float textureBias = TextureLodBias(objectData, worldPos);
     uint flags = (uint)objectData.materialParams.w;
@@ -42,11 +44,11 @@ void ShadowCoverage(
         if (flags & 1u)
             alpha *= baseColorMap.SampleBias(materialSampler, baseUv, AlphaLodBias(objectData, worldPos)).a *
                 objectData.pmxTextureTint.a;
-        // Impostors: the same hashed threshold as their colour pass
+        // Impostors: the same threshold as their colour pass
         // (SampleObjectBaseColor); this is also the foliage depth prepass,
         // whose pixels the depth-equal colour pass then shades.
         clip(alpha - (IsImpostorFlags(flags)
-            ? max(AlphaCoverageThreshold(baseUv, baseUvDx, baseUvDy), 0.02)
+            ? ImpostorAlphaThreshold(objectData, baseUv, baseUvDx, baseUvDy)
             : objectData.viewPositionAlphaCutoff.w));
         ApplyMaskedAlphaTransmission(objectData, baseUv, baseUvDx, baseUvDy, edgeFade);
     }

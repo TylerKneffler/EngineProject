@@ -352,6 +352,11 @@ void Mesh::SetInstanceBlocks(std::vector<InstanceBlock> blocks)
                     std::vector<uint64_t> ids(count);
                     for (size_t index = 0; index < count; ++index) ids[index] = data.placementIds[order[index].second];
                     data.placementIds.swap(ids);
+                    if (data.placementLayers.size() == count)
+                    {
+                        for (size_t index = 0; index < count; ++index) ids[index] = data.placementLayers[order[index].second];
+                        data.placementLayers.swap(ids);
+                    }
                 }
             }
             Mesh::InstanceData::CullRun run;

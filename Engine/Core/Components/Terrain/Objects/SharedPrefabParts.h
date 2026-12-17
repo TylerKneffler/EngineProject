@@ -29,8 +29,10 @@ namespace Engine::Components
 // has finished that asset, as the per-layer objects were enabled). Releasing
 // the handle only queues the detach; Flush, once per frame on the scene thread,
 // applies every change, so a handle may outlive the scene safely.
-// On by default in running scenes (the editor keeps per-layer objects for
-// picking and gizmos); ENGINE_SHARED_PREFAB_PARTS=0 turns it off.
+// On by default in running scenes; ENGINE_SHARED_PREFAB_PARTS=0 turns it off.
+// While editing only the terrain's near and far blocks share parts (copies of
+// the cells' placements, which picking maps back by InstanceData::
+// placementLayers); other layers keep their own objects for gizmos.
 class SharedPrefabParts
 {
 public:

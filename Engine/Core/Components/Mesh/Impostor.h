@@ -75,6 +75,11 @@ public:
     // Foliage shading: brightness kept deep inside the crown (0-1). At 0.42 far
     // crowns came out flat and bright next to LOD1 (2026-11-27).
     float occlusionFloor = .15f;
+    // Bake how much of the sun and sky reaches each texel, from sunDirections
+    // directions over the upper half, into a third atlas. The crown's own
+    // shadow then follows the sun; it replaces the fixed darkening (occlusionFloor).
+    bool sunShading = false;
+    int sunDirections = 32;
     // Base colour of a newly written impostor material (an existing one keeps
     // its own): trees bake ~8 % brighter than the LOD1 they replace (0.92).
     float tint = 1.f;

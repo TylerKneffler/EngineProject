@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
+  <object name="Rock_12_Impostor" enabled="true">
+    <components />
+    <children>
+      <item name="Impostor" enabled="true">
+        <transform>
+          <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+          <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+          <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+        </transform>
+        <components>
+          <components:Mesh Mesh.file="Assets/Models/Woodland/Rocks/Meshes/Rock_12_Impostor.mesh" Mesh.useLightProbes="false" />
+          <components:Material Material.materialAsset="Assets/Models/Woodland/Rocks/Materials/Rock_12_Impostor.material" />
+        </components>
+        <children />
+      </item>
+    </children>
+    <transform>
+      <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+      <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+      <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+    </transform>
+  </object>
+</Prefab>

@@ -2753,6 +2753,7 @@ if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_ROOT}/Tests/ScenePickingTests.cpp
     enable_testing()
     add_executable(ScenePickingTests EXCLUDE_FROM_ALL
         "${ENGINE_ROOT}/Tests/ScenePickingTests.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/View/Views/Scene/ImpostorPick.cpp"
         "${ENGINE_ROOT}/Engine/Editor/Core/View/Views/Scene/ScenePlacementAndPicking.cpp")
     target_link_libraries(ScenePickingTests PRIVATE Engine)
     target_include_directories(ScenePickingTests PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")

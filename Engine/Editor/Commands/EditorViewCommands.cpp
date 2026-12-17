@@ -37,7 +37,11 @@ constexpr Visual Visuals[]{
     { "lights", "ranges and cones of every light", EditorViewportSettings::AreLightVolumesVisible,
         EditorViewportSettings::SetLightVolumesVisible },
     { "cameras", "frustums of every camera", EditorViewportSettings::AreCameraFrustumsVisible,
-        EditorViewportSettings::SetCameraFrustumsVisible } };
+        EditorViewportSettings::SetCameraFrustumsVisible },
+    { "impostors", "a blue outline round every impostor", EditorViewportSettings::AreImpostorBordersVisible,
+        EditorViewportSettings::SetImpostorBordersVisible },
+    { "game-performance", "draw as the game camera does: far trees and impostors, hidden things skipped",
+        EditorViewportSettings::IsGamePerformanceOn, EditorViewportSettings::SetGamePerformance } };
 
 // "lod-levels" for "LOD levels", as it is typed.
 std::string TypedName(const char* name)
@@ -240,9 +244,19 @@ CommandOutcome Pick(EditorCommandContext& context, const CommandArguments& argum
     if (!object) return CommandResult::Success("Nothing there.", std::move(data));
     if (placement) data.Set("placement", JsonValue(std::to_string(placement)));
     const bool select = arguments.Flag("select");
-    if (select) context.state.SelectObject(object);
-    return CommandResult::Success(ObjectPath(*object) + (placement ? ", placed object " + std::to_string(placement) : "") +
-        (select ? "  (selected)" : ""), std::move(data));
+    std::string note = placement ? ", placed object " + std::to_string(placement) : "";
+    if (select)
+    {
+        // As a click: one placement's own handle, not the layer that draws it.
+        bool loadedCell = false;
+        object = ScenePlacementAndPicking::SelectableObject(*target.scene, object, placement, &loadedCell);
+        if (!object) return CommandResult::Failure("The picked object's record is gone; its terrain cell may be loading. Try again.");
+        context.state.SelectObject(object);
+        data.Set("object", JsonValue(ObjectPath(*object)));
+        data.Set("loadedCell", JsonValue(loadedCell));
+        note += std::string("  (selected") + (loadedCell ? "; loaded its terrain cell)" : ")");
+    }
+    return CommandResult::Success(ObjectPath(*object) + note, std::move(data));
 }
 
 CommandOutcome SetTool(EditorCommandContext& context, const CommandArguments& arguments)

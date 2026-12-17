@@ -24,11 +24,9 @@
           </Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Models/Woodland/Oaks/Meshes/Medium_oak_tree_002_LOD0 28_1.mesh" Mesh.foliageWindStrength="0.1" Mesh.foliageWindTree="true" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="60" Mesh.gpuLod2Distance="220">
+          <components:Mesh Mesh.file="Assets/Models/Woodland/Oaks/Meshes/Medium_oak_tree_002_LOD0 28_1.mesh" Mesh.foliageWindStrength="0.1" Mesh.foliageWindTree="true" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="50" Mesh.gpuLod2Distance="220">
             <Mesh.lodMeshes>
-              <item>Assets/Models/Woodland/Oaks/Meshes/Medium_oak_tree_002_LOD1 29_1.mesh</item>
-              <item>Assets/Models/Woodland/Oaks/Meshes/Medium_oak_tree_002_LOD2 30_1.mesh</item>
-              <item>Assets/Models/Woodland/Oaks/Meshes/Medium_oak_tree_002_LOD2 30_1.mesh</item>
+              <item _valueType="string" />
             </Mesh.lodMeshes>
           </components:Mesh>
           <components:Material Material.materialAsset="Assets/Models/Woodland/Oaks/Materials/Bark_Mat 1.material">
@@ -55,20 +53,14 @@
           </Transform.scale>
         </transform>
         <components>
-          <components:Mesh Mesh.file="Assets/Models/Woodland/Oaks/Meshes/Medium_oak_tree_002_LOD0 28_2.mesh" Mesh.foliageWindStrength="0.1" Mesh.foliageWindTree="true" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="60" Mesh.gpuLod2Distance="220">
+          <components:Mesh Mesh.file="Assets/Models/Woodland/Oaks/Meshes/Medium_oak_tree_002_LOD0 28_2.mesh" Mesh.foliageWindStrength="0.1" Mesh.foliageWindTree="true" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="50" Mesh.gpuLod2Distance="220">
             <Mesh.lodMeshes>
-              <item>Assets/Models/Woodland/Oaks/Meshes/Medium_oak_tree_002_LOD1 29_2.mesh</item>
-              <item>Assets/Models/Woodland/Oaks/Meshes/Medium_oak_tree_002_LOD2 30_2.mesh</item>
-              <item>Assets/Models/Woodland/Oaks/Meshes/Medium_oak_tree_002_Cards.mesh</item>
-              <item>Assets/Models/Woodland/Oaks/Meshes/Medium_oak_tree_002_FarCards.mesh</item>
+              <item>Assets/Models/Woodland/Oaks/Meshes/Medium_oak_tree_002_Impostor.mesh</item>
             </Mesh.lodMeshes>
           </components:Mesh>
           <components:Material Material.materialAsset="Assets/Models/Woodland/Oaks/Materials/Cluster_Mat 2.material">
             <Material.lodMaterials>
-              <item _valueType="string" />
-              <item _valueType="string" />
-              <item>Assets/Models/Woodland/Oaks/Materials/Medium_oak_tree_002_Cards.material</item>
-              <item>Assets/Models/Woodland/Oaks/Materials/Medium_oak_tree_002_FarCards.material</item>
+              <item>Assets/Models/Woodland/Oaks/Materials/Medium_oak_tree_002_Impostor.material</item>
             </Material.lodMaterials>
           </components:Material>
         </components>

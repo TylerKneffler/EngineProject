@@ -5,6 +5,7 @@
 #include "Editor/Tools/Bake/BakeContext.h"
 
 #include <algorithm>
+#include <array>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -72,13 +73,62 @@ std::vector<AtlasView> LayoutViews(const ImpostorJob& job, int cells)
 
 // One view's cell of the atlas: the share each texel covers, the colour with
 // the foliage shading in it, and the normal in the quad's tangent frame.
-struct Cell { Image color, alpha, normal; double covered = 0.; };
+struct Cell { Image color, alpha, normal, sun; double covered = 0.; };
 
-Cell BakeView(const ImpostorJob& job, const std::vector<Surface>& surfaces, const Bounds& bounds, const View& view)
+// The object's depth seen from one direction of light.
+struct SunView { View view; Image depth; };
+
+// The share of the light along `sun` that reaches a point of the object.
+double LightReaching(const SunView& sun, const glm::dvec3& position)
+{
+    const double texel = 1. / sun.view.scale, depth = glm::dot(position, sun.view.forward) + 3. * texel;
+    const int x = int(std::floor((glm::dot(position, sun.view.right) - sun.view.low.x) * sun.view.scale));
+    const int y = int(std::floor(sun.view.height - (glm::dot(position, sun.view.up) - sun.view.low.y) * sun.view.scale));
+    int lit = 0;
+    for (int row = -1; row <= 1; ++row)
+        for (int column = -1; column <= 1; ++column)
+            lit += *sun.depth.At(std::clamp(x + column, 0, sun.view.width - 1), std::clamp(y + row, 0, sun.view.height - 1)) <= depth;
+    return lit / 9.;
+}
+
+// Light reaching a point as a + dot(b, direction), the least squares fit over
+// the upper half: xyz = b, w = a. The directions are even in height and spread
+// round the axis, where (direction - (0, .5, 0)) has the variances 1/3, 1/12, 1/3.
+glm::dvec4 FitSun(const std::vector<SunView>& suns, const glm::dvec3& position)
+{
+    double mean = 0.;
+    glm::dvec3 slope(0.);
+    for (const SunView& sun : suns)
+    {
+        const double light = LightReaching(sun, position) / double(suns.size());
+        mean += light;
+        slope += light * (sun.view.forward - glm::dvec3(0., .5, 0.)) * glm::dvec3(3., 12., 3.);
+    }
+    return { slope, mean - .5 * slope.y };
+}
+
+std::vector<SunView> SunViews(const ImpostorJob& job, const std::vector<Surface>& surfaces, const glm::dvec3& center, double radius)
+{
+    std::vector<SunView> suns(size_t(job.sunDirections));
+    Parallel(job.sunDirections, [&](int index)
+    {
+        const double height = (index + .5) / job.sunDirections, angle = index * 2.399963229728653;
+        const double level = std::sqrt(1. - height * height);
+        SunView& sun = suns[size_t(index)];
+        sun.view = Framed(LookAlong({ level * std::cos(angle), height, level * std::sin(angle) }, { 0., 1., 0. }),
+            center, radius, job.viewSize * Supersample * 2);
+        sun.depth = Rasterize(surfaces, sun.view).depth;
+    });
+    return suns;
+}
+
+Cell BakeView(const ImpostorJob& job, const std::vector<Surface>& surfaces, const Bounds& bounds, const View& view,
+    const std::vector<SunView>& suns)
 {
     const Render render = Rasterize(surfaces, view);
     const glm::dvec3 center = bounds.Center(), half = glm::max((bounds.high - bounds.low) * .5, glm::dvec3(1e-3));
     Image color(view.width, view.height, 3), normal(view.width, view.height, 3);
+    Image sun(suns.empty() ? 0 : view.width, suns.empty() ? 0 : view.height, 4);
     for (int y = 0; y < view.height; ++y)
         for (int x = 0; x < view.width; ++x)
         {
@@ -86,15 +136,27 @@ Cell BakeView(const ImpostorJob& job, const std::vector<Surface>& surfaces, cons
             const float* source = render.normal.At(x, y);
             glm::dvec3 n(source[0], source[1], source[2]);
             double light = 1.;
+            const glm::dvec3 position = view.WorldAt(x, y, *render.depth.At(x, y));
+            if (!suns.empty())
+            {
+                // In the quad's tangent frame, as the normal; ObjectSurface.hlsli
+                // ImpostorLight decodes it.
+                const glm::dvec4 fit = FitSun(suns, position);
+                const glm::dvec3 slope(fit);
+                float* target = sun.At(x, y);
+                target[0] = float(glm::dot(slope, view.right) / 3.5 + .5);
+                target[1] = float(-glm::dot(slope, view.up) / 3.5 + .5);
+                target[2] = float(glm::dot(slope, view.forward) / 3.5 + .5);
+                target[3] = float((fit.w + .5) / 2.);
+            }
             if (job.foliageShading)
             {
                 // Darker deep inside the crown and low down, which near levels
                 // get from the sun's shadow; normals rounded toward the crown.
-                const glm::dvec3 position = view.WorldAt(x, y, *render.depth.At(x, y));
                 const glm::dvec3 relative = (position - center) / half;
                 const double deep = glm::length(relative);
                 const double height = std::clamp((position.y - bounds.low.y) / std::max(bounds.high.y - bounds.low.y, 1e-3), 0., 1.);
-                light = (job.occlusionFloor + (1. - job.occlusionFloor) * std::pow(std::clamp((deep - .25) / .7, 0., 1.), .8)) *
+                if (suns.empty()) light = (job.occlusionFloor + (1. - job.occlusionFloor) * std::pow(std::clamp((deep - .25) / .7, 0., 1.), .8)) *
                     (.72 + .28 * height);
                 n = n * .55 + relative / std::max(deep, 1e-6) * .45;
                 n /= std::max(glm::length(n), 1e-12);
@@ -110,6 +172,7 @@ Cell BakeView(const ImpostorJob& job, const std::vector<Surface>& surfaces, cons
     cell.alpha = Downsample(render.alpha, Supersample);
     cell.color = Downsample(color, Supersample);
     cell.normal = Downsample(normal, Supersample);
+    if (!suns.empty()) cell.sun = Downsample(sun, Supersample);
     for (int y = 0; y < job.viewSize; ++y)
         for (int x = 0; x < job.viewSize; ++x)
         {
@@ -124,16 +187,32 @@ Cell BakeView(const ImpostorJob& job, const std::vector<Surface>& surfaces, cons
                 cell.color.At(x, y)[channel] /= weight;
                 n[channel] = float(tangent[channel]);
             }
+            if (!suns.empty())
+                for (int channel = 0; channel < 4; ++channel) cell.sun.At(x, y)[channel] /= weight;
         }
     return cell;
 }
 
+// The part of a view that holds anything (low and high corner, 0-1, v down),
+// with a texel round it for the filtered edge.
+std::array<glm::dvec2, 2> CoveredArea(const Cell& cell)
+{
+    glm::ivec2 low(cell.alpha.width, cell.alpha.height), high(-1);
+    for (int y = 0; y < cell.alpha.height; ++y)
+        for (int x = 0; x < cell.alpha.width; ++x)
+            if (*cell.alpha.At(x, y) > 0.f) low = glm::min(low, { x, y }), high = glm::max(high, { x, y });
+    if (high.x < 0) return { glm::dvec2(0.), glm::dvec2(1.) };
+    const glm::dvec2 size(cell.alpha.width, cell.alpha.height);
+    return { glm::dvec2(glm::max(low - 1, 0)) / size, glm::min(glm::dvec2(high + 2) / size, 1.) };
+}
+
 // Camera-facing layouts: three quads the vertex shader places; their positions
 // span a cube round the object, for its bounds only. Cross: a fixed quad per
-// view through the centre. What the shader reads: uv, the quad's corner (v
+// view through the centre, trimmed to what the view shows (areas). What the shader reads: uv, the quad's corner (v
 // down); uvChannels[2], centre and radius; uvChannels[3], views per side (0:
 // drawn as placed), the quad's number and the layout.
-MeshFile ImpostorMesh(const ImpostorJob& job, const std::vector<AtlasView>& views, const glm::dvec3& center, double radius, int cells)
+MeshFile ImpostorMesh(const ImpostorJob& job, const std::vector<AtlasView>& views, const std::vector<std::array<glm::dvec2, 2>>& areas,
+    const glm::dvec3& center, double radius, int cells)
 {
     const bool cross = job.layout == ImpostorLayout::Cross;
     const int planes[3][2]{ { 0, 1 }, { 2, 1 }, { 0, 2 } };
@@ -142,8 +221,9 @@ MeshFile ImpostorMesh(const ImpostorJob& job, const std::vector<AtlasView>& view
     for (int quad = 0; quad < (cross ? int(views.size()) : 3); ++quad)
     {
         const uint32_t base = uint32_t(mesh.vertices.size());
-        for (const glm::dvec2& corner : corners)
+        for (glm::dvec2 corner : corners)
         {
+            if (cross) corner = glm::mix(areas[size_t(quad)][0], areas[size_t(quad)][1], corner);
             glm::dvec3 position = center, normal(0., 0., 1.), tangent(1., 0., 0.);
             glm::dvec2 uv = corner;
             if (cross)
@@ -201,7 +281,7 @@ double MatchCutoff(const std::vector<Cell>& cells, double covered)
     return std::round((low + high) * .5 * 1000.) / 1000.;
 }
 
-JsonValue NewMaterial(const ImpostorJob& job, const JsonValue& source)
+JsonValue NewMaterial(const ImpostorJob& job, double roughness)
 {
     const auto color = [](double r, double g, double b)
     {
@@ -212,15 +292,27 @@ JsonValue NewMaterial(const ImpostorJob& job, const JsonValue& source)
     const double tint = std::round(double(job.tint) * 1e4) / 1e4;
     JsonValue material = JsonValue::MakeObject();
     material.Set("version", JsonValue(1)).Set("baseColor", color(tint, tint, tint)).Set("specularModel", JsonValue("MetallicRoughness"));
-    material.Set("metallic", JsonValue(0)).Set("roughness", JsonValue(job.foliageShading ? .86 : .8));
+    material.Set("metallic", JsonValue(0)).Set("roughness", JsonValue(job.foliageShading ? .86 : roughness));
     if (job.foliageShading)
         material.Set("ambientColor", color(.1, .115, .065)).Set("foliageTranslucency", JsonValue(.7))
             .Set("foliageColorVariation", JsonValue(.7)).Set("foliageSpecular", JsonValue(.25));
-    else
-        for (const char* key : { "metallic", "roughness" })
-            if (source.Has(key)) material.Set(key, source[key]);
     material.Set("castsShadows", JsonValue(true)).Set("alphaEdgeFade", JsonValue(1.));
     return material;
+}
+
+// A material's mean roughness: the impostor has no texture for it. Metallic is
+// left out: what a metal mirrors of the sky, an impostor shows as its colour
+// (the woodland rocks are 0.77 metallic and came out black).
+double MeanRoughness(Context& context, const JsonValue& material)
+{
+    const double roughness = material.Has("roughness") ? material["roughness"].AsDouble() : .8;
+    const auto texture = context.ReadTexture(material["metallicRoughnessTexture"].AsString());
+    if (!texture || texture->rgba.data.empty()) return roughness;
+    // ReadTexture decodes colours; this channel is stored linear.
+    double sum = 0.;
+    const auto& data = texture->rgba.data;
+    for (size_t index = 1; index < data.size(); index += 4) sum += LinearToSrgb(data[index]);
+    return std::round(roughness * sum / double(data.size() / 4) * 1000.) / 1000.;
 }
 
 // The impostor's Mesh and Material on a child, as placement systems expect.
@@ -276,6 +368,7 @@ ImpostorJob MakeImpostorJob(const Engine::Components::Impostor& impostor)
     job.foliageShading = impostor.foliageShading;
     job.occlusionFloor = impostor.occlusionFloor;
     job.tint = impostor.tint;
+    job.sunDirections = impostor.sunShading ? std::clamp(impostor.sunDirections, 8, 128) : 0;
     job.mesh = impostor.MeshAsset();
     job.material = impostor.MaterialAsset();
     job.textureFolder = impostor.outputFolder + "/Textures";
@@ -313,12 +406,13 @@ void BakeImpostor(Context& context, const ImpostorJob& job, float start, float e
     const double radius = std::max(bounds.radius * 1.02, 1e-4);
     const int cells = int(Shader::ImpostorAtlasCells(unsigned(job.layout), float(job.views)));
     const auto views = LayoutViews(job, cells);
+    const std::vector<SunView> suns = SunViews(job, surfaces, bounds.Center(), radius);
     std::vector<Cell> baked(views.size());
     std::atomic<int> done{ 0 };
     Parallel(int(views.size()), [&](int index)
     {
         context.Check();
-        baked[size_t(index)] = BakeView(job, surfaces, bounds, Framed(views[size_t(index)].view, bounds.Center(), radius, job.viewSize * Supersample));
+        baked[size_t(index)] = BakeView(job, surfaces, bounds, Framed(views[size_t(index)].view, bounds.Center(), radius, job.viewSize * Supersample), suns);
         report(.85 * ++done / double(views.size()));
     });
     double covered = 0.;
@@ -327,6 +421,7 @@ void BakeImpostor(Context& context, const ImpostorJob& job, float start, float e
 
     const int size = cells * job.viewSize;
     Image color(size, size, 3), alpha(size, size, 1), normal(size, size, 3);
+    Image sun(suns.empty() ? 0 : size, suns.empty() ? 0 : size, 4);
     for (size_t index = 0; index < baked.size(); ++index)
         for (int y = 0; y < job.viewSize; ++y)
         {
@@ -338,7 +433,10 @@ void BakeImpostor(Context& context, const ImpostorJob& job, float start, float e
             copy(baked[index].color, color);
             copy(baked[index].alpha, alpha);
             copy(baked[index].normal, normal);
+            if (!suns.empty()) copy(baked[index].sun, sun);
         }
+    std::vector<std::array<glm::dvec2, 2>> areas;
+    for (const Cell& cell : baked) areas.push_back(CoveredArea(cell));
     baked.clear();
     context.Check();
     color = PushPullFill(color, alpha);
@@ -356,17 +454,29 @@ void BakeImpostor(Context& context, const ImpostorJob& job, float start, float e
     std::snprintf(text, sizeof(text), "--usage color --alpha-fill %g", cutoff);
     context.CookTexture(colorPng, StateSupport::AssetFileToWrite(colorAsset), text);
     context.CookTexture(normalPng, StateSupport::AssetFileToWrite(normalAsset), "--usage normal");
+    std::string sunAsset;
+    if (!suns.empty())
+    {
+        sunAsset = job.textureFolder + "/" + job.name + "_Octa_Sun.ktx2";
+        sun = PushPullFill(sun, alpha);
+        Image base(size, size, 1);
+        for (size_t pixel = 0; pixel < base.data.size(); ++pixel) base.data[pixel] = sun.data[pixel * 4 + 3];
+        const auto sunPng = context.TemporaryFolder() / "sun.png";
+        WritePng(sunPng, sun, &base, false);
+        context.CookTexture(sunPng, StateSupport::AssetFileToWrite(sunAsset), "--usage linear");
+    }
 
-    JsonValue material = Context::Exists(job.material) ? Context::ReadMaterial(job.material) : NewMaterial(job, first);
+    JsonValue material = Context::Exists(job.material) ? Context::ReadMaterial(job.material) : NewMaterial(job, MeanRoughness(context, first));
     material.Set("baseColorTexture", JsonValue(colorAsset)).Set("normalTexture", JsonValue(normalAsset));
+    material.Set("metallicRoughnessTexture", JsonValue(sunAsset));
     material.Set("useVertexColors", JsonValue(false)).Set("alphaMode", JsonValue("Mask")).Set("alphaCutoff", JsonValue(cutoff));
     material.Set("normalScale", JsonValue(1)).Set("doubleSided", JsonValue(true)).Set("impostorBillboard", JsonValue(true));
-    context.WriteMesh(StateSupport::AssetFileToWrite(job.mesh), ImpostorMesh(job, views, bounds.Center(), radius, cells));
+    context.WriteMesh(StateSupport::AssetFileToWrite(job.mesh), ImpostorMesh(job, views, areas, bounds.Center(), radius, cells));
     context.WriteJson(StateSupport::AssetFileToWrite(job.material), material);
     context.WriteText(StateSupport::AssetFileToWrite(job.prefab), PrefabText(job));
     std::snprintf(text, sizeof(text), "%s: %s, %zu views of %d px, radius %.2f m, cutoff %g (LOD0 covers %.1f %% of the views)",
         job.name.c_str(), Engine::Components::ImpostorLayoutKey(job.layout), views.size(), job.viewSize, radius, cutoff, covered * 100.);
-    context.Log(text);
+    context.Log(suns.empty() ? std::string(text) : text + (", sun shading from " + std::to_string(suns.size()) + " directions"));
     report(1.);
 }
 }

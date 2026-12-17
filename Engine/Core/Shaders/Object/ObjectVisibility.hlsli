@@ -295,7 +295,7 @@ float4 ApplyObjectAtmosphereFog(float4 color, float3 worldPos,
 {
     const ObjectData fogObject = objects[(draw.drawFlags & 0x13080000u) != 0u
         ? objectIndex : draw.objectIndex];
-    [branch] if (fogObject.atmosphereFog0.w < 0.5)
+    [branch] if (fogObject.atmosphereFog0.w < 0.5 || g_impostorBorder)
         return color;
     return float4(ApplyAtmosphereFogShadowed(color.rgb, worldPos,
         fogObject.viewPositionAlphaCutoff.xyz, fogObject.atmosphereFog0,

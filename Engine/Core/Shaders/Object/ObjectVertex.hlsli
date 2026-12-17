@@ -374,6 +374,9 @@ void VSMain(
         worldPosition.xyz = root + placementUp * (rise * placementScale) +
             (offset - placementUp * rise) * lateral;
     }
+#ifdef MATERIAL_VERTEX_OFFSET
+    MaterialVertexOffset(objectData, uv1, worldPosition.xyz, color);
+#endif
     float3 worldNormal = normalize(mul((float3x3)objectData.world, localNormal));
     float3 worldTangent = mul((float3x3)objectData.world, localTangent);
     float3 worldUp = mul((float3x3)objectData.world, grassUp);
@@ -484,7 +487,9 @@ void VSMain(
         const float powerSum = max(weights[0] + weights[1] + weights[2], 1.0e-6);
         [unroll] for (uint q = 0u; q < 3u; ++q)
             weights[q] /= powerSum;
-        const bool singleView = length(objectData.viewPositionAlphaCutoff.xyz - center) > 600.0;
+        // Shadows too: a shadow map has no history to blend the views.
+        const bool singleView = shadowView ||
+            length(objectData.viewPositionAlphaCutoff.xyz - center) > 600.0;
         const uint nearest = weights[0] >= weights[1] && weights[0] >= weights[2] ? 0u
             : (weights[1] >= weights[2] ? 1u : 2u);
         [unroll] for (uint d = 0u; d < 3u; ++d)
@@ -545,8 +550,12 @@ void VSMain(
     // grassAnimation.y: 1 grass bend, 2 tree wind (Mesh::foliageWindTree).
     const bool useTreeWind = objectData.grassAnimation.y > 1.5 &&
         objectData.shadowCasterFade.z <= 0.5;
+#ifdef MATERIAL_VERTEX_OFFSET
+    const bool useGrassWind = false;
+#else
     const bool useGrassWind = objectData.grassAnimation.y > 0.5 && !useTreeWind &&
         objectData.shadowCasterFade.z <= 0.5;
+#endif
     float windHeight = max(0.0, pos.y) * upLength * placementScale;
 #ifdef GRASS_SURFACE_SHADING
     // Instanced meadow meshes carry a wind response in vertex alpha: 1 for

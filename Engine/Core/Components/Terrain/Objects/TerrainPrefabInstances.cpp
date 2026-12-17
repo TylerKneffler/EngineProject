@@ -521,6 +521,13 @@ void TerrainObjectLayer::PollPrefabSources()
     });
 }
 
+// Running scenes share; while editing, only the terrain's merged blocks do.
+bool TerrainObjectLayer::SharesPrefabParts() const
+{
+    const auto* scene=Owner ? Owner->GetScene() : nullptr;
+    return scene && SharedPrefabParts::Enabled() && (scene->HasStarted() || handoverRole!=0);
+}
+
 bool TerrainObjectLayer::IsPrefabPreparationComplete(IGraphicsProvider* provider) const
 {
     if (m_prefabCheckedRevision!=GetConfigurationRevision() ||
@@ -561,7 +568,7 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
     // editor 39 ms a frame, the game 14 ms at the same view; 2026-12-03).
     // A cleared signature fails every comparison and rebuilds.
     if (m_prefabInstances && m_prefabInstances->sharedParts !=
-        (SharedPrefabParts::Enabled() && Owner->GetScene()->HasStarted()))
+        SharesPrefabParts())
     {
         m_prefabInstances->signature=0;
         m_prefabCheckedRevision=UINT64_MAX;
@@ -926,7 +933,7 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
     if (!resume)
     {
         runtime->provider=provider; runtime->signature=signature;
-        runtime->sharedParts=SharedPrefabParts::Enabled() && scene->HasStarted();
+        runtime->sharedParts=SharesPrefabParts();
         runtime->nextPlacementSignatureCheck=now+std::chrono::milliseconds(100);
         runtime->previous=std::move(previous);
         runtime->StoreConfiguration(*this);
@@ -954,9 +961,7 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
         const char* setting = std::getenv("ENGINE_PREFAB_PROTOTYPE_SHARE");
         return !(setting && setting[0] == '0');
     }();
-    // Shared prefab parts (SharedPrefabParts): running scenes only; the editor
-    // keeps per-layer objects for picking and gizmos.
-    const bool sharedParts=SharedPrefabParts::Enabled() && scene->HasStarted();
+    const bool sharedParts=SharesPrefabParts();
     const auto sharedRegistry=sharedParts ? SharedPrefabParts::For(*scene) : nullptr;
     const glm::mat4 layerWorld=Owner->transform.GetWorldMatrix();
     const auto create=[&](const std::string& name) {
@@ -1663,6 +1668,8 @@ void TerrainObjectLayer::PreparePrefabInstances(IGraphicsProvider* provider, boo
                                     world->transforms.push_back(transform);
                                 }
                                 world->placementIds=instances->placementIds;
+                                if (!scene->HasStarted())
+                                    world->placementLayers.assign(world->transforms.size(),scene->GetObjectId(Owner));
                                 world->traceSource=layerName=="Far objects" ? 3 :
                                     Owner->name.rfind("Near objects",0)==0 ? 2 : 1;
                                 world->maximumLod=sharedMaximumLod;

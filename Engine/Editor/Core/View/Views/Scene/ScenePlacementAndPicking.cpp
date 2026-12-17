@@ -1,8 +1,11 @@
 #include "Editor/Core/View/Views/Scene/ScenePlacementAndPicking.h"
+#include "Editor/Core/View/Views/Scene/ImpostorPick.h"
 #include "Editor/Core/View/Views/Scene/SurfacePlacement.h"
 #include "Core/Components/Terrain/Terrain.h"
 #include "Core/Components/Terrain/Volume/TerrainField.h"
 #include "Core/Components/Terrain/TerrainManager.h"
+#include "Core/Components/Terrain/Editing/TerrainPlacementHandle.h"
+#include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
 
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Decals/Decal.h"
@@ -251,6 +254,11 @@ struct HoverCandidate
 {
     Engine::Core::Object* object = nullptr;
     uint64_t placementId = 0;
+    uint64_t layerId = 0;   // InstanceData::placementLayers
+    // An impostor: origin and direction are in the world, as the picture turns to the eye.
+    std::shared_ptr<const ImpostorPick> impostor;
+    glm::mat4 world{1.f};
+    float reach = 0.f;
     glm::vec3 origin{}, direction{}, minimum{}, maximum{};
     std::shared_ptr<const TriangleIndex> triangles;
     float travelled = 0.f, maximumDistance = FLT_MAX;
@@ -260,7 +268,8 @@ struct HoverCandidate
     float Intersect() const
     {
         float distance = FLT_MAX;
-        if (triangles)
+        if (impostor) distance = impostor->Intersect(world, origin, direction, reach);
+        else if (triangles)
         {
             if (!triangles->Intersect(origin, direction, distance, nullptr, nullptr, nullptr,
                     firstVertex, vertexCount)) return FLT_MAX;
@@ -305,15 +314,32 @@ struct HoverCandidate
 // Preserve the world ray parameter when transforming into mesh/instance space.
 std::vector<HoverCandidate> StaticCandidates(const Engine::Core::Object& object,
     const Engine::Components::Mesh& mesh, const glm::vec3& origin,
-    const glm::vec3& direction)
+    const glm::vec3& direction, float reach)
 {
     std::vector<HoverCandidate> result;
+    const bool impostor = ImpostorPick::IsImpostor(object);
+    // A further level of meshes that are tested themselves: they are the exact shape.
+    if (impostor && mesh.instanceLodBand > 0) return result;
     const auto append = [&](const glm::mat4& world, size_t first, size_t count,
-                            uint64_t placementId,
+                            uint64_t placementId, uint64_t layerId,
                             const Engine::Components::Mesh& source) {
         if (std::abs(glm::determinant(world)) < 1e-8f) return;
-        const auto inverse = glm::inverse(world);
         HoverCandidate candidate;
+        candidate.placementId = placementId;
+        candidate.layerId = layerId;
+        if (impostor)
+            if (auto picture = ImpostorPick::For(object, source))
+            {
+                if (picture->Intersect(world, origin, direction, reach) == FLT_MAX) return;
+                candidate.impostor = std::move(picture);
+                candidate.world = world;
+                candidate.reach = reach;
+                candidate.origin = origin;
+                candidate.direction = direction;
+                result.push_back(std::move(candidate));
+                return;
+            }
+        const auto inverse = glm::inverse(world);
         candidate.origin = glm::vec3(inverse * glm::vec4(origin, 1.f));
         candidate.direction = glm::vec3(inverse * glm::vec4(direction, 0.f));
         if (source.HasBounds() && !TriangleIndex::RayBox(candidate.origin,
@@ -321,40 +347,67 @@ std::vector<HoverCandidate> StaticCandidates(const Engine::Core::Object& object,
         candidate.triangles = StaticIndex(source);
         candidate.firstVertex = first;
         candidate.vertexCount = count;
-        candidate.placementId = placementId;
         result.push_back(std::move(candidate));
     };
     const auto world = object.transform.GetWorldMatrix();
-    if (!mesh.IsInstanced()) append(world, 0, SIZE_MAX, 0, mesh);
+    const auto appendData = [&](const Engine::Components::Mesh::InstanceData& data, size_t begin, size_t end,
+                                size_t firstVertex, size_t vertexCount) {
+        const auto* source = mesh.GetInstanceSource();
+        // Far blocks hold tens of thousands of placements: most fail this cheap test.
+        const bool bounded = source->HasBounds();
+        const glm::vec3 middle = bounded ? (source->GetBoundsMin() + source->GetBoundsMax()) * .5f : glm::vec3(0.f);
+        const float extent = bounded ? glm::length(source->GetBoundsMax() - middle) : 0.f;
+        for (size_t i = begin; i < end && i < data.transforms.size(); ++i)
+        {
+            glm::mat4 instance(1.f);
+            for (int row = 0; row < 3; ++row)
+                for (int column = 0; column < 4; ++column)
+                    instance[column][row] = data.transforms[i].rows[row][column];
+            const glm::mat4 placed = world * instance;
+            if (bounded)
+            {
+                const glm::vec3 toMiddle = glm::vec3(placed * glm::vec4(middle, 1.f)) - origin;
+                const float along = glm::dot(toMiddle, direction);
+                // The largest stretch is at most the length of the three axes together.
+                const float radius = extent * std::sqrt(glm::dot(placed[0], placed[0]) + glm::dot(placed[1], placed[1]) +
+                    glm::dot(placed[2], placed[2])) + std::max(along, 0.f) * reach;
+                if (glm::dot(toMiddle, toMiddle) - along * along > radius * radius) continue;
+            }
+            append(placed, firstVertex, vertexCount, i < data.placementIds.size() ? data.placementIds[i] : 0,
+                i < data.placementLayers.size() ? data.placementLayers[i] : 0, *source);
+        }
+    };
+    if (!mesh.IsInstanced()) append(world, 0, SIZE_MAX, 0, 0, mesh);
+    else if (mesh.UsesInstanceBlocks())
+    {
+        for (const auto& block : mesh.GetInstanceBlocks())
+            if (block.data && TriangleIndex::RayBox(origin, direction, block.minimum, block.maximum, FLT_MAX))
+                for (const auto& range : mesh.GetInstanceRanges())
+                    appendData(*block.data, 0, block.data->transforms.size(), range.firstVertex, range.vertexCount);
+    }
     else if (const auto& data = mesh.GetInstanceData())
         for (const auto& range : mesh.GetInstanceRanges())
-            for (size_t i = range.firstInstance;
-                 i < size_t(range.firstInstance) + range.instanceCount && i < data->transforms.size(); ++i)
-            {
-                glm::mat4 instance(1.f);
-                for (int row = 0; row < 3; ++row)
-                    for (int column = 0; column < 4; ++column)
-                        instance[column][row] = data->transforms[i].rows[row][column];
-                append(world * instance, range.firstVertex, range.vertexCount,
-                    i < data->placementIds.size() ? data->placementIds[i] : 0,
-                    *mesh.GetInstanceSource());
-            }
+            appendData(*data, range.firstInstance, size_t(range.firstInstance) + range.instanceCount,
+                range.firstVertex, range.vertexCount);
     return result;
 }
 
 bool IntersectStaticMesh(const Engine::Core::Object& object,
     const Engine::Components::Mesh& mesh, const glm::vec3& origin,
-    const glm::vec3& direction, float& distance, uint64_t* placementId = nullptr)
+    const glm::vec3& direction, float& distance, float reach, uint64_t* placementId = nullptr,
+    uint64_t* layerId = nullptr)
 {
     distance = FLT_MAX;
     if (placementId) *placementId = 0;
-    for (const auto& candidate : StaticCandidates(object, mesh, origin, direction))
+    if (layerId) *layerId = 0;
+    for (const auto& candidate : StaticCandidates(object, mesh, origin, direction, reach))
     {
         const float hitDistance = candidate.Intersect();
         if (hitDistance < distance)
         {
             distance = hitDistance;
             if (placementId) *placementId = candidate.placementId;
+            if (layerId) *layerId = candidate.layerId;
         }
     }
     return distance < FLT_MAX;
@@ -472,6 +525,21 @@ void UpdateSpatialCache(const Engine::Scene::Scene& scene)
         bounds.push_back(box);
     }
     spatialCache.index.Update(std::move(bounds));
+}
+
+// Angle of two pixels: what still hits a small impostor.
+float PickReach(const Engine::Scene::Scene& scene, const EditorUiVec2& viewport)
+{
+    const auto* camera = scene.editorCamera.GetComponent<Engine::Components::Camera>();
+    return camera && viewport.y > 1.f ? 2.f * glm::radians(camera->fov) / viewport.y : 0.f;
+}
+
+// Objects of shared prefab parts (SharedPrefabParts: the terrain's near and far blocks) stay
+// disabled and have no place in the spatial index; their blocks are tested one by one.
+bool DrawsSharedParts(const Engine::Core::Object* object)
+{
+    const auto* mesh = object ? object->GetComponent<Engine::Components::Mesh>() : nullptr;
+    return mesh && mesh->UsesInstanceBlocks() && !mesh->shadowProxyOnly;
 }
 
 const TriangleIndex* SkinnedIndex(const Engine::Components::Mesh& mesh,
@@ -714,7 +782,7 @@ bool ScenePlacementAndPicking::FindSurfaceHit(const Engine::Scene::Scene& scene,
         return TriangleIndex::RayBox(origin, direction, minimum, maximum, best);
     };
     const auto testObject = [&](const Engine::Core::Object& object, const Engine::Components::Mesh& mesh) {
-        if (!Decal::IsPaintable(object, mesh)) return;
+        if (!Decal::IsPaintable(object, mesh) || ImpostorPick::IsImpostor(object)) return;
         Decal::ForEachPlacement(object, mesh, rayBox,
             [&](const glm::mat4& world, const Engine::Components::Mesh& source, size_t, size_t) {
                 if (std::abs(glm::determinant(world)) < 1e-12f) return;
@@ -773,6 +841,7 @@ void ScenePlacementAndPicking::ClearCaches()
 {
     skinnedEntries.clear();
     staticEntries.clear();
+    ImpostorPick::ClearCache();
     spatialCache = {};
     hoverState = {};
     cachedScene = nullptr;
@@ -833,7 +902,7 @@ Engine::Core::Object* ScenePlacementAndPicking::PickObjectHoverAsync(
             segment.ray.direction, segment.maxDistance))
         {
             auto* object = spatialCache.objects[item];
-            if (!object || !object->IsEnabledInHierarchy()) continue;
+            if (!object || !object->IsEnabledInHierarchy() || DrawsSharedParts(object)) continue;
             auto* mesh = object->GetComponent<Engine::Components::Mesh>();
             auto* sprite = object->GetComponent<Engine::Components::Sprite>();
             if ((!mesh && !sprite) || (mesh && !mesh->IsEditorVisible())) continue;
@@ -854,7 +923,7 @@ Engine::Core::Object* ScenePlacementAndPicking::PickObjectHoverAsync(
                 if (!object->GetComponent<Engine::Components::SkinnedMesh>())
                 {
                     for (auto geometry : StaticCandidates(*object, *mesh,
-                            segment.ray.origin, segment.ray.direction))
+                            segment.ray.origin, segment.ray.direction, PickReach(scene, viewportSize)))
                     {
                         geometry.object = candidate.object;
                         geometry.travelled = candidate.travelled;
@@ -883,6 +952,16 @@ Engine::Core::Object* ScenePlacementAndPicking::PickObjectHoverAsync(
             }
             candidates.push_back(std::move(candidate));
         }
+        for (auto* object : spatialCache.objects)
+            if (DrawsSharedParts(object))
+                for (auto geometry : StaticCandidates(*object, *object->GetComponent<Engine::Components::Mesh>(),
+                        segment.ray.origin, segment.ray.direction, PickReach(scene, viewportSize)))
+                {
+                    geometry.object = object;
+                    geometry.travelled = travelled;
+                    geometry.maximumDistance = segment.maxDistance;
+                    candidates.push_back(std::move(geometry));
+                }
         travelled += segment.maxDistance;
     }
     hoverState = {};
@@ -1173,7 +1252,8 @@ Engine::Core::Object* ScenePlacementAndPicking::PickObjectInViewport(
     }
 
     Engine::Core::Object* best = nullptr;
-    uint64_t bestPlacementId = 0;
+    uint64_t bestPlacementId = 0, bestLayerId = 0;
+    const float reach = PickReach(scene, viewportSize);
     float bestDistance = FLT_MAX;
     float travelledDistance = 0.f;
     const std::vector<PickRaySegment> segments =
@@ -1189,7 +1269,7 @@ Engine::Core::Object* ScenePlacementAndPicking::PickObjectInViewport(
                 ? obj->GetComponent<Engine::Components::Mesh>() : nullptr;
             Engine::Components::Sprite* sprite = obj && obj->IsEnabledInHierarchy()
                 ? obj->GetComponent<Engine::Components::Sprite>() : nullptr;
-            if (!obj || !obj->IsEnabledInHierarchy() ||
+            if (!obj || !obj->IsEnabledInHierarchy() || DrawsSharedParts(obj) ||
                 (!mesh && !sprite) || (mesh && !mesh->IsEditorVisible()))
             {
                 continue;
@@ -1204,7 +1284,7 @@ Engine::Core::Object* ScenePlacementAndPicking::PickObjectInViewport(
                     ? IntersectSkinnedMesh(*obj, *mesh, *skinned,
                         segment.ray.origin, segment.ray.direction, distance)
                     : IntersectStaticMesh(*obj, *mesh, segment.ray.origin,
-                        segment.ray.direction, distance, &placementId);
+                        segment.ray.direction, distance, reach, &placementId);
                 if (hit && distance < segment.maxDistance &&
                     travelledDistance + distance < bestDistance)
                 {
@@ -1212,6 +1292,7 @@ Engine::Core::Object* ScenePlacementAndPicking::PickObjectInViewport(
                     best = !preserveMeshChild && skinned && obj->GetPrefabInstanceRoot()
                         ? obj->GetPrefabInstanceRoot() : obj;
                     bestPlacementId = placementId;
+                    bestLayerId = 0;
                 }
                 continue;
             }
@@ -1240,12 +1321,45 @@ Engine::Core::Object* ScenePlacementAndPicking::PickObjectInViewport(
             {
                 bestDistance = travelledDistance + distance;
                 best = obj;
+                bestPlacementId = bestLayerId = 0;
+            }
+        }
+        for (auto* obj : spatialCache.objects)
+        {
+            if (!DrawsSharedParts(obj)) continue;
+            float distance = 0.f;
+            uint64_t placementId = 0, layerId = 0;
+            if (IntersectStaticMesh(*obj, *obj->GetComponent<Engine::Components::Mesh>(), segment.ray.origin,
+                    segment.ray.direction, distance, reach, &placementId, &layerId) &&
+                distance < segment.maxDistance && travelledDistance + distance < bestDistance)
+            {
+                bestDistance = travelledDistance + distance;
+                best = obj;
+                bestPlacementId = placementId;
+                bestLayerId = layerId;
             }
         }
         travelledDistance += segment.maxDistance;
     }
 
     if (pickedPlacementId) *pickedPlacementId = bestPlacementId;
+    // A shared part draws many layers: name the layer the placement is from.
+    if (bestLayerId)
+        if (auto* layer = scene.FindObjectById(bestLayerId)) return layer;
     return best;
+}
+
+Engine::Core::Object* ScenePlacementAndPicking::SelectableObject(Engine::Scene::Scene& scene,
+    Engine::Core::Object* picked, uint64_t placementId, bool* loadedCell)
+{
+    using namespace Engine::Components;
+    if (loadedCell) *loadedCell = false;
+    auto* layer = picked && placementId ? picked->GetComponentInParent<TerrainObjectLayer>() : nullptr;
+    if (!layer) return picked;
+    const auto source = TerrainManager::FindPlacementSource(*layer, placementId);
+    if (loadedCell) *loadedCell = source.loadedCell;
+    if (auto* proxy = TerrainPlacementHandle::Acquire(scene, source.layer, source.id)) return proxy;
+    // A drawn copy without its record (its cell is being edited or unloads).
+    return source.layer == layer->Owner ? picked : nullptr;
 }
 }

@@ -1174,7 +1174,16 @@ void TerrainManager::UnloadCell(Cell cell)
             if (!ObjectFileCells().count(cell)) m_objectLayers.erase(cell);
         }
     }
-    else if (object) CaptureObjectLayers(cell, *object);
+    else if (object)
+    {
+        const auto before = m_objectLayers.find(cell);
+        const std::string saved = !playing && before != m_objectLayers.end()
+            ? Engine::Serialization::AssetWriteBinary(before->second) : std::string();
+        CaptureObjectLayers(cell, *object);
+        if (const auto after = m_objectLayers.find(cell); !playing && after != m_objectLayers.end() &&
+            Engine::Serialization::AssetWriteBinary(after->second) != saved)
+            InvalidateFarObjectCell(cell);
+    }
     if (object) SaveCellContent(cell, *object);
     for (const auto& content : m_cellContent) content->ForgetCell(cell);
     m_loaded.erase(found);

@@ -27,5 +27,8 @@ struct SceneViewOverlays
     int weightPaintBone = -1;
     // Rendered on its own (asset/prefab preview).
     Object* previewObject = nullptr;
+    // The scene view hides what a game camera would (occlusion culling) and shades the ground
+    // as it does, instead of drawing everything in the frustum.
+    bool gamePerformance = false;
 };
 }

@@ -2,13 +2,17 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="DryBranch_01" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Models/Woodland/Scans/Meshes/DryBranch_01_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="false">
+      <components:Mesh Mesh.file="Assets/Models/Woodland/Scans/Meshes/DryBranch_01_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="50">
         <Mesh.lodMeshes>
-          <item>Assets/Models/Woodland/Scans/Meshes/DryBranch_01_LOD1.mesh</item>
-          <item>Assets/Models/Woodland/Scans/Meshes/DryBranch_01_LOD2.mesh</item>
+          <item>Assets/Models/Woodland/Scans/Meshes/DryBranch_01_Impostor.mesh</item>
         </Mesh.lodMeshes>
       </components:Mesh>
-      <components:Material Material.materialAsset="Assets/Models/Woodland/Scans/Materials/DryBranch.material" />
+      <components:Material Material.materialAsset="Assets/Models/Woodland/Scans/Materials/DryBranch.material">
+        <Material.lodMaterials>
+          <item>Assets/Models/Woodland/Scans/Materials/DryBranch_01_Impostor.material</item>
+        </Material.lodMaterials>
+      </components:Material>
+      <components:Impostor Impostor.bake="true" Impostor.show="true" Impostor.layout="0" Impostor.views="8" Impostor.viewSize="128" Impostor.includeChildren="true" Impostor.foliageShading="false" Impostor.occlusionFloor="0.15" Impostor.tint="1" Impostor.name="DryBranch_01" Impostor.outputFolder="Assets/Models/Woodland/Scans" Impostor.prefabOutput="Assets/Prefabs/Woodland/Scans/Impostors/DryBranch_01.prefab" />
     </components>
     <children />
     <transform>
