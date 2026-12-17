@@ -668,13 +668,11 @@ void TerrainManager::UpdateNearEdits(int blockCells)
     for (const auto* handle : scene->GetComponents<TerrainPlacementHandle>())
         if (const auto* layer = handle ? handle->GetLayer() : nullptr) selected.insert(layer);
     const auto now = std::chrono::steady_clock::now();
-    std::set<const TerrainObjectLayer*> present;
     const auto floorDiv = [](int value, int divisor) {
         return value >= 0 ? value / divisor : -((-value + divisor - 1) / divisor);
     };
     for (const auto& entry : m_nearLayers)
     {
-        present.insert(entry.layer);
         auto [it, added] = m_nearEdits.try_emplace(entry.layer);
         auto& edit = it->second;
         const uint64_t revision = entry.layer->GetConfigurationRevision();
@@ -704,6 +702,10 @@ void TerrainManager::UpdateNearEdits(int blockCells)
             break;
         }
     }
+    // Every layer has its entry now: more entries than layers are ones of layers that went.
+    if (m_nearEdits.size() == m_nearLayers.size()) return;
+    std::set<const TerrainObjectLayer*> present;
+    for (const auto& entry : m_nearLayers) present.insert(entry.layer);
     for (auto it = m_nearEdits.begin(); it != m_nearEdits.end(); )
         it = present.count(it->first) ? std::next(it) : m_nearEdits.erase(it);
 }

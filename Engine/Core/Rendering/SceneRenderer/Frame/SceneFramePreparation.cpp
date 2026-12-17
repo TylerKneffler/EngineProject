@@ -16,6 +16,7 @@
 #include "Core/Components/Mesh/MeshRenderState.h"
 #include "Core/Rendering/SceneRenderer/Frame/OccluderGeometry.h"
 #include "Core/Components/Sprite/Sprite.h"
+#include "Core/Components/Terrain/Editing/TerrainPlacementHandle.h"
 #include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
 #include "Core/Components/Terrain/Terrain.h"
 #include "Core/Components/Terrain/Objects/TerrainBatchAppearance.h"
@@ -520,10 +521,8 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     // at one a frame a city's hundreds of distinct meshes outlasted the 30 s wait.
     int prefabUploadsLeft = m_scene.ScriptsHeld() ? INT_MAX : std::max(1, m_scene.settings.prefabUploadsPerFrame);
     const auto prefabNow = std::chrono::steady_clock::now();
-    for (; prefabVisited < prefabCount; ++prefabVisited)
+    const auto prepareLayer = [&](Engine::Components::TerrainObjectLayer* layer)
     {
-        auto* layer = objectLayers[(prefabStart + prefabVisited) % prefabCount];
-        if (!layer || !layer->IsPrefabPreparationDue(prefabNow)) continue;
         const auto layerStarted = PrepareClock::now();
         if (!prefabUploadAvailable && --prefabUploadsLeft > 0) prefabUploadAvailable = true;
         layer->PreparePrefabInstances(m_graphicsProvider, &prefabUploadAvailable, prefabDeadline);
@@ -539,6 +538,17 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
         m_lastPrepareTimings.prefabSourceLookupMs+=prefabTimings.sourceLookupMs;
         m_lastPrepareTimings.prefabBuildMs+=prefabTimings.buildMs;
         m_lastPrepareTimings.prefabMainBufferCreateMs+=prefabTimings.mainBufferCreateMs;
+    };
+    // The layer of a placement selected in the editor goes first: in turn with the cells and
+    // blocks still building, a dragged tree followed the mouse 5-23 s late.
+    for (const auto* handle : m_scene.GetComponents<Engine::Components::TerrainPlacementHandle>())
+        if (auto* layer = handle->GetLayer(); layer && layer->IsPrefabPreparationDue(prefabNow))
+            prepareLayer(layer);
+    for (; prefabVisited < prefabCount; ++prefabVisited)
+    {
+        auto* layer = objectLayers[(prefabStart + prefabVisited) % prefabCount];
+        if (!layer || !layer->IsPrefabPreparationDue(prefabNow)) continue;
+        prepareLayer(layer);
         if (PrepareClock::now() >= prefabDeadline)
         { ++prefabVisited; break; }
     }

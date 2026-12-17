@@ -16,6 +16,7 @@ VulkanMemoryArena::~VulkanMemoryArena()
     std::lock_guard lock(m_mutex);
     for (auto& block : m_blocks)
     {
+        if (block.whole) vkDestroyBuffer(m_device, block.whole, nullptr);
         if (block.mapped) vkUnmapMemory(m_device, block.memory);
         if (block.memory) vkFreeMemory(m_device, block.memory, nullptr);
     }
@@ -43,7 +44,8 @@ bool VulkanMemoryArena::Allocate(uint32_t memoryType, VkDeviceSize size, VkDevic
             if (aligned + size < end) block.free[aligned + size] = end - aligned - size;
             block.used += size;
             range = {block.memory, aligned, size, index,
-                block.mapped ? static_cast<void*>(static_cast<char*>(block.mapped) + aligned) : nullptr};
+                block.mapped ? static_cast<void*>(static_cast<char*>(block.mapped) + aligned) : nullptr,
+                block.whole};
             return true;   // `largest` stays an upper bound
         }
         block.largest = largest;   // searched it all: exact
@@ -74,6 +76,24 @@ bool VulkanMemoryArena::Allocate(uint32_t memoryType, VkDeviceSize size, VkDevic
         vkFreeMemory(m_device, memory, nullptr);
         return false;
     }
+    // The buffer over the whole block (Block::whole).
+    VkBufferCreateInfo wholeInfo{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
+    wholeInfo.size = BlockSize;
+    wholeInfo.usage = VK_BUFFER_USAGE_STORAGE_BUFFER_BIT;
+    wholeInfo.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+    VkBuffer whole = VK_NULL_HANDLE;
+    if (vkCreateBuffer(m_device, &wholeInfo, nullptr, &whole) == VK_SUCCESS)
+    {
+        VkMemoryRequirements requirements{};
+        vkGetBufferMemoryRequirements(m_device, whole, &requirements);
+        if (requirements.size > BlockSize || !(requirements.memoryTypeBits & (1u << memoryType)) ||
+            vkBindBufferMemory(m_device, whole, memory, 0) != VK_SUCCESS)
+        {
+            vkDestroyBuffer(m_device, whole, nullptr);
+            whole = VK_NULL_HANDLE;
+        }
+    }
+    else whole = VK_NULL_HANDLE;
     size_t index = m_blocks.size();
     for (size_t i = 0; i < m_blocks.size(); ++i)
         if (!m_blocks[i].memory) { index = i; break; }
@@ -82,6 +102,7 @@ bool VulkanMemoryArena::Allocate(uint32_t memoryType, VkDeviceSize size, VkDevic
     block.memory = memory;
     block.type = memoryType;
     block.mapped = base;
+    block.whole = whole;
     block.used = 0;
     block.largest = BlockSize;
     block.free.clear();
@@ -139,9 +160,11 @@ void VulkanMemoryArena::Free(const Range& range)
             (other.mapped != nullptr) == (block.mapped != nullptr) && other.used == 0;
     });
     if (spare) return;
+    if (block.whole) vkDestroyBuffer(m_device, block.whole, nullptr);
     if (block.mapped) vkUnmapMemory(m_device, block.memory);
     vkFreeMemory(m_device, block.memory, nullptr);
     block.memory = VK_NULL_HANDLE;
+    block.whole = VK_NULL_HANDLE;
     block.mapped = nullptr;
     block.free.clear();
 }

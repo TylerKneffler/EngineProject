@@ -163,8 +163,13 @@ void TerrainManager::UpdateEditorStreaming(const glm::dvec3& worldPosition,
     // from the editor camera (VolumeTerrain::Update reads it when the scene
     // is not playing).
     VolumeTerrain::AdvanceEditorFrame();
-    for (auto* volume : Owner->GetComponentsInChildren<VolumeTerrain>(false))
-        if (volume && volume->Owner && volume->Owner->IsEnabledInHierarchy()) volume->Update();
+    // From the scene's list: the cells' whole object tree was searched for them each frame.
+    for (auto* volume : Owner->GetScene()->GetComponents<VolumeTerrain>())
+    {
+        const auto* parent = volume->Owner ? volume->Owner->Parent : nullptr;
+        while (parent && parent != Owner) parent = parent->Parent;
+        if (parent && volume->Owner->IsEnabledInHierarchy()) volume->Update();
+    }
 }
 
 bool TerrainManager::TryGetHeightAtWorldPosition(

@@ -19,9 +19,9 @@ VulkanPipelineStateFactory::CreateComputePipeline(
 {
     if (!m_device || !shader || !shader->GetBytecode() ||
         !shader->GetBytecodeSize()) return nullptr;
-    // 0 read, 1 write, 2 placement pool, 3 optional extra read buffer.
-    VkDescriptorSetLayoutBinding bindings[4]{};
-    for (uint32_t index = 0; index < 4; ++index)
+    // 0 read, 1 write, 2 placement pool, 3 optional extra read buffer, 4 job table (InstanceCullJobs.hlsl).
+    VkDescriptorSetLayoutBinding bindings[5]{};
+    for (uint32_t index = 0; index < 5; ++index)
     {
         bindings[index].binding = index;
         bindings[index].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
@@ -30,7 +30,7 @@ VulkanPipelineStateFactory::CreateComputePipeline(
     }
     VkDescriptorSetLayoutCreateInfo setInfo{
         VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
-    setInfo.bindingCount = 4;
+    setInfo.bindingCount = 5;
     setInfo.pBindings = bindings;
     // Pushed per dispatch (VulkanGraphicsContext::DispatchCompute) when the device allows it.
     if (VulkanPushDescriptorsEnabled())

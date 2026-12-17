@@ -644,6 +644,16 @@ if(ENGINE_VULKAN_ENABLED)
             -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
         DEPENDS "${SHADER_SOURCE}" VERBATIM)
     list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
+    # The same cull for many batches in one dispatch (job tables); includes InstanceCull.hlsl.
+    set(SHADER_SOURCE "${ENGINE_SHADER_ROOT}/InstanceCullJobs/InstanceCullJobs.hlsl")
+    set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/InstanceCullJobs.CSJobs.CS.spv")
+    add_custom_command(OUTPUT "${SHADER_OUTPUT}"
+        COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
+        COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
+            -fvk-use-dx-layout -fspv-entrypoint-name=main -D VULKAN=1 -T cs_6_0 -E CSJobs
+            -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
+        DEPENDS "${SHADER_SOURCE}" "${ENGINE_SHADER_ROOT}/InstanceCull/InstanceCull.hlsl" VERBATIM)
+    list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
     # A project's own compute shaders (overlay Engine/Core/Shaders) and the asset
     # features' (EngineShaders): the project's CMakeLists, before adding the
     # engine, and each feature.cmake add to ENGINE_PROJECT_VULKAN_COMPUTE_SHADERS,

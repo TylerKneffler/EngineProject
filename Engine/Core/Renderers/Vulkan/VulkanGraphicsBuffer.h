@@ -25,6 +25,7 @@ public:
         VkDeviceSize offset = 0, size = 0;
         size_t block = 0;
         void* mapped = nullptr;   // host-visible: the range's bytes (its block is mapped once)
+        VkBuffer whole = VK_NULL_HANDLE;   // the block's own buffer (Block::whole)
     };
     // A range of `size` bytes at `alignment` in memory of `memoryType` (`mapped`: a host-visible
     // type, its blocks kept mapped). False: too large for a block, or no new block could be made
@@ -42,6 +43,10 @@ private:
         VkDeviceMemory memory = VK_NULL_HANDLE;   // null: a free slot in m_blocks
         uint32_t type = 0;
         void* mapped = nullptr;
+        // A storage buffer over the whole block, aliasing the buffers bound in it: compute passes
+        // reach every range by its offset (IGraphicsContext::ComputeArenaBase). Null: not possible
+        // for this memory type.
+        VkBuffer whole = VK_NULL_HANDLE;
         VkDeviceSize used = 0;
         // At least its largest free range (exact after a failed search, raised by frees): blocks
         // that cannot hold a request are skipped without a search.
@@ -175,6 +180,11 @@ public:
     VkBuffer GetBuffer() const { return m_buffer; }
     uint64_t GetIdentity() const { return m_identity; }
     const uint8_t* GetMappedData() const { return static_cast<const uint8_t*>(m_mapped); }
+    // The block its memory is a range of, as one storage buffer (null: none).
+    VkBuffer GetArenaBuffer() const { return m_range.whole; }
+    const void* GetArenaKey() const override
+    { return m_range.whole ? reinterpret_cast<const void*>(m_range.whole) : this; }
+    uint64_t GetArenaOffset() const override { return m_range.whole ? m_range.offset : 0; }
     // The copy filling it (static buffers): destroying the buffer waits for it.
     void SetPendingUpload(std::shared_ptr<VulkanPendingUpload> upload) { m_upload = std::move(upload); }
     // Its memory is a range of an arena block (the buffer then owns no memory of its own).
@@ -210,6 +220,10 @@ public:
         uint64_t sizeBytes, const void* initialData) override;
     // Mapped buffers are persistently mapped and coherent (Map returns the pointer).
     bool SupportsConcurrentMappedWrites() const override { return true; }
+    bool SupportsBufferRegionCopy() const override { return true; }
+    // Through the memory blocks' own buffers (VulkanGraphicsBuffer::GetArenaBuffer); a buffer
+    // outside a block is its own arena.
+    bool SupportsComputeArenaBinding() const override { return true; }
     ~VulkanBufferFactory() override;
 private:
     // A mapped buffer. `deviceMemory`: in the CPU-writable part of video memory (resizable BAR)

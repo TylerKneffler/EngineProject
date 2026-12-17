@@ -24,7 +24,7 @@ struct CullConstants
                       // DX12 binds root descriptors, which have no size for GetDimensions)
 };
 #if defined(CULL_JOBS)
-// InstanceCullJobs.hlsl (DX12): the pass's shared input/output buffers as raw
+// InstanceCullJobs.hlsl: the pass's shared input/output buffers as raw
 // bytes (arena chunks; ranges are 512-byte aligned, not whole records) and
 // the job table, one entry per batch.
 struct CullJob
@@ -33,6 +33,14 @@ struct CullJob
     uint4 params;   // vertex/index count, first vertex/index, reach end (float bits), output half (records)
     int4 selection; // CullConstants::selection of the batch
 };
+#if defined(VULKAN)
+[[vk::push_constant]] CullConstants constants;
+[[vk::binding(0, 0)]] ByteAddressBuffer inputRaw;
+[[vk::binding(1, 0)]] RWByteAddressBuffer outputRaw;
+[[vk::binding(2, 0)]] StructuredBuffer<PersistentInstance> placementPool;
+[[vk::binding(3, 0)]] StructuredBuffer<float> occlusionPyramid;
+[[vk::binding(4, 0)]] StructuredBuffer<CullJob> cullJobs;
+#else
 cbuffer Constants : register(b0) { CullConstants constants; };
 ByteAddressBuffer inputRaw : register(t0);
 RWByteAddressBuffer outputRaw : register(u0);
@@ -40,6 +48,7 @@ StructuredBuffer<PersistentInstance> placementPool : register(t1);
 StructuredBuffer<float> occlusionPyramid : register(t2);
 StructuredBuffer<CullJob> cullJobs : register(t3);
 RWStructuredBuffer<uint> occlusionHistory : register(u1);
+#endif
 static CullJob g_job;
 #elif defined(VULKAN)
 [[vk::push_constant]] CullConstants constants;

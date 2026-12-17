@@ -1464,7 +1464,7 @@ private:
     uint64_t m_materialPreparationSerial=0, m_materialCacheStructureRevision=0;
     std::unique_ptr<Engine::Graphics::IPipelineState> m_instanceCullPipeline;
     // One dispatch for many batches' culls (InstanceCullJobs.hlsl), where the
-    // buffer factory SupportsComputeArenaBinding (DX12).
+    // buffer factory SupportsComputeArenaBinding (DX12, Vulkan).
     std::unique_ptr<Engine::Graphics::IPipelineState> m_instanceCullJobsPipeline;
     bool m_instanceCullAttempted = false;
     // Instance generators' compute pipelines, by shader (GpuInstanceGenerator; null: failed to build).

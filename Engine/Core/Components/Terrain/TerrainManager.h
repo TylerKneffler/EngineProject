@@ -1170,7 +1170,7 @@ private:
         uint64_t revision = 0;
         std::chrono::steady_clock::time_point changed{};
     };
-    std::map<const TerrainObjectLayer*, NearEditState> m_nearEdits;
+    std::unordered_map<const TerrainObjectLayer*, NearEditState> m_nearEdits;
     void UpdateNearEdits(int blockCells);
     // ENGINE_TRACK_TREES="x,z;x,z;...": each frame, one "[Track]" line per
     // point with the state of the placement nearest it (within 4 m): its

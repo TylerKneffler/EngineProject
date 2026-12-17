@@ -1,9 +1,8 @@
-// One placement cull dispatch for many instance batches (DX12; SceneRendering
+// One placement cull dispatch for many instance batches (DX12, Vulkan; SceneRendering
 // runDeferredCulls). Each batch is a job in a table (t3): its tiles are a run
 // of the dispatch's groups, and its input (tile records) and output (visible
 // list) are byte offsets into the shared buffers bound at t0/u0, the arena
-// chunks the batches' buffers live in (IGraphicsBufferFactory::
-// CreateArenaStorageBuffer). The cull itself is InstanceCull.hlsl CullTile
+// chunks the batches' buffers live in (IGraphicsBuffer::GetArenaKey). The cull itself is InstanceCull.hlsl CullTile
 // (CULL_JOBS selects its raw-buffer access); root constants carry the pass's
 // shared values (view projection, camera position, occlusion margin) and
 //   counts.x: the number of jobs; counts.y: the first group of this dispatch

@@ -5190,7 +5190,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             if (std::adjacent_find(outputs.begin(), outputs.end()) != outputs.end())
             { std::fprintf(stderr, "Hoisted culls: two batches share an output buffer\n"); sharedOutputReported = true; }
         }
-        // Job tables (DX12, InstanceCullJobs.hlsl): placement culls whose
+        // Job tables (DX12 and Vulkan, InstanceCullJobs.hlsl): placement culls whose
         // input and output share arena chunks, pool, occlusion buffer and
         // view run as one reset and one cull dispatch per table instead of
         // two per batch. ENGINE_CULL_JOBS=0: one dispatch per batch (A/B).

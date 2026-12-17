@@ -24,9 +24,9 @@ struct VulkanComputeDescriptorArena
         {
             VkDescriptorPoolSize size{};
             size.type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
-            // Four storage buffers per set: compute dispatches and, without push descriptors,
-            // every draw's set 1 too.
-            size.descriptorCount = 4 * 16384;
+            // Up to five storage buffers per set: compute dispatches and, without push
+            // descriptors, every draw's set 1 (four) too.
+            size.descriptorCount = 5 * 16384;
             VkDescriptorPoolCreateInfo info{
                 VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
             info.maxSets = 16384;
@@ -817,6 +817,7 @@ bool VulkanGraphicsContext::SetComputePipeline(
     // The optional extra read buffer is bound per dispatch; never carry it
     // (or a buffer that has since been released) into another pipeline's use.
     m_computeExtra = nullptr;
+    m_computeJobs = nullptr;
     if (!m_commandBuffer || !m_computePipeline || !m_computeDescriptors)
         return false;
     vkCmdBindPipeline(m_commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE,
@@ -835,15 +836,26 @@ void VulkanGraphicsContext::SetComputeConstants(const void* data, uint32_t size)
 void VulkanGraphicsContext::SetComputeReadBuffer(
     const Engine::Graphics::IGraphicsBuffer* buffer, uint32_t slot)
 {
+    const bool arena=(slot & ComputeArenaBase)!=0;
+    slot&=~ComputeArenaBase;
     if(slot==1) m_computePool=dynamic_cast<const VulkanGraphicsBuffer*>(buffer);
     else if(slot==2) m_computeExtra=dynamic_cast<const VulkanGraphicsBuffer*>(buffer);
-    else m_computeRead = dynamic_cast<const VulkanGraphicsBuffer*>(buffer);
+    else if(slot==3) m_computeJobs=dynamic_cast<const VulkanGraphicsBuffer*>(buffer);
+    else { m_computeRead = dynamic_cast<const VulkanGraphicsBuffer*>(buffer); m_computeReadArena = arena; }
 }
 
 void VulkanGraphicsContext::SetComputeWriteBuffer(
     const Engine::Graphics::IGraphicsBuffer* buffer)
 {
     m_computeWrite = dynamic_cast<const VulkanGraphicsBuffer*>(buffer);
+    m_computeWriteArena = false;
+}
+
+void VulkanGraphicsContext::SetComputeWriteArena(
+    const Engine::Graphics::IGraphicsBuffer* buffer)
+{
+    m_computeWrite = dynamic_cast<const VulkanGraphicsBuffer*>(buffer);
+    m_computeWriteArena = true;
 }
 
 void VulkanGraphicsContext::DispatchCompute(uint32_t x, uint32_t y, uint32_t z)
@@ -851,13 +863,18 @@ void VulkanGraphicsContext::DispatchCompute(uint32_t x, uint32_t y, uint32_t z)
     if (!m_commandBuffer || !m_computePipeline || !m_computeDescriptors ||
         !m_computeWrite || !x || !y || !z) return;
     const VulkanGraphicsBuffer* read = m_computeRead ? m_computeRead : m_computeWrite;
-    VkDescriptorBufferInfo buffers[4]{};
-    buffers[0] = { read->GetBuffer(), 0, VK_WHOLE_SIZE };
-    buffers[1] = { m_computeWrite->GetBuffer(), 0, VK_WHOLE_SIZE };
+    const auto native = [](const VulkanGraphicsBuffer* buffer, bool arena)
+    { return arena && buffer->GetArenaBuffer() ? buffer->GetArenaBuffer() : buffer->GetBuffer(); };
+    VkDescriptorBufferInfo buffers[5]{};
+    buffers[0] = { native(read, m_computeRead ? m_computeReadArena : m_computeWriteArena), 0, VK_WHOLE_SIZE };
+    buffers[1] = { native(m_computeWrite, m_computeWriteArena), 0, VK_WHOLE_SIZE };
     buffers[2] = { (m_computePool ? m_computePool:read)->GetBuffer(),0,VK_WHOLE_SIZE };
     buffers[3] = { (m_computeExtra ? m_computeExtra:read)->GetBuffer(),0,VK_WHOLE_SIZE };
-    VkWriteDescriptorSet writes[4]{};
-    for (uint32_t index = 0; index < 4; ++index)
+    // The job table only where one is set: no other shader declares binding 4.
+    const uint32_t count = m_computeJobs ? 5u : 4u;
+    if (m_computeJobs) buffers[4] = { m_computeJobs->GetBuffer(), 0, VK_WHOLE_SIZE };
+    VkWriteDescriptorSet writes[5]{};
+    for (uint32_t index = 0; index < count; ++index)
     {
         writes[index] = { VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET };
         writes[index].dstBinding = index;
@@ -869,14 +886,14 @@ void VulkanGraphicsContext::DispatchCompute(uint32_t x, uint32_t y, uint32_t z)
     // dispatch ~2,800 times a frame in Midtown; 1.7 us each with sets, D1 stage 4).
     if (VulkanPushDescriptorsEnabled())
         vkCmdPushDescriptorSetKHR(m_commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE,
-            m_computePipeline->GetLayout(), 0, 4, writes);
+            m_computePipeline->GetLayout(), 0, count, writes);
     else
     {
         VkDescriptorSet set = m_computeDescriptors->Allocate(
             m_computePipeline->GetSetLayout());
         if (!set) return;
         for (auto& write : writes) write.dstSet = set;
-        vkUpdateDescriptorSets(m_computeDescriptors->device, 4, writes, 0, nullptr);
+        vkUpdateDescriptorSets(m_computeDescriptors->device, count, writes, 0, nullptr);
         vkCmdBindDescriptorSets(m_commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE,
             m_computePipeline->GetLayout(), 0, 1, &set, 0, nullptr);
     }
@@ -888,6 +905,8 @@ void VulkanGraphicsContext::StorageBarrier(
 {
     const auto* native = dynamic_cast<const VulkanGraphicsBuffer*>(buffer);
     if (!m_commandBuffer || !native) return;
+    // Writes may have gone through the block's buffer to other ranges too (SetComputeWriteArena).
+    if (native->GetArenaBuffer()) { GlobalStorageBarrier(); return; }
     VkBufferMemoryBarrier barrier{ VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER };
     barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
     barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT |
@@ -912,6 +931,11 @@ void VulkanGraphicsContext::StorageBarriers(
 {
     if (!m_commandBuffer || !count) return;
     if (count == 1) { StorageBarrier(buffers[0]); return; }
+    GlobalStorageBarrier();
+}
+
+void VulkanGraphicsContext::GlobalStorageBarrier()
+{
     VkMemoryBarrier barrier{ VK_STRUCTURE_TYPE_MEMORY_BARRIER };
     barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
     barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT |
@@ -956,6 +980,37 @@ bool VulkanGraphicsContext::CopyBuffer(
     vkCmdPipelineBarrier(m_commandBuffer,
         VK_PIPELINE_STAGE_TRANSFER_BIT,
         VK_PIPELINE_STAGE_HOST_BIT, 0, 0, nullptr, 1, &after, 0, nullptr);
+    return true;
+}
+
+bool VulkanGraphicsContext::CopyBufferRegion(
+    const Engine::Graphics::IGraphicsBuffer* source, uint64_t sourceOffset,
+    Engine::Graphics::IGraphicsBuffer* destination, uint64_t destinationOffset, uint64_t bytes)
+{
+    const auto* src = dynamic_cast<const VulkanGraphicsBuffer*>(source);
+    auto* dst = dynamic_cast<VulkanGraphicsBuffer*>(destination);
+    using Access = Engine::Graphics::IGraphicsBuffer::AccessMode;
+    if (!m_commandBuffer || !src || !dst || !bytes ||
+        source->GetAccessMode() != Access::Upload || destination->GetAccessMode() != Access::Default ||
+        sourceOffset + bytes > source->GetSize() || destinationOffset + bytes > destination->GetSize())
+        return false;
+    constexpr VkPipelineStageFlags shaders = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT |
+        VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+    // Earlier frames' reads of the region (and copies into it) finish first.
+    VkBufferMemoryBarrier barrier{ VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER };
+    barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    barrier.srcQueueFamilyIndex = barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.buffer = dst->GetBuffer();
+    barrier.offset = destinationOffset;
+    barrier.size = bytes;
+    vkCmdPipelineBarrier(m_commandBuffer, shaders | VK_PIPELINE_STAGE_TRANSFER_BIT,
+        VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, nullptr, 1, &barrier, 0, nullptr);
+    const VkBufferCopy region{ sourceOffset, destinationOffset, bytes };
+    vkCmdCopyBuffer(m_commandBuffer, src->GetBuffer(), dst->GetBuffer(), 1, &region);
+    barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
+    vkCmdPipelineBarrier(m_commandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT, shaders,
+        0, 0, nullptr, 1, &barrier, 0, nullptr);
     return true;
 }
 
