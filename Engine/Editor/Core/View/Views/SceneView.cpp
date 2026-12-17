@@ -1387,6 +1387,7 @@ void SceneView::DrawPanel(IEditorUi& ui)
     float orbitDX = 0.f, orbitDY = 0.f;
     float zoom = 0.f;
     float dolly = 0.f;
+    float fly = 0.f;
 
     if (OnDrawBottomPanel)
     {
@@ -2162,8 +2163,11 @@ void SceneView::DrawPanel(IEditorUi& ui)
             }
 
             // Scroll wheel â†’ zoom.
-            zoom = m_modelManipulation && m_modelScrollDepth &&
-                m_gizmos.IsModelDragging() ? 0.f : input.mouseWheel;
+            const bool wheelMovesModel = m_modelManipulation && m_modelScrollDepth &&
+                m_gizmos.IsModelDragging();
+            zoom = wheelMovesModel ? 0.f : input.mouseWheel;
+            // Alt+wheel: the same distance for every step, unlike the zoom.
+            fly = wheelMovesModel ? 0.f : input.flyWheel;
             // Alt+Ctrl+left drag provides a trackpad-friendly dolly gesture.
             if (input.zoomDragDown)
                 zoom += -d.y * 0.05f;
@@ -2217,6 +2221,7 @@ void SceneView::DrawPanel(IEditorUi& ui)
     {
         SceneCameraController::Apply(*m_scene,
             panDX, panDY, orbitDX, orbitDY, zoom, dolly);
+        SceneCameraController::Fly(*m_scene, fly);
         Engine::Editor::EditorViewState::For(*m_scene).UpdateCameraFollow();
         const glm::dvec3 cameraPosition =
             m_scene->editorCamera.transform.GetWorldPositionD();

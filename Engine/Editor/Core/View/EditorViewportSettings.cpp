@@ -23,6 +23,7 @@ struct Preferences
     bool cameraFrustums = false;
     bool gamePerformance = true;
     EditorViewportSettings::Snap snap;
+    float flyStep = 2.f;
 };
 Preferences preferences;
 
@@ -59,6 +60,7 @@ void EditorViewportSettings::RegisterSettingsHandler()
         if (sscanf_s(line, "SnapMove=%f", &step) == 1 && step > 0.f) prefs.snap.move = step;
         else if (sscanf_s(line, "SnapRotate=%f", &step) == 1 && step > 0.f) prefs.snap.rotate = step;
         else if (sscanf_s(line, "SnapScale=%f", &step) == 1 && step > 0.f) prefs.snap.scale = step;
+        else if (sscanf_s(line, "FlyStep=%f", &step) == 1 && step > 0.f) prefs.flyStep = step;
         bool* target = nullptr;
         if (sscanf_s(line, "ShowBones=%d", &value) == 1) target = &prefs.bones;
         else if (sscanf_s(line, "ShowColliders=%d", &value) == 1) target = &prefs.colliders;
@@ -77,11 +79,11 @@ void EditorViewportSettings::RegisterSettingsHandler()
         const auto& prefs = *static_cast<Preferences*>(settings->UserData);
         output->appendf("[SceneView][Preferences]\nShowBones=%d\nShowColliders=%d\n"
             "ShowMeshNormals=%d\nShowBounds=%d\nShowLightVolumes=%d\n"
-            "ShowCameraFrustums=%d\nShowImpostorBorders=%d\nGamePerformance=%d\nSnap=%d\nSnapMove=%g\nSnapRotate=%g\nSnapScale=%g\n\n",
+            "ShowCameraFrustums=%d\nShowImpostorBorders=%d\nGamePerformance=%d\nSnap=%d\nSnapMove=%g\nSnapRotate=%g\nSnapScale=%g\nFlyStep=%g\n\n",
             prefs.bones, prefs.colliders,
             prefs.meshNormals, prefs.bounds, prefs.lightVolumes, prefs.cameraFrustums,
             EditorViewportSettings::AreImpostorBordersVisible(), prefs.gamePerformance,
-            prefs.snap.enabled, prefs.snap.move, prefs.snap.rotate, prefs.snap.scale);
+            prefs.snap.enabled, prefs.snap.move, prefs.snap.rotate, prefs.snap.scale, prefs.flyStep);
     };
     ImGui::AddSettingsHandler(&handler);
 }
@@ -128,6 +130,15 @@ float EditorViewportSettings::SnapMove(float distance) { return InSteps(distance
 float EditorViewportSettings::SnapAngle(float radians)
 { return InSteps(radians, preferences.snap.rotate * 3.14159265f / 180.f); }
 float EditorViewportSettings::SnapScale(float change) { return InSteps(change, preferences.snap.scale); }
+
+float EditorViewportSettings::GetFlyStep() { return preferences.flyStep; }
+void EditorViewportSettings::SetFlyStep(float metres)
+{
+    const float valid = std::clamp(metres, .001f, 1000.f);
+    if (valid == preferences.flyStep) return;
+    preferences.flyStep = valid;
+    if (ImGui::GetCurrentContext()) ImGui::MarkIniSettingsDirty();
+}
 
 void EditorViewportSettings::Apply(Engine::Scene::Scene& scene)
 {

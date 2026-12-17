@@ -288,6 +288,22 @@ void Scroll(UiTask& task, const CommandArguments& arguments)
     });
 }
 
+void Wheel(UiTask& task, const CommandArguments& arguments)
+{
+    const UiTarget target = Target(arguments);
+    const int steps = arguments.Integer("by");
+    if (steps == 0 || std::abs(steps) > 1000) throw UiFailure{ "--by is 1 to 1000 steps, or -1 to -1000.", UsageError };
+    task.Take();
+    task.Approach(target, Aim(arguments, "at"));
+    task.Wheel(steps, Modifiers(arguments));
+    task.Then([&task, steps, name = target.item.empty() ? target.window : target.item]
+    {
+        task.result = CommandResult::Success("Turned the wheel " + Counted(std::abs(steps), "step") + (steps > 0 ? " up" : " down") +
+            " over " + name + ".");
+        return true;
+    });
+}
+
 void Expand(UiTask& task, const CommandArguments& arguments)
 {
     UiTarget target = Target(arguments);
@@ -812,6 +828,17 @@ void RegisterUiCommands()
         { "by", ArgumentType::Number, "lines; negative goes up" }, UnderArgument, IndexArgument };
     command.examples = { "ui scroll Hierarchy --by 20", "ui scroll Console --to bottom" };
     RegisterUiCommand(command, Scroll);
+
+    command = {};
+    command.name = "ui.wheel";
+    command.help = "Turns the mouse wheel over a window or widget, one step a frame. The Scene View is titled by its scene file. To reach something in a list, use 'ui scroll'.";
+    command.arguments = { WindowArgument, optionalItem,
+        { "by", ArgumentType::Integer, "steps; positive is away from you, which zooms in and scrolls up", true },
+        { "at", ArgumentType::String, "where in it, as shares: 0.5,0.5 is the middle" }, UnderArgument, IndexArgument };
+    command.arguments.insert(command.arguments.end(), held.begin(), held.end());
+    command.examples = { "ui wheel landscape_demo.scene --by 5", "ui wheel landscape_demo.scene --by 20 --alt" };
+    command.changesData = true;
+    RegisterUiCommand(command, Wheel);
 
     command = {};
     command.name = "ui.wait";

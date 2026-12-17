@@ -1,4 +1,5 @@
 #include "Editor/State/EditorViewState.h"
+#include "Editor/Core/View/EditorViewportSettings.h"
 #include "Editor/Core/View/Views/Scene/SceneCameraController.h"
 
 #include "Core/Components/Camera/Camera.h"
@@ -48,6 +49,28 @@ void SceneCameraController::MoveToViewpoint(Engine::Scene::Scene& scene,
         pose.target = pose.eye + offset * (orbitDistance / length);
     // Keep the Scene View upright like ordinary navigation.
     pose.up = glm::vec3(0.f, 1.f, 0.f);
+    Engine::Editor::EditorViewState::For(scene).StopCameraFollow();
+    camera->SetWorldPose(pose);
+}
+
+void SceneCameraController::Fly(Engine::Scene::Scene& scene, float steps)
+{
+    if (steps == 0.f) return;
+    if (scene.IsMode2D())
+    {
+        Apply(scene, 0.f, 0.f, 0.f, 0.f, steps, 0.f);
+        return;
+    }
+    auto* camera = scene.editorCamera.GetComponent<Engine::Components::Camera>();
+    if (!camera) return;
+    Engine::Components::Camera::Pose pose = camera->GetWorldPose();
+    const glm::dvec3 offset = pose.target - pose.eye;
+    const double length = glm::length(offset);
+    if (!std::isfinite(length) || length < 1e-4) return;
+    const glm::dvec3 movement = offset / length *
+        (static_cast<double>(steps) * EditorViewportSettings::GetFlyStep());
+    pose.eye += movement;
+    pose.target += movement;
     Engine::Editor::EditorViewState::For(scene).StopCameraFollow();
     camera->SetWorldPose(pose);
 }

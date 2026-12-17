@@ -1800,6 +1800,8 @@ EditorUiViewportInput ImGuiEditorUi::Viewport(void* texture,float aspect,EditorU
         auto& bindings = EditorKeyBindings::Get();
         out.mouseWheel = out.hovered
             ? bindings.Wheel(EditorCommand::ViewportZoom) : 0.f;
+        out.flyWheel = out.hovered
+            ? bindings.Wheel(EditorCommand::ViewportFly) : 0.f;
         out.rightDown = bindings.Down(EditorCommand::ViewportPan);
         out.middleDown = bindings.Down(EditorCommand::ViewportOrbit);
         out.zoomDragDown = bindings.Down(EditorCommand::ViewportZoom);

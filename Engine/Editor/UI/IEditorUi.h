@@ -31,6 +31,7 @@ struct EditorUiViewportInput
     EditorUiVec2 mouseDelta;
     EditorUiVec2 mousePosInViewport;
     float mouseWheel = 0.f;
+    float flyWheel = 0.f;           // wheel steps of the constant-speed flight
     bool hovered = false;
     bool viewportDragActive = false;
     bool rawLeftClicked = false;

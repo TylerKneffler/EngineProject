@@ -28,6 +28,7 @@ enum class EditorCommand
     ViewportPan,
     ViewportOrbit,
     ViewportZoom,
+    ViewportFly,
     ViewportMoveLeft,
     ViewportMoveRight,
     ViewportMoveForward,

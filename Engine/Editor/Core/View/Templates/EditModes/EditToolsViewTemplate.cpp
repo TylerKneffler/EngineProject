@@ -1361,7 +1361,7 @@ void EditorState::DrawGlobalToolbar(IEditorUi& ui, ToolbarSection section,
             EditorViewportSettings::AreImpostorBordersVisible();
         if (row.Next(28.f) && ViewIconButton("##ViewOverlays",
             ViewIcon::Overlays, hasOverlays,
-            "Scene View visuals and selected object controls"))
+            "Scene View visuals, fly speed and selected object controls"))
             ImGui::OpenPopup("##ViewOverlayOptions");
         if (ImGui::BeginPopup("##ViewOverlayOptions"))
         {
@@ -1388,6 +1388,12 @@ void EditorState::DrawGlobalToolbar(IEditorUi& ui, ToolbarSection section,
                 EditorViewportSettings::SetGamePerformance);
             ImGui::SetItemTooltip("Draw as the game camera does: far trees and impostors past the loaded terrain cells, "
                 "and nothing that is hidden behind something else. Off: only the loaded cells' objects, all of them.");
+            ImGui::Separator();
+            float flyStep = EditorViewportSettings::GetFlyStep();
+            ImGui::SetNextItemWidth(90.f);
+            if (ImGui::DragFloat("Fly step (m)", &flyStep, .05f, .001f, 1000.f, "%.3f"))
+                EditorViewportSettings::SetFlyStep(flyStep);
+            ImGui::SetItemTooltip("How far the camera moves for each step of the wheel with Alt held");
             ImGui::Separator();
             if (!selected)
                 ImGui::TextDisabled("Select an object to edit its visual controls.");

@@ -85,6 +85,7 @@ CommandResult Describe(const Target& target, const std::string& title = {})
     for (const Tool& tool : Tools)
         if (tool.tool == target.view->GetTransformTool()) data.Set("tool", JsonValue(tool.name));
     data.Set("mode", JsonValue(TypedName(SceneView::RenderModeNames[target.view->GetSceneRenderMode()])));
+    data.Set("flyStep", JsonValue(EditorViewportSettings::GetFlyStep()));
     data.Set("grid", JsonValue(target.scene->settings.showGrid));
     for (const Visual& visual : Visuals) data.Set(visual.name, JsonValue(visual.visible()));
     const Object* selected = EditorViewState::For(*target.scene).selectedObject;
@@ -143,6 +144,21 @@ CommandOutcome SetCamera(EditorCommandContext& context, const CommandArguments& 
             : side == "bottom" ? glm::vec3(0.f, -1.f, 0.f) : glm::vec3(1.f, .8f, -1.f));
     }
     return Describe(target, "Moved the Scene View.");
+}
+
+CommandOutcome Fly(EditorCommandContext& context, const CommandArguments& arguments)
+{
+    const Target target(context);
+    if (!target.Ok()) return CommandResult::Failure(target.error);
+    const double step = arguments.Number("step", EditorViewportSettings::GetFlyStep());
+    if (step < .001 || step > 1000.) return CommandResult::Failure("--step must be 0.001 to 1000 metres.", UsageError);
+    EditorViewportSettings::SetFlyStep(static_cast<float>(step));
+    const std::string each = NumberText(EditorViewportSettings::GetFlyStep()) + " m for each step of the wheel with Alt held.";
+    const double steps = arguments.Number("steps", 0.);
+    if (steps == 0.) return Describe(target, "The camera flies " + each);
+    SceneCameraController::Fly(*target.scene, static_cast<float>(steps));
+    return Describe(target, target.scene->IsMode2D() ? "Zoomed the 2D view by " + NumberText(steps) + " steps."
+        : "Flew " + NumberText(steps) + " steps, " + each);
 }
 
 CommandOutcome ListViewpoints(EditorCommandContext& context, const CommandArguments&)
@@ -333,6 +349,16 @@ void RegisterViewCommands()
     command.examples = { "view camera --eye 0,2,-5 --target 0,1,0", "view camera --direction top", "view camera --move 0,0,2" };
     command.changesData = command.needsWindow = true;
     RegisterEditorCommand(command, SetCamera);
+
+    command = {};
+    command.name = "view.fly";
+    command.help = "Flies the Scene View's camera straight ahead as Alt and the mouse wheel do, the same distance for every step. "
+        "Without steps, shows or sets that distance.";
+    command.arguments = { { "steps", ArgumentType::Number, "steps of the wheel; negative flies back", false, true },
+        { "step", ArgumentType::Number, "metres for each step, kept for the mouse too" } };
+    command.examples = { "view fly 10", "view fly --steps -5", "view fly --step 0.5" };
+    command.changesData = command.needsWindow = true;
+    RegisterEditorCommand(command, Fly);
 
     command = {};
     command.name = "view.viewpoints";
