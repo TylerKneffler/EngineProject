@@ -308,6 +308,7 @@ public:
     // restore. Cache keys validate source paths and timestamps before reuse.
     void AppendPrefabPrototypeRetention(std::vector<std::shared_ptr<void>>& output) const;
     bool IsPrefabPreparationComplete(IGraphicsProvider* provider) const;
+    bool SharesPrefabParts() const;   // SharedPrefabParts
     // False while the layer is idle: placements unchanged and its next
     // re-check not yet due. Scene preparation skips the call entirely then
     // (775 idle visits a frame cost ~0.2 ms in call overhead alone).

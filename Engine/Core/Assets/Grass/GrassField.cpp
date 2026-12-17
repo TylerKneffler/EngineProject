@@ -23,7 +23,6 @@
 #include <cstdio>
 #include <cstring>
 #include <exception>
-#include <random>
 #include <set>
 #include <limits>
 #include <filesystem>
@@ -96,6 +95,7 @@ struct GrassFieldRegistration
         Engine::Serialization::RegisterComponentType<GrassField>("GrassField");
         Engine::EngineExtensions::RegisterFoliageShader("Assets/Shaders/GrassFootBend.hlsl");
         Engine::EngineExtensions::RegisterFoliageShader("Assets/Shaders/GrassBlades.hlsl");
+        Engine::EngineExtensions::RegisterFoliageShader("Assets/Shaders/GrassSheet.hlsl");
     }
 };
 
@@ -148,8 +148,14 @@ GrassField::GrassField()
     RegisterField("distanceThinning", distanceThinning, "LOD");
     RegisterField("innerRadius", innerRadius, "LOD");
     RegisterField("innerFadeWidth", innerFadeWidth, "LOD");
+    RegisterField("sheetLayers", sheetLayers, "Sheets");
+    RegisterField("sheetTextureSize", sheetTextureSize, "Sheets");
+    RegisterField("sheetSpacing", sheetSpacing, "Sheets");
+    RegisterField("sheetRootShade", sheetRootShade, "Sheets");
+    RegisterField("sheetWarp", sheetWarp, "Sheets");
     RegisterField("groundTintStrength", groundTintStrength, "Ground");
     RegisterField("groundRootShade", groundRootShade, "Ground");
+    RegisterField("groundColorScale", groundColorScale, "Ground");
     RegisterField("gpuLodSelection", gpuLodSelection, "LOD");
     RegisterField("allowProceduralGeneration", allowProceduralGeneration, "Tiles");
     RegisterField("proceduralLayerMask", proceduralLayerMask, "Tiles");
@@ -513,9 +519,11 @@ void GrassField::PublishGroundCover()
     // Upright blades shade each other and are seen edge-on, so a field looks
     // darker and duller than its blades' albedo on flat, sunlit ground. At
     // .8 the open ground past the blades measured 1.6x the meadow's
-    // luminance in full sun (a bright band where the grass ends); .45 is level.
+    // luminance in full sun (a bright band where the grass ends); .45, the
+    // default of groundColorScale, is level with blades.
     const float luminance = glm::dot(m_coverColor, glm::vec3(.2126f, .7152f, .0722f));
-    cover.color = glm::mix(m_coverColor, glm::vec3(luminance), .25f) * .45f;
+    cover.color = glm::mix(m_coverColor, glm::vec3(luminance), .25f) *
+        glm::max(groundColorScale, glm::vec3(0.f));
     cover.strength = std::clamp(groundTintStrength, 0.f, 1.f);
     cover.rootShade = std::clamp(groundRootShade, 0.f, 1.f);
     // The ground takes the cover's colour where the plants fade out.
@@ -724,6 +732,10 @@ uint64_t GrassField::ComputeGenerationSignature() const
     HashFloat(hash, tallFieldSize);
     HashFloat(hash, tallFieldCoverage);
     HashFloat(hash, shortUnderTallShare);
+    HashBytes(hash, &sheetLayers, sizeof(sheetLayers));
+    if (sheetLayers > 0)
+        for (const float value : {sheetTextureSize, sheetSpacing, sheetRootShade, shortBladeMaximum, tallBladeMaximum, sheetWarp})
+            HashFloat(hash, value);
     HashBytes(hash, &seed, sizeof(seed));
     HashBytes(hash,&allowProceduralGeneration,sizeof(allowProceduralGeneration));
     HashBytes(hash,&proceduralLayerMask,sizeof(proceduralLayerMask));
@@ -1375,6 +1387,99 @@ bool GrassField::AdvanceBuild(Clock::time_point deadline)
     return true;
 }
 
+std::unique_ptr<Engine::Components::Mesh> GrassField::BuildSheets(Tile tile, float originHeight) const
+{
+    using Engine::Components::TerrainFoliageCell;
+    // The sheet material's alphaCutoff (tools/generate_grass_sheet.py).
+    constexpr float SheetCutoff = .1f;
+    const auto& terrain = *m_cachedTerrain;
+    const float span = std::max(1.f, tileSize);
+    const float x0 = tile.first * span, z0 = tile.second * span;
+    const float sizeX = std::min(span, terrain.cellsX * terrain.cellWidth - x0);
+    const float sizeZ = std::min(span, terrain.cellsY * terrain.cellDepth - z0);
+    const int columns = std::max(1, int(std::lround(sizeX / std::max(.5f, sheetSpacing))));
+    const int rows = std::max(1, int(std::lround(sizeZ / std::max(.5f, sheetSpacing))));
+    const auto* manager = terrain.Owner
+        ? terrain.Owner->GetComponentInParent<Engine::Components::TerrainManager>() : nullptr;
+    const glm::vec3 corner = manager && manager->Owner
+        ? glm::vec3(glm::inverse(manager->Owner->transform.GetWorldMatrix()) * terrain.Owner->transform.GetWorldMatrix()[3])
+        : glm::vec3(terrain.Owner->transform.GetWorldMatrix()[3]);
+    const auto paths = manager ? Engine::Components::TerrainTrailOverlay::Network(*manager) : nullptr;
+    const auto stamps = growOnStamps ? nullptr : StampFootprints();
+    const auto cell = manager ? manager->CellOf(terrain) : std::nullopt;
+    const auto foliage = cell ? manager->GetFoliage(*cell) : nullptr;
+    const auto* painted = foliage ? foliage->Find(FoliageLayerName()) : nullptr;
+    const float tallest = std::max({tallBladeMaximum, shortBladeMaximum, .02f});
+    const float repeat = std::max(.5f, sheetTextureSize);
+
+    // Ground, and how high the grass stands on it.
+    struct Point { glm::vec3 ground, normal; glm::vec2 uv; float cover, height; };
+    std::vector<Point> points;
+    points.reserve(size_t(columns + 1) * (rows + 1));
+    for (int row = 0; row <= rows; ++row)
+        for (int column = 0; column <= columns; ++column)
+        {
+            Point point;
+            const float x = x0 + sizeX * column / columns, z = z0 + sizeZ * row / rows;
+            point.normal = {0.f, 1.f, 0.f};
+            point.ground = {x, SampleHeight(x, z, &point.normal), z};
+            point.cover = TerrainFoliageCell::Sample(painted, point.ground,
+                [&](const glm::vec3& at) { return FoliageBaseline(terrain, at, point.normal); });
+            if (paths && !paths->Empty())
+                point.cover *= 1.f - std::min(1.f, paths->Share(corner.x + x, corner.z + z) / .9f);
+            if (stamps && !stamps->Empty() && stamps->Covers(corner + point.ground)) point.cover = 0.f;
+            point.cover = std::clamp(point.cover, 0.f, 1.f);
+            // The GPU blades' fields (SyncGpuBlades): tall patches and low sward alike.
+            const float field = tallFieldDensity > 0.f ? TallField(x, z) : 0.f;
+            point.height = glm::mix(shortBladeMaximum, tallest, field) * point.cover;
+            // Waves out of step with the repeat bend the picture, so its copies do not line up.
+            const float wx = corner.x + x, wz = corner.z + z;
+            point.uv = glm::vec2(wx + sheetWarp * (std::sin(wz * .043f) + .6f * std::sin(wx * .071f + wz * .029f + 1.7f)),
+                wz + sheetWarp * (std::sin(wx * .037f + 4.1f) + .6f * std::sin(wz * .067f - wx * .031f))) / repeat;
+            points.push_back(point);
+        }
+
+    std::vector<Engine::Components::Mesh::Vertex> vertices;
+    std::vector<uint32_t> indices;
+    const int layers = std::clamp(sheetLayers, 1, 12);
+    // Top first: what it covers the lower sheets need not shade.
+    for (int layer = layers - 1; layer >= 0; --layer)
+    {
+        const float level = (layer + .5f) / layers;
+        const float shade = glm::mix(sheetRootShade, 1.f, level);
+        const auto base = uint32_t(vertices.size());
+        for (const Point& point : points)
+        {
+            Engine::Components::Mesh::Vertex vertex{};
+            const float rise = level * point.height;
+            const glm::vec3 position = point.ground + glm::vec3(-x0, rise - originHeight, -z0);
+            for (int axis = 0; axis < 3; ++axis)
+            {
+                vertex.pos[axis] = position[axis];
+                vertex.normal[axis] = point.normal[axis];
+                vertex.color[axis] = shade;
+            }
+            vertex.color[3] = std::min(1.f, SheetCutoff / level) * point.cover;
+            vertex.tangent[0] = 1.f; vertex.tangent[3] = 1.f;
+            vertex.uv[0] = vertex.uvChannels[0][0] = point.uv.x; vertex.uv[1] = vertex.uvChannels[0][1] = point.uv.y;
+            vertex.uv1[0] = vertex.uvChannels[1][0] = rise;
+            vertices.push_back(vertex);
+        }
+        for (int row = 0; row < rows; ++row)
+            for (int column = 0; column < columns; ++column)
+            {
+                const uint32_t a = uint32_t(row * (columns + 1) + column), b = a + 1, c = a + columns + 1, d = c + 1;
+                if (points[a].cover + points[b].cover + points[c].cover + points[d].cover <= 0.f) continue;
+                for (const uint32_t index : {a, c, b, b, c, d}) indices.push_back(base + index);
+            }
+    }
+    auto mesh = std::make_unique<Engine::Components::Mesh>();
+    // Without grass the empty mesh is stored, so the tile is not built again.
+    if (!indices.empty() && mesh->SetIndexedGeometry(std::move(vertices), std::move(indices)) && m_loadedFactory)
+        mesh->CreateBuffer(m_loadedFactory);
+    return mesh;
+}
+
 bool GrassField::ActivateTileLod(TileState& tile, int lod)
 {
     // ENGINE_GRASS_LOD_FADE_SECONDS overrides the tile LOD cross-fade (A/B runs).
@@ -1608,8 +1713,8 @@ bool GrassField::Refresh()
             tile.distanceSquared = dx * dx + dz * dz;
             const float distance = std::sqrt(tile.distanceSquared + aboveSquared);
             const int lod = m_useGpuLodSelection ? 0 : tile.mesh->ChooseRuntimeLod(distance, m_lodDistances, hysteresis);
-            tile.desiredLod = m_useGpuLodSelection ? 0 : lod;
-            tile.mesh->gpuLodSelection=m_useGpuLodSelection;
+            tile.desiredLod = m_useGpuLodSelection || sheetLayers > 0 ? 0 : lod;
+            tile.mesh->gpuLodSelection=m_useGpuLodSelection && sheetLayers <= 0;
             tile.mesh->screenLodSelection=m_useGpuLodSelection && layer && layer->screenLodSelection;
             tile.mesh->distanceLodOverride=layer && layer->distanceLodOverride;
             if(layer)
@@ -1619,7 +1724,7 @@ bool GrassField::Refresh()
                 tile.mesh->screenLodHysteresis=layer->screenLodHysteresis;
             }
             tile.mesh->gpuLod1Distance=lod1; tile.mesh->gpuLod2Distance=lod2;
-            tile.mesh->perPlacementLod=perPlantDetail && m_useGpuLodSelection;
+            tile.mesh->perPlacementLod=perPlantDetail && m_useGpuLodSelection && sheetLayers <= 0;
             // Keep caster eligibility stable. The shadow shader fades each
             // surface at the range edge; compute culls distant placements.
             const bool shadows = castShadows && shadowRadius > 0;
@@ -1716,7 +1821,7 @@ bool GrassField::Refresh()
             if (tile.desiredRefresh != refresh) continue;
             int missing = !tile.mesh->IsRuntimeLodResident(tile.desiredLod) ? tile.desiredLod : -1;
             const bool required = missing >= 0;
-            if (missing < 0)
+            if (missing < 0 && sheetLayers <= 0)
                 for (int lod = 0; lod < static_cast<int>(m_sourceMeshes.size()); ++lod)
                     if (!tile.mesh->IsRuntimeLodResident(lod)) { missing = lod; break; }
             if (missing < 0) continue;
@@ -1734,6 +1839,17 @@ bool GrassField::Refresh()
         int selectedLod = -1;
         bool urgent = false;
         TileState* nearest = selectNearest(selected, selectedLod, urgent, builds == 0);
+        if (sheetLayers > 0)
+        {
+            m_build.reset();
+            if (!nearest || m_performance.generationMs >= std::clamp(double(tileWorkBudgetMs), .1, 16.)) break;
+            const auto generated = Clock::now();
+            nearest->mesh->StoreRuntimeLod(0, BuildSheets(selected, nearest->originHeight));
+            changed = ActivateTileLod(*nearest, 0) || changed;
+            m_performance.generationMs += std::chrono::duration<double, std::milli>(Clock::now() - generated).count();
+            ++m_performance.tilesBuilt;
+            continue;
+        }
         if (m_build)
         {
             const auto& tile = m_tiles.at(m_build->tile);
@@ -1788,6 +1904,9 @@ uint64_t GrassField::SpatialRegionRevision() const
 {
     uint64_t revision=HashOffset;
     if(Owner) { const auto world=Owner->transform.GetWorldRevision(); HashBytes(revision,&world,sizeof(world)); }
+    // The ground's grass colour, so an edit also reaches cells without drawn tiles.
+    for(const float value:{groundTintStrength,groundRootShade,groundColorScale.x,groundColorScale.y,groundColorScale.z})
+        HashFloat(revision,value);
     // The viewer the field would follow now (the region holds it): entering
     // Play switches it from the editor camera to the terrain's streaming
     // viewer, and the scheduler only describes a field again when this

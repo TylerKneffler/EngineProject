@@ -2,6 +2,7 @@
 #include "Core/Components/Terrain/TerrainEvents.h"
 #include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
+#include "Core/Components/Terrain/Editing/TerrainPlacementHandle.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Terrain/Objects/TerrainObjectArchive.h"
 #include "Core/Components/Terrain/Data/TerrainSurfaceSample.h"
@@ -348,6 +349,101 @@ int ForcedNearObjectBlocks()
 }
 }
 
+int TerrainManager::NearObjectBlockSize() const
+{
+    if (EditorCellsOnly()) return 1;
+    return ForcedNearObjectBlocks() ? ForcedNearObjectBlocks() : std::clamp(nearObjectBlockCells, 1, 8);
+}
+
+int TerrainManager::FullDetailRadius() const
+{
+    return std::clamp(m_editorStreaming ? editorRadius : loadedRadius, 0, 32);
+}
+
+std::set<TerrainManager::Cell> TerrainManager::PlacementEditCells() const
+{
+    std::set<Cell> cells;
+    const auto* scene = Owner ? Owner->GetScene() : nullptr;
+    if (!scene || !m_editorStreaming) return cells;
+    for (const auto* handle : scene->GetComponents<TerrainPlacementHandle>())
+        if (const auto* layer = handle && handle->Owner ? handle->Owner->Parent : nullptr)
+            for (const auto& [cell, terrain] : m_loaded)
+                if (terrain && terrain->Owner == layer->Parent) { cells.insert(cell); break; }
+    return cells;
+}
+
+bool TerrainManager::IsFarObjectLayer(const TerrainObjectLayer& layer) const
+{
+    return std::any_of(m_farObjectBlocks.begin(), m_farObjectBlocks.end(),
+        [&](const auto& entry) { return entry.second.layer == &layer; });
+}
+
+TerrainManager::PlacementSource TerrainManager::FindPlacementSource(TerrainObjectLayer& drawnBy, uint64_t drawnId)
+{
+    auto* owner = drawnBy.Owner;
+    auto* manager = owner && owner->Parent ? owner->Parent->GetComponent<TerrainManager>() : nullptr;
+    if (!manager || !drawnId) return { owner, drawnId };   // a cell's own layer, or one without a terrain
+    for (const auto& [key, block] : manager->m_nearObjectBlocks)
+    {
+        if (block.layer != &drawnBy) continue;
+        const uint64_t member = drawnId >> 48u;
+        if (!member || member > block.members.size()) return {};
+        const auto loaded = manager->m_loaded.find(block.members[size_t(member - 1)]);
+        if (loaded == manager->m_loaded.end() || !loaded->second || !loaded->second->Owner) return {};
+        for (auto* child : loaded->second->Owner->Children)
+        {
+            auto* layer = child ? child->GetComponent<TerrainObjectLayer>() : nullptr;
+            if (!layer || layer->layerName != key.second) continue;
+            for (const auto& placement : layer->placements)
+                if ((placement.id & 0xffffffffffffull) == (drawnId & 0xffffffffffffull))
+                    return { child, placement.id };
+        }
+        return {};
+    }
+    for (const auto& [key, block] : manager->m_farObjectBlocks)
+    {
+        if (block.layer != &drawnBy) continue;
+        const auto drawn = std::find_if(drawnBy.placements.begin(), drawnBy.placements.end(),
+            [&](const auto& placement) { return placement.id == drawnId; });
+        if (drawn == drawnBy.placements.end()) return {};
+        const double spanX = double(manager->cellsX) * manager->cellWidth;
+        const double spanZ = double(manager->cellsY) * manager->cellDepth;
+        const glm::dvec3 position = owner->transform.position + glm::dvec3(drawn->position);
+        const Cell cell{ int(std::floor(position.x / spanX)), int(std::floor(position.z / spanZ)) };
+        PlacementSource found;
+        found.loadedCell = !manager->m_loaded.count(cell);
+        if (found.loadedCell) manager->LoadCell(cell, 1);
+        const auto loaded = manager->m_loaded.find(cell);
+        if (loaded == manager->m_loaded.end() || !loaded->second || !loaded->second->Owner) return {};
+        // The same record: its place is the same, its asset another level of the same object.
+        double nearest = .5;
+        for (auto* child : loaded->second->Owner->Children)
+        {
+            auto* layer = child ? child->GetComponent<TerrainObjectLayer>() : nullptr;
+            if (!layer || layer->conformToGround || layer->snapToGround) continue;
+            layer->GetPlacementSignature();   // assigns missing ids
+            for (const auto& placement : layer->placements)
+            {
+                const double distance = glm::length(glm::dvec3(placement.position) +
+                    glm::dvec3(cell.first * spanX, 0.0, cell.second * spanZ) - position);
+                if (distance < nearest) { nearest = distance; found.layer = child; found.id = placement.id; }
+            }
+        }
+        return found;
+    }
+    return { owner, drawnId };
+}
+
+std::optional<glm::dvec3> TerrainManager::ViewEye() const
+{
+    auto* scene = Owner ? Owner->GetScene() : nullptr;
+    if (!scene) return std::nullopt;
+    if (m_editorStreaming) return scene->editorCamera.transform.GetWorldPositionD();
+    if (const auto* camera = scene->FindGameCamera(); camera && camera->Owner)
+        return camera->Owner->transform.GetWorldPositionD();
+    return std::nullopt;
+}
+
 void TerrainManager::ClearNearObjects()
 {
     if (Owner && Owner->GetScene())
@@ -360,8 +456,7 @@ void TerrainManager::ClearNearObjects()
 bool TerrainManager::NearObjectsReady(Cell cell, const Terrain& terrain) const
 {
     if (!terrain.Owner) return true;
-    const int blockCells = m_editorStreaming ? 1 : ForcedNearObjectBlocks()
-        ? ForcedNearObjectBlocks() : std::clamp(nearObjectBlockCells, 1, 8);
+    const int blockCells = NearObjectBlockSize();
     const auto floorDiv = [](int value, int divisor) {
         return value >= 0 ? value / divisor : -((-value + divisor - 1) / divisor);
     };
@@ -394,9 +489,7 @@ float TerrainManager::HandoverProgress(const HandoverStart& start) const
     if (seconds <= 0.f) return 1.f;
     const float elapsed = std::chrono::duration<float>(std::chrono::steady_clock::now() - start.time).count();
     float travelled = 0.f;
-    if (const auto* camera = scene ? const_cast<Engine::Scene::Scene*>(scene)->FindGameCamera() : nullptr;
-        camera && camera->Owner)
-        travelled = float(glm::length(camera->Owner->transform.GetWorldPositionD() - start.eye));
+    if (const auto eye = ViewEye()) travelled = float(glm::length(*eye - start.eye));
     const float width = std::max(25.f, TerrainEvents::cameraSpeed.load() * seconds);
     return std::clamp(std::max(travelled / width, elapsed / (4.f * seconds)), 0.f, 1.f);
 }
@@ -505,8 +598,7 @@ void TerrainManager::TrackTrees()
         if (loaded != m_loaded.end() && loaded->second && loaded->second->Owner &&
             (!ready || !m_farNearCovered.count(cell)) && scene->GetFrameIndex() % 60 == 0)
         {
-            const int nearCells = m_editorStreaming ? 1 : ForcedNearObjectBlocks()
-                ? ForcedNearObjectBlocks() : std::clamp(nearObjectBlockCells, 1, 8);
+            const int nearCells = NearObjectBlockSize();
             const Cell nearKey{floorDiv(cell.first, nearCells), floorDiv(cell.second, nearCells)};
             std::string waiting;
             for (const auto* child : loaded->second->Owner->Children)
@@ -568,6 +660,54 @@ void TerrainManager::TrackTrees()
     }
 }
 
+void TerrainManager::UpdateNearEdits(int blockCells)
+{
+    if (!m_editorStreaming || blockCells < 2) { m_nearEdits.clear(); return; }
+    auto* scene = Owner->GetScene();
+    std::set<const TerrainObjectLayer*> selected;
+    for (const auto* handle : scene->GetComponents<TerrainPlacementHandle>())
+        if (const auto* layer = handle ? handle->GetLayer() : nullptr) selected.insert(layer);
+    const auto now = std::chrono::steady_clock::now();
+    std::set<const TerrainObjectLayer*> present;
+    const auto floorDiv = [](int value, int divisor) {
+        return value >= 0 ? value / divisor : -((-value + divisor - 1) / divisor);
+    };
+    for (const auto& entry : m_nearLayers)
+    {
+        present.insert(entry.layer);
+        auto [it, added] = m_nearEdits.try_emplace(entry.layer);
+        auto& edit = it->second;
+        const uint64_t revision = entry.layer->GetConfigurationRevision();
+        if (added) edit.revision = revision;
+        if (edit.revision != revision) { edit.revision = revision; edit.changed = now; }
+        // A moment after the last change, so a brush stroke keeps its cells apart.
+        constexpr auto settle = std::chrono::milliseconds(1500);
+        const bool editing = selected.count(entry.layer) ||
+            (edit.changed.time_since_epoch().count() && now - edit.changed < settle);
+        const auto held = [&]() -> const NearObjectBlock* {
+            const auto block = m_nearObjectBlocks.find({Cell{floorDiv(entry.cell.first, blockCells),
+                floorDiv(entry.cell.second, blockCells)}, entry.layer->layerName});
+            return block != m_nearObjectBlocks.end() && std::find(block->second.members.begin(),
+                block->second.members.end(), entry.cell) != block->second.members.end() ? &block->second : nullptr;
+        };
+        switch (edit.state)
+        {
+        case NearEdit::Merged: if (editing) edit.state = held() ? NearEdit::Leaving : NearEdit::Own; break;
+        case NearEdit::Leaving:
+            if (!editing) edit.state = NearEdit::Joining;
+            else if (entry.layer->IsPrefabPreparationComplete(scene->GetGraphicsProvider())) edit.state = NearEdit::Own;
+            break;
+        case NearEdit::Own: if (!editing) edit.state = NearEdit::Joining; break;
+        case NearEdit::Joining:
+            if (editing) edit.state = held() ? NearEdit::Leaving : NearEdit::Own;
+            else if (const auto* block = held(); block && block->prepared) edit.state = NearEdit::Merged;
+            break;
+        }
+    }
+    for (auto it = m_nearEdits.begin(); it != m_nearEdits.end(); )
+        it = present.count(it->first) ? std::next(it) : m_nearEdits.erase(it);
+}
+
 void TerrainManager::UpdateNearObjects()
 {
     auto* scene = Owner ? Owner->GetScene() : nullptr;
@@ -595,8 +735,7 @@ void TerrainManager::UpdateNearObjects()
         for (auto& [key, block] : m_farObjectBlocks) rebuild(block.layer, "debug_rebuild_far");
     }
     TrackTrees();
-    const int blockCells = m_editorStreaming ? 1 : ForcedNearObjectBlocks()
-        ? ForcedNearObjectBlocks() : std::clamp(nearObjectBlockCells, 1, 8);
+    const int blockCells = NearObjectBlockSize();
     const bool active = blockCells >= 2;
     const auto floorDiv = [](int value, int divisor) {
         return value >= 0 ? value / divisor : -((-value + divisor - 1) / divisor);
@@ -631,6 +770,11 @@ void TerrainManager::UpdateNearObjects()
             m_nearLayersKey = key;
         }
     }
+    UpdateNearEdits(blockCells);
+    const auto editOf = [&](const TerrainObjectLayer* layer) {
+        const auto found = m_nearEdits.find(layer);
+        return found != m_nearEdits.end() ? found->second.state : NearEdit::Merged;
+    };
     uint64_t inputs = 1469598103934665603ull;
     {
         const auto mix = [&](uint64_t value) { inputs = (inputs ^ value) * 1099511628211ull; };
@@ -648,6 +792,7 @@ void TerrainManager::UpdateNearObjects()
             mix(reinterpret_cast<uintptr_t>(layer));
             mix(layer->GetConfigurationRevision());
             mix(layer->placements.size());
+            mix(uint64_t(editOf(layer)));
             mix(std::hash<std::string>{}(layer->layerName));
             mix(uint64_t(entry.object->layer));
             mix((layer->drawNear ? 1u : 0u) | (layer->conformToGround ? 2u : 0u) | (layer->snapToGround ? 4u : 0u) |
@@ -670,14 +815,19 @@ void TerrainManager::UpdateNearObjects()
             // Layers not drawn near (drawNear off) neither: their cells make no draws of them.
             const bool merge = active && layer->drawNear && !layer->conformToGround && !layer->snapToGround &&
                 layer->HasPrefabPlacements();
-            const bool suppress = merge || !layer->drawNear;
+            const NearEdit edit = merge ? editOf(layer) : NearEdit::Merged;
+            const bool suppress = (merge && edit == NearEdit::Merged) || !layer->drawNear;
             if (layer->suppressPrefabRendering != suppress)
             {
                 layer->suppressPrefabRendering = suppress;
                 layer->MarkConfigurationDirty();
                 layersChanged = true;
+                // Not an edit of the layer's contents.
+                if (const auto found = m_nearEdits.find(layer); found != m_nearEdits.end())
+                    found->second.revision = layer->GetConfigurationRevision();
             }
-            if (merge)
+            if (edit == NearEdit::Leaving || edit == NearEdit::Joining) layersChanged = true;   // not settled
+            if (merge && edit != NearEdit::Own)
                 wanted[{Cell{floorDiv(cell.first, blockCells), floorDiv(cell.second, blockCells)},
                     layer->layerName}].push_back({cell, layer, child});
         }
@@ -788,6 +938,7 @@ void TerrainManager::ClearFarObjects()
 {
     FenceFarObjectJobs();
     m_farObjectCells.clear();
+    m_farObjectStale.clear();
     m_farNearCovered.clear();
     for (auto& [key, block] : m_farObjectBlocks) RemoveFarBlockObjects(block);
     m_farObjectBlocks.clear();
@@ -838,7 +989,7 @@ void TerrainManager::PublishCellHandover(int centerX, int centerY)
         blockMembers.insert(block.members.begin(), block.members.end());
     for (const auto& [cell, terrain] : m_loaded)
         if (!m_farNearCovered.count(cell) && !m_handoverStart.count(cell) && blockMembers.count(cell) &&
-            std::max(std::abs(cell.first - centerX), std::abs(cell.second - centerY)) <= std::max(0, loadedRadius))
+            std::max(std::abs(cell.first - centerX), std::abs(cell.second - centerY)) <= FullDetailRadius())
             entries.push_back({cell, 0.f, 1});
     const auto distance = [&](Cell cell) {
         return std::max(std::abs(cell.first - centerX), std::abs(cell.second - centerY)); };
@@ -876,7 +1027,7 @@ TerrainManager::FarObjectStatus TerrainManager::GetFarObjectStatus() const
     status.blocks = m_farObjectBlocks.size();
     for (const auto& [key, block] : m_farObjectBlocks)
         if (!block.prepared || block.build.valid()) ++status.preparingBlocks;
-    if (std::clamp(farObjectRadius, 0, 64) <= 0 || m_editorStreaming) return status;
+    if (std::clamp(farObjectRadius, 0, 64) <= 0 || EditorCellsOnly()) return status;
     // Not scanned yet (no update since enabling or a reset): nothing known.
     const bool scanned = m_farScanRadius == std::clamp(farObjectRadius, 0, 64);
     status.settled = scanned && !status.queuedCells && !status.pendingCells &&
@@ -905,13 +1056,13 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
         (static_cast<uint64_t>(m_objectLayerNames.size()) << 56) ^
         (m_objectLayerGenerator ? 0x9e3779b97f4a7c15ull : 0ull) ^
         (farObjectMeshes ? 0x5bd1e9955bd1e995ull : 0ull) ^ impostorSignature;
-    if (radius <= 0 || m_editorStreaming || signature != m_farObjectSignature)
+    if (radius <= 0 || EditorCellsOnly() || signature != m_farObjectSignature)
     {
         if (!m_farObjectCells.empty() || !m_farObjectBlocks.empty() ||
             !m_farObjectJobs.empty())
             ClearFarObjects();
         m_farObjectSignature = signature;
-        if (radius <= 0 || m_editorStreaming) return;
+        if (radius <= 0 || EditorCellsOnly()) return;
     }
     const int blockCells = std::clamp(farObjectBlockCells, 1, 32);
     const auto floorDiv = [](int value, int divisor) {
@@ -932,7 +1083,10 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
         try
         {
             for (auto& [cell, data] : it->result.get())
+            {
+                if (m_farObjectStale.erase(cell)) data.revision = ++m_farObjectRevision;
                 m_farObjectCells[cell] = std::move(data);
+            }
         }
         catch (...) {}
         for (const auto& cell : it->cells)
@@ -973,7 +1127,7 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
         m_farScanRadius = radius;
         m_farScanCellCount = cellCount;
         const auto wanted = [&](int x, int y) {
-            return HasCell(x, y) && !m_farObjectCells.count({x, y}) && !m_farObjectPending.count({x, y});
+            return HasCell(x, y) && (!m_farObjectCells.count({x, y}) || m_farObjectStale.count({x, y})) && !m_farObjectPending.count({x, y});
         };
         if (stepped)
         {
@@ -1092,7 +1246,7 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
             while (m_farObjectQueueNext < m_farObjectQueue.size() && batch.size() < cellsPerJob)
             {
                 const Cell cell = m_farObjectQueue[m_farObjectQueueNext++];
-                if (m_farObjectCells.count(cell) || m_farObjectPending.count(cell)) continue;
+                if ((m_farObjectCells.count(cell) && !m_farObjectStale.count(cell)) || m_farObjectPending.count(cell)) continue;
                 FarCellInput input;
                 input.cell = cell;
                 if (const auto saved = m_cells.find(input.cell); saved != m_cells.end())
@@ -1188,6 +1342,7 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
     const float handoverSeconds = handoverEnabled
         ? std::clamp(scene->settings.lodTransitionSeconds, 0.f, 2.f) : 0.f;
     const auto handoverNow = std::chrono::steady_clock::now();
+    const std::set<Cell> editCells = PlacementEditCells();
     for (const auto& [cell, terrain] : m_loaded)
     {
         if (!terrain || !terrain->Owner || m_farNearCovered.count(cell)) continue;
@@ -1215,14 +1370,12 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
         // radius: a cell kept by the unload margin is on its way out and stays
         // with the far trees (it finished its handover and unloaded a few
         // frames later).
-        if (handoverSeconds > 0.f && !m_handoverStart.count(cell) && !m_editorStreaming &&
-            cellDistance > std::max(0, loadedRadius))
+        if (handoverSeconds > 0.f && !m_handoverStart.count(cell) &&
+            cellDistance > FullDetailRadius() && !editCells.count(cell))
             continue;
         if (handoverSeconds > 0.f)
         {
-            glm::dvec3 startEye(0.0);
-            if (const auto* camera = scene->FindGameCamera(); camera && camera->Owner)
-                startEye = camera->Owner->transform.GetWorldPositionD();
+            const glm::dvec3 startEye = ViewEye().value_or(glm::dvec3(0.0));
             const auto [entry, started] = m_handoverStart.emplace(cell, HandoverStart{handoverNow, startEye});
             if (started)
             {
@@ -1320,7 +1473,8 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
                     !m_farStandInsReleased.count(cell);
                 membership = (membership ^ (static_cast<uint64_t>(cell.first - key.first * blockCells) |
                     static_cast<uint64_t>(cell.second - key.second * blockCells) << 8 |
-                    static_cast<uint64_t>(standIns ? 1 : 0) << 16)) * 1099511628211ull;
+                    static_cast<uint64_t>(standIns ? 1 : 0) << 16 |
+                    static_cast<uint64_t>(found != m_farObjectCells.end() ? found->second.revision : 0) << 20)) * 1099511628211ull;
             }
         }
         else
@@ -1339,7 +1493,8 @@ void TerrainManager::UpdateFarObjects(int centerX, int centerY)
                 members.emplace_back(x, y);
                 membership = (membership ^ (static_cast<uint64_t>(x - key.first * blockCells) |
                     static_cast<uint64_t>(y - key.second * blockCells) << 8 |
-                    static_cast<uint64_t>(standIns ? 1 : 0) << 16)) * 1099511628211ull;
+                    static_cast<uint64_t>(standIns ? 1 : 0) << 16 |
+                    static_cast<uint64_t>(found->second.revision) << 20)) * 1099511628211ull;
             }
         // New data waits for the rest of the block; coverage and radius
         // changes apply at once so near and far never overlap or leave holes.

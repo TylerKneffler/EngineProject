@@ -1,5 +1,6 @@
 #include "Editor/State/EditorViewState.h"
 #include "Editor/Core/View/EditorViewportSettings.h"
+#include "Core/Rendering/Lod/ScreenCoverage.h"
 #include "Core/Scene/Scene.h"
 #include "imgui.h"
 #include "imgui_internal.h"
@@ -20,6 +21,7 @@ struct Preferences
     bool bounds = false;
     bool lightVolumes = false;
     bool cameraFrustums = false;
+    bool gamePerformance = true;
     EditorViewportSettings::Snap snap;
 };
 Preferences preferences;
@@ -64,6 +66,9 @@ void EditorViewportSettings::RegisterSettingsHandler()
         else if (sscanf_s(line, "ShowBounds=%d", &value) == 1) target = &prefs.bounds;
         else if (sscanf_s(line, "ShowLightVolumes=%d", &value) == 1) target = &prefs.lightVolumes;
         else if (sscanf_s(line, "ShowCameraFrustums=%d", &value) == 1) target = &prefs.cameraFrustums;
+        else if (sscanf_s(line, "ShowImpostorBorders=%d", &value) == 1 && (value == 0 || value == 1))
+            Engine::Rendering::ImpostorBorders() = value != 0;
+        else if (sscanf_s(line, "GamePerformance=%d", &value) == 1) target = &prefs.gamePerformance;
         else if (sscanf_s(line, "Snap=%d", &value) == 1) target = &prefs.snap.enabled;
         if (target && (value == 0 || value == 1)) *target = value != 0;
     };
@@ -72,9 +77,10 @@ void EditorViewportSettings::RegisterSettingsHandler()
         const auto& prefs = *static_cast<Preferences*>(settings->UserData);
         output->appendf("[SceneView][Preferences]\nShowBones=%d\nShowColliders=%d\n"
             "ShowMeshNormals=%d\nShowBounds=%d\nShowLightVolumes=%d\n"
-            "ShowCameraFrustums=%d\nSnap=%d\nSnapMove=%g\nSnapRotate=%g\nSnapScale=%g\n\n",
+            "ShowCameraFrustums=%d\nShowImpostorBorders=%d\nGamePerformance=%d\nSnap=%d\nSnapMove=%g\nSnapRotate=%g\nSnapScale=%g\n\n",
             prefs.bones, prefs.colliders,
             prefs.meshNormals, prefs.bounds, prefs.lightVolumes, prefs.cameraFrustums,
+            EditorViewportSettings::AreImpostorBordersVisible(), prefs.gamePerformance,
             prefs.snap.enabled, prefs.snap.move, prefs.snap.rotate, prefs.snap.scale);
     };
     ImGui::AddSettingsHandler(&handler);
@@ -97,6 +103,15 @@ bool EditorViewportSettings::AreLightVolumesVisible() { return preferences.light
 void EditorViewportSettings::SetLightVolumesVisible(bool value) { SetPreference(preferences.lightVolumes, value); }
 bool EditorViewportSettings::AreCameraFrustumsVisible() { return preferences.cameraFrustums; }
 void EditorViewportSettings::SetCameraFrustumsVisible(bool value) { SetPreference(preferences.cameraFrustums, value); }
+bool EditorViewportSettings::IsGamePerformanceOn() { return preferences.gamePerformance; }
+void EditorViewportSettings::SetGamePerformance(bool on) { SetPreference(preferences.gamePerformance, on); }
+// Kept in the renderer, which reads it from its own threads.
+bool EditorViewportSettings::AreImpostorBordersVisible() { return Engine::Rendering::ImpostorBorders(); }
+void EditorViewportSettings::SetImpostorBordersVisible(bool value)
+{
+    if (Engine::Rendering::ImpostorBorders().exchange(value) != value && ImGui::GetCurrentContext())
+        ImGui::MarkIniSettingsDirty();
+}
 
 const EditorViewportSettings::Snap& EditorViewportSettings::GetSnap() { return preferences.snap; }
 void EditorViewportSettings::SetSnap(const Snap& snap)

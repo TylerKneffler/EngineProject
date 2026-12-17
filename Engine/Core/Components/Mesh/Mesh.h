@@ -268,6 +268,9 @@ public:
         { return !cullRuns.empty() && cullRunsRevision==revision ? &cullRuns : nullptr; }
         int maximumLod=0;
         std::vector<uint64_t> placementIds;
+        // Scene id of the layer object each placement is from, beside placementIds. Only in
+        // the editor's shared prefab parts, which draw many layers: picking needs it.
+        std::vector<uint64_t> placementLayers;
         void MarkDirty() { ++revision; }
         struct Slice
         {

@@ -1476,7 +1476,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     // distance by its scale"; InstanceCull.hlsl takes selection.w bit 32.
     const bool placementCoverageLod = Engine::Rendering::ScreenCoverageLodEnabled();
     const float instanceBandFadeMode = placementCoverageLod ? 5.f : 4.f;
-    const bool useTerrainOcclusion = !shadowOnly && !includeEditorVisuals && !mode2D;
+    // The scene view culls as a game camera does when its Game performance option is on.
+    const bool editorDrawsAll = includeEditorVisuals && !GetViewOverlays().gamePerformance;
+    const bool useTerrainOcclusion = !shadowOnly && !editorDrawsAll && !mode2D;
     // Software occlusion buffer for this camera: the terrain drawn this
     // frame is rasterized at low resolution, and anything whose bounds lie
     // entirely behind it is skipped (OcclusionBuffer.h). Terrain meshes keep
@@ -1502,7 +1504,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     // The shadow pass of the same camera runs first and knows this view, so
     // it starts the camera's buffer (see EarlyCameraOcclusion); the camera
     // pass adopts it when the view is bit-identical, else builds its own.
-    const bool cameraOcclusionView = !includeEditorVisuals && !mode2D;
+    const bool cameraOcclusionView = !editorDrawsAll && !mode2D;
     // The CPU occlusion buffer ignores the TAA jitter: a sub-pixel shift is
     // below its resolution, and the jittered matrix never matched the early
     // buffer the shadow pass started (unjittered), so every TAA frame
@@ -1961,7 +1963,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         frameRenderItems,
         cameraPosition,
         shadowOnly,
-        includeEditorVisuals,
+        editorDrawsAll,
         mode2D,
         terrainBlockers,
         solidBlockers);
@@ -2034,7 +2036,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     // (retests below). Single objects (automatic batches) keep the limits:
     // past them they use this frame's CPU buffer.
     static const char* twoPhaseOverride = std::getenv("ENGINE_GPU_OCCLUSION_TWO_PHASE");
-    const bool twoPhaseWanted = !shadowOnly && !includeEditorVisuals &&
+    const bool twoPhaseWanted = !shadowOnly && !editorDrawsAll &&
         (twoPhaseOverride ? twoPhaseOverride[0] != '0' : FrameSettings().gpuOcclusionTwoPhase);
     bool gpuPyramidWithinLimits = false;
     const Engine::Graphics::IGraphicsBuffer* cpuOcclusionPyramid = occlusionPyramid;
@@ -2327,6 +2329,10 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             data.alphaLodParams = sceneAlphaLodParameters;
             data.textureLodParams = sceneTextureLodParameters;
         }
+        // An impostor's views are already as small as they may get: the
+        // distance bias, meant for full-size textures, only blurs them.
+        if (record && record->impostorBillboard)
+            data.alphaLodParams = data.textureLodParams = glm::vec4(0.f);
         data.viewTextureParams = glm::vec4(viewMipBias, 0.f, 0.f, 0.f);
     };
     double materialPipelineMs = 0.0;
@@ -2718,7 +2724,10 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 if(budget<=0.f) castsShadow=false;
                 else if(casterFade.x<=0.f || budget<casterFade.x) casterFade.x=budget;
             }
-            else if(mesh && mf.foliageWindStrength>0.f)
+            // Not an impostor: a square is cheap to cast, and fading it out at the
+            // leaves' distance dotted its shadow with holes.
+            else if(mesh && mf.foliageWindStrength>0.f &&
+                !(renderItem->materialRecord && renderItem->materialRecord->impostorBillboard))
             {
                 // ENGINE_FOLIAGE_CASTER_DISTANCE=<m> overrides it for A/B runs.
                 static const float foliageOverride=[]{ const char* v=std::getenv("ENGINE_FOLIAGE_CASTER_DISTANCE"); return v ? float(std::atof(v)) : -1.f; }();
@@ -3289,7 +3298,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         }
         section(4);
         SceneRendererDrawPreparation::PrepareTerrainMaterial(
-            *this, *renderItem, preparedDraw, objectData, includeEditorVisuals,
+            *this, *renderItem, preparedDraw, objectData, editorDrawsAll,
             forceUnlitMode, terrainMaterialState);
         materialLock.unlock();
         if (includeEditorVisuals && mesh == GetViewOverlays().weightPaintMesh &&
@@ -3710,6 +3719,13 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         for (auto& draw : preparedDraws)
             if (draw.objectData.morphParams.z <= 0.f)
                 draw.objectData.morphParams.z = -20000.f;
+    }
+    if (!shadowOnly && Engine::Rendering::ImpostorBorders().load(std::memory_order_relaxed))
+    {
+        // ObjectFades.hlsli ImpostorBorder: texture flag 256 on impostors (1024 + 32).
+        for (auto& draw : preparedDraws)
+            if (const auto flags = static_cast<uint32_t>(draw.objectData.materialParams.w); (flags & 1056u) == 1056u)
+                draw.objectData.materialParams.w = static_cast<float>(flags | 256u);
     }
     const auto materialRecordStart = RenderClock::now();
     PassTimings().materialFootprintMs = std::chrono::duration<double,
@@ -5426,9 +5442,11 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 ObjectGPUData shadowData = draw.objectData;
                 shadowData.viewProjection = drawShadowViewProjections[cascade];
                 shadowData.shadowCasterFade.z=1.f;
+                // 1024: an impostor turns to the light; without it its whole sheet of
+                // views was the shadow, a checkered patch.
                 shadowData.materialParams.w = static_cast<float>(
                     static_cast<uint32_t>(shadowData.materialParams.w) &
-                    (1u | 32u));
+                    (1u | 32u | 1024u));
                 shadowData.ambientUnlit.w = 1.f;
                 shadowData.environmentParams = glm::vec4(0.f);
                 // Stepped (cached) cascades: plants in their rest pose.
@@ -5938,6 +5956,17 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         }
         retests.clear();
     };
+    // The selection's outline. An impostor's is a frame round it, so it comes after
+    // the last draw: the ground behind, drawn later, covered it (no depth is written).
+    std::vector<std::pair<const PreparedDraw*, uint64_t>> impostorOutlines;
+    const auto drawOutline = [&](const PreparedDraw& draw, uint64_t placementId)
+    {
+        context->SetPipeline(geometrySubmission.GeometryPipeline(
+            draw, m_objectOutlinePipeline.get()));
+        context->SetConstantBuffer(
+            0, m_objectConstantBuffer.get(), draw.constantBufferOffset);
+        geometrySubmission.SubmitGeometry(draw, false, placementId);
+    };
     for (const PreparedDraw& draw : preparedDraws)
     {
         if (draw.blended && !retestsDone) runRetests();
@@ -6106,14 +6135,13 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             draw.mesh != GetViewOverlays().weightPaintMesh &&
             (selectedPlacement || selectedObject) && m_objectOutlinePipeline)
         {
-            context->SetPipeline(geometrySubmission.GeometryPipeline(
-                draw, m_objectOutlinePipeline.get()));
-            context->SetConstantBuffer(
-                0, m_objectConstantBuffer.get(), draw.constantBufferOffset);
-            geometrySubmission.SubmitGeometry(draw, false,
-                selectedPlacement ? selectedPlacementId : 0);
+            const uint64_t placementId = selectedPlacement ? selectedPlacementId : 0;
+            if (draw.materialRecord && draw.materialRecord->impostorBillboard)
+                impostorOutlines.emplace_back(&draw, placementId);
+            else drawOutline(draw, placementId);
         }
     }
+    for (const auto& [draw, placementId] : impostorOutlines) drawOutline(*draw, placementId);
     runRetests();   // no transparent draw this view
     slowRenderLog.Sub("c.drawn");
     PassTimings().submissionMs=std::max(0.,std::chrono::duration<double,std::milli>(RenderClock::now()-submissionStart).count()-(PassTimings().uploadMs-uploadBeforeSubmission));

@@ -1338,6 +1338,8 @@ void SceneView::SynchronizePlacementProxy()
 
 void SceneView::DrawPanel(IEditorUi& ui)
 {
+    if (m_scene)
+        Engine::Editor::EditorViewState::For(*m_scene).gamePerformance = EditorViewportSettings::IsGamePerformanceOn();
     if (m_scene && UseGlobalBoneVisibility) EditorViewportSettings::Apply(*m_scene);
     if (m_focusOnNextDraw)
     {
@@ -2186,16 +2188,7 @@ void SceneView::DrawPanel(IEditorUi& ui)
             ScenePlacementAndPicking::PickObjectInViewport(*m_scene,
                 input.mousePosInViewport, input.available, false,
                 &pickedPlacementId);
-        // Instanced layer batches draw many placements; select the one that
-        // was hit through its proxy so the gizmo and outline act on it alone.
-        auto* placementLayer = pickedObject && pickedPlacementId
-            ? pickedObject->GetComponentInParent<
-                Engine::Components::TerrainObjectLayer>() : nullptr;
-        if (placementLayer)
-            if (auto* proxy = Engine::Components::TerrainPlacementHandle::Acquire(
-                    *m_scene, placementLayer->Owner, pickedPlacementId))
-                pickedObject = proxy;
-        OnObjectSelected(pickedObject);
+        OnObjectSelected(ScenePlacementAndPicking::SelectableObject(*m_scene, pickedObject, pickedPlacementId));
     }
     SynchronizePlacementProxy();
     // The viewport tools (road kit, building, interior, decal, spline) draw their buttons at set
@@ -2233,10 +2226,13 @@ void SceneView::DrawPanel(IEditorUi& ui)
                     object->GetComponent<Engine::Components::TerrainManager>())
                 terrainManagers.push_back(terrainManager);
         for (auto* terrainManager : terrainManagers)
+        {
+            terrainManager->SetEditorGamePerformance(EditorViewportSettings::IsGamePerformanceOn());
             terrainManager->UpdateEditorStreaming(cameraPosition,
                 m_scene->editorCamera.GetComponent<Engine::Components::Camera>(),
                 static_cast<int>(GetHeight()),
-                GetHeight() > 0.f ? GetWidth() / GetHeight() : 1.f);
+                RenderAspect());
+        }
     }
 }
 
@@ -2305,6 +2301,12 @@ void SceneView::CancelPrefabPreview()
 // ---------------------------------------------------------------------------
 // Render3D
 // ---------------------------------------------------------------------------
+// The drawn image's own shape: a capture of a given size differs from the panel.
+float SceneView::RenderAspect() const
+{
+    return GetWidth() && GetHeight() ? float(GetWidth()) / float(GetHeight()) : m_aspect;
+}
+
 void SceneView::Render3D(void* cmd)
 {
     if (m_scene)
@@ -2313,7 +2315,7 @@ void SceneView::Render3D(void* cmd)
         auto* factory = m_scene->GetGraphicsProvider()->GetContextFactory();
         factory->SetCommandBuffer(cmd);
         auto ctx = factory->CreateContext();
-        Engine::Rendering::RenderSystem::For(*m_scene).Render(ctx.get(), m_aspect, nullptr, true,
+        Engine::Rendering::RenderSystem::For(*m_scene).Render(ctx.get(), RenderAspect(), nullptr, true,
             GetWidth(), GetHeight(), false, nullptr,
             m_terrainObjectDisplayLod, m_sceneRenderMode);
     }
@@ -2328,9 +2330,9 @@ void SceneView::RecordRenderCommands(Engine::Graphics::GraphicsCommandPacket& sh
     if (!m_scene) return;
     Engine::Editor::EditorViewState::For(*m_scene).UpdateCameraFollow();
     const auto setupEnd=Clock::now();
-    Engine::Rendering::RenderSystem::For(*m_scene).Render(&shadow, m_aspect, nullptr, false, GetWidth(), GetHeight(), true, packet);
+    Engine::Rendering::RenderSystem::For(*m_scene).Render(&shadow, RenderAspect(), nullptr, false, GetWidth(), GetHeight(), true, packet);
     const auto shadowEnd=Clock::now();
-    Engine::Rendering::RenderSystem::For(*m_scene).Render(&color, m_aspect, nullptr, true, GetWidth(), GetHeight(), false,
+    Engine::Rendering::RenderSystem::For(*m_scene).Render(&color, RenderAspect(), nullptr, true, GetWidth(), GetHeight(), false,
         packet, m_terrainObjectDisplayLod, m_sceneRenderMode);
     if(timings) {
         timings->setupMs=std::chrono::duration<double,std::milli>(setupEnd-started).count();
@@ -2346,7 +2348,7 @@ void SceneView::RenderShadow3D(void* cmd)
     factory->SetCommandBuffer(cmd);
     auto ctx = factory->CreateContext();
     if (ctx)
-        Engine::Rendering::RenderSystem::For(*m_scene).Render(ctx.get(), m_aspect, nullptr, false,
+        Engine::Rendering::RenderSystem::For(*m_scene).Render(ctx.get(), RenderAspect(), nullptr, false,
             GetWidth(), GetHeight(), true);
 }
 }

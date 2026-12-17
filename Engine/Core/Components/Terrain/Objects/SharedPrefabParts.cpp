@@ -180,6 +180,7 @@ Mesh::InstanceBlock SharedPrefabParts::MergeBlocks(const Entry& entry, const std
         data->transforms.insert(data->transforms.end(), source.transforms.begin(), source.transforms.end());
         ids = ids && source.placementIds.size() == source.transforms.size();
         if (ids) data->placementIds.insert(data->placementIds.end(), source.placementIds.begin(), source.placementIds.end());
+        data->placementLayers.insert(data->placementLayers.end(), source.placementLayers.begin(), source.placementLayers.end());
         data->maximumLod = std::max(data->maximumLod, source.maximumLod);
         data->traceSource = source.traceSource;
         if (source.hasLodBounds)
@@ -265,6 +266,7 @@ Mesh::InstanceBlock SharedPrefabParts::MergeNearCell(const Entry& entry, const C
             if (NearCellOf(transform, size) != cell) continue;
             data->transforms.push_back(transform);
             if (ids) data->placementIds.push_back(source.placementIds[i]);
+            if (i < source.placementLayers.size()) data->placementLayers.push_back(source.placementLayers[i]);
             glm::vec3 minimum = block.minimum, maximum = block.maximum;
             if (source.hasLodBounds) PlacementBox(transform, source.lodMinimum, source.lodMaximum, minimum, maximum);
             result.minimum = first ? minimum : glm::min(result.minimum, minimum);

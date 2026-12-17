@@ -84,6 +84,8 @@ Impostor::Impostor()
     RegisterField("includeChildren", includeChildren, "Bake");
     RegisterField("foliageShading", foliageShading, "Bake");
     RegisterField("occlusionFloor", occlusionFloor, "Bake");
+    RegisterField("sunShading", sunShading, "Bake");
+    RegisterField("sunDirections", sunDirections, "Bake");
     RegisterField("tint", tint, "Bake");
     RegisterField("name", name, "Output");
     RegisterField("outputFolder", outputFolder, "Output");
@@ -349,7 +351,15 @@ bool Impostor::DrawProperties(Engine::Core::IInspectorUi& ui)
     changed |= ui.Checkbox("Foliage shading", &foliageShading);
     ui.Tooltip("Tree shading: darker deep inside and low down, normals rounded toward the centre, leaf "
         "translucency. Off for solid props.");
-    if (foliageShading)
+    changed |= ui.Checkbox("Sun shading", &sunShading);
+    ui.Tooltip("Bakes the object's shadow on itself for every sun direction (a third atlas, about half as much "
+        "texture memory again). Off: the same fixed shading whatever the sun.");
+    if (sunShading)
+    {
+        changed |= ui.SliderInt("Sun directions", &sunDirections, 8, 128);
+        ui.Tooltip("Directions tested while baking. More: a smoother result and a longer bake, the same texture size.");
+    }
+    if (foliageShading && !sunShading)
     {
         changed |= ui.SliderFloat("Occlusion floor", &occlusionFloor, 0.f, 1.f);
         ui.Tooltip("Brightness kept deep inside the crown. Higher: flatter, brighter far crowns.");

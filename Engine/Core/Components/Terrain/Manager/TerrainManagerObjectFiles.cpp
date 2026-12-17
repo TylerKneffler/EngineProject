@@ -588,6 +588,7 @@ void TerrainManager::RestoreObjectFiles(const JsonValue& listed)
 
 void TerrainManager::InvalidateFarObjectCell(Cell cell)
 {
-    if (m_farObjectCells.erase(cell)) m_farObjectQueue.push_back(cell);
+    // Drawn as it was until it is computed again (the block would lose the cell meanwhile).
+    if (m_farObjectCells.count(cell) && m_farObjectStale.insert(cell).second) m_farObjectQueue.push_back(cell);
 }
 }

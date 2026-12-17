@@ -16,6 +16,25 @@ static float g_placementOpacity = 1.0;
 // view's interval, z its start; only read for impostor materials.
 static float g_billboardFade = 1.0;
 static float g_billboardStart = 0.0;
+// Impostor borders (debug, C++ ImpostorBorders(): texture flag 256, which only
+// PMX materials use otherwise): the outline of the view's square, about a
+// pixel wide. Such a pixel skips the alpha test and the views'
+// dither. Where views blend, only those with over a third of the pixels.
+bool ImpostorBorder(ObjectData data, float4 uvChannels0, float4 uvChannels3)
+{
+    const bool on = ((uint)data.materialParams.w & 1312u) == 1312u;
+    const float views = uvChannels3.x, layout = uvChannels3.z;
+    const float cells = views < 0.5 ? 2.0 : layout < 1.5 ? views : layout < 2.5 ? ceil(sqrt(views) - 1.0e-4) : 1.0;
+    const float2 position = uvChannels0.xy * cells;
+    const float2 pixel = max(fwidth(position), 1.0e-6);
+    const float2 corner = frac(position);
+    const float2 edge = min(corner, 1.0 - corner) / pixel;
+    if (!on || min(edge.x, edge.y) >= 1.0 ||
+        (g_billboardFade >= 2.0 && g_billboardFade - 3.0 - g_billboardStart < 0.34))
+        return false;
+    g_billboardFade = 1.0;
+    return true;
+}
 void ReadPlacementOpacity(float4 uvChannels4)
 {
     g_billboardFade = uvChannels4.w;

@@ -62,6 +62,7 @@ struct Surface
     std::shared_ptr<const Texture> texture;
     glm::dvec3 baseColor{ 1. };
     double alphaCutoff = 0.;
+    double triplanarScale = 0.;     // metres per repeat (Material::triplanarScale); 0: the uvs
 };
 
 // An orthographic camera: right, up and forward (toward the camera) are unit

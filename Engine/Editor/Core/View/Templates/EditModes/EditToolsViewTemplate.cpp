@@ -1357,7 +1357,8 @@ void EditorState::DrawGlobalToolbar(IEditorUi& ui, ToolbarSection section,
             EditorViewportSettings::AreMeshNormalsVisible() ||
             EditorViewportSettings::AreBoundsVisible() ||
             EditorViewportSettings::AreLightVolumesVisible() ||
-            EditorViewportSettings::AreCameraFrustumsVisible();
+            EditorViewportSettings::AreCameraFrustumsVisible() ||
+            EditorViewportSettings::AreImpostorBordersVisible();
         if (row.Next(28.f) && ViewIconButton("##ViewOverlays",
             ViewIcon::Overlays, hasOverlays,
             "Scene View visuals and selected object controls"))
@@ -1380,6 +1381,13 @@ void EditorState::DrawGlobalToolbar(IEditorUi& ui, ToolbarSection section,
                 EditorViewportSettings::SetLightVolumesVisible);
             visualOption("All camera frustums", EditorViewportSettings::AreCameraFrustumsVisible(),
                 EditorViewportSettings::SetCameraFrustumsVisible);
+            visualOption("Show impostors (borders)", EditorViewportSettings::AreImpostorBordersVisible(),
+                EditorViewportSettings::SetImpostorBordersVisible);
+            ImGui::SetItemTooltip("A blue outline round everything drawn as an impostor, in the Game View too.");
+            visualOption("Game performance", EditorViewportSettings::IsGamePerformanceOn(),
+                EditorViewportSettings::SetGamePerformance);
+            ImGui::SetItemTooltip("Draw as the game camera does: far trees and impostors past the loaded terrain cells, "
+                "and nothing that is hidden behind something else. Off: only the loaded cells' objects, all of them.");
             ImGui::Separator();
             if (!selected)
                 ImGui::TextDisabled("Select an object to edit its visual controls.");

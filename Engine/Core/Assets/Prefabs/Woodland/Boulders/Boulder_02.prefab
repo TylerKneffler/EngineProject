@@ -2,13 +2,17 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="Boulder_02" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Models/Woodland/Boulders/Meshes/Boulder_02_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="35" Mesh.gpuLod2Distance="100">
+      <components:Mesh Mesh.file="Assets/Models/Woodland/Boulders/Meshes/Boulder_02_LOD0.mesh" Mesh.foliageWindStrength="0" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="50" Mesh.gpuLod2Distance="100">
         <Mesh.lodMeshes>
-          <item>Assets/Models/Woodland/Boulders/Meshes/Boulder_02_LOD1.mesh</item>
-          <item>Assets/Models/Woodland/Boulders/Meshes/Boulder_02_LOD2.mesh</item>
+          <item>Assets/Models/Woodland/Boulders/Meshes/Boulder_02_Impostor.mesh</item>
         </Mesh.lodMeshes>
       </components:Mesh>
-      <components:Material Material.materialAsset="Assets/Models/Woodland/Boulders/Materials/Boulder_Rock.material" />
+      <components:Material Material.materialAsset="Assets/Models/Woodland/Boulders/Materials/Boulder_Rock.material">
+        <Material.lodMaterials>
+          <item>Assets/Models/Woodland/Boulders/Materials/Boulder_02_Impostor.material</item>
+        </Material.lodMaterials>
+      </components:Material>
+      <components:Impostor Impostor.bake="true" Impostor.show="true" Impostor.layout="0" Impostor.views="8" Impostor.viewSize="128" Impostor.includeChildren="true" Impostor.foliageShading="false" Impostor.occlusionFloor="0.15" Impostor.tint="1" Impostor.name="Boulder_02" Impostor.outputFolder="Assets/Models/Woodland/Boulders" Impostor.prefabOutput="Assets/Prefabs/Woodland/Boulders/Impostors/Boulder_02.prefab" />
     </components>
     <children />
     <transform>

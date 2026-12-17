@@ -120,6 +120,57 @@ void VSMain(
     out float4 oPos : SV_POSITION)
 {
     ObjectData objectData = objects[draw.objectIndex];
+    // Only the level of detail that is drawn at this distance (bands, ObjectFades.hlsli
+    // ApplyGeometryFade): the full tree covered its far picture in yellow.
+    [branch] if (objectData.geometryFade.w >= 4.0 && objectData.geometryFade.w < 5.5 &&
+        (draw.drawFlags & 0x20000000u) != 0u)
+    {
+        const InstanceTransform at = meshInstances[instanceId];
+        const float far = distance(mul(objectData.world, float4(at.row0.w, at.row1.w, at.row2.w, 1.0)).xyz,
+            objectData.viewPositionAlphaCutoff.xyz);
+        const uint level = far < objectData.geometryFade.y ? 0u : far < objectData.geometryFade.z ? 1u : 2u;
+        if (level != (uint)objectData.geometryFade.x)
+        {
+            oPos = float4(0.0, 0.0, -1.0, 1.0);
+            return;
+        }
+    }
+    // An impostor (Object/ObjectVertex.hlsli): its mesh is three stand-in squares.
+    // They become the left, right and lower bar of a frame round its sphere,
+    // facing the camera and in front of the sphere, so neighbours do not hide it.
+    [branch] if (((uint)objectData.materialParams.w & 1024u) != 0u && uvChannels3.x > 0.5)
+    {
+        float4 center = float4(uvChannels2.xyz, 1.0);
+        float3 side = float3(1.0, 0.0, 0.0);
+        if ((draw.drawFlags & 0x20000000u) != 0u)
+        {
+            const InstanceTransform placed = meshInstances[instanceId];
+            side = float3(placed.row0.x, placed.row1.x, placed.row2.x);
+            center = float4(dot(placed.row0, center), dot(placed.row1, center),
+                dot(placed.row2, center), 1.0);
+        }
+        const float3 middle = mul(objectData.world, center).xyz;
+        const float radius = uvChannels2.w * length(mul((float3x3)objectData.world, side));
+        const float3 toCamera = objectData.viewPositionAlphaCutoff.xyz - middle;
+        const float range = max(length(toCamera), 0.001);
+        const float3 forward = toCamera / range;
+        const float3 right = normalize(cross(abs(forward.y) > 0.999
+            ? float3(0.0, 0.0, 1.0) : float3(0.0, 1.0, 0.0), forward));
+        const float3 up = cross(forward, right);
+        // 0..1 over the square; the bar's width never under about two pixels.
+        const float2 corner = uv;
+        const float bar = min(max(radius * 0.03, range * 0.002), radius);
+        const uint quad = (uint)(uvChannels3.y + 0.5);
+        float2 offset;
+        if (quad == 2u)
+            offset = float2((corner.x * 2.0 - 1.0) * radius, corner.y * bar - radius);
+        else
+            offset = float2(quad == 0u ? corner.x * bar - radius : radius - corner.x * bar,
+                (corner.y * 2.0 - 1.0) * radius);
+        oPos = mul(objectData.viewProjection, float4(middle + right * offset.x +
+            up * offset.y + forward * min(radius, range * 0.5), 1.0));
+        return;
+    }
     float4 localPosition = float4(pos, 1.0);
     uint activeMorphCount = (uint)objectData.morphParams.x;
     uint morphVertexCount = (uint)objectData.morphParams.y;

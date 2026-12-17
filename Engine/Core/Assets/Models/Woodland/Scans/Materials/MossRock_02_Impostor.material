@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "baseColor": [
+    1,
+    1,
+    1
+  ],
+  "specularModel": "MetallicRoughness",
+  "metallic": 0,
+  "roughness": 0.569,
+  "castsShadows": true,
+  "alphaEdgeFade": 1,
+  "baseColorTexture": "Assets/Models/Woodland/Scans/Textures/MossRock_02_Octa_Color.ktx2",
+  "normalTexture": "Assets/Models/Woodland/Scans/Textures/MossRock_02_Octa_Normal.ktx2",
+  "metallicRoughnessTexture": "",
+  "useVertexColors": false,
+  "alphaMode": "Mask",
+  "alphaCutoff": 0.5,
+  "normalScale": 1,
+  "doubleSided": true,
+  "impostorBillboard": true
+}

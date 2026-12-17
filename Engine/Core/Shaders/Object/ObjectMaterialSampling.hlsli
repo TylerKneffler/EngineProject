@@ -62,6 +62,16 @@ float AlphaCoverageThreshold(float2 uv, float2 uvDx, float2 uvDy)
     return 1.0 - (1.0 - x) * (1.0 - x) / spread;
 }
 
+// The alpha an impostor's pixel must reach. Leaves: the hashed threshold, so a
+// crown covers what its mesh does at any distance and its gaps stay gaps.
+// Solid things (no leaf translucency) keep a clean edge at the cutoff the
+// bake matched to their outline.
+float ImpostorAlphaThreshold(ObjectData data, float2 uv, float2 uvDx, float2 uvDy)
+{
+    const float hashed = max(AlphaCoverageThreshold(uv, uvDx, uvDy), 0.02);
+    return data.subsurfaceTransmission.y > 0.0 ? hashed : data.viewPositionAlphaCutoff.w;
+}
+
 // edgeFade is CardEdgeFade(): besides eroding alpha it dissolves coverage, so
 // cards whose texels are fully opaque still fade smoothly as they turn
 // edge-on instead of streaking until a hard cut. One hash serves both: a
@@ -139,6 +149,8 @@ static float4 g_terrainVtNormal = 0.0;
 static float4 g_terrainVtMean = 0.0;
 static bool g_terrainVtDebugMiss = false;
 static uint g_triangleObject = 0u;
+// This pixel shows an impostor's border (ImpostorBorder): drawn without fog.
+static bool g_impostorBorder = false;
 bool IsTriangleDraw(ObjectData data) { return data.morphParams.z < -15000.0; }
 bool IsDetailHeatDraw(ObjectData data)
 {
@@ -163,12 +175,11 @@ float4 SampleObjectBaseColor(ObjectData data, float2 sourceUv, float textureBias
     [branch] if ((uint)data.materialParams.w & 32u)
     {
         float4 color = baseColorMap.SampleBias(materialSampler, sourceUv, alphaBias);
-        // Octahedral impostors (atlases cooked with --alpha-fill, alpha the
-        // covered share): the leaves' hashed threshold, so a crown covers
-        // what its mesh does at any distance and its gaps stay gaps.
+        // Octahedral impostors: atlases cooked with --alpha-fill, alpha the
+        // covered share.
         const bool impostor = IsImpostorFlags((uint)data.materialParams.w);
         const float threshold = impostor
-            ? max(AlphaCoverageThreshold(sourceUv, ddx(sourceUv), ddy(sourceUv)), 0.02)
+            ? ImpostorAlphaThreshold(data, sourceUv, ddx(sourceUv), ddy(sourceUv))
             : data.viewPositionAlphaCutoff.w;
         clip(color.a * alphaMultiplier - threshold);
         // A surviving impostor pixel is wholly covered: its alpha was the

@@ -2,8 +2,17 @@
 <Prefab xmlns:components="urn:engine-components" version="1" type="prefab">
   <object name="tall_bush_2" enabled="true">
     <components>
-      <components:Mesh Mesh.file="Assets/Models/Woodland/Bushes/Meshes/tall_bush_2 8_1.mesh" Mesh.foliageWindStrength="0.15" Mesh.foliageWindTree="true" Mesh.useLightProbes="false" Mesh.gpuLodSelection="false" Mesh.gpuLod1Distance="8" Mesh.gpuLod2Distance="16" />
-      <components:Material Material.materialAsset="Assets/Models/Woodland/Bushes/Materials/phong3 1.material" />
+      <components:Mesh Mesh.file="Assets/Models/Woodland/Bushes/Meshes/tall_bush_2 8_1.mesh" Mesh.foliageWindStrength="0.15" Mesh.foliageWindTree="true" Mesh.useLightProbes="false" Mesh.gpuLodSelection="true" Mesh.gpuLod1Distance="50" Mesh.gpuLod2Distance="100">
+        <Mesh.lodMeshes>
+          <item>Assets/Models/Woodland/Bushes/Meshes/tall_bush_2_Impostor.mesh</item>
+        </Mesh.lodMeshes>
+      </components:Mesh>
+      <components:Material Material.materialAsset="Assets/Models/Woodland/Bushes/Materials/phong3 1.material">
+        <Material.lodMaterials>
+          <item>Assets/Models/Woodland/Bushes/Materials/tall_bush_2_Impostor.material</item>
+        </Material.lodMaterials>
+      </components:Material>
+      <components:Impostor Impostor.bake="true" Impostor.show="true" Impostor.layout="0" Impostor.views="8" Impostor.viewSize="128" Impostor.includeChildren="true" Impostor.foliageShading="true" Impostor.occlusionFloor="0.5" Impostor.tint="1" Impostor.name="tall_bush_2" Impostor.outputFolder="Assets/Models/Woodland/Bushes" Impostor.prefabOutput="Assets/Prefabs/Woodland/Bushes/Impostors/tall_bush_2.prefab" />
     </components>
     <children />
     <transform>

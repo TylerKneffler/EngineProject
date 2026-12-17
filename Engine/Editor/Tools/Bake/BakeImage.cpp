@@ -178,6 +178,24 @@ View Framed(View view, const glm::dvec3& center, double radius, int pixels)
     return view;
 }
 
+namespace
+{
+// ObjectMaterialSampling.hlsli SampleTriplanar, in the object's frame (the
+// shader projects in the world's).
+glm::vec4 SampleTriplanar(const Texture& texture, const glm::dvec3& position, const glm::dvec3& normal)
+{
+    glm::dvec3 weights = glm::pow(glm::abs(normal), glm::dvec3(4.));
+    weights /= std::max(weights.x + weights.y + weights.z, 1e-5);
+    weights = glm::clamp((weights - .04) / .96, 0., 1.);
+    weights /= std::max(weights.x + weights.y + weights.z, 1e-5);
+    const glm::dvec2 uvs[3]{ { position.z, -position.y }, { position.x, position.z }, { position.x, -position.y } };
+    glm::vec4 result(0.f);
+    for (int axis = 0; axis < 3; ++axis)
+        if (weights[axis] > 0.) result += texture.Sample(uvs[axis]) * float(weights[axis]);
+    return result;
+}
+}
+
 Render Rasterize(const std::vector<Surface>& surfaces, const View& view)
 {
     Render out;
@@ -217,8 +235,10 @@ Render Rasterize(const std::vector<Surface>& surfaces, const View& view)
                     glm::dvec3 color = surface.baseColor;
                     if (surface.texture)
                     {
-                        const glm::vec4 texel = surface.texture->Sample(vertices.uvs[triangle.x] * wa +
-                            vertices.uvs[triangle.y] * wb + vertices.uvs[triangle.z] * wc);
+                        const auto blend = [&](const auto& values) { return values[triangle.x] * wa + values[triangle.y] * wb + values[triangle.z] * wc; };
+                        const glm::vec4 texel = surface.triplanarScale > 0.
+                            ? SampleTriplanar(*surface.texture, blend(vertices.positions) / surface.triplanarScale, glm::normalize(blend(vertices.normals)))
+                            : surface.texture->Sample(blend(vertices.uvs));
                         if (texel.a < surface.alphaCutoff) continue;
                         color *= glm::dvec3(texel);
                     }

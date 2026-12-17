@@ -320,6 +320,7 @@ Surface Context::MakeSurface(const MeshFile& mesh, const JsonValue& material)
         surface.baseColor = { color.ArrayAt(0).AsDouble(), color.ArrayAt(1).AsDouble(), color.ArrayAt(2).AsDouble() };
     if (material["alphaMode"].AsString() == "Mask")
         surface.alphaCutoff = material.Has("alphaCutoff") ? material["alphaCutoff"].AsDouble() : .5;
+    surface.triplanarScale = std::max(material["triplanarScale"].AsDouble(), 0.);
     return surface;
 }
 

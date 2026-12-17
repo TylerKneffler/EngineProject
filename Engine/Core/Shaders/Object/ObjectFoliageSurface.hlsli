@@ -160,7 +160,12 @@ float4 PSGrassMain(
         }
     }
     const float3 up = float3(0.0, 1.0, 0.0);
+#ifdef GRASS_FIELD_NORMALS
+    // The normals are the field's, not the card's: both sides light alike.
+    float3 geometric = normalize(normal);
+#else
     float3 geometric = normalize(frontFace ? normal : -normal);
+#endif
     float3 across = tangent.xyz - geometric * dot(tangent.xyz, geometric);
     const bool hasTangent = dot(across, across) > 1.0e-6;
     across = hasTangent ? normalize(across) : float3(0.0, 0.0, 0.0);
