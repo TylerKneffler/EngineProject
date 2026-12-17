@@ -1772,3 +1772,20 @@ open items below were folded into it). Kept here as written.
   cookies and IES profiles) at t31-t38 and 24-26 (terrain virtual texture) at t39-t41; the shaders read t16-t23 and
   t31-t33, as on DX12. Every light with a cookie was black on DX11, here the sun with its cloud shadows. Now the mean
   differs from Vulkan by about 3 % in two views (was less than half as bright), the virtual texture looks right too.
+- [x] **Vulkan instance culling (2026-12-17):** the cause was not the one-at-a-time culling but the placement pool
+  (`PersistentInstancePool`): over 16 MB it lay in system memory, read across PCIe. Vulkan now has
+  `CopyBufferRegion`, so the pool is in GPU memory as on DX12, and job tables (`InstanceCullJobs.hlsl`, each arena block
+  has a buffer over the whole of it). `landscape_demo`, ForestTrailWalk, 1280x720, RTX A2000 laptop, medians: cull 16.0
+  -> 0.84 ms, frame 45.0 -> 30.4 ms (p95 48.1 -> 32.5); the pool alone 30.9 ms, the tables save mostly render thread
+  (5.5 -> 3.3 ms). Same image but for the wind. A/B: `ENGINE_POOL_GPU_RESIDENT=0`, `ENGINE_CULL_JOBS=0`. DX12 on 4 GB
+  switches between ~30 and ~45 ms a frame from run to run, also before this change. Not checked: validation
+  layer (not installed), the path without push descriptors.
+- [x] **Scene View CPU time, dragging, NonEuclidean (2026-12-17):** a third of the main thread at `editorRadius` 10 was
+  `EditorGizmoSystem` searching every object for components, 7 % `UpdateEditorStreaming` searching the terrain's tree for
+  volumes: both use `Scene::GetComponents` now. "Game performance" on, Vista, 1520x873, DX12, RTX A2000 laptop, radius
+  3 / 6 / 10: 33.8 / 32.2 / 25.5 -> 47.6 / 40.6 / 38.6 fps, main thread 26.3 / 28.6 / 37.6 -> 17.6 / 21.6 / 25.2 ms.
+  Off (34.9 / 35.1 / 28.4 fps) costs more in rendering (view preparation and submission about twice as long): no merged
+  blocks, so each cell has its own batches, and no occlusion culling; from the stage times, not tested one by one.
+  Dragged with the mouse (`ui drag`): a bush and an oak from a merged block. An oak followed 5-23 s late while cells and
+  blocks were still building, as its layer waited its turn; a selected placement's layer is now prepared first
+  (`PrepareRenderFrame`): 0.4-0.5 s. NonEuclidean's five stale overrides merged, not built (projects: on need).

@@ -268,12 +268,12 @@ EditorGizmoResult EditorGizmoSystem::DrawAndHandle(
             pin.worldRotation = glm::quat(bone->posePinRotationEuler);
             pin.pole = bone->posePinPole;
         }
-    for (const auto& owner : scene.GetObjects())
+    // The scene's component lists, not a component search on every object: in a streamed
+    // landscape (thousands of objects) that was a third of the editor's main thread.
+    for (const auto* bone : scene.GetComponents<Engine::Components::AnimationBone>())
     {
-        auto* joint = owner.get();
-        const auto* bone = joint ? joint->GetComponent<
-            Engine::Components::AnimationBone>() : nullptr;
-        if (!bone || (!bone->posePinPosition &&
+        auto* joint = bone->Owner;
+        if (!joint || (!bone->posePinPosition &&
                 !bone->posePinRotation)) continue;
         if (std::find_if(m_modelPins.begin(), m_modelPins.end(),
                 [joint](const ModelPin& pin) {
@@ -732,8 +732,11 @@ EditorGizmoResult EditorGizmoSystem::DrawAndHandle(
         return result;
     }
     // Pinned hierarchy overlays are visual aids and do not take input.
+    const auto& viewState = Engine::Editor::EditorViewState::For(scene);
+    const bool anyOverlay = !viewState.overlays.empty();
     for (const auto& objectPointer : scene.GetObjects())
     {
+        if (!anyOverlay) break;
         Engine::Core::Object* object = objectPointer.get();
         if (!object || !object->IsEnabledInHierarchy()) continue;
         const uint8_t overlays = Engine::Editor::EditorViewState::OverlaysOf(object);
@@ -797,10 +800,15 @@ EditorGizmoResult EditorGizmoSystem::DrawAndHandle(
             }
         }
     }
+    // Without a visual that is on for every object, only the selected one draws here.
+    const bool everyObject = anyOverlay || EditorViewportSettings::AreCollidersVisible() ||
+        EditorViewportSettings::AreMeshNormalsVisible() || EditorViewportSettings::AreBoundsVisible() ||
+        EditorViewportSettings::AreLightVolumesVisible() || EditorViewportSettings::AreCameraFrustumsVisible();
     for (const auto& objectPointer : scene.GetObjects())
     {
         Engine::Core::Object* object=objectPointer.get();
-        if (!object || !object->IsEnabledInHierarchy()) continue;
+        if (!object || (!everyObject && object != viewState.selectedObject) ||
+            !object->IsEnabledInHierarchy()) continue;
         const uint8_t overlays=Engine::Editor::EditorViewState::OverlaysOf(object);
         if (object == Engine::Editor::EditorViewState::For(scene).selectedObject)
             if (const auto* emitter=object->GetComponent<Engine::Components::ParticleEmitter>())
@@ -934,14 +942,12 @@ EditorGizmoResult EditorGizmoSystem::DrawAndHandle(
                 WorldPosition(joint), input.available, entry->second.screen);
         return entry->second;
     };
-    for (const auto& ownerPointer : scene.GetObjects())
+    if (viewState.bonesVisible)
     {
-        Engine::Core::Object* owner = ownerPointer.get();
-        if (!owner || !owner->IsEnabledInHierarchy()) continue;
-        for (Engine::Core::Component* component : owner->Components)
+        for (auto* skeleton : scene.GetComponents<Engine::Components::Skeleton>())
         {
-            auto* skeleton = dynamic_cast<Engine::Components::Skeleton*>(component);
-            if (!Engine::Editor::EditorViewState::For(scene).bonesVisible || !skeleton) continue;
+            Engine::Core::Object* owner = skeleton->Owner;
+            if (!owner || !owner->IsEnabledInHierarchy()) continue;
             const auto& displaySkeleton = DisplaySkeleton(*skeleton);
             const uint8_t displayOverlays = displaySkeleton.Owner
                 ? Engine::Editor::EditorViewState::OverlaysOf(displaySkeleton.Owner) : 0;
@@ -1447,10 +1453,22 @@ EditorGizmoResult EditorGizmoSystem::DrawAndHandle(
     }
     Engine::Core::Object* iconHit = nullptr;
     float iconHitDistance = FLT_MAX;
-    for (const auto& objectPointer : scene.GetObjects())
+    // The objects with an icon, each once.
+    std::vector<Engine::Core::Object*> iconObjects;
+    std::unordered_set<Engine::Core::Object*> iconOwners;
+    const auto addIconObjects = [&](const auto& components) {
+        for (const auto* component : components)
+            if (component->Owner && iconOwners.insert(component->Owner).second)
+                iconObjects.push_back(component->Owner);
+    };
+    addIconObjects(scene.GetComponents<Engine::Components::Light>());
+    addIconObjects(scene.GetComponents<Engine::Components::Camera>());
+    addIconObjects(scene.GetComponents<Engine::Components::LightProbe>());
+    addIconObjects(scene.GetComponents<Engine::Components::LightProbeGroup>());
+    addIconObjects(scene.GetComponents<Engine::Components::ReflectionProbe>());
+    for (Engine::Core::Object* object : iconObjects)
     {
-        Engine::Core::Object* object = objectPointer.get();
-        if (!object || !object->IsEnabledInHierarchy())
+        if (!object->IsEnabledInHierarchy())
             continue;
         const auto* light = object->GetComponent<Engine::Components::Light>();
         const bool hasLight = light != nullptr;

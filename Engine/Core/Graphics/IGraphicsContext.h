@@ -312,7 +312,8 @@ public:
     { for (size_t i = 0; i < count; ++i) CopyBuffer(copies[i].source, copies[i].destination, copies[i].bytes); }
     // Copies bytes from an Upload buffer into a Default (GPU-memory) buffer,
     // in command order; the destination is left readable by every shader
-    // stage. Only where IGraphicsBufferFactory::SupportsBufferRegionCopy().
+    // stage. Only where IGraphicsBufferFactory::SupportsBufferRegionCopy(), and
+    // between BeginComputePass and EndComputePass.
     virtual bool CopyBufferRegion(const IGraphicsBuffer* /*source*/, uint64_t /*sourceOffset*/,
         IGraphicsBuffer* /*destination*/, uint64_t /*destinationOffset*/, uint64_t /*bytes*/) { return false; }
 

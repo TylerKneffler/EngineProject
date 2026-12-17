@@ -299,13 +299,16 @@ public:
         if(!slot.staging || slot.staging->GetSize()<slot.stagingUsed+total)
         {
             size_t capacity=size_t(1)<<20; while(capacity<total) capacity*=2;
-            // Copies recorded earlier keep the old one (shared).
+            // Copies recorded earlier, or still running on the GPU, keep the old one.
+            if(slot.staging) slot.retired.push_back(std::move(slot.staging));
             slot.staging=std::shared_ptr<Graphics::IGraphicsBuffer>(provider->GetBufferFactory()->CreateBuffer(Graphics::IGraphicsBuffer::Usage::ShaderResource,
                 Graphics::IGraphicsBuffer::AccessMode::Upload,capacity,nullptr,sizeof(PersistentInstance)));
             slot.stagingMapped=slot.staging ? slot.staging->Map() : nullptr;
             slot.stagingUsed=0; ++stats.allocations;
             if(!slot.stagingMapped) throw std::runtime_error("Placement pool staging is not CPU writable");
         }
+        // Outside any render pass (Vulkan copies cannot run inside one), paused once for all.
+        if(!context->BeginComputePass()) throw std::runtime_error("Placement pool copy has no pass to run in");
         for(const auto& range:merged)
         {
             const size_t bytes=size_t(range.second)*sizeof(PersistentInstance);
@@ -316,6 +319,7 @@ public:
                 throw std::runtime_error("Placement pool copy failed");
             slot.stagingUsed+=bytes;
         }
+        context->EndComputePass();
     }
     Graphics::IGraphicsBuffer* Upload(Graphics::IGraphicsProvider* provider)
     {
@@ -329,7 +333,8 @@ public:
             if(!m_gpuPool || m_gpuPool->GetSize()<required)
             {
                 size_t capacity=4096; while(capacity<required) capacity*=2;
-                // Packets recorded earlier keep the old buffer (shared).
+                // Packets recorded earlier and frames still on the GPU keep the old buffer.
+                if(m_gpuPool) slot.retired.push_back(std::move(m_gpuPool));
                 m_gpuPool=std::shared_ptr<Graphics::IGraphicsBuffer>(provider->GetBufferFactory()->CreateBuffer(Graphics::IGraphicsBuffer::Usage::ShaderResource,
                     Graphics::IGraphicsBuffer::AccessMode::Default,capacity,nullptr,sizeof(PersistentInstance)));
                 ++stats.allocations; stats.growthBytes+=capacity;

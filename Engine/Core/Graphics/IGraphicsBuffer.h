@@ -58,8 +58,9 @@ public:
     virtual void* GetNativeHandle() const = 0;
 
     // Arena suballocation (IGraphicsBufferFactory::CreateArenaStorageBuffer):
-    // buffers with one key share one native buffer, this one starting
-    // GetArenaOffset() bytes into it. Others are their own key at offset 0.
+    // buffers with one key share one native buffer (Vulkan: one memory block,
+    // which a buffer of its own covers), this one starting GetArenaOffset()
+    // bytes into it. Others are their own key at offset 0.
     virtual const void* GetArenaKey() const { return this; }
     virtual uint64_t GetArenaOffset() const { return 0; }
 
@@ -95,7 +96,7 @@ public:
 
     // Whether compute passes can bind an arena buffer's whole native buffer
     // (IGraphicsContext::ComputeArenaBase, SetComputeWriteArena), so one
-    // dispatch reaches every range of an arena chunk by byte offset (DX12).
+    // dispatch reaches every range of an arena chunk by byte offset (DX12, Vulkan).
     virtual bool SupportsComputeArenaBinding() const { return false; }
 
     // GPU-written storage (Default access) suballocated from a shared arena

@@ -2225,11 +2225,9 @@ void SceneView::DrawPanel(IEditorUi& ui)
         Engine::Editor::EditorViewState::For(*m_scene).UpdateCameraFollow();
         const glm::dvec3 cameraPosition =
             m_scene->editorCamera.transform.GetWorldPositionD();
-        std::vector<Engine::Components::TerrainManager*> terrainManagers;
-        for (const auto& object : m_scene->GetObjects())
-            if (auto* terrainManager =
-                    object->GetComponent<Engine::Components::TerrainManager>())
-                terrainManagers.push_back(terrainManager);
+        // A copy: streaming adds and removes objects.
+        const auto terrainManagers =
+            m_scene->GetComponents<Engine::Components::TerrainManager>();
         for (auto* terrainManager : terrainManagers)
         {
             terrainManager->SetEditorGamePerformance(EditorViewportSettings::IsGamePerformanceOn());

@@ -36,6 +36,7 @@ public:
     void SetComputeConstants(const void* data, uint32_t size) override;
     void SetComputeReadBuffer(const Engine::Graphics::IGraphicsBuffer* buffer, uint32_t slot = 0) override;
     void SetComputeWriteBuffer(const Engine::Graphics::IGraphicsBuffer* buffer) override;
+    void SetComputeWriteArena(const Engine::Graphics::IGraphicsBuffer* buffer) override;
     void DispatchCompute(uint32_t x, uint32_t y = 1, uint32_t z = 1) override;
     void StorageBarrier(const Engine::Graphics::IGraphicsBuffer* buffer) override;
     void StorageBarriers(const Engine::Graphics::IGraphicsBuffer* const* buffers, size_t count) override;
@@ -53,6 +54,8 @@ public:
         Engine::Graphics::IGraphicsBuffer* destination,
         uint64_t bytes = 0) override;
     void CopyBuffers(const BufferCopy* copies, size_t count) override;
+    bool CopyBufferRegion(const Engine::Graphics::IGraphicsBuffer* source, uint64_t sourceOffset,
+        Engine::Graphics::IGraphicsBuffer* destination, uint64_t destinationOffset, uint64_t bytes) override;
     void SetVertexBuffer(uint32_t slot, const Engine::Graphics::IGraphicsBuffer* buffer, uint32_t stride, uint64_t offset = 0) override;
     void SetIndexBuffer(const Engine::Graphics::IGraphicsBuffer* buffer, uint32_t indexCount, uint64_t offset = 0) override;
     void SetTexture(uint32_t slot, const Engine::Graphics::IGraphicsTexture* texture) override;
@@ -77,6 +80,8 @@ public:
     void TransitionResource(void* resource, ResourceState before, ResourceState after) override;
     void* GetNativeHandle() const override { return reinterpret_cast<void*>(m_commandBuffer); }
 private:
+    // Compute writes before later shader and indirect reads, for every buffer.
+    void GlobalStorageBarrier();
     VkCommandBuffer m_commandBuffer;
     std::shared_ptr<Engine::Graphics::TextureFrameOwners> m_textureOwners;
     uint64_t m_textureOwnerGeneration=0;
@@ -93,7 +98,10 @@ private:
     const VulkanGraphicsBuffer* m_computeRead = nullptr;
     const VulkanGraphicsBuffer* m_computePool = nullptr;
     const VulkanGraphicsBuffer* m_computeExtra = nullptr;
+    const VulkanGraphicsBuffer* m_computeJobs = nullptr;   // slot 3: binding 4
     const VulkanGraphicsBuffer* m_computeWrite = nullptr;
+    // The read or write buffer is bound as its whole arena block (ComputeArenaBase).
+    bool m_computeReadArena = false, m_computeWriteArena = false;
     std::shared_ptr<VulkanComputeDescriptorArena> m_computeDescriptors;
     std::shared_ptr<VulkanTextureSystem> m_textureSystem;
     std::array<const VulkanGraphicsTexture*, 30> m_textures{};
