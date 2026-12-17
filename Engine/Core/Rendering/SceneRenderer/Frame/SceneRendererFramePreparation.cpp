@@ -400,16 +400,21 @@ void SceneRendererFramePreparation::PrepareFrameItems(
             item.spriteTexture = spriteData.texture;
             item.spriteWorldSize = spriteData.worldSize;
             item.spriteUvRect = spriteData.uvRect;
+            item.spritePivotOffset = spriteData.pivotOffset;
+            item.spriteParameters = spriteData.parameters;
+            item.spriteBorder = spriteData.border;
+            item.spritePixels = spriteData.pixels;
+            item.spriteBlend = spriteData.blend;
             item.sortingLayer = sprite->sortingLayer;
-            item.blended = true;
         }
-        else if (item.material)
+        // A sprite uses its object's material only for a shader of its own.
+        if (item.material && (!sprite || !item.material->shader.empty()))
         {
             PrepareItemMaterial(renderer, item, true,
                         (materialWork[lookupIndex(lookup)] & NeedsTextures) != 0,
                         (materialWork[lookupIndex(lookup)] & NeedsShaders) != 0);
         }
-        item.blended = item.belongsToPreview || item.blended;
+        item.blended = item.belongsToPreview || item.blended || sprite;
 
         // Pack complete palettes by their actual size, including large rigs.
         {

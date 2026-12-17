@@ -815,6 +815,8 @@ private:
     std::unique_ptr<IPipelineState> m_objectPreviewWirePipeline;
     std::unique_ptr<IPipelineState> m_objectPreviewWireDoubleSidedPipeline;
     std::unique_ptr<IPipelineState> m_objectOutlinePipeline;
+    // Sprite.hlsl, one for each Sprite::BlendMode.
+    std::array<std::unique_ptr<IPipelineState>, 4> m_spritePipelines;
     std::unique_ptr<IPipelineState> m_pmxOutlinePipeline;
     std::unique_ptr<IPipelineState> m_directionalShadowPipeline;
     std::unique_ptr<IPipelineState> m_directionalShadowDoubleSidedPipeline;
@@ -1115,6 +1117,10 @@ private:
         glm::vec2 shadowCasterFade{0.f,1.f};
         glm::vec2 spriteWorldSize{1.f};
         glm::vec4 spriteUvRect{0.f, 0.f, 1.f, 1.f};
+        // Sprite::RenderData, for Sprite.hlsl.
+        glm::vec2 spritePivotOffset{0.f};
+        glm::vec4 spriteParameters{0.f}, spriteBorder{0.f}, spritePixels{1.f};
+        int spriteBlend = 0;
         uint32_t skinPaletteOffset = 0;
         uint32_t skinJointCount = 0;
         // Skinned items: a signature of the palette, and the posed joints'

@@ -50,6 +50,14 @@ bool IsUiContext(const Engine::Core::Object* object)
             return true;
     return false;
 }
+
+// An image dropped on it is a sprite's, not a material's.
+bool TakesSpriteImage(const Engine::Core::Object& object)
+{
+    return object.GetComponent<Engine::Components::Sprite>() || (object.GetScene() &&
+        object.GetScene()->IsMode2D() && !object.GetComponent<Engine::Components::Mesh>() &&
+        !object.GetComponent<Engine::Components::Material>());
+}
 }
 
 std::string PropertiesView::HandleWindowAssetDrop(IEditorUi& ui)
@@ -88,6 +96,8 @@ std::string PropertiesView::HandleWindowAssetDrop(IEditorUi& ui)
     if (Engine::Editor::IsTextureAssetExtension(extension) &&
         IsUiContext(m_selectedObject))
         return "UI Image Preview";
+    if (Engine::Editor::IsTextureAssetExtension(extension) && TakesSpriteImage(*m_selectedObject))
+        return "Sprite Image Preview";
     if (extension == ".material" || extension == ".mat" ||
         Engine::Editor::IsTextureAssetExtension(extension))
         return "Material Preview";
@@ -239,6 +249,7 @@ bool PropertiesView::AddComponentFromAsset(const std::string& path, std::string&
             Engine::Components::Sprite* sprite = m_selectedObject->GetComponent<Engine::Components::Sprite>();
             if (!sprite)
                 sprite = m_selectedObject->AddComponent<Engine::Components::Sprite>();
+            sprite->SetImage({});   // an image of its own would hide the animation
             sprite->SetAnimationManager(
                 m_selectedObject->GetComponent<Engine::Components::SpriteAnimationManager>());
             sprite->Prepare(m_scene ? m_scene->GetGraphicsProvider() : nullptr);
@@ -248,8 +259,11 @@ bool PropertiesView::AddComponentFromAsset(const std::string& path, std::string&
 
         if (extension == ".spritesheet")
         {
-            message = "[Properties] A .spritesheet stores frames. Drop a .spriteanim asset to add playback.";
-            return false;
+            auto* sprite = m_selectedObject->GetComponent<Engine::Components::Sprite>();
+            if (!sprite) sprite = m_selectedObject->AddComponent<Engine::Components::Sprite>();
+            sprite->SetImage(path);
+            message = "[Properties] The Sprite shows a frame of: " + path + " (a .spriteanim plays them).";
+            return true;
         }
 
         if (Engine::Editor::IsTextureAssetExtension(extension))
@@ -269,6 +283,14 @@ bool PropertiesView::AddComponentFromAsset(const std::string& path, std::string&
                 image->sourcePath = path;
                 image->MarkConfigurationDirty();
                 message = "[Properties] Added UI image from: " + path;
+                return true;
+            }
+            if (TakesSpriteImage(*m_selectedObject))
+            {
+                auto* sprite = m_selectedObject->GetComponent<Engine::Components::Sprite>();
+                if (!sprite) sprite = m_selectedObject->AddComponent<Engine::Components::Sprite>();
+                sprite->SetImage(path);
+                message = "[Properties] Assigned Sprite image: " + path;
                 return true;
             }
             Engine::Components::Material* material = m_selectedObject->GetComponent<Engine::Components::Material>();

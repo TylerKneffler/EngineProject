@@ -2,6 +2,7 @@
 #include "Core/Rendering/SceneRenderer/Pipelines/SceneRendererPipelines.h"
 #include "Core/Graphics/DepthConvention.h"
 #include "Core/Components/Materials/Texture.h"
+#include "Core/Components/Sprite/Sprite.h"
 #include "Core/Rendering/Lighting/EnvironmentMap.h"
 #include "Core/Graphics/IGraphicsProvider.h"
 #ifndef ENGINE_ASSETS_PATH
@@ -187,6 +188,69 @@ void SceneRendererPipelines::BuildGridPipeline(SceneRenderer& renderer)
 
     if (!renderer.m_gridPipeline)
         throw std::runtime_error("Failed to build grid pipeline: " + builder->GetLastError());
+}
+
+void SceneRendererPipelines::BuildSpritePipelines(SceneRenderer& renderer,
+    const std::vector<Engine::Graphics::IPipelineStateBuilder::VertexElement>& layout)
+{
+    using BlendMode = Engine::Components::Sprite::BlendMode;
+    auto* compiler = renderer.m_graphicsProvider->GetShaderCompiler();
+    auto* factory = renderer.m_graphicsProvider->GetPipelineStateFactory();
+    if (!compiler || !factory)
+        throw std::runtime_error("Sprite rendering requires shader and pipeline factories");
+    const std::string path = EngineShaderPath("Sprite.hlsl");
+    auto vertex = compiler->CompileFromFile(path, "VSMain",
+        Engine::Graphics::IShaderCompiler::CompileProfile::VS_5_0);
+    if (!vertex)
+        throw std::runtime_error("Failed to compile sprite vertex shader: " + compiler->GetLastError());
+    auto pixel = compiler->CompileFromFile(path, "PSMain",
+        Engine::Graphics::IShaderCompiler::CompileProfile::PS_5_0);
+    if (!pixel)
+        throw std::runtime_error("Failed to compile sprite pixel shader: " + compiler->GetLastError());
+    const auto build = [factory, layout](const Engine::Graphics::IShader* vertexShader,
+        const Engine::Graphics::IShader* pixelShader, BlendMode blend)
+    {
+        auto builder = factory->CreateBuilder();
+        if (!builder)
+            throw std::runtime_error("Failed to create sprite pipeline state builder");
+        // Factors: 1 one, 4 source alpha, 5 one minus source alpha, 8 destination colour.
+        auto pipeline = builder->SetVertexShader(vertexShader)
+            .SetPixelShader(pixelShader)
+            .SetFillMode(false)
+            .SetCullMode(false)
+            .SetFrontCounterClockwise(false)
+            .SetDepthClipEnable(true)
+            .SetBlendEnable(true)
+            .SetColorWriteMask(0x0F)
+            .SetSrcBlend(blend == BlendMode::Multiply ? 8 : blend == BlendMode::Premultiplied ? 1 : 4)
+            .SetDestBlend(blend == BlendMode::Additive ? 1 : 5)
+            .SetBlendOp(0)
+            .SetSrcBlendAlpha(1)
+            .SetDestBlendAlpha(0)
+            .SetBlendOpAlpha(0)
+            .SetStencilEnable(false)
+            .SetDepthEnable(true)
+            .SetDepthWriteEnable(false)
+            .SetDepthFunc(Engine::Graphics::Depth::CompareNearerOrEqual)
+            .SetInputLayout(layout.data(), static_cast<uint32_t>(layout.size()))
+            .SetPrimitiveTopology(Engine::Graphics::IPipelineStateBuilder::PrimitiveTopology::TriangleList)
+            .SetRenderTargetFormat(10, 20)
+            .Build();
+        if (!pipeline)
+            throw std::runtime_error("Failed to build sprite pipeline: " + builder->GetLastError());
+        return pipeline;
+    };
+    static_assert(std::tuple_size_v<decltype(renderer.m_spritePipelines)> == static_cast<size_t>(BlendMode::Count));
+    for (size_t index = 0; index < renderer.m_spritePipelines.size(); ++index)
+    {
+        const auto blend = static_cast<BlendMode>(index);
+        renderer.m_spritePipelines[index] = build(vertex.get(), pixel.get(), blend);
+        // A material's own shader keeps the sprite's blend mode.
+        renderer.m_materialShaderBuilders.emplace(renderer.m_spritePipelines[index].get(),
+            [build, blend](const Engine::Graphics::IShader* vertexShader,
+                const Engine::Graphics::IShader* pixelShader, bool, const std::string&)
+            { return build(vertexShader, pixelShader, blend); });
+    }
 }
 
 void SceneRendererPipelines::BuildParticlePipeline(SceneRenderer& renderer)

@@ -1074,7 +1074,12 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         postProcess.gradingBalance = FrameSettings().gradingBalance * grading;
         postProcess.gradingContrast = 1.f + (FrameSettings().gradingContrast - 1.f) * grading;
         postProcess.gradingSaturation = 1.f + (FrameSettings().gradingSaturation - 1.f) * grading;
-        postProcess.fxaa = effects.antiAliasing.fxaa;
+        // FXAA would blur the hard edges a pixel-perfect camera is for.
+        const CameraSnapshot* const postCamera = cameraOverride ? FrameCamera(cameraOverride) : nullptr;
+        const auto postProjection = postCamera ? postCamera->projection
+            : cameraOverride ? cameraOverride->GetProjection() : Engine::Components::Camera::Projection{};
+        postProcess.fxaa = effects.antiAliasing.fxaa &&
+            !(postProjection.pixelPerfect && (postProjection.orthographic || FrameMode2D()));
         postProcess.fxaaSubpixel = effects.antiAliasing.fxaaSubpixel;
         postProcess.fxaaEdgeThreshold = effects.antiAliasing.fxaaEdgeThreshold;
         // Debug views keep a fixed exposure, like the other look effects.
@@ -1190,7 +1195,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     // The packet's copy of the camera (TakeNativeRenderPacket); the live
     // camera only on the immediate paths or for a camera not captured.
     const CameraSnapshot* const cameraSnapshot = FrameCamera(cam);
-    const Engine::Components::Camera::Projection cameraProjection =
+    Engine::Components::Camera::Projection cameraProjection =
         cameraSnapshot ? cameraSnapshot->projection : cam->GetProjection();
     glm::mat4 view(1.f);
     if (cameraSnapshot)
@@ -1215,6 +1220,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         view = glm::lookAtLH(eye, eye + glm::vec3(0.f, 0.f, 1.f),
             glm::vec3(0.f, 1.f, 0.f));
     }
+    if (cameraProjection.pixelPerfect && (mode2D || cameraProjection.orthographic))
+        Engine::Components::Camera::SnapToPixels(cameraProjection, view, viewportWidth, viewportHeight);
     // Reverse-Z (Graphics/DepthConvention.h): every view-projection derived
     // from this one, CPU culling included, maps near to 1 and far to 0.
     const glm::mat4 proj = Engine::Components::Camera::RenderProjectionMatrix(
@@ -2829,7 +2836,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             bool useSoftSurface)
         {
             Engine::Graphics::IPipelineState* materialPipeline = nullptr;
-            if (isPreview)
+            if (sprite && !wireframeMode)
+                    materialPipeline = m_spritePipelines[renderItem->spriteBlend].get();
+            else if (isPreview)
                     materialPipeline = wireframeMode
                         ? (doubleSided
                             ? m_objectPreviewWireDoubleSidedPipeline.get()
@@ -3043,8 +3052,10 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         preparedDraw.meshConfig = renderItem->meshConfig;
         preparedDraw.meshState = renderItem->meshState;
         preparedDraw.mesh = mesh;
-        preparedDraw.material = sprite ? nullptr : mat;
-        preparedDraw.materialRecord = sprite ? nullptr : record;
+        // A sprite's material counts only for a shader of its own.
+        const bool spriteShader = sprite && mat && record && !record->shader.empty() && !wireframeMode;
+        preparedDraw.material = sprite && !spriteShader ? nullptr : mat;
+        preparedDraw.materialRecord = sprite && !spriteShader ? nullptr : record;
         if (mesh)
         {
             // Explicit scope of the bundled forest audit; wind may be disabled.
@@ -3188,9 +3199,17 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         glm::mat4 world = renderItem->world;
         if (sprite)
         {
+            // In 2D a sprite's own Z counts against meshes (layer 0) in its layer only:
+            // other layers are drawn at the near or the far end of the view.
             if (mode2D)
-                world[3].z = 0.f;
-            world = world * glm::scale(glm::mat4(1.f),
+            {
+                const float depthRange = cameraProjection.farPlane - cameraProjection.nearPlane;
+                const float nearest = cameraPosition.z + cameraProjection.nearPlane + depthRange * 1e-5f;
+                const float farthest = cameraPosition.z + cameraProjection.farPlane - depthRange * 1e-5f;
+                world[3].z = renderItem->sortingLayer > 0 ? nearest : renderItem->sortingLayer < 0 ? farthest
+                    : std::clamp(world[3].z, nearest, farthest);
+            }
+            world = glm::scale(glm::translate(world, glm::vec3(renderItem->spritePivotOffset, 0.f)),
                 glm::vec3(renderItem->spriteWorldSize, 1.f));
         }
         // Written straight into the draw record (zero-initialised by emplace_back).
@@ -3258,10 +3277,22 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             // Resolved in preparation (HoldFrameMaterialRecords).
             const Engine::Graphics::IGraphicsTexture* graphicsTexture =
                 renderItem->spriteGraphicsTexture;
+            if (spriteShader)
+            {
+                // The material's colours and its other textures, for its shader.
+                SceneRendererDrawPreparation::ResolveAndApplyMaterialRecord(
+                    *this, mat, *record, objectData, preparedDraw.textures,
+                    cameraPosition, bakedIrradiance, false, false, false, false, false,
+                    doubleSided, alphaMode);
+                objectData.baseColor *= renderItem->spriteColor;
+            }
+            else
+            {
+                objectData.baseColor = renderItem->spriteColor;
+                objectData.emissiveOcclusion = { 0.f, 0.f, 0.f, 1.f };
+            }
             preparedDraw.textures[0] = graphicsTexture;
-            objectData.baseColor = renderItem->spriteColor;
             objectData.ambientUnlit = { 0.f, 0.f, 0.f, 1.f };
-            objectData.emissiveOcclusion = { 0.f, 0.f, 0.f, 1.f };
             // Sprites use the base-colour texture and alpha testing in addition
             // to blending. Discarding empty atlas pixels prevents their black
             // RGB values from ever reaching the render target, while the low
@@ -3275,6 +3306,14 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 static_cast<float>(spriteTextureFlags) };
             objectData.viewPositionAlphaCutoff = glm::vec4(cameraPosition, 0.01f);
             objectData.spriteUvRect = renderItem->spriteUvRect;
+            // Sprite.hlsl's own values; the wireframe view draws with Object.hlsl.
+            if (!wireframeMode)
+            {
+                objectData.parallaxParams = renderItem->spriteParameters;
+                objectData.parallaxParams.z = static_cast<float>(renderItem->spriteBlend);
+                objectData.textureUvSets0 = renderItem->spriteBorder;
+                objectData.textureUvSets1 = renderItem->spritePixels;
+            }
             alphaMode = Engine::Components::MaterialAlphaMode::Blend;
             doubleSided = true;
         }

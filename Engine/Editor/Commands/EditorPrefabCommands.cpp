@@ -129,7 +129,8 @@ CommandOutcome Place(EditorCommandContext& context, const CommandArguments& argu
     std::string error;
     Engine::Scene::Scene* scene = CommandScene(context, error);
     if (!scene) return CommandResult::Failure(error);
-    const std::string path = FindAssetFile(context, arguments, { ".prefab", ".obj", ".spriteanim" }, error);
+    const std::string path = FindAssetFile(context, arguments, { ".prefab", ".obj", ".spriteanim", ".spritesheet",
+        ".png", ".jpg", ".jpeg", ".bmp", ".tga", ".dds", ".ktx2" }, error);
     if (path.empty()) return CommandResult::Failure(error);
     glm::dvec3 position(0.), rotation(0.), scale(1.);
     for (const auto& [name, value] : { std::pair{ "position", &position }, std::pair{ "rotation", &rotation }, std::pair{ "scale", &scale } })
@@ -247,7 +248,7 @@ void RegisterPrefabCommands()
 
     command = {};
     command.name = "prefab.place";
-    command.help = "Adds a prefab, .obj or .spriteanim to the scene, as dropping it there does.";
+    command.help = "Adds a prefab, .obj, .spriteanim, or an image or .spritesheet (as a Sprite) to the scene, as dropping it there does.";
     command.arguments = { { "path", ArgumentType::Path, "the asset", true, true },
         { "parent", ArgumentType::String, "the object to put it under" },
         { "name", ArgumentType::String, "its name in the scene" },

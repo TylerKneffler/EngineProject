@@ -1188,9 +1188,10 @@ Engine::Core::Object* ScenePlacementAndPicking::PickObjectInViewport(
 
     if (scene.IsMode2D())
     {
+        // The renderer's order (Sprite.h): the layer, then the lower Z, then the later object.
         Engine::Core::Object* frontmost = nullptr;
         int frontLayer = std::numeric_limits<int>::min();
-        float frontZ = -FLT_MAX;
+        float frontZ = FLT_MAX;
         for (const auto& objPtr : scene.GetObjects())
         {
             Engine::Core::Object* obj = objPtr.get();
@@ -1202,7 +1203,8 @@ Engine::Core::Object* ScenePlacementAndPicking::PickObjectInViewport(
             glm::mat4 world = obj->transform.GetWorldMatrix();
             world[3].z = 0.f;
             const glm::vec2 spriteSize = sprite->GetWorldSize();
-            world = world * glm::scale(glm::mat4(1.f), glm::vec3(spriteSize, 1.f));
+            world = glm::scale(glm::translate(world, glm::vec3(sprite->GetPivotOffset(), 0.f)),
+                glm::vec3(spriteSize, 1.f));
             const glm::mat4 inverseWorld = glm::inverse(world);
             const glm::vec3 localOrigin = glm::vec3(
                 inverseWorld * glm::vec4(rayOrigin, 1.f));
@@ -1221,7 +1223,7 @@ Engine::Core::Object* ScenePlacementAndPicking::PickObjectInViewport(
 
             const float z = obj->transform.GetWorldPosition().z;
             if (!frontmost || sprite->sortingLayer > frontLayer ||
-                (sprite->sortingLayer == frontLayer && z >= frontZ))
+                (sprite->sortingLayer == frontLayer && z <= frontZ))
             {
                 frontmost = obj;
                 frontLayer = sprite->sortingLayer;
@@ -1229,7 +1231,7 @@ Engine::Core::Object* ScenePlacementAndPicking::PickObjectInViewport(
             }
         }
 
-        if (frontmost)
+        if (frontmost && frontLayer > 0)
             return frontmost;
 
         Engine::Core::Object* closestMesh = nullptr;
@@ -1248,7 +1250,9 @@ Engine::Core::Object* ScenePlacementAndPicking::PickObjectInViewport(
                 closestMesh = obj;
             }
         }
-        return closestMesh;
+        const bool meshInFront = closestMesh && (!frontmost || frontLayer < 0 ||
+            rayOrigin.z + rayDir.z * closestDistance <= frontZ);
+        return meshInFront ? closestMesh : frontmost;
     }
 
     Engine::Core::Object* best = nullptr;

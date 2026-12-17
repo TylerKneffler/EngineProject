@@ -19,6 +19,12 @@ Camera::Camera()
     RegisterField("far", farPlane, "Projection");
     RegisterField("orthographic", orthographic, "Projection");
     RegisterField("orthographicSize", orthographicSize, "Projection");
+    RegisterField("pixelPerfect", pixelPerfect, "Projection");
+    RegisterFieldTooltip("pixelPerfect", "Orthographic and 2D: rounds the zoom, so that each image pixel "
+        "covers a whole number of screen pixels, moves the view by whole pixels and leaves out FXAA. For pixel art, "
+        "with the sprites' Filter on Nearest and a render scale of 1.");
+    RegisterField("pixelsPerUnit", pixelsPerUnit, "Projection");
+    RegisterFieldTooltip("pixelsPerUnit", "For Pixel Perfect: the sprites' Pixels Per Unit.");
     RegisterField("target", target, "View");
     RegisterField("up", up, "View");
     RegisterField("overrideSceneEffects", overrideSceneEffects, "Effects", false);
@@ -197,6 +203,24 @@ glm::dmat4 Camera::RenderProjectionMatrixD(const Projection& projection,
     }
     return glm::perspectiveLH_ZO(glm::radians(static_cast<double>(projection.fov)), aspect,
         static_cast<double>(projection.farPlane), static_cast<double>(projection.nearPlane));
+}
+
+void Camera::SnapToPixels(Projection& projection, glm::mat4& view, uint32_t width, uint32_t height)
+{
+    if (!width || !height) return;
+    const double pixelsPerUnit = std::max(static_cast<double>(projection.pixelsPerUnit), .01);
+    const double halfHeight = std::max(static_cast<double>(projection.orthographicSize), .01);
+    const double zoom = std::max(1., std::round(height / (2. * halfHeight * pixelsPerUnit)));
+    const double screenPixels = zoom * pixelsPerUnit; // in a world unit
+    projection.orthographicSize = static_cast<float>(height / (2. * screenPixels));
+    // The middle of an odd number of pixels is inside one, half a pixel from its edge.
+    const auto snap = [screenPixels](float value, uint32_t size)
+    {
+        const double middle = (size & 1u) ? .5 : 0.;
+        return static_cast<float>((std::round(value * screenPixels + middle) - middle) / screenPixels);
+    };
+    view[3].x = snap(view[3].x, width);
+    view[3].y = snap(view[3].y, height);
 }
 
 glm::mat4 Camera::RenderProjectionMatrix(const Projection& projection,

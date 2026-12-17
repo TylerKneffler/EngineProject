@@ -59,7 +59,8 @@ before starting it.
 
 - Check rendering changes in these scenes: `Scenes/Showcases/lighting_showcase.scene` (lights, shadows,
   materials), `Scenes/Showcases/animation_showcase.scene` (skinned animation),
-  `Scenes/Showcases/particle_showcase.scene` (particles), `Scenes/terrain/landscape_demo.scene` (terrain, grass,
+  `Scenes/Showcases/particle_showcase.scene` (particles), `Scenes/Showcases/sprite_showcase.scene` (2D sprites),
+  `Scenes/terrain/landscape_demo.scene` (terrain, grass,
   trails, water, forests at every LOD) with `--viewpoint ForestEdge`, `Vista` or `Trail`.
 - `engine capture` waits until terrain, trees and textures have loaded and fails if they have not (`--load-seconds`);
   never guess a wait with `--frames`: loading runs by the clock, not by frames. `engine wait --loaded` waits without a

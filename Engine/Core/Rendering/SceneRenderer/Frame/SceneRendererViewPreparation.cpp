@@ -221,9 +221,11 @@ void SceneRendererViewPreparation::SortViewItems(
         {
             if (editorMode2D)
             {
+                // Back to front: the layer, then the object farther from the camera
+                // (which looks along +Z). Meshes are layer 0.
                 if (first.sortingLayer != second.sortingLayer)
                     return first.sortingLayer < second.sortingLayer;
-                return first.worldDepth < second.worldDepth;
+                return first.worldDepth > second.worldDepth;
             }
             if (first.blended != second.blended)
                 return !first.blended;

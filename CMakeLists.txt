@@ -530,7 +530,7 @@ if(ENGINE_VULKAN_ENABLED)
     # to any of them rebuilds the built-in shaders that may include it.
     file(GLOB_RECURSE ENGINE_SHADER_HEADERS CONFIGURE_DEPENDS
         "${ENGINE_SHADER_ROOT}/*.hlsli")
-    foreach(SHADER_NAME Grid Object ObjectOutline Particle Skybox Clouds UI UIFont PostProcess)
+    foreach(SHADER_NAME Grid Object ObjectOutline Sprite Particle Skybox Clouds UI UIFont PostProcess)
         foreach(STAGE VS PS)
             if(STAGE STREQUAL "VS")
                 set(SHADER_PROFILE vs_6_0)
@@ -890,7 +890,7 @@ if(ENGINE_VULKAN_ENABLED)
         list(FILTER MATERIAL_SHADER_SOURCES EXCLUDE REGEX "/EngineShaders/")
         foreach(SHADER_SOURCE IN LISTS MATERIAL_SHADER_SOURCES)
             engine_read_material_shader("${SHADER_SOURCE}" MATERIAL_SHADER_TEXT MATERIAL_SHADER_DEPENDENCIES)
-            if(NOT MATERIAL_SHADER_TEXT MATCHES "VSMain|Object.hlsl")
+            if(NOT MATERIAL_SHADER_TEXT MATCHES "VSMain|Object.hlsl|Sprite.hlsl")
                 continue()
             endif()
             file(RELATIVE_PATH MATERIAL_SHADER_RELATIVE "${MATERIAL_SHADER_ROOT}" "${SHADER_SOURCE}")
@@ -927,7 +927,7 @@ if(ENGINE_VULKAN_ENABLED)
                         -I "${ENGINE_ROOT}/Engine/Core/Assets"
                         -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
                     DEPENDS ${MATERIAL_SHADER_DEPENDENCIES} ${MATERIAL_SHADER_HEADERS}
-                        "${ENGINE_SHADER_ROOT}/Object/Object.hlsl"
+                        "${ENGINE_SHADER_ROOT}/Object/Object.hlsl" "${ENGINE_SHADER_ROOT}/Sprite/Sprite.hlsl"
                     VERBATIM
                     COMMENT "Compiling material ${MATERIAL_SHADER_RELATIVE} (${SHADER_ENTRY})")
                 list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")

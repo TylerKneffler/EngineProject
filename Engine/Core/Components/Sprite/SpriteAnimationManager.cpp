@@ -1,5 +1,6 @@
 #include "Core/Components/Sprite/SpriteAnimationManager.h"
 #include "Core/Components/Materials/Texture.h"
+#include "Core/Components/Mesh/Mesh.h"
 #include "Core/Graphics/IGraphicsProvider.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Inspection/IInspectorUi.h"
@@ -20,7 +21,9 @@ SpriteAnimationManager::SpriteAnimationManager()
 bool SpriteAnimationManager::LoadFromFile(const std::string& path)
 {
     SpriteAnimationAsset loaded;
-    if (!loaded.Load(path))
+    // As meshes and materials: without a project, Assets/... is the engine's own.
+    // The sheet and its images resolve beside the file found.
+    if (!loaded.Load(Mesh::ResolveFilePath(path)))
         return false;
     animationFile = path;
     m_asset = std::move(loaded);

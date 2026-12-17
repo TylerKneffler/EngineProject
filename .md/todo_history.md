@@ -1801,3 +1801,20 @@ open items below were folded into it). Kept here as written.
 - [x] **`object delete` on a terrain placement (2026-12-17):** it removed only the selection handle and the tree stayed;
   the Hierarchy's Delete did the same. `HierarchyView::DeleteObjects` now removes the placement's record first. Checked in
   `landscape_demo` on DX12: both ways delete the bush and undo brings it back; deleting an ordinary light still works.
+- [x] **Sprite basics (2026-12-17):** sprites draw with their own shader (`Shaders/Sprite/Sprite.hlsl`, one pipeline per
+  blend mode: Alpha, Additive, Multiply, Premultiplied). Filter, frame edges, 9-slice and tiling are worked out per pixel
+  there: Nearest loads the texel, Smooth stays half a texel inside the frame and stops at the last mip without neighbours.
+  `Sprite.image` takes an image or a `.spritesheet` (with `sheetAnimation`, `sheetFrame`) without a `.spriteanim`; also flip,
+  pivot, `drawMode` Simple/Sliced/Tiled with borders. A Material with a shader on the sprite's object replaces the pixel
+  shader (`Assets/Shaders/SpriteOutline.hlsl`). One sort rule in 2D: sorting layer (meshes are 0), then the lower Z in
+  front; **this reverses Z between sprites** (it was higher in front), and picking follows it. Camera `pixelPerfect` and
+  `pixelsPerUnit`: whole screen pixels per image pixel, no FXAA. `default_2d.scene` has tone mapping and bloom off.
+  Images and sheets can be dropped or `prefab place`d as sprites. Fixed on the way: `capture game --width --height`
+  stretched the image to the panel's aspect. Checked with `sprite_showcase.scene` on Vulkan, DX12 and DX11 (same image).
+- [x] **Sprites work again (2026-12-17):** three faults, each hiding the next. `SpriteAnimationManager` did not look for
+  `Assets/...` in the engine's own assets, so `default_2d.scene` was blank in the sandbox (now `Mesh::ResolveFilePath`).
+  A loaded sprite crashed the editor: `SceneRendererLodSelection::Prepare` read the mesh state of a draw without a mesh.
+  Then nothing showed: `Sprite`'s quad used a flat braced list, which since `AnimationVertex` derives from `SurfaceVertex`
+  put the normal, UV and tangent into the bone fields; every corner had UV 0,0, a transparent texel. New check scene:
+  `Scenes/Showcases/sprite_showcase.scene` (layers, draw order, tint, alpha, rotation, scale, animation, a mesh behind).
+  Checked in the sandbox editor on Vulkan and DX12; not on DX11, in a project or in the game application.

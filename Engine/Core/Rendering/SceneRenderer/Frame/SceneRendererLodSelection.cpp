@@ -41,7 +41,8 @@ void SceneRendererLodSelection::Prepare(
     m_beyondFinalLod.assign(draws.size(), 0);
     const auto isBeyondFinalLod = [&](const PreparedDraw& draw)
     {
-        if (draw.meshState->geometry.instanced) return false;
+        // A sprite has no mesh, so no state and no LOD.
+        if (!draw.meshState || draw.meshState->geometry.instanced) return false;
         // The LOD policy is objectMesh (the same mesh as draw.mesh): its
         // MeshDrawConfig.
         const auto& policy = draw.meshConfig;
