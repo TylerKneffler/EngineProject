@@ -271,6 +271,7 @@ void MakePackagedProjectPortable(const fs::path& projectFile)
             shaders.text().set("Engine/Shaders/");
         if (auto build = group.child("BuildDirectory"))
             build.text().set("");
+        group.remove_child("Libraries"); // may name a folder of this PC
     }
     if (!document.save_file(projectFile.c_str(), "  "))
         throw std::runtime_error("Could not save the packaged project settings");
@@ -431,6 +432,7 @@ void PreferencesView::Init(const Engine::Model::ProjectSettings& settings, const
     strncpy_s(m_projectNameBuf, m_settings.name.c_str(), sizeof(m_projectNameBuf) - 1);
     strncpy_s(m_assetsPathBuf, m_settings.assetsDirectory.c_str(), sizeof(m_assetsPathBuf) - 1);
     strncpy_s(m_defaultSceneBuf, m_settings.defaultScene.c_str(), sizeof(m_defaultSceneBuf) - 1);
+    strncpy_s(m_librariesBuf, m_settings.libraries.c_str(), _TRUNCATE);
     strncpy_s(m_videoSceneBuf, m_settings.defaultScene.c_str(),
         sizeof(m_videoSceneBuf) - 1);
     m_videoWidth = m_settings.gameWindowWidth ? m_settings.gameWindowWidth : 1920u;
@@ -454,6 +456,7 @@ bool PreferencesView::ApplySettings(Engine::Model::ProjectSettings settings, std
     strncpy_s(m_projectNameBuf, m_settings.name.c_str(), _TRUNCATE);
     strncpy_s(m_assetsPathBuf, m_settings.assetsDirectory.c_str(), _TRUNCATE);
     strncpy_s(m_defaultSceneBuf, m_settings.defaultScene.c_str(), _TRUNCATE);
+    strncpy_s(m_librariesBuf, m_settings.libraries.c_str(), _TRUNCATE);
     NotifyChanged();
     return true;
 }
@@ -1146,6 +1149,35 @@ void PreferencesView::DrawPathsSection(IEditorUi& ui)
         NotifyChanged();
     }
     ui.SameLine(); ui.DisabledLabel("Default Scene");
+
+    ui.Separator();
+    ui.Label("Project Libraries");
+    if (m_projFilePath.empty())
+    {
+        ui.DisabledLabel("The engine's own downloads, which projects share.");
+        return;
+    }
+    const char* sources[] = { "Shared with the engine", "This project's own copy", "Another folder" };
+    const bool shared = m_settings.libraries.empty() || m_settings.libraries == "Engine";
+    int source = shared ? 0 : m_settings.libraries == "Project" ? 1 : 2;
+    if (ui.Combo("Libraries", &source, sources, 3))
+    {
+        m_settings.libraries = source == 0 ? "Engine" : source == 1 ? "Project" : "../EngineProject-Libraries";
+        strncpy_s(m_librariesBuf, m_settings.libraries.c_str(), _TRUNCATE);
+        NotifyChanged();
+    }
+    ui.Tooltip("Where the build takes the source code of the third-party libraries (physics, importers, audio...) from.");
+    if (source == 2)
+    {
+        if (ui.InputText("##librariesFolder", m_librariesBuf, sizeof(m_librariesBuf)) && m_librariesBuf[0])
+        {
+            m_settings.libraries = m_librariesBuf;
+            NotifyChanged();
+        }
+        ui.SameLine(); ui.DisabledLabel("Libraries Folder");
+        ui.DisabledLabel("Absolute, or relative to the project. Missing libraries are downloaded into it.");
+    }
+    ui.DisabledLabel("After saving, the next build uses them and compiles the libraries and engine again.");
 }
 
 // ---------------------------------------------------------------------------
@@ -2184,6 +2216,13 @@ void PreferencesView::WriteSettings(pugi::xml_node projectNode) const
         auto defaultSceneNode = prop.child("DefaultScene");
         if (defaultSceneNode)
             defaultSceneNode.text().set(m_settings.defaultScene.c_str());
+
+        // Written once it differs from the default; project files from before it have none.
+        auto librariesNode = prop.child("Libraries");
+        if (!librariesNode && prop.child("EngineDirectory") && m_settings.libraries != "Engine")
+            librariesNode = prop.insert_child_after("Libraries", prop.child("EngineDirectory"));
+        if (librariesNode)
+            librariesNode.text().set(m_settings.libraries.c_str());
 
         auto renderingApi = prop.child("RenderingAPI");
         if (renderingApi)

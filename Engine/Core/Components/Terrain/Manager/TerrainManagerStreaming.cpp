@@ -583,6 +583,43 @@ bool TerrainManager::IsReadyForPlay() const
     return true;
 }
 
+std::string TerrainManager::EditorLoadingStatus() const
+{
+    const double spanX = cellsX * static_cast<double>(cellWidth), spanZ = cellsY * static_cast<double>(cellDepth);
+    // Authored cells come with the scene, not from the streamed cells below.
+    if (!m_editorStreaming || !Owner || !Owner->GetScene() || manageAuthoredCellColliders ||
+        spanX <= 0.0 || spanZ <= 0.0) return {};
+    const glm::dvec3 local = glm::dvec3(glm::inverse(Owner->transform.GetWorldMatrixD()) *
+        glm::dvec4(Owner->GetScene()->editorCamera.transform.GetWorldPositionD(), 1.0));
+    const int cx = int(std::floor(local.x / spanX)), cz = int(std::floor(local.z / spanZ));
+    const int radius = FullDetailRadius();
+    int total = 0, missing = 0, objects = 0, meshes = 0, fading = 0;
+    for (int z = cz - radius; z <= cz + radius; ++z)
+        for (int x = cx - radius; x <= cx + radius; ++x)
+        {
+            if (!HasCell(x, z)) continue;
+            ++total;
+            const auto found = m_loaded.find({x, z});
+            if (found == m_loaded.end() || !found->second) { ++missing; continue; }
+            const auto* owner = found->second->Owner;
+            const auto* volume = owner ? owner->GetComponent<VolumeTerrain>() : nullptr;
+            if (volume && !volume->ChunksReady()) ++meshes;
+            else if (!NearObjectsReady({x, z}, *found->second)) ++objects;
+            else if (m_handoverStart.count({x, z})) ++fading;
+        }
+    const auto cells = [total](int left, const char* what) {
+        return std::string(what) + ", " + std::to_string(left) + " of " + std::to_string(total) + " cells left"; };
+    if (missing) return cells(missing, "terrain");
+    if (meshes) return cells(meshes, "terrain meshes");
+    if (objects) return cells(objects, "near objects");
+    if (const auto distant = GetFarObjectStatus(); !distant.settled)
+        return "far objects, " + std::to_string(distant.queuedCells + distant.pendingCells) + " cells and " +
+            std::to_string(distant.preparingBlocks) + " blocks left";
+    if (fading) return cells(fading, "near objects fading in");
+    if (m_farFading || m_farWanted != m_farShown || m_farSelectionJob.valid()) return "far terrain";
+    return {};
+}
+
 void TerrainManager::Update()
 {
     if (!Owner) return;

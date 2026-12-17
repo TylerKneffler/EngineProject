@@ -1,38 +1,27 @@
 #pragma once
-#include <chrono>
-#include "Core/Components/TransformHierarchy.h"
+// Included by more than half of the sources: a header here is parsed by all of
+// them, and an edit to it rebuilds them. Forward declare what the class only
+// points at, and keep bodies that need more in the .cpp files.
 #include "Core/Scene/ComponentRegistry.h"
-#include "Core/Components/SpatialUpdate.h"
-#include <glm/gtc/quaternion.hpp>
 #include "Core/Scene/Object.h"
+#include "Core/Scene/SceneObserver.h"
 #include "Core/Graphics/IPipelineState.h"
 #include "Core/Graphics/IGraphicsBuffer.h"
 #include "Core/Model/Settings/SceneSettings.h"
-#include "Core/Model/MeshData.h"
-#include "Core/Model/LightingData.h"
-#include "Core/Model/UIData.h"
-#include "Core/Time/SimulationClock.h"
 #include "Core/Threading/JobScheduler.h"
-#include "Core/Physics/Physics.h"
-#include "Core/Scene/SceneObserver.h"
-#include "Core/Scene/SceneCounters.h"
 #include <glm/glm.hpp>
-#include <array>
 #include <atomic>
+#include <chrono>
 #include <functional>
-#include <future>
+#include <map>
 #include <memory>
 #include <mutex>
-#include <map>
-#include <string>
-#include <string_view>
-#include <thread>
 #include <stdexcept>
+#include <string>
+#include <thread>
+#include <typeinfo>
 #include <unordered_map>
-#include <any>
-#include <typeindex>
 #include <unordered_set>
-#include <set>
 #include <vector>
 
 namespace Engine::Audio { class Audio; }
@@ -48,7 +37,15 @@ namespace Engine::Components
     class ParticleEmitter;
     class Terrain;
     class TerrainBatchAppearance;
+    class SpatialUpdateScheduler;
+    class TransformHierarchy;
 }
+namespace Engine::Physics
+{
+    class IPhysicsAdapter;
+    class Physics;
+}
+namespace Engine::Time { class SimulationClock; }
 namespace Engine::Graphics
 {
     class IGraphicsProvider;
@@ -80,6 +77,7 @@ namespace Engine::Rendering { class SceneRenderer; }
 
 namespace Engine::Scene
 {
+class SceneCounters;
 
 class Scene
 {
@@ -162,11 +160,11 @@ public:
     // read lazily from their own caches.
     const std::vector<Engine::Components::Transform*>& GatherPreparedTransforms();
 
-    bool UpdateSpatialScripts(bool editor=false) { return m_spatialUpdates.Tick(*this,editor); }
-    const auto& GetSpatialUpdateScheduler() const { return m_spatialUpdates; }
+    bool UpdateSpatialScripts(bool editor=false);
+    const Engine::Components::SpatialUpdateScheduler& GetSpatialUpdateScheduler() const { return *m_spatialUpdates; }
     // Per-frame diagnostic counters published by scripts and plugins.
-    SceneCounters& GetCounters() { return m_counters; }
-    const SceneCounters& GetCounters() const { return m_counters; }
+    SceneCounters& GetCounters() { return *m_counters; }
+    const SceneCounters& GetCounters() const { return *m_counters; }
     // Diagnostics flag shared by Game update timings and render timings.
     void SetUpdateProfilingEnabled(bool enabled) { m_updateProfilingEnabled = enabled; }
     bool IsUpdateProfilingEnabled() const { return m_updateProfilingEnabled; }
@@ -186,8 +184,8 @@ public:
     size_t GetParticleLiveCount() const;
     size_t GetParticleCapacityFor(
         const Engine::Components::ParticleEmitter* emitter) const;
-    double GetElapsedTime() const { return GetClock().GetElapsedTime(); }
-    uint64_t GetFrameIndex() const { return GetClock().GetFrameIndex(); }
+    double GetElapsedTime() const;
+    uint64_t GetFrameIndex() const;
     const Engine::Time::SimulationClock& GetClock() const;
     Engine::Physics::Physics& GetPhysics() { return *m_physics; }
     const Engine::Physics::Physics& GetPhysics() const { return *m_physics; }
@@ -472,55 +470,13 @@ public:
     template<class T> uint64_t GetComponentRevision() const { return m_componentRegistry.Revision<T>(m_objects); }
     uint64_t GetPhysicsActivityRevision() const { return m_physicsActivityRevision; }
     void NotifyPhysicsActivityChanged() { ++m_physicsActivityRevision; }
-    bool IsCommittedObject(Object* owner) const { return m_componentRegistry.Contains(owner); }
-    void NotifyStructureChanged(Object* owner=nullptr,bool removed=false)
-    {
-        AssertOwnerThread();
-        if (++m_structureRevision == 0) ++m_structureRevision;
-        if(!owner)
-        {
-            m_componentRegistry.Reconcile(m_objects); m_updateRegistryFull=true; m_lifecycleFull=true;
-            // Unknown removals: every earlier cursor checks everything.
-            m_removalLogBase += m_removalLog.size() + 1; m_removalLog.clear();
-        }
-        else
-        {
-            if(removed)
-            {
-                m_componentRegistry.Remove(owner);
-                if (m_removalLog.size() >= RemovalLogLimit)
-                {
-                    m_removalLogBase += m_removalLog.size() / 2;
-                    m_removalLog.erase(m_removalLog.begin(), m_removalLog.begin() + m_removalLog.size() / 2);
-                }
-                m_removalLog.push_back(owner);
-            }
-            else m_componentRegistry.Changed(owner);
-            m_updateRegistryDirty.insert(owner);
-            if(!removed) m_lifecyclePending.push_back(owner);
-        }
-        for (ISceneObserver* observer : m_observers) observer->OnStructureChanged(owner);
-    }
+    bool IsCommittedObject(Object* owner) const;
+    void NotifyStructureChanged(Object* owner=nullptr,bool removed=false);
     // Re-asks an object's components RequiresUpdate on the next update pass (a
     // component whose answer changed, e.g. a static trail once published).
     // Owner thread, outside the update pass.
-    void RequestUpdateRegistryRefresh(Object* owner)
-    {
-        AssertOwnerThread();
-        if (owner) m_updateRegistryDirty.insert(owner);
-    }
-    void NotifyComponentRemoved(Engine::Core::Component* component)
-    {
-        AssertOwnerThread();
-        m_componentSnapshotCache.erase(component);
-        m_componentRegistry.Remove(component);
-        if(++m_structureRevision==0) ++m_structureRevision;
-        if(component && component->Owner)
-        {
-            m_updateRegistryDirty.insert(component->Owner);
-            for (ISceneObserver* observer : m_observers) observer->OnStructureChanged(component->Owner);
-        }
-    }
+    void RequestUpdateRegistryRefresh(Object* owner);
+    void NotifyComponentRemoved(Engine::Core::Component* component);
 
     // Serialization — delegates to SceneSerializer.
     // Save writes the scene to a scene XML file.
@@ -570,7 +526,7 @@ private:
     RenderReaderFence m_renderReaderFence;
     std::unique_ptr<Engine::Physics::Physics> m_physics;
 
-    Engine::Components::TransformHierarchy m_transformHierarchy;
+    std::unique_ptr<Engine::Components::TransformHierarchy> m_transformHierarchy;
     uint64_t m_transformPreparationRevision=UINT64_MAX;
     std::vector<Engine::Components::Transform*> m_transformPreparationScratch;
     uint64_t m_preparedTransformsRevision = 0;
@@ -643,8 +599,8 @@ private:
     uint64_t m_physicsActivityRevision=0;
     uint64_t m_updateRegistryRevision = 0;
     std::vector<Object*> m_updateObjects, m_poseObjects;
-    Engine::Components::SpatialUpdateScheduler m_spatialUpdates;
-    SceneCounters m_counters;
+    std::unique_ptr<Engine::Components::SpatialUpdateScheduler> m_spatialUpdates;
+    std::unique_ptr<SceneCounters> m_counters;
     // Keeps immutable prefab prototypes alive while a trusted play restore
     // recreates its layers. Released once those layers finish preparing.
     std::vector<std::shared_ptr<void>> m_restorePrefabPrototypes;

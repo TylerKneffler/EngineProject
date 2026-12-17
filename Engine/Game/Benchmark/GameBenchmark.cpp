@@ -19,6 +19,7 @@
 #include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
 #include "Core/Renderers/IGameRenderer.h"
+#include "Core/Scene/SceneCounters.h"
 #include <algorithm>
 #include <chrono>
 #include <cmath>

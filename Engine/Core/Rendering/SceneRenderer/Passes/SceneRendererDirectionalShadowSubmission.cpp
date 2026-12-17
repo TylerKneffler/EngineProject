@@ -1,5 +1,6 @@
 #include "Core/Rendering/SceneRenderer.h"
 #include "Core/Rendering/SceneRenderer/Passes/SceneRendererDirectionalShadowSubmission.h"
+#include "Core/Rendering/SceneRenderer/SceneRendererCaches.h"
 
 #include "Core/Graphics/IGraphicsContext.h"
 #include "Core/Graphics/IPipelineState.h"
@@ -255,7 +256,7 @@ void SceneRendererDirectionalShadowSubmission::Submit(
         std::vector<std::shared_ptr<Engine::Graphics::GraphicsCommandPacket>> children(redrawn.size());
         for (size_t index = 0; index < redrawn.size(); ++index)
         {
-            children[index] = renderer.m_shadowCascadePackets[redrawn[index]].Acquire();
+            children[index] = renderer.m_caches->shadowCascadePackets[redrawn[index]].Acquire();
             children[index]->CopyCapabilities(*packet);
         }
         RenderJobs::Get().For(redrawn.size(), 1, [&](size_t index)

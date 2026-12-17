@@ -5,6 +5,7 @@
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Inspection/IInspectorUi.h"
+#include "Core/Time/SimulationClock.h"
 #include <miniaudio.h>
 #include <glm/gtc/constants.hpp>
 #include <algorithm>

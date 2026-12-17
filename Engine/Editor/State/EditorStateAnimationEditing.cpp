@@ -12,6 +12,8 @@
 #include "Core/Model/Animation/AnimationControlSpace.h"
 #include "Core/Model/Animation/AnimationPackAsset.h"
 #include "Core/Scene/Object.h"
+#include "Editor/State/EditorStateDocuments.h"
+#include "Core/Renderers/IEditorRenderer.h"
 #include <filesystem>
 
 // Edits of an animation document that its panels and the terminal's animation

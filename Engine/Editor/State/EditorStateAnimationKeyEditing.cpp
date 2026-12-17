@@ -40,6 +40,7 @@
 #include "Core/Scene/Object.h"
 #include "Core/Prefab/PrefabAsset.h"
 #include "imgui.h"
+#include "Editor/State/EditorStateDocuments.h"
 #include <cstdio>
 #include <glm/gtc/matrix_transform.hpp>
 
@@ -48,6 +49,12 @@ namespace Engine::Editor
 using namespace AnimationDocumentAccess;
 using namespace AnimationTimelineVisuals;
 using namespace AnimationPropertySearch;
+
+void EditorState::RecordAnimationEdit(AnimationDocument& document,
+    std::vector<Engine::Model::AnimationClip> before)
+{
+    RecordAnimationEdit(document, std::move(before), std::nullopt);
+}
 
 void EditorState::RecordAnimationEdit(AnimationDocument& document,
     std::vector<Engine::Model::AnimationClip> before,

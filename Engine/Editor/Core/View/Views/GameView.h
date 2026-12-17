@@ -1,8 +1,9 @@
 #pragma once
 #include "Editor/Core/View/View.h"
 #include "Core/Scene/Scene.h"
-#include "Core/Rendering/SceneRenderer.h"
 #include "Core/ProjectLoader.h"
+
+namespace Engine::Rendering { struct NativeRenderPacket; }
 
 namespace Engine::Editor
 {
@@ -48,7 +49,7 @@ public:
     // overlayFn), as the standalone game records it; null keeps UI in color.
     void RecordRenderCommands(Engine::Graphics::GraphicsCommandPacket& shadow,
         Engine::Graphics::GraphicsCommandPacket& color,
-        const Engine::Rendering::SceneRenderer::NativeRenderPacket* packet, RecordingTimings* timings = nullptr,
+        const Engine::Rendering::NativeRenderPacket* packet, RecordingTimings* timings = nullptr,
         Engine::Graphics::GraphicsCommandPacket* overlay = nullptr);
     // Direct path: draws the UI on the composed view (View::Render overlayFn).
     void RenderOverlay3D(void* cmd);

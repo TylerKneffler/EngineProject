@@ -8,6 +8,8 @@
 #include "Core/Components/Mesh/Mesh.h"
 #include "Editor/Core/Mesh/MeshEditGeometry.h"
 #include "Editor/Core/Paint/MeshUvUnwrap.h"
+#include "Editor/State/EditorStateDocuments.h"
+#include "Core/Renderers/IEditorRenderer.h"
 
 namespace Engine::Editor
 {
@@ -75,7 +77,7 @@ bool EditorState::ApplyMeshEditGeometry(MeshEditSession& meshSession, MeshEditGe
     {
         MeshEditSession cached = *session;
         cached.activeMesh = nullptr;
-        m_meshEditCache[AssetPathIdentity(session->savePath)] =
+        m_editSessions->meshCache[AssetPathIdentity(session->savePath)] =
             std::move(cached);
     }
     if (m_renderer) m_renderer->MarkDirty();

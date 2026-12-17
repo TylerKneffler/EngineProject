@@ -5,6 +5,7 @@
 #include "Core/Graphics/IGraphicsContext.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Rendering/SceneRenderer.h"
+#include "Core/Scene/SceneCounters.h"
 #include <condition_variable>
 #include <deque>
 #include <fstream>

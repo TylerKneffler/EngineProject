@@ -15,6 +15,8 @@
 #include "Editor/Core/View/Templates/EditModes/Skeleton/SkinBindingWeights.h"
 #include "Editor/Core/Paint/BrushPreset.h"
 #include "Editor/Core/Paint/BrushPreview.h"
+#include "Editor/State/EditorStateDocuments.h"
+#include "Core/Renderers/IEditorRenderer.h"
 
 namespace Engine::Editor
 {

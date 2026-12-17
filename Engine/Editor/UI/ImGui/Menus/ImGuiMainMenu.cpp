@@ -2,6 +2,8 @@
 #include "Editor/UI/ImGui/Menus/ImGuiMainMenu.h"
 #include "Editor/State/EditorState.h"
 #include "Editor/GameBuildManager.h"
+#include "Editor/UI/ImGui/PlaybackControls.h"
+#include "Editor/ProjectHub.h"
 #include "Editor/Input/EditorKeyBindings.h"
 #include "Editor/Core/View/EditorPanels.h"
 #include "Editor/Core/View/ViewFactory.h"
@@ -53,9 +55,8 @@ void ImGuiMainMenu::Draw(EditorState& state, PlayState playState,
     DrawViewsMenu(state);
     if (ImGui::MenuItem("Code Editor"))
         state.OpenCodeEditor();
-    DrawToolbarMenu(state);
     DrawRenderingMenu(state, playState);
-    DrawToolsMenu(state);
+    DrawToolsMenu(state, playState, buildManager);
     ImGui::EndMainMenuBar();
     if (m_openNewAnimationPopup)
     {
@@ -88,9 +89,19 @@ void ImGuiMainMenu::Draw(EditorState& state, PlayState playState,
     }
 }
 
-void ImGuiMainMenu::DrawToolsMenu(EditorState& state) const
+void ImGuiMainMenu::DrawToolsMenu(EditorState& state, PlayState playState,
+    GameBuildManager* buildManager) const
 {
     if (!ImGui::BeginMenu("Tools")) return;
+    if (ImGui::BeginMenu("Play"))
+    {
+        const PlaybackControls playback(state, playState, buildManager);
+        if (ImGui::MenuItem(playback.ToggleLabel(), nullptr, false, playback.CanToggle())) playback.Toggle();
+        if (ImGui::MenuItem(playback.StopLabel(), nullptr, false, playback.CanStop())) playback.Stop();
+        ImGui::EndMenu();
+    }
+    state.DrawToolbarMenus(m_ui);
+    ImGui::Separator();
     if (ImGui::MenuItem("Terrain generator..."))
     {
         if (!m_terrainGenerator) m_terrainGenerator = std::make_unique<TerrainGeneratorWindow>();
@@ -174,6 +185,8 @@ void ImGuiMainMenu::DrawToolsMenu(EditorState& state) const
         ImGui::TextDisabled("Running: %s (%.0f s)%s", m_generators->RunningLabel().c_str(),
             m_generators->RunningSeconds(), m_generatorQueue.empty() ? "" : ", more queued");
     }
+    ImGui::Separator();
+    DrawToolbarSettings(state);
     ImGui::EndMenu();
 }
 
@@ -297,6 +310,16 @@ void ImGuiMainMenu::DrawFileMenu(EditorState& state, PlayState playState,
         EditorCommand::Preferences);
     if (ImGui::MenuItem("Project Preferences", preferencesShortcut.c_str()))
         state.SetShowPreferences(true);
+    if (ImGui::MenuItem("Project Hub"))
+    {
+        std::string error;
+        const bool started = StartProjectHub(error);
+        if (auto* console = state.GetConsole())
+            console->AddLog(started ? ConsoleView::Level::Info : ConsoleView::Level::Error,
+                "[Project Hub] " + (started ? "Opened in its own window; this editor stays open." : error));
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Open or create another project. This editor stays open.");
     ImGui::Separator();
     if (ImGui::MenuItem("Exit"))
         PostQuitMessage(0);
@@ -327,9 +350,10 @@ void ImGuiMainMenu::DrawViewsMenu(EditorState& state) const
     ImGui::EndMenu();
 }
 
-void ImGuiMainMenu::DrawToolbarMenu(EditorState& state) const
+void ImGuiMainMenu::DrawToolbarSettings(EditorState& state) const
 {
-    if (!ImGui::BeginMenu("Toolbar")) return;
+    if (!ImGui::BeginMenu("Settings")) return;
+    ImGui::TextDisabled("Show on the toolbar");
     EditorState::ToolbarVisibility& visible = state.GetToolbarVisibility();
     ImGui::MenuItem("Play Controls", nullptr, &visible.playControls);
     ImGui::MenuItem("Edit Mode", nullptr, &visible.editMode);

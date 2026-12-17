@@ -4,6 +4,7 @@
 #include "Core/Components/Mesh/Mesh.h"
 
 #include "Core/Rendering/Visibility/RenderSpatialIndex.h"
+#include "Core/Rendering/RenderJobs.h"
 
 #include <algorithm>
 #include <array>

@@ -1,5 +1,6 @@
 #include "Core/Rendering/SceneRenderer.h"
 #include "Core/Rendering/SceneRenderer/Frame/SceneRendererFramePreparation.h"
+#include "Core/Rendering/SceneRenderer/SceneRendererCaches.h"
 
 #include "Core/Rendering/RenderJobs.h"
 #include "Core/Rendering/RenderUtilities.h"
@@ -18,6 +19,7 @@
 #include "Core/Rendering/Visibility/RenderBoundsCache.h"
 #include "Core/Rendering/Visibility/RenderSpatialIndex.h"
 #include "Core/Rendering/Textures/TextureFootprint.h"
+#include "Core/Components/TransformHierarchy.h"
 
 #include <algorithm>
 #include <chrono>
@@ -782,9 +784,9 @@ void SceneRendererFramePreparation::PrepareSpatialBounds(SceneRenderer& renderer
             }
             boundsInput[index] = input;
         });
-    const auto bounds = renderer.m_worldBoundsCache.Prepare(boundsInput, spatialBounds);
+    const auto bounds = renderer.m_caches->worldBounds.Prepare(boundsInput, spatialBounds);
     renderer.m_lastPrepareTimings.boundsReused = bounds.reused; renderer.m_lastPrepareTimings.boundsUpdated = bounds.updated;
-    renderer.m_spatialSlotBounds.resize(renderer.m_renderObjectSlotCount);
+    renderer.m_caches->spatialSlotBounds.resize(renderer.m_renderObjectSlotCount);
     renderer.m_spatialSlotSeen.assign(renderer.m_renderObjectSlotCount, 0);
     for (size_t index = 0; index < renderer.m_frameRenderItems.size(); ++index)
     {
@@ -792,11 +794,11 @@ void SceneRendererFramePreparation::PrepareSpatialBounds(SceneRenderer& renderer
         const auto& current = spatialBounds[index];
         if (!renderer.m_spatialSlotSeen[slot])
         {
-            renderer.m_spatialSlotBounds[slot] = current; renderer.m_spatialSlotSeen[slot] = 1;
+            renderer.m_caches->spatialSlotBounds[slot] = current; renderer.m_spatialSlotSeen[slot] = 1;
         }
         else
         {
-            auto& aggregate = renderer.m_spatialSlotBounds[slot];
+            auto& aggregate = renderer.m_caches->spatialSlotBounds[slot];
             if (!aggregate.bounded || !current.bounded) aggregate.bounded = false;
             else
             {
@@ -806,8 +808,8 @@ void SceneRendererFramePreparation::PrepareSpatialBounds(SceneRenderer& renderer
         }
     }
     renderer.m_lastPrepareTimings.spatialActiveSlots = renderer.m_frameRenderItems.size();
-    renderer.m_lastPrepareTimings.spatialRetainedSlots = renderer.m_spatialSlotBounds.size();
-    const auto spatial = renderer.SpatialIndex(renderer.FrameSerial()).Update(renderer.m_spatialSlotBounds);
+    renderer.m_lastPrepareTimings.spatialRetainedSlots = renderer.m_caches->spatialSlotBounds.size();
+    const auto spatial = renderer.SpatialIndex(renderer.FrameSerial()).Update(renderer.m_caches->spatialSlotBounds);
     renderer.m_lastPrepareTimings.spatialIndexMs = spatial.totalMs; renderer.m_lastPrepareTimings.spatialCompareMs = spatial.compareMs;
     renderer.m_lastPrepareTimings.spatialRefitMs = spatial.refitMs; renderer.m_lastPrepareTimings.spatialBuildMs = spatial.buildMs;
     renderer.m_lastPrepareTimings.spatialChangedBounds = spatial.changedBounds; renderer.m_lastPrepareTimings.spatialReusedBounds = spatial.reusedBounds;

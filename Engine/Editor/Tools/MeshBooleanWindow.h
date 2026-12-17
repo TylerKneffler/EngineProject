@@ -1,4 +1,5 @@
 #pragma once
+#include "Editor/Core/Mesh/ObjectCombine.h"
 #include "Editor/State/EditorState.h"
 
 #include <string>

@@ -12,8 +12,8 @@ class IEditorUi;
 struct EditorUiViewportInput;
 
 // Scene View decal paint tool (graffiti, posters, stains): paints a 2D image
-// onto whatever surface is clicked, a wall, a prop or the terrain. On with the
-// viewport's "Paint decals" button or G (Esc ends). The palette at the right
+// onto whatever surface is clicked, a wall, a prop or the terrain. A tool of
+// the toolbar, beside Move and Rotate; also G (Esc ends). The palette at the right
 // holds the brush: the image (drag one in from the assets), its size, its
 // turn about the surface normal, tint, opacity and projection depth; [ and ]
 // scale it, , and . turn it 15 degrees. An outline shows where it lands.

@@ -1,26 +1,18 @@
 #pragma once
+// Members of types only the renderer's own sources use live in SceneRenderer::Caches
+// (SceneRenderer/SceneRendererCaches.h), so that this header stays light for the
+// applications, the editor and everything else that only calls the renderer.
 #include <mutex>
-#include "Core/Rendering/Instancing/PreparedInstanceDraw.h"
 #include "Core/Rendering/Atmosphere/PhysicalSky.h"
-#include "Core/Rendering/Visibility/OcclusionBuffer.h"
-#include "Core/Rendering/Visibility/RenderBoundsCache.h"
-#include "Core/Rendering/Instancing/DrawBatchPreparation.h"
 #include "Core/Rendering/ShaderSourceCache.h"
-#include "Core/Rendering/Textures/TextureFootprintCache.h"
 #include "Core/Rendering/Instancing/UploadRecordCache.h"
-#include "Core/Rendering/Instancing/PersistentInstanceBatches.h"
-#include "Core/Rendering/Instancing/InstanceTilePreparation.h"
 #include "Core/Graphics/IPipelineState.h"
 #include "Core/Graphics/IGraphicsBuffer.h"
-#include "Core/Graphics/GraphicsCommandPacket.h"
 #include "Core/Rendering/Lighting/Pipelines/Realtime/RealtimeLightingPipeline.h"
 #include "Core/Rendering/Lighting/ReflectionProbeAtlas.h"
 #include "Core/Rendering/Lighting/ReflectionProbeBaker.h"
 #include "Core/Rendering/Lighting/Pipelines/Baked/BakedLightingPipeline.h"
 #include "Core/Rendering/Diagnostics/RenderPerformance.h"
-#include "Core/Rendering/Visibility/MovingShadowCasters.h"
-#include "Core/Rendering/Visibility/RenderSpatialIndex.h"
-#include "Core/Rendering/Instancing/AutomaticInstancing.h"
 #include "Core/Rendering/Diagnostics/PerformanceHeat.h"
 #include "Core/Rendering/SceneViewOverlays.h"
 #include "Core/Components/Camera/Camera.h"
@@ -30,7 +22,6 @@
 #include "Core/Components/Lighting/LightProbe.h"
 
 #include <array>
-#include "Core/Rendering/SceneRenderer/Passes/SceneTerrainVirtualTexture.h"
 #include "Core/Rendering/SceneRenderer/Frame/MeshDrawConfig.h"
 #include "Core/Rendering/Lod/CellHandover.h"
 #include <future>
@@ -47,7 +38,8 @@
 
 namespace Engine::Renderers { class UIRenderer; }
 namespace Engine::UI { struct UIDrawList; }
-namespace Engine::Components { struct MeshRenderState; }
+namespace Engine::Components { struct MeshRenderState; class TransformHierarchy; }
+namespace Engine::Graphics { class GraphicsCommandPacket; class IGraphicsContext; class IGraphicsProvider; class IGraphicsTexture; }
 
 namespace Engine::Rendering
 {
@@ -56,6 +48,11 @@ struct TerrainFrame;
 struct MaterialRenderRecord;
 struct TerrainDrawRecord;
 struct OccluderGeometry;
+struct NativeRenderPacket;   // SceneRenderer/Passes/SceneNativeRenderPacket.h
+struct PreparedInstanceDraw;
+class OcclusionBuffer;
+class RenderSpatialIndex;
+class TerrainVirtualTexture;
 class SceneInstanceBatching;
 class SceneRendererDebugPipelines;
 class SceneRendererDirectionalShadowSubmission;
@@ -129,7 +126,7 @@ public:
     void OnBackgroundWorkFence() override;
     void OnSceneDestroying() override;
 
-    struct NativeRenderPacket;
+    using NativeRenderPacket = Engine::Rendering::NativeRenderPacket;
     struct NativePacketRecycler;
 
     // Values recording reads that the scene owns (plan A1, todo.md "frame as
@@ -531,6 +528,7 @@ public:
 private:
     // Fills a CameraSnapshot for TakeNativeRenderPacket (owner thread).
     CameraSnapshot CaptureCameraSnapshot(const Camera& camera) const;
+    friend struct Engine::Rendering::NativeRenderPacket;
     friend class SceneInstanceBatching;
     friend class TerrainVirtualTexture;
     friend class SceneRendererDebugPipelines;
@@ -557,7 +555,7 @@ private:
     // Scene GPU-resource lifetime the passes share (Scene keeps these because
     // components retire their own buffers there too).
     bool DefersGraphicsRetirement() const { return m_scene.m_deferGraphicsRetirement; }
-    const Engine::Components::TransformHierarchy& SceneTransforms() const { return m_scene.m_transformHierarchy; }
+    const Engine::Components::TransformHierarchy& SceneTransforms() const { return *m_scene.m_transformHierarchy; }
 
     Scene& m_scene;
     IGraphicsProvider* m_graphicsProvider = nullptr;
@@ -622,8 +620,6 @@ private:
     // A shadow cascade recording on a job (todo.md C1): the context the
     // automatic groups record into instead of the pass's, or null.
     static thread_local Engine::Graphics::IGraphicsContext* t_shadowCascadeContext;
-    // Each cascade's packets (SceneRendererDirectionalShadowSubmission).
-    std::array<Engine::Graphics::GraphicsCommandPacketPool, 4> m_shadowCascadePackets;
     // Persistent object slots the recorded frame addresses (its packet's
     // count, or m_renderObjectSlotCount on the immediate paths). Set by
     // Render for its duration; preparation may grow the live count meanwhile.
@@ -956,7 +952,6 @@ private:
     };
     std::array<DirectionalShadowRefreshBlend, 2> m_directionalShadowBlends{};
     uint64_t m_directionalShadowBlendFrame = 0;
-    Engine::Rendering::TextureFootprintCache m_textureFootprintCache;
     uint64_t m_directionalShadowAllocationGeneration = 0;
     bool m_directionalShadowCacheValid = false;
     Engine::Model::GraphicsQualityValues m_directionalShadowCachedQuality;
@@ -999,8 +994,6 @@ private:
     FarShadowRegionContent m_directionalShadowFarRegionContent{};
     bool m_directionalShadowFarRegionContentValid = false;
     uint64_t m_directionalShadowFarRegionCheckFrame = 0;
-    // Casters that moved since the cached cascades were drawn.
-    Engine::Rendering::MovingShadowCasters m_movingShadowCasters;
     uint64_t m_directionalShadowMovingCheckFrame = 0;
     std::vector<std::shared_ptr<Engine::Graphics::IGraphicsTexture>>
         m_retiredShadowTextures;
@@ -1031,8 +1024,6 @@ private:
     };
     std::vector<OcclusionPyramidRing> m_occlusionPyramidRings;
     std::unique_ptr<IGraphicsBuffer> m_occlusionPyramidEmpty;
-    // Last camera occlusion buffer, reused while camera and terrain are still.
-    Engine::Rendering::OcclusionBufferCache m_occlusionBufferCache;
     std::unique_ptr<IGraphicsBuffer> m_emptyMorphWeightBuffer;
     std::shared_ptr<Engine::Graphics::IGraphicsTexture> m_brdfIntegrationLut;
     std::unique_ptr<IGraphicsBuffer> m_clusterHeaderBuffer;
@@ -1334,27 +1325,12 @@ private:
     // beside it once the update no longer waits for the front half).
     std::mutex m_preparedCameraOcclusionViewMutex;
     void StartPreparedCameraOcclusion();
-    // One per frame serial parity: preparation updates frame N+1's while the
-    // recording of frame N queries its own (todo.md "frame as a pipeline",
-    // B2a). Each diffs the slot bounds against its own last update.
-    Engine::Rendering::RenderSpatialIndex m_renderSpatialIndexSlots[2];
-    Engine::Rendering::RenderSpatialIndex& SpatialIndex(uint64_t serial) { return m_renderSpatialIndexSlots[serial & 1u]; }
-    Engine::Rendering::RenderBoundsCache m_worldBoundsCache;
-    // Spatial index positions follow persistent draw slots, not the compact
-    // frame draw order, which changes during LOD fades and visibility changes.
-    std::vector<Engine::Rendering::RenderBounds> m_spatialSlotBounds;
-    std::vector<uint8_t> m_spatialSlotSeen;
+    Engine::Rendering::RenderSpatialIndex& SpatialIndex(uint64_t serial);   // Caches::renderSpatialIndexSlots
+    std::vector<uint8_t> m_spatialSlotSeen;   // beside Caches::spatialSlotBounds
     RenderCpuTimings m_lastRenderCpuTimings;
-    Engine::Rendering::AutomaticInstanceCache m_automaticInstanceCache;
-    std::array<Engine::Rendering::DrawBatchPreparation,2> m_drawBatchPreparation;
-    Engine::Rendering::PersistentInstancePool m_persistentInstances;
-    // Instance batches of camera views (recorded on the simulation thread; its
-    // parallel gather looks batches up on workers) and of shadow views (the
-    // shadow pass records beside it): separate, so the lookups never meet the
-    // shadow pass's inserts.
-    Engine::Rendering::PersistentInstanceBatches m_persistentBatches;
-    Engine::Rendering::PersistentInstanceBatches m_shadowPersistentBatches;
-    Engine::Rendering::InstanceTilePreparation m_instanceTilePreparation;
+    // Instancing, visibility and shadow caches (SceneRenderer/SceneRendererCaches.h).
+    struct Caches;
+    const std::unique_ptr<Caches> m_caches;
     // Camera/view, geometry identity, placement, domain. Never shared with shadows.
     std::map<std::array<uint64_t,4>,std::pair<int,uint64_t>> m_screenLodHistory;
     std::map<std::array<uint64_t,4>,std::pair<int,uint64_t>> m_shadowScreenLodHistory;

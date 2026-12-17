@@ -2,7 +2,10 @@
 #include "Editor/Commands/EditorCommandScene.h"
 
 #include "Core/Component.h"
+#include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Components/Transform.h"
+#include "Core/Rendering/Textures/TextureResidency.h"
+#include "Core/Runtime/Game.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 #include "Editor/Commands/EditorCommandText.h"
@@ -71,6 +74,61 @@ Engine::Scene::Scene* CommandScene(const EditorCommandContext& context, std::str
     Engine::Scene::Scene* scene = context.state.GetActiveDocumentScene();
     if (!scene) error = "No scene is open.";
     return scene;
+}
+
+std::string LoadingStatus(const EditorCommandContext& context)
+{
+    const PlayState play = context.build.GetPlayState();
+    if (play == PlayState::Playing || play == PlayState::Paused)
+    {
+        auto* game = context.game ? context.game() : nullptr;
+        return game && game->GetScene().ScriptsHeld() ? "the world, before scripts start" : std::string();
+    }
+    std::string error;
+    const auto* scene = CommandScene(context, error);
+    if (!scene) return {};
+    for (const auto& object : scene->GetObjects())
+    {
+        if (!object || !object->IsEnabledInHierarchy()) continue;
+        for (const auto* component : object->Components)
+        {
+            if (!component) continue;
+            // Its IsReadyForPlay is about the game's camera.
+            if (const auto* terrain = dynamic_cast<const Engine::Components::TerrainManager*>(component))
+            {
+                if (std::string status = terrain->EditorLoadingStatus(); !status.empty()) return status;
+            }
+            else if (!component->IsReadyForPlay())
+            {
+                const std::string reason = component->NotReadyReason();
+                return ObjectPath(*object) + (reason.empty() ? std::string() : ": " + reason);
+            }
+        }
+    }
+    return {};
+}
+
+bool LoadingWait::IsDone(EditorCommandContext& context)
+{
+    const auto now = Clock::now();
+    const uint64_t uploads = Engine::Rendering::TextureResidency::Snapshot().uploads;
+    m_status = LoadingStatus(context);
+    if (m_status.empty() && uploads != m_uploads) m_status = "textures";
+    m_uploads = uploads;
+    if (!m_status.empty()) m_quietSince = now;
+    // Also covers the frames a camera that just moved needs to ask for its surroundings.
+    if (now - m_quietSince >= std::chrono::milliseconds(500)) return true;
+    if (now - m_shown >= std::chrono::seconds(5) && !m_status.empty())
+    {
+        m_shown = now;
+        context.progress = "Loading " + m_status;
+    }
+    return false;
+}
+
+double LoadingWait::Seconds() const
+{
+    return std::chrono::duration<double>(Clock::now() - m_start).count();
 }
 
 SceneView* CommandSceneView(const EditorCommandContext& context, std::string& error)

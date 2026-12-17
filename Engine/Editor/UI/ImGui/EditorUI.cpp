@@ -2,6 +2,7 @@
 #include "Editor/UI/ImGui/EditorUI.h"
 #include "Editor/State/EditorState.h"
 #include "imgui.h"
+#include "Editor/Core/Importers/ImportExtensions.h"
 #include <algorithm>
 
 namespace Engine::Editor

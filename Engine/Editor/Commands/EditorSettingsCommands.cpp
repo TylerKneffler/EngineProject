@@ -58,7 +58,7 @@ public:
         m_project = m_document.append_child("Project");
         // The file's writer leaves out elements a project file does not have.
         auto group = m_project.append_child("PropertyGroup");
-        for (const char* name : { "ProjectName", "AssetsDirectory", "DefaultScene", "EditorRenderingAPI",
+        for (const char* name : { "ProjectName", "AssetsDirectory", "DefaultScene", "Libraries", "EditorRenderingAPI",
             "GameRenderingAPI", "ClearColorR", "ClearColorG", "ClearColorB", "TargetFramerate", "AspectRatioMode",
             "GameAspectRatio", "GameWindowWidth", "GameWindowHeight", "LetterboxColorR", "LetterboxColorG",
             "LetterboxColorB", "LetterboxColorA", "CodeEditor" }) group.append_child(name);
@@ -107,7 +107,7 @@ private:
     }
     static bool IsString(const std::string& name)
     {
-        static const char* const Names[] = { "ProjectName", "AssetsDirectory", "DefaultScene", "EditorRenderingAPI",
+        static const char* const Names[] = { "ProjectName", "AssetsDirectory", "DefaultScene", "Libraries", "EditorRenderingAPI",
             "GameRenderingAPI", "GraphicsDevice", "EditorTheme", "CodeEditor", "AspectRatioMode", "Name", "Active" };
         return std::any_of(std::begin(Names), std::end(Names), [&](const char* known) { return name == known; });
     }
@@ -115,6 +115,7 @@ private:
     {
         static const std::pair<const char*, const char*> Tabs[] = {
             { "ProjectName", "General" }, { "AssetsDirectory", "Paths" }, { "DefaultScene", "Paths" },
+            { "Libraries", "Paths" },
             { "RenderingEffects", "Effects" }, { "Layers", "Layers" }, { "DetailBudget", "Layers" },
             { "VideoProfiles", "Video Profiles" }, { "AspectRatioMode", "Game" }, { "GameAspectRatio", "Game" },
             { "GameWindowWidth", "Game" }, { "GameWindowHeight", "Game" }, { "LetterboxColorR", "Game" },

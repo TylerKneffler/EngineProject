@@ -11,8 +11,9 @@ Arguments: `$ARGUMENTS` (scene name, default `lighting_showcase`; `ab` for a bef
 
 - Scenes, from the repo root: `Engine/Core/Assets/Scenes/Showcases/<name>.scene` for lighting_showcase,
   animation_showcase and particle_showcase; `Engine/Core/Assets/Scenes/terrain/landscape_demo.scene` (terrain, grass,
-  trails, water, forests) with `--viewpoint ForestEdge` (or Vista, Trail, Cliffs) and `--frames 1200`: trees and the far
-  terrain arrive late.
+  trails, water, forests) with `--viewpoint ForestEdge` (or Vista, Trail, Cliffs).
+- `capture` waits by itself until terrain, trees and textures have loaded (about a minute in landscape_demo) and fails, naming
+  what is missing, when `--load-seconds` (default 300) pass. `--frames` only adds frames after that, for effects that settle.
 - Use a headless editor of your own on Vulkan (DX11 compiles shaders for minutes). Never capture in the user's open
   editor: it changes their scene.
 

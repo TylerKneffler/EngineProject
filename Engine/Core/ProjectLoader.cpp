@@ -184,6 +184,10 @@ void ProjectLoader::ParsePaths(const pugi::xml_node& projectNode, ProjectSetting
         if (engineDir)
             settings.engineDirectory = engineDir.child_value();
 
+        const std::string libraries = prop.child("Libraries").text().as_string();
+        if (!libraries.empty())
+            settings.libraries = libraries;
+
         auto assetsDir = prop.child("AssetsDirectory");
         if (assetsDir)
             settings.assetsDirectory = assetsDir.child_value();

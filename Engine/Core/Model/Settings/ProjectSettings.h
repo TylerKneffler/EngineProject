@@ -24,6 +24,10 @@ struct ProjectSettings
     std::string scriptsDirectory;
     std::string shadersDirectory;
     std::string buildDirectory;
+    // Where the build takes the third-party libraries' sources from
+    // (cmake/Libraries.cmake): "Engine" shares the engine's downloads,
+    // "Project" downloads its own, anything else is a folder.
+    std::string libraries = "Engine";
     std::string cmakeGenerator;
     std::string platform;
     std::string defaultScene;

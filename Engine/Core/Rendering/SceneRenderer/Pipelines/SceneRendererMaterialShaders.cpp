@@ -7,6 +7,8 @@
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Mesh/MeshRenderState.h"
 #include "Core/Rendering/RenderUtilities.h"
+#include "Core/Graphics/IGraphicsProvider.h"
+#include "Core/Rendering/RenderJobs.h"
 
 namespace Engine::Rendering
 {

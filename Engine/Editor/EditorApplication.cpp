@@ -49,6 +49,7 @@
 #include <chrono>
 #include <cstdlib>
 #include "Core/Graphics/PostProcess.h"
+#include "Core/Scene/SceneCounters.h"
 #include <deque>
 #include <filesystem>
 #include <fstream>

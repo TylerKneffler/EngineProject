@@ -65,6 +65,8 @@
 #include "Core/Rendering/SceneRenderer/Passes/SceneRendererGeometrySubmission.h"
 #include "Core/Rendering/SceneRenderer/Frame/SceneRendererLodSelection.h"
 #include "Core/Rendering/SceneRenderer/Passes/SceneRendererDirectionalShadowSubmission.h"
+#include "Core/Rendering/SceneRenderer/SceneRendererCaches.h"
+#include "Core/Rendering/SceneRenderer/Passes/SceneTerrainVirtualTexture.h"
 #include <glm/glm.hpp>
 #include <glm/ext/matrix_clip_space.hpp>
 #include <glm/ext/matrix_transform.hpp>
@@ -767,7 +769,7 @@ SceneRenderer::OcclusionBufferResult SceneRenderer::BuildCameraOcclusionBuffer(
     if (!occluders.empty())
     {
         if (reusable)
-            result.buffer = m_occlusionBufferCache.Acquire(viewProjection, aspect, occluders,
+            result.buffer = m_caches->occlusionBuffer.Acquire(viewProjection, aspect, occluders,
                 result.reused);
         else
         {
@@ -1166,7 +1168,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         (shadowOnly ? (uint64_t(1) << 63u) : 0u);
     {
         auto poolLock = LockRecordingShared();
-        m_persistentInstances.BeginFrame(m_graphicsProvider);
+        m_caches->persistentInstances.BeginFrame(m_graphicsProvider);
     }
     const auto setupMark_d = std::chrono::steady_clock::now();
     // Draw names for GPU hang reports (ENGINE_GPU_DRED=1; DebugDrawTags.h).
@@ -1179,9 +1181,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             std::string(shadowOnly ? "shadow " : "camera ") + kind + " '" +
             (object ? object->name : std::string("?")) + "' " + detail));
     };
-    const auto poolBefore=m_persistentInstances.stats;
+    const auto poolBefore=m_caches->persistentInstances.stats;
     PassTimings().instances.retirements=newInstanceFrame ? poolBefore.retirements:0;
-    PassTimings().instances.residentBytes=m_persistentInstances.ResidentBytes();
+    PassTimings().instances.residentBytes=m_caches->persistentInstances.ResidentBytes();
     glm::mat4 authoredCameraWorld(1.f);
     bool hasAuthoredCameraWorld = false;
     const bool mode2D = FrameMode2D();
@@ -3638,7 +3640,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 (uintptr_t(viewportHeight) << 17)]()
         {
             SceneTextureFootprints::Request(sources, viewProjection, detailWidth, detailHeight,
-                shadowViewProjections, shadowCascadeCount, resolution, &m_textureFootprintCache, view);
+                shadowViewProjections, shadowCascadeCount, resolution, &m_caches->textureFootprint, view);
         };
         if (asyncFootprints) footprintJoin.job = std::async(std::launch::async, std::move(request));
         else request();
@@ -3915,7 +3917,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     if (residentPlacementPool)
     {
         auto flushLock = LockRecordingShared();
-        m_persistentInstances.FlushUploads(context, m_graphicsProvider);
+        m_caches->persistentInstances.FlushUploads(context, m_graphicsProvider);
     }
     const auto phaseMark_p6Lod = std::chrono::steady_clock::now();
     auto& drawViewStats = shadowOnly
@@ -4083,12 +4085,12 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     // instanced group; the same values for every group of a pass).
     const auto assignPoolStats = [&]()
     {
-        const auto& stats=m_persistentInstances.stats;
+        const auto& stats=m_caches->persistentInstances.stats;
         auto& storage=PassTimings().instances;
         storage.newBytes=stats.newBytes-poolBefore.newBytes;
         storage.editedBytes=stats.editedBytes-poolBefore.editedBytes;
         storage.growthBytes=stats.growthBytes-poolBefore.growthBytes;
-        storage.residentBytes=m_persistentInstances.ResidentBytes();
+        storage.residentBytes=m_caches->persistentInstances.ResidentBytes();
         storage.preparedRecords=stats.preparedRecords-poolBefore.preparedRecords;
         storage.preparationWorkerPasses=stats.workerPasses-poolBefore.workerPasses;
         PassTimings().grassPlacementUploadBytes=stats.newBytes+stats.editedBytes+stats.growthBytes-
@@ -4489,11 +4491,11 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                         for(int row=0;row<3;++row) for(int column=0;column<4;++column) sum+=double(tile.world[row][column])*(row*4+column+1);
                         for(uint32_t i=0;i<tile.range.y;++i)
                         {
-                            const auto& record=m_persistentInstances.Get(tile.range.x+i);
+                            const auto& record=m_caches->persistentInstances.Get(tile.range.x+i);
                             for(int row=0;row<3;++row) sum+=double(record.rows[row].w)*(row+2)+double(record.rows[row].x)*(row+5);
                         }
                         PassTimings().traceDataSum+=sum;
-                        PassTimings().traceStaleRecords+=m_persistentInstances.CountStaleRecords(tile.range.x,tile.range.y);
+                        PassTimings().traceStaleRecords+=m_caches->persistentInstances.CountStaleRecords(tile.range.x,tile.range.y);
                     }
                     // Screen-size levels choose per placement on the CPU from
                     // the mesh's own placements; shared parts take the GPU's.
@@ -4669,7 +4671,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                         if(!std::is_sorted(slot.tiles.begin(),slot.tiles.end(),tileOrder))
                             std::sort(slot.tiles.begin(),slot.tiles.end(),tileOrder);
                         buildBatchKey(slot.key);
-                        slot.prefetch=(shadowOnly ? m_shadowPersistentBatches : m_persistentBatches).Lookup(
+                        slot.prefetch=(shadowOnly ? m_caches->shadowPersistentBatches : m_caches->persistentBatches).Lookup(
                             m_graphicsProvider,slot.key,slot.tiles);
                         slot.lookedUp=true;
                     }
@@ -4782,8 +4784,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 // Two-phase occlusion for this batch (hoisted camera culls only).
                 const bool retestBatch=gpu && twoPhaseOcclusion && deferCulls && !generator && cullOcclusionFlag==4 &&
                     !OcclusionProbe().active;
-                auto& batches=shadowOnly ? m_shadowPersistentBatches : m_persistentBatches;
-                auto& buffers=batches.Acquire(m_graphicsProvider,key,gpu,tiles,&constants,m_persistentInstances,PassTimings().changedUploadBytes,
+                auto& batches=shadowOnly ? m_caches->shadowPersistentBatches : m_caches->persistentBatches;
+                auto& buffers=batches.Acquire(m_graphicsProvider,key,gpu,tiles,&constants,m_caches->persistentInstances,PassTimings().changedUploadBytes,
                     generator ? generator->capacity : 0u, shadowOnly ? Engine::Rendering::PersistentInstanceBatches::ShadowKeepFrames
                         : Engine::Rendering::PersistentInstanceBatches::SpareAfterFrames, retestBatch, prefetch,
                     parallelReplay ? &m_recordingMutex : nullptr);
@@ -4915,7 +4917,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                         TracedObject(representative.object) && !buffers.monitor.pending)
                     {
                         auto referenceLock=LockRecordingShared();
-                        auto reference=Engine::Rendering::ReferenceCull(cull,tiles,m_persistentInstances);
+                        auto reference=Engine::Rendering::ReferenceCull(cull,tiles,m_caches->persistentInstances);
                         std::unordered_map<uint32_t,std::string> slotNames;
                         for(auto memberIndex:group.members)
                             if(preparedDraws[memberIndex].object)
@@ -5046,7 +5048,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         }
         gpu=gpu && m_instanceCullPipeline;
         if(gpu) gpu=recordContext->BeginComputePass();
-        auto& instances=m_automaticInstanceCache.scratch;
+        auto& instances=m_caches->automaticInstances.scratch;
         instances.clear();
         for(auto index:group.members)
         {
@@ -5070,7 +5072,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         constants.objectIndex=objectBase; constants.flags|=0x10000000u;
         if(shadowOnly) { constants.lightCount=0; constants.flags&=~kClusteredLightingFlag; }
         const auto batchUploadStart=RenderClock::now();
-        auto& buffers=m_automaticInstanceCache.Acquire(m_graphicsProvider,gpu,instances,&constants,PassTimings().changedUploadBytes);
+        auto& buffers=m_caches->automaticInstances.Acquire(m_graphicsProvider,gpu,instances,&constants,PassTimings().changedUploadBytes);
         if (buffers.completedReadback)
         {
             auto& completed=buffers.readbackShadow
@@ -5516,7 +5518,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 std::vector<GroupGather> gathers(parallelGather ? items.size() : 0);
                 // The gather looks up the shadow batches: rotate their frame slot first.
                 if (parallelGather && !items.empty())
-                    m_shadowPersistentBatches.PrepareFrame(m_graphicsProvider);
+                    m_caches->shadowPersistentBatches.PrepareFrame(m_graphicsProvider);
                 if (parallelGather && !items.empty())
                     Engine::Rendering::RenderJobs::Get().For(items.size(), 4, [&](size_t i)
                     {
@@ -5783,7 +5785,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         if (parallelGather && !hoistOrder.empty())
         {
             // The gather looks up the camera's batches: rotate their frame slot first.
-            m_persistentBatches.PrepareFrame(m_graphicsProvider);
+            m_caches->persistentBatches.PrepareFrame(m_graphicsProvider);
             Engine::Rendering::RenderJobs::Get().For(hoistOrder.size(), 4, [&](size_t i)
             {
                 submitAutomaticGroup(automaticGroups[hoistOrder[i].first], viewProjection, 0, hoistPipelines[i], nullptr, &gathers[i]);

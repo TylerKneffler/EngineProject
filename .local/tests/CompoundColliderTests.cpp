@@ -44,6 +44,8 @@ Engine::Core::Object* Drop(Engine::Scene::Scene& scene, const char* name, glm::v
 void Run(float scale)
 {
     Engine::Scene::Scene scene;
+    // No camera and no streamed world here: physics must not wait for them.
+    scene.settings.waitForWorldBeforePlay = false;
     auto* holder = scene.AddObject("Compound");
     holder->transform.scale = glm::vec3(scale);
     std::vector<RigidBody::PreparedBox> boxes(2);

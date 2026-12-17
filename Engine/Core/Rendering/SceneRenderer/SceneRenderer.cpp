@@ -2,6 +2,8 @@
 
 #include "Core/Rendering/RenderSystem.h"
 #include "Core/Rendering/SceneRenderer/Passes/SceneNativeRenderPacket.h"
+#include "Core/Rendering/SceneRenderer/Passes/SceneTerrainVirtualTexture.h"
+#include "Core/Rendering/SceneRenderer/SceneRendererCaches.h"
 #include "Core/Renderers/UIRenderer.h"
 
 namespace Engine::Rendering
@@ -30,7 +32,7 @@ uint32_t SceneRenderer::FrameSlot() const
 }
 
 SceneRenderer::SceneRenderer(Scene& scene, IGraphicsProvider* graphicsProvider)
-    : m_scene(scene), m_graphicsProvider(graphicsProvider)
+    : m_scene(scene), m_graphicsProvider(graphicsProvider), m_caches(std::make_unique<Caches>())
 {
     m_scene.AddObserver(this);
     if (m_graphicsProvider)
@@ -42,6 +44,11 @@ SceneRenderer::~SceneRenderer()
     // The camera occlusion job reads frame items owned by this renderer.
     JoinAllEarlyCameraOcclusion();
     m_scene.RemoveObserver(this);
+}
+
+RenderSpatialIndex& SceneRenderer::SpatialIndex(uint64_t serial)
+{
+    return m_caches->renderSpatialIndexSlots[serial & 1u];
 }
 
 void SceneRenderer::OnObjectsClearing()

@@ -39,6 +39,7 @@
 #include <cstring>
 #include <limits>
 #include <iterator>
+#include <map>
 #include <numeric>
 #include <set>
 #include <utility>
@@ -51,6 +52,20 @@
 #include <fstream>
 #include <sstream>
 #include <filesystem>
+#include <atomic>
+#include <condition_variable>
+#include <deque>
+#include <future>
+#include <mutex>
+#include <thread>
+#include <variant>
+
+// Math, in nearly every file. Only headers that rarely change belong here: an
+// edit to one rebuilds everything.
+#include <glm/glm.hpp>
+#include <glm/gtc/matrix_inverse.hpp>
+#include <glm/gtc/matrix_transform.hpp>
+#include <glm/gtc/quaternion.hpp>
 
 // Lib links (can also be done in .vcxproj)
 #pragma comment(lib, "d3d12.lib")

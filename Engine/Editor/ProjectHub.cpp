@@ -1,5 +1,7 @@
 #include "Editor/ProjectHub.h"
 
+#include "Core/Serialization/Json.h"
+
 #include <Windows.h>
 #include <shobjidl.h>
 #include <wrl/client.h>
@@ -85,8 +87,9 @@ void WriteTemplate(const fs::path& source, const fs::path& destination,
 void CreateEditorShortcut(const fs::path& projectRoot, const fs::path& projectFile,
     const std::string& projectName)
 {
+    // Where the template's devoptimized preset builds it.
     const fs::path editorExecutable =
-        projectRoot / "build" / "Debug" / "Engine" / "Debug" / "Editor.exe";
+        projectRoot / "build" / "Debug" / "RelWithDebInfo" / "Editor.exe";
     const fs::path shortcutPath = projectRoot / ("Open " + projectName + " Editor.lnk");
 
     Microsoft::WRL::ComPtr<IShellLinkW> shortcut;
@@ -177,6 +180,36 @@ bool RunCommand(const std::wstring& command, const fs::path& workingDirectory,
     CloseHandle(process.hProcess);
     return exitCode == 0;
 }
+
+struct EditorPresets
+{
+    std::string configure, build;
+};
+
+// The project's presets for its editor: optimized with symbols where there is
+// one (the projects in their own repositories), else Debug (the template's),
+// else the first. Throws when the project has none.
+EditorPresets ChooseEditorPresets(const fs::path& projectRoot)
+{
+    const auto file = Serialization::JsonParseFile((projectRoot / "CMakePresets.json").string());
+    const auto& presets = file["buildPresets"];
+    EditorPresets chosen;
+    int chosenRank = 3;
+    for (size_t index = 0; index < presets.ArraySize(); ++index)
+    {
+        const auto& preset = presets.ArrayAt(index);
+        if (!preset["name"].IsString() || !preset["configurePreset"].IsString() || preset["hidden"].AsBool())
+            continue;
+        const std::string& name = preset["name"].AsString();
+        const int rank = name == "devoptimized" ? 0 : name == "debug" ? 1 : 2;
+        if (rank >= chosenRank) continue;
+        chosen = { preset["configurePreset"].AsString(), name };
+        chosenRank = rank;
+    }
+    if (chosen.build.empty())
+        throw std::runtime_error("CMakePresets.json has no build preset with a configurePreset.");
+    return chosen;
+}
 }
 
 const char* SetupStageLabel(ProjectSetupStage stage)
@@ -201,8 +234,15 @@ std::vector<std::string> LoadRecentProjects()
     std::ifstream input(RecentProjectsFile());
     std::string line;
     while (std::getline(input, line))
-        if (!line.empty())
+    {
+        if (line.empty()) continue;
+        // Deleted projects leave the list; one on a drive that is not
+        // connected now stays.
+        std::error_code error;
+        const fs::path project(line);
+        if (fs::exists(project, error) || !fs::exists(project.root_path(), error))
             projects.push_back(line);
+    }
     return projects;
 }
 
@@ -276,17 +316,25 @@ ProjectBuildResult BuildProjectEditor(const std::string& projectFile,
     ProjectBuildResult result{};
     result.projectFile = projectFile;
     const fs::path projectRoot = fs::path(projectFile).parent_path();
-    const fs::path buildDirectory = projectRoot / "build" / "Debug";
     const fs::path logFile = projectRoot / "project-build.log";
-    result.editorExecutable = (buildDirectory / "Engine" / "Debug" / "Editor.exe").string();
+    EditorPresets presets;
+    try
+    {
+        presets = ChooseEditorPresets(projectRoot);
+    }
+    catch (const std::exception& error)
+    {
+        result.message = "Cannot build the editor of " + projectRoot.string() + ": " + error.what();
+        return result;
+    }
+    const auto quoted = [](const std::string& name) { return L"\"" + fs::u8path(name).wstring() + L"\""; };
 
-    std::error_code error;
-    fs::create_directories(buildDirectory, error);
     std::ofstream(logFile, std::ios::trunc)
-        << "Configuring and building the EngineProject editor for " << projectRoot.string() << "\n";
+        << "Configuring and building the EngineProject editor for " << projectRoot.string()
+        << " (configure preset " << presets.configure << ", build preset " << presets.build << ")\n";
 
     if (progress) progress->Set(0.55f, ProjectSetupStage::Configuring);
-    const std::wstring configure = L"cmake --preset debug";
+    const std::wstring configure = L"cmake --preset " + quoted(presets.configure);
     if (!RunCommand(configure, projectRoot, logFile))
     {
         result.message = "Project configuration failed. See " + logFile.string();
@@ -294,8 +342,10 @@ ProjectBuildResult BuildProjectEditor(const std::string& projectFile,
     }
 
     if (progress) progress->Set(0.70f, ProjectSetupStage::Building);
-    const std::wstring build = L"cmake --build --preset debug --target Editor --parallel";
-    if (!RunCommand(build, projectRoot, logFile) || !fs::exists(result.editorExecutable))
+    const std::wstring build = L"cmake --build --preset " + quoted(presets.build) + L" --target Editor --parallel";
+    if (RunCommand(build, projectRoot, logFile))
+        result.editorExecutable = FindProjectEditor(projectFile);
+    if (result.editorExecutable.empty())
     {
         result.message = "Editor build failed. See " + logFile.string();
         return result;
@@ -382,16 +432,60 @@ std::string FindProjectEditor(const std::string& projectFile)
     const fs::path build = fs::path(projectFile).parent_path() / "build";
     std::string newest;
     fs::file_time_type newestTime{};
-    for (const char* folder : { "RelWithDebInfo", "Release", "Debug", "Debug/Engine/Debug" })
+    // Any configuration and preset: build/<config>/Editor.exe in a tree of its
+    // own, build/<preset>/<config>/Editor.exe in a generated project.
+    constexpr int deepest = 3;
+    std::error_code error;
+    fs::recursive_directory_iterator entry(build, fs::directory_options::skip_permission_denied, error);
+    for (; !error && entry != fs::recursive_directory_iterator(); entry.increment(error))
     {
-        std::error_code error;
-        const fs::path executable = build / folder / "Editor.exe";
-        const auto time = fs::last_write_time(executable, error);
-        if (error || (!newest.empty() && time <= newestTime)) continue;
-        newest = executable.string();
+        std::error_code ignored;
+        const fs::path& path = entry->path();
+        if (entry->is_directory(ignored))
+        {
+            // Object files and downloaded sources: large, and no editor in them.
+            if (entry.depth() >= deepest || path.extension() == ".dir" ||
+                path.filename() == "_deps" || path.filename() == "CMakeFiles")
+                entry.disable_recursion_pending();
+            continue;
+        }
+        if (path.filename() != "Editor.exe") continue;
+        const auto time = entry->last_write_time(ignored);
+        if (ignored || (!newest.empty() && time <= newestTime)) continue;
+        newest = path.string();
         newestTime = time;
     }
     return newest;
+}
+
+bool StartProjectHub(std::string& error)
+{
+    wchar_t executable[MAX_PATH]{};
+    GetModuleFileNameW(nullptr, executable, MAX_PATH);
+    // Not in the project's folder: the hub would replace its editor-startup.log.
+    const fs::path folder = fs::path(executable).parent_path();
+    std::wstring command = L"\"" + std::wstring(executable) + L"\" --project-hub";
+    // An editor started in the background still opens the hub where the user
+    // sees it; Core/Startup/LaunchActivation.h decides without the variable.
+    wchar_t background[8]{};
+    const bool hadBackground = GetEnvironmentVariableW(L"ENGINE_LAUNCH_BACKGROUND", background,
+        static_cast<DWORD>(std::size(background))) > 0;
+    if (hadBackground) SetEnvironmentVariableW(L"ENGINE_LAUNCH_BACKGROUND", nullptr);
+    STARTUPINFOW startup{};
+    startup.cb = sizeof(startup);
+    PROCESS_INFORMATION process{};
+    const BOOL created = CreateProcessW(executable, command.data(), nullptr, nullptr, FALSE, 0,
+        nullptr, folder.c_str(), &startup, &process);
+    const DWORD code = created ? 0 : GetLastError();
+    if (hadBackground) SetEnvironmentVariableW(L"ENGINE_LAUNCH_BACKGROUND", background);
+    if (!created)
+    {
+        error = "Could not start the Project Hub (Windows error " + std::to_string(code) + ").";
+        return false;
+    }
+    CloseHandle(process.hThread);
+    CloseHandle(process.hProcess);
+    return true;
 }
 
 void RememberProject(const std::string& projectFile)

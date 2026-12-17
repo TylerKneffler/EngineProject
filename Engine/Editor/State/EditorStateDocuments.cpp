@@ -39,6 +39,7 @@
 #include "Editor/Core/View/Templates/Assets/AssetPreviewCache.h"
 
 #include "Editor/State/EditorStateSupport.h"
+#include "Editor/State/EditorStateDocuments.h"
 
 namespace Engine::Editor
 {
@@ -150,36 +151,36 @@ void EditorState::OpenPrefabStageWithDocument(const std::string& path,
     m_prefabSceneView->OnMeshViewportInput = [this](IEditorUi& ui,
         const EditorUiViewportInput& input, EditorTransformTool tool)
     {
-        return m_prefabSkeletonEdit.enabled
+        return m_editSessions->prefabSkeleton.enabled
             ? HandleSkeletonViewport(ui, input, m_prefabScene.get(),
-                m_prefabSkeletonEdit)
+                m_editSessions->prefabSkeleton)
             : HandleMeshViewport(ui, input, m_prefabScene.get(),
-                m_prefabMeshEdit, tool);
+                m_editSessions->prefabMesh, tool);
     };
     m_prefabSceneView->UseGlobalToolbar = true;
     m_prefabSceneView->OnDrawDocumentTools = [this](IEditorUi& ui)
     {
         if (!ui.BeginViewportHeader("##PrefabEditMode", 230.f)) return false;
-        int mode = m_prefabSkeletonEdit.enabled ? 2
-            : m_prefabMeshEdit.enabled ? 1
+        int mode = m_editSessions->prefabSkeleton.enabled ? 2
+            : m_editSessions->prefabMesh.enabled ? 1
             : m_prefabSceneView->GetEditMode() == SceneEditMode::Terrain ? 3 : 0;
         const ViewportModeControl controls = DrawViewportModeControl(ui, mode);
         if (controls.changed)
         {
             SetPrefabDocumentFocused(true);
-            SetSkeletonEditMode(m_prefabScene.get(), m_prefabSkeletonEdit,
-                m_prefabMeshEdit, false);
-            SetMeshEditMode(m_prefabScene.get(), m_prefabMeshEdit, mode == 1);
+            SetSkeletonEditMode(m_prefabScene.get(), m_editSessions->prefabSkeleton,
+                m_editSessions->prefabMesh, false);
+            SetMeshEditMode(m_prefabScene.get(), m_editSessions->prefabMesh, mode == 1);
             if (mode == 2)
-                SetSkeletonEditMode(m_prefabScene.get(), m_prefabSkeletonEdit,
-                    m_prefabMeshEdit, true);
+                SetSkeletonEditMode(m_prefabScene.get(), m_editSessions->prefabSkeleton,
+                    m_editSessions->prefabMesh, true);
             if (mode == 3)
                 m_prefabSceneView->SetEditMode(SceneEditMode::Terrain);
         }
-        if (m_prefabMeshEdit.enabled)
-            SyncMeshEditSelection(m_prefabScene.get(), m_prefabMeshEdit);
-        if (m_prefabSkeletonEdit.enabled)
-            SyncSkeletonEditSelection(m_prefabScene.get(), m_prefabSkeletonEdit);
+        if (m_editSessions->prefabMesh.enabled)
+            SyncMeshEditSelection(m_prefabScene.get(), m_editSessions->prefabMesh);
+        if (m_editSessions->prefabSkeleton.enabled)
+            SyncSkeletonEditSelection(m_prefabScene.get(), m_editSessions->prefabSkeleton);
         if (controls.showSave)
         {
             ui.SameLine();
@@ -1620,8 +1621,8 @@ void EditorState::ClosePrefabStage()
     SetPrefabDocumentFocused(false);
     RemovePrefabPanels();
     m_prefabScene.reset();
-    m_prefabMeshEdit = {};
-    m_prefabSkeletonEdit = {};
+    m_editSessions->prefabMesh = {};
+    m_editSessions->prefabSkeleton = {};
     m_activePrefabPath.clear();
     SetPrefabDirty(false);
     if (m_primaryConsole)

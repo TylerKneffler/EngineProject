@@ -9,6 +9,7 @@
 #include "Core/Graphics/IPipelineState.h"
 #include "Core/Rendering/Instancing/PersistentInstanceBatches.h"
 #include "Core/Rendering/SceneRenderer/Pipelines/SceneRendererMaterialShaders.h"
+#include "Core/Rendering/SceneRenderer/SceneRendererCaches.h"
 
 #include <algorithm>
 
@@ -86,7 +87,7 @@ void SceneRendererGeometrySubmission::SubmitGeometry(
                 if (instances.editorSelectionBuffer)
                 {
                     auto retireLock=m_renderer.LockRecordingShared();
-                    m_renderer.m_persistentInstances.Retire(std::move(instances.editorSelectionBuffer));
+                    m_renderer.m_caches->persistentInstances.Retire(std::move(instances.editorSelectionBuffer));
                 }
                 instances.editorSelectionBuffer =
                     m_renderer.m_graphicsProvider->GetBufferFactory()->
@@ -103,7 +104,7 @@ void SceneRendererGeometrySubmission::SubmitGeometry(
             for (auto& slice : instances.slices)
             {
                 auto retireLock=m_renderer.LockRecordingShared();
-                m_renderer.m_persistentInstances.Retire(std::move(slice.buffer));
+                m_renderer.m_caches->persistentInstances.Retire(std::move(slice.buffer));
             }
             instances.slices.clear();
             instances.slicesRevision = instances.revision;

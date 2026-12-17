@@ -2,6 +2,7 @@
 #include "Core/Rendering/SceneRenderer/Pipelines/SceneRendererDebugPipelines.h"
 #include "Core/Graphics/DepthConvention.h"
 #include "Core/Rendering/RenderUtilities.h"
+#include "Core/Graphics/IGraphicsProvider.h"
 #include <stdexcept>
 
 namespace Engine::Rendering
