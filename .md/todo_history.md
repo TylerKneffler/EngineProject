@@ -1789,3 +1789,15 @@ open items below were folded into it). Kept here as written.
   Dragged with the mouse (`ui drag`): a bush and an oak from a merged block. An oak followed 5-23 s late while cells and
   blocks were still building, as its layer waited its turn; a selected placement's layer is now prepared first
   (`PrepareRenderFrame`): 0.4-0.5 s. NonEuclidean's five stale overrides merged, not built (projects: on need).
+- [x] **Terrain placements: undo, discard, focus (2026-12-17):** undo and redo of a moved, added or deleted placement no
+  longer load the whole scene: when two snapshots differ only in `TerrainManager.objectFiles`, `TerrainSnapshots`
+  puts back those cells' placements in place (`TerrainManager::ApplyObjectFiles`), checked by `HashCellObjects`; a cell
+  where that fails is loaded again alone. Under 0.25 s instead of 8 to over 20 s on the laptop, selection and
+  camera stay. Cell files are still written with every snapshot; dropping unsaved changes (another scene, reload,
+  closing) now puts all the terrain's files back to the last save (`EditorState::DiscardTerrainFiles`); a crash does not.
+  `view focus` frames the placement's instance meshes. Checked in `landscape_demo` on DX12: move, delete, undo, redo, the
+  three ways to discard, and a saved move that survives a dropped one. Other terrain edits (sculpt, paint, foliage) use
+  the same restore when discarded but were not tried; their undo still loads the scene.
+- [x] **`object delete` on a terrain placement (2026-12-17):** it removed only the selection handle and the tree stayed;
+  the Hierarchy's Delete did the same. `HierarchyView::DeleteObjects` now removes the placement's record first. Checked in
+  `landscape_demo` on DX12: both ways delete the bush and undo brings it back; deleting an ordinary light still works.

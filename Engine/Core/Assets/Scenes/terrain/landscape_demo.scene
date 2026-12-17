@@ -45,66 +45,6 @@
       </components>
       <children _arrayEncoding="spaceSeparatedNumbers"></children>
     </item>
-    <item name="Path camera FlightTourLow" enabled="true">
-      <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-368 156 -1032</Transform.position>
-        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-      </transform>
-      <components>
-        <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="67" Camera.near="0.059999998658895493" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
-          <Camera.target _arrayEncoding="spaceSeparatedNumbers">-363 156 -990</Camera.target>
-          <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
-        </components:Camera>
-        <components:PathCamera PathCamera.pathObjectName="FlightTourLow" PathCamera.speed="25" PathCamera.lookAhead="150" PathCamera.lookDown="0.05000000074505806" PathCamera.startDistance="0" PathCamera.loop="true" PathCamera.takeOverOnPlay="false" PathCamera.groundHeight="0" PathCamera.fixedFrameStep="false" />
-      </components>
-      <children _arrayEncoding="spaceSeparatedNumbers"></children>
-    </item>
-    <item name="Path camera FlightTour" enabled="true">
-      <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-368 156 -1032</Transform.position>
-        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-      </transform>
-      <components>
-        <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="67" Camera.near="0.059999998658895493" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
-          <Camera.target _arrayEncoding="spaceSeparatedNumbers">-363 156 -990</Camera.target>
-          <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
-        </components:Camera>
-        <components:PathCamera PathCamera.pathObjectName="FlightTour" PathCamera.speed="60" PathCamera.lookAhead="150" PathCamera.lookDown="0.05000000074505806" PathCamera.startDistance="0" PathCamera.loop="true" PathCamera.takeOverOnPlay="false" PathCamera.groundHeight="0" PathCamera.fixedFrameStep="false" />
-      </components>
-      <children _arrayEncoding="spaceSeparatedNumbers"></children>
-    </item>
-    <item name="Path camera ForestTrailWalk" enabled="true">
-      <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
-        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-      </transform>
-      <components>
-        <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="67" Camera.near="0.059999998658895493" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
-          <Camera.target _arrayEncoding="spaceSeparatedNumbers">0 0 10</Camera.target>
-          <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
-        </components:Camera>
-        <components:PathCamera PathCamera.pathObjectName="ForestTrailWalk" PathCamera.speed="3" PathCamera.lookAhead="12" PathCamera.lookDown="0.05000000074505806" PathCamera.startDistance="0" PathCamera.loop="true" PathCamera.takeOverOnPlay="false" PathCamera.groundHeight="1.7000000476837158" PathCamera.fixedFrameStep="false" />
-      </components>
-      <children _arrayEncoding="spaceSeparatedNumbers"></children>
-    </item>
-    <item name="Path camera MeadowTrailWalk" enabled="true">
-      <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
-        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-      </transform>
-      <components>
-        <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="67" Camera.near="0.059999998658895493" Camera.far="24192" Camera.orthographic="false" Camera.orthographicSize="5">
-          <Camera.target _arrayEncoding="spaceSeparatedNumbers">0 0 10</Camera.target>
-          <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
-        </components:Camera>
-        <components:PathCamera PathCamera.pathObjectName="MeadowTrailWalk" PathCamera.speed="3" PathCamera.lookAhead="12" PathCamera.lookDown="0.05000000074505806" PathCamera.startDistance="0" PathCamera.loop="true" PathCamera.takeOverOnPlay="false" PathCamera.groundHeight="1.7000000476837158" PathCamera.fixedFrameStep="false" />
-      </components>
-      <children _arrayEncoding="spaceSeparatedNumbers"></children>
-    </item>
     <item name="Performance overlay" enabled="false">
       <transform>
         <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
@@ -144,34 +84,6 @@
       </components>
       <children _arrayEncoding="spaceSeparatedNumbers"></children>
     </item>
-    <item name="ForestFloor" enabled="true" static="true">
-      <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">208 -30.649999999999999 56</Transform.position>
-        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-      </transform>
-      <components>
-        <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="67" Camera.near="0.059999998658895493" Camera.far="24000" Camera.orthographic="false" Camera.orthographicSize="5">
-          <Camera.target _arrayEncoding="spaceSeparatedNumbers">238 -30.575000762939453 56</Camera.target>
-          <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
-        </components:Camera>
-      </components>
-      <children _arrayEncoding="spaceSeparatedNumbers"></children>
-    </item>
-    <item name="Backlit" enabled="true" static="true">
-      <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">280 -27.050000000000001 -136</Transform.position>
-        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-      </transform>
-      <components>
-        <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="67" Camera.near="0.059999998658895493" Camera.far="24000" Camera.orthographic="false" Camera.orthographicSize="5">
-          <Camera.target _arrayEncoding="spaceSeparatedNumbers">273.9219970703125 -11.671999931335449 -96.463996887207031</Camera.target>
-          <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
-        </components:Camera>
-      </components>
-      <children _arrayEncoding="spaceSeparatedNumbers"></children>
-    </item>
     <item name="Trail" enabled="true" static="true">
       <transform>
         <Transform.position _arrayEncoding="spaceSeparatedNumbers">-24 -26.612500000000001 -176</Transform.position>
@@ -195,62 +107,6 @@
       <components>
         <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="67" Camera.near="0.059999998658895493" Camera.far="24000" Camera.orthographic="false" Camera.orthographicSize="5">
           <Camera.target _arrayEncoding="spaceSeparatedNumbers">-768 140.81199645996094 1960</Camera.target>
-          <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
-        </components:Camera>
-      </components>
-      <children _arrayEncoding="spaceSeparatedNumbers"></children>
-    </item>
-    <item name="MeadowSlope" enabled="true" static="true">
-      <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-368 110.95 -1032</Transform.position>
-        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-      </transform>
-      <components>
-        <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="67" Camera.near="0.059999998658895493" Camera.far="24000" Camera.orthographic="false" Camera.orthographicSize="5">
-          <Camera.target _arrayEncoding="spaceSeparatedNumbers">-312.56698608398438 108.94999694824219 -1009.0390014648438</Camera.target>
-          <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
-        </components:Camera>
-      </components>
-      <children _arrayEncoding="spaceSeparatedNumbers"></children>
-    </item>
-    <item name="Escarpment" enabled="true" static="true">
-      <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-110 24.3719 -410</Transform.position>
-        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-      </transform>
-      <components>
-        <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="67" Camera.near="0.059999998658895493" Camera.far="24000" Camera.orthographic="false" Camera.orthographicSize="5">
-          <Camera.target _arrayEncoding="spaceSeparatedNumbers">-150 7.9060001373291016 -660</Camera.target>
-          <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
-        </components:Camera>
-      </components>
-      <children _arrayEncoding="spaceSeparatedNumbers"></children>
-    </item>
-    <item name="ForestWall" enabled="true" static="true">
-      <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">320 -27.862500000000001 -216</Transform.position>
-        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-      </transform>
-      <components>
-        <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="67" Camera.near="0.059999998658895493" Camera.far="24000" Camera.orthographic="false" Camera.orthographicSize="5">
-          <Camera.target _arrayEncoding="spaceSeparatedNumbers">389.29098510742188 -26.055000305175781 -187.29899597167969</Camera.target>
-          <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
-        </components:Camera>
-      </components>
-      <children _arrayEncoding="spaceSeparatedNumbers"></children>
-    </item>
-    <item name="FieldWalk" enabled="true" static="true">
-      <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">160 -25.215599999999998 -184</Transform.position>
-        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-      </transform>
-      <components>
-        <components:Camera Camera.active="false" Camera.useTransformRotation="false" Camera.fov="67" Camera.near="0.059999998658895493" Camera.far="24000" Camera.orthographic="false" Camera.orthographicSize="5">
-          <Camera.target _arrayEncoding="spaceSeparatedNumbers">202.42599487304688 -25.46299934387207 -226.42599487304688</Camera.target>
           <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
         </components:Camera>
       </components>
@@ -9759,55 +9615,6 @@
         <item prefab="Assets/Prefabs/Woodland/Atmosphere/ValleyMist.prefab">
           <transform>
             <Transform.position _arrayEncoding="spaceSeparatedNumbers">81.539699999999996 -37.5 275.55900000000003</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-          </transform>
-        </item>
-        <item prefab="Assets/Prefabs/Woodland/Atmosphere/MistCard.prefab">
-          <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">36.4893 -40 359.40899999999999</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-          </transform>
-        </item>
-        <item prefab="Assets/Prefabs/Woodland/Atmosphere/MistCard.prefab">
-          <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">116.70399999999999 -40 377.14499999999998</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-          </transform>
-        </item>
-        <item prefab="Assets/Prefabs/Woodland/Atmosphere/MistCard.prefab">
-          <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">168.78700000000001 -40 313.613</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-          </transform>
-        </item>
-        <item prefab="Assets/Prefabs/Woodland/Atmosphere/LowClouds.prefab">
-          <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-3072 1157.5599999999999 2944</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-          </transform>
-        </item>
-        <item prefab="Assets/Prefabs/Woodland/Atmosphere/LowClouds.prefab">
-          <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-4096 1228.4400000000001 2304</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-          </transform>
-        </item>
-        <item prefab="Assets/Prefabs/Woodland/Atmosphere/LowClouds.prefab">
-          <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-2944 1552.4400000000001 3968</Transform.position>
-            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
-          </transform>
-        </item>
-        <item prefab="Assets/Prefabs/Woodland/Atmosphere/LowClouds.prefab">
-          <transform>
-            <Transform.position _arrayEncoding="spaceSeparatedNumbers">1792 1200.1900000000001 3456</Transform.position>
             <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
             <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
           </transform>

@@ -207,7 +207,7 @@ def main():
     # Ground mist: wide, low, slow; soft against the terrain and the camera.
     emitter_prefab(PREFABS / "ValleyMist.prefab", "Valley mist", {
         "rate": "1.2", "burstOnStart": "36", "maxParticles": "72", "lifetime": "45", "speed": "0.35",
-        "spreadDegrees": "35", "drag": "0", "size": "16", "shape": "2", "worldSpace": "true",
+        "spreadDegrees": "35", "drag": "0", "size": "16", "shape": "1", "worldSpace": "true",
         "playOnStart": "true", "duration": "0", "loop": "false", "seed": "4417",
         "texturePath": wa.asset_path(sprites["Mist_Wisp_A"]), "opacity": "0.1", "blendMode": "1",
         "softness": "6", "nearFadeDistance": "20", "fadeInTime": "8", "sizeVariation": "0.4",
@@ -218,7 +218,7 @@ def main():
     # valley floors seen from far off (scale the instance in x/z to the lake).
     emitter_prefab(PREFABS / "LakeMist.prefab", "Lake mist", {
         "rate": "0.6", "burstOnStart": "60", "maxParticles": "90", "lifetime": "120", "speed": "0.5",
-        "spreadDegrees": "30", "drag": "0", "size": "90", "shape": "2", "worldSpace": "true",
+        "spreadDegrees": "30", "drag": "0", "size": "90", "shape": "1", "worldSpace": "true",
         "playOnStart": "true", "duration": "0", "loop": "false", "seed": "4639",
         "texturePath": wa.asset_path(sprites["Mist_Wisp_B"]), "opacity": "0.14", "blendMode": "1",
         "softness": "20", "nearFadeDistance": "60", "fadeInTime": "15", "sizeVariation": "0.4",

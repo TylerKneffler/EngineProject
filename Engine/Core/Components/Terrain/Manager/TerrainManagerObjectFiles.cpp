@@ -8,6 +8,7 @@
 #include "Core/Serialization/SceneSerializer.h"
 #include "Core/Rendering/Lod/DetailBudget.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdio>
 #include <filesystem>
@@ -268,6 +269,8 @@ struct FileHistory
 {
     std::mutex mutex;
     std::map<std::string, std::map<uint64_t, std::optional<JsonValue>>> files;
+    // The loaded cell's HashCellObjects with each of them.
+    std::map<std::string, std::map<uint64_t, uint64_t>> hashes;
 };
 FileHistory& History()
 {
@@ -493,6 +496,20 @@ bool TerrainManager::WriteObjectFile(Cell cell, const JsonValue* layers) const
     return true;
 }
 
+bool TerrainManager::WriteCellObjects(Cell cell, const Engine::Core::Object& cellObject, uint64_t hash) const
+{
+    const uint64_t before = ObjectFileRevision(cell);
+    const JsonValue layers = CollectObjectLayers(cellObject);
+    if (!WriteObjectFile(cell, &layers)) return false;
+    auto& history = History();
+    std::lock_guard lock(history.mutex);
+    auto& hashes = history.hashes[GetObjectFilePath(cell)];
+    if (const auto baseline = m_objectBaseline.find(cell); baseline != m_objectBaseline.end())
+        hashes.try_emplace(before, baseline->second);
+    hashes[ObjectFileRevision(cell)] = hash;
+    return true;
+}
+
 size_t TerrainManager::SaveObjectFiles() const
 {
     size_t written = 0;
@@ -506,8 +523,7 @@ size_t TerrainManager::SaveObjectFiles() const
         if (const auto baseline = m_objectBaseline.find(cell);
             baseline != m_objectBaseline.end() && baseline->second == hash)
             continue;
-        const JsonValue layers = CollectObjectLayers(*terrain->Owner);
-        if (WriteObjectFile(cell, &layers)) { m_objectBaseline[cell] = hash; ++written; }
+        if (WriteCellObjects(cell, *terrain->Owner, hash)) { m_objectBaseline[cell] = hash; ++written; }
     }
     // Layers an older scene kept for unloaded file-backed cells.
     for (auto it = m_objectFilesPending.begin(); it != m_objectFilesPending.end(); )
@@ -523,9 +539,10 @@ size_t TerrainManager::SaveObjectFiles() const
     return written;
 }
 
-void TerrainManager::RestoreObjectFiles(const JsonValue& listed)
+std::set<TerrainManager::Cell> TerrainManager::RestoreObjectFiles(const JsonValue& listed)
 {
-    if (cellDataDirectory.empty()) return;
+    std::set<Cell> changed;
+    if (cellDataDirectory.empty()) return changed;
     std::map<Cell, uint64_t> wanted;
     for (size_t i = 0; i < listed.ArraySize(); ++i)
     {
@@ -583,7 +600,61 @@ void TerrainManager::RestoreObjectFiles(const JsonValue& listed)
         m_objectBaseline.erase(cell);
         InvalidateFarObjectCell(cell);
         MarkMacroCellsDirty(cell);
+        changed.insert(cell);
     }
+    return changed;
+}
+
+void TerrainManager::ApplyObjectFiles(const JsonValue& listed)
+{
+    for (const Cell cell : RestoreObjectFiles(listed))
+    {
+        const auto loaded = m_loaded.find(cell);
+        if (loaded == m_loaded.end() || !loaded->second || !loaded->second->Owner) continue;
+        // Without a baseline (RestoreObjectFiles) unloading writes nothing; streaming loads it.
+        if (!RestoreCellPlacements(cell, *loaded->second->Owner)) UnloadCell(cell);
+    }
+}
+
+bool TerrainManager::RestoreCellPlacements(Cell cell, Engine::Core::Object& cellObject)
+{
+    uint64_t hash = 0;
+    {
+        auto& history = History();
+        std::lock_guard lock(history.mutex);
+        const auto& hashes = history.hashes[GetObjectFilePath(cell)];
+        const auto found = hashes.find(ObjectFileRevision(cell));
+        if (found == hashes.end()) return false;
+        hash = found->second;
+    }
+    JsonValue saved;
+    if (!GetSavedObjectLayers(cell, saved)) return false;   // generated: only a load makes them
+    const auto same = [](const TerrainObjectLayer::Placement& a, const TerrainObjectLayer::Placement& b) {
+        return a.id == b.id && a.asset == b.asset && a.position == b.position && a.normal == b.normal &&
+            a.yawDegrees == b.yawDegrees && a.scale == b.scale && a.stretch == b.stretch;
+    };
+    for (size_t i = 0; i < saved.ArraySize(); ++i)
+    {
+        TerrainObjectLayer stored;
+        stored.Deserialize(saved.ArrayAt(i));
+        stored.GetPlacementSignature();   // assigns missing ids
+        for (auto* child : cellObject.Children)
+        {
+            auto* layer = child ? child->GetComponent<TerrainObjectLayer>() : nullptr;
+            if (!layer || layer->layerName != stored.layerName) continue;
+            layer->GetPlacementSignature();
+            if (!std::equal(layer->placements.begin(), layer->placements.end(),
+                stored.placements.begin(), stored.placements.end(), same))
+            {
+                layer->placements = std::move(stored.placements);
+                layer->MarkConfigurationDirty();
+            }
+            break;
+        }
+    }
+    if (HashCellObjects(cellObject) != hash) return false;
+    m_objectBaseline[cell] = hash;
+    return true;
 }
 
 void TerrainManager::InvalidateFarObjectCell(Cell cell)

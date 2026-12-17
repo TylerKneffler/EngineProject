@@ -694,6 +694,10 @@ public:
     // Writes the files of loaded cells whose objects changed (also done by
     // Serialize and when a cell unloads). Returns how many were written.
     size_t SaveObjectFiles() const;
+    // Undo and redo of a step that changed only cells' objects: their files as a scene lists
+    // them ("objectFiles"), and the loaded cells' placements with them, in place. A cell
+    // where that does not give what the file holds is loaded again, alone.
+    void ApplyObjectFiles(const JsonValue& listed);
     // A cell's far-object placements are computed again (its saved objects
     // changed).
     void InvalidateFarObjectCell(Cell cell);
@@ -976,8 +980,14 @@ private:
     // Writes (or with null removes) a cell's file as a new revision.
     bool WriteObjectFile(Cell cell, const JsonValue* layers) const;
     uint64_t ObjectFileRevision(Cell cell) const;   // 0: no file
-    // Restores files to the revisions a scene lists (undo, redo, load).
-    void RestoreObjectFiles(const JsonValue& listed);
+    // Writes a loaded cell's changed objects (HashCellObjects: `hash`), and remembers which
+    // hash belongs to the file before and after.
+    bool WriteCellObjects(Cell cell, const Engine::Core::Object& cellObject, uint64_t hash) const;
+    // Restores files to the revisions a scene lists (undo, redo, load); the cells changed.
+    std::set<Cell> RestoreObjectFiles(const JsonValue& listed);
+    // The placements of a loaded cell's layers as its file (or the archive) has them. False
+    // when the cell is then not what it was with that file.
+    bool RestoreCellPlacements(Cell cell, Engine::Core::Object& cellObject);
     mutable std::map<Cell, uint64_t> m_objectBaseline;
     mutable std::shared_ptr<const class TerrainObjectArchive> m_objectArchive;
     mutable std::string m_objectArchiveOpened;

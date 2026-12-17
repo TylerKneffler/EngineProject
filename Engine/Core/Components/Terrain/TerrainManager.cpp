@@ -1165,11 +1165,9 @@ void TerrainManager::UnloadCell(Cell cell)
             // Its objects go to its file if they changed; unchanged ones are
             // generated again (or read from its file) next time.
             const auto baseline = m_objectBaseline.find(cell);
-            if (baseline != m_objectBaseline.end() && baseline->second != HashCellObjects(*object))
-            {
-                const JsonValue layers = CollectObjectLayers(*object);
-                if (WriteObjectFile(cell, &layers)) InvalidateFarObjectCell(cell);
-            }
+            if (const uint64_t hash = HashCellObjects(*object);
+                baseline != m_objectBaseline.end() && baseline->second != hash)
+                if (WriteCellObjects(cell, *object, hash)) InvalidateFarObjectCell(cell);
             m_objectBaseline.erase(cell);
             if (!ObjectFileCells().count(cell)) m_objectLayers.erase(cell);
         }

@@ -14,6 +14,7 @@
 #include "Core/Components/Lighting/ReflectionProbe.h"
 #include "Core/Components/Animation/Skeleton.h"
 #include "Core/Components/Camera/Camera.h"
+#include "Core/Components/Terrain/Editing/TerrainPlacementHandle.h"
 #include "Core/Components/Lighting/Light.h"
 #include "Core/Graphics/IGraphicsProvider.h"
 #include "Core/Serialization/SceneSerializer.h"
@@ -196,6 +197,9 @@ size_t HierarchyView::DeleteObjects(const std::vector<Engine::Core::Object*>& ob
     for (Engine::Core::Object* root : roots)
     {
         const std::string deletedName = ObjectName(root);
+        // It only stands for a record of its terrain layer: that is what goes.
+        if (auto* handle = root->GetComponent<Engine::Components::TerrainPlacementHandle>())
+            handle->RemovePlacement();
         m_scene->RemoveObject(root);
         LogInteraction("Deleted '" + deletedName + "' and its child hierarchy");
     }

@@ -1496,6 +1496,7 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
     playPipeline.reset();
     renderer->WaitIdle();
     retiredSceneFrames.clear();
+    editorState->DiscardTerrainFiles();
     editorState->ReleaseUiPanels();
     // ImGui's Vulkan backend destroys device resources. It must shut down
     // after view registrations, while EditorState still owns a live device.
