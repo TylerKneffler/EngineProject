@@ -37,6 +37,8 @@ public:
         glm::vec4 border{ 0.f };  // left, top, right, bottom, in image pixels
         glm::vec4 pixels{ 1.f };  // the size drawn and the frame's size, in image pixels
         int blend = 0;            // BlendMode
+        const Texture* normalTexture = nullptr;   // normalMap, loaded
+        bool lit = true;
     };
     // SceneRenderer::m_spritePipelines is in this order.
     enum class BlendMode { Alpha, Additive, Multiply, Premultiplied, Count };
@@ -59,6 +61,17 @@ public:
     ComponentReference animationManagerReference { "SpriteAnimationManager" };
     PROPERTY(Inspector, EditAnywhere, Category = "Sprite")
     int sortingLayer = 0;
+    // A named sorting layer of the project (Preferences > Layers); its order replaces sortingLayer.
+    PROPERTY(Inspector, EditAnywhere, Category = "Sprite")
+    std::string sortingLayerName;
+    // sortingLayerName's order, or sortingLayer without one.
+    int GetSortingOrder() const;
+    // 2D lights (Light2D): lit by them once the scene has one; off draws it as it is (UI, glowing things).
+    PROPERTY(Inspector, EditAnywhere, Category = "Sprite | Lighting")
+    bool lit = true;
+    // A normal map with the image's layout (tangent space: +X right, +Y up), for 2D lights.
+    PROPERTY(Inspector, EditAnywhere, Category = "Sprite | Lighting")
+    std::string normalMap;
     PROPERTY(Inspector, EditAnywhere, Category = "Sprite", ClampMin = "0.01")
     float pixelsPerUnit = 100.f;
     // Smooth, or Nearest: hard pixels, for pixel art.
@@ -106,6 +119,10 @@ public:
     void SetAnimationManager(SpriteAnimationManager* manager);
     // Shows an image or a .spritesheet instead of an animation.
     void SetImage(const std::string& path);
+    // Shows a texture made in memory (SpriteText's letters) instead of `image` or an animation; null goes
+    // back to those. Not saved: whoever made it sets it again after loading.
+    void SetGeneratedTexture(std::shared_ptr<Texture> texture);
+    bool HasGeneratedTexture() const { return m_generatedTexture != nullptr; }
     // Resolves the image or the animation manager's frame once and captures
     // everything the renderer needs for this snapshot.
     bool PrepareRenderData(IGraphicsProvider* graphicsProvider, RenderData& data);
@@ -143,8 +160,12 @@ private:
     std::unique_ptr<IGraphicsBuffer> m_vertexBuffer;
     std::string m_loadedImage;        // the `image` that m_sheet or m_imageTexture holds
     std::string m_loadedTexturePath;  // m_imageTexture's file
+    std::string m_resolvedImageFor, m_resolvedImage;  // image, and its resolved file path
     Engine::Rendering::SpriteSheetAsset m_sheet;
     std::shared_ptr<Texture> m_imageTexture;
+    std::shared_ptr<Texture> m_generatedTexture;   // SetGeneratedTexture
+    std::string m_loadedNormalMap;
+    std::shared_ptr<Texture> m_normalTexture;
 };
 }
 

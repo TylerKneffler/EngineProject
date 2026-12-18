@@ -464,6 +464,8 @@ static bool IsCompatiblePathAsset(const std::string& property,
             extension == ".gltf" || extension == ".glb" || extension == ".fbx";
     if (name == "sprite")
         return extension == ".spritesheet" || IsCompatiblePathAsset("texture", path);
+    if (name == "tileset")
+        return extension == ".tileset";
     if (name.find("texture") != std::string::npos)
         return extension == ".png" || extension == ".jpg" ||
             extension == ".jpeg" || extension == ".bmp" ||

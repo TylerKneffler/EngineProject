@@ -15,6 +15,7 @@
 #include "Editor/Core/View/Views/Scene/SceneViewportToolbar.h"
 #include "Editor/Core/EditorExtensions.h"
 #include "Editor/Core/View/Views/Scene/SceneDecalTool.h"
+#include "Editor/Core/View/Views/Scene/SceneTilemapTool.h"
 #include "Editor/Core/View/Views/Scene/SceneSplineTool.h"
 #include "Core/Serialization/PreparedPrefab.h"
 #include "Editor/Core/View/Templates/EditModes/ViewportModeTemplate.h"
@@ -81,6 +82,8 @@ public:
     bool IsDecalToolEnabled() const
     { return m_editMode == SceneEditMode::Object && m_decalTool.IsEnabled(); }
     void SetDecalToolEnabled(bool enabled) { m_decalTool.SetEnabled(enabled); }
+    // Tile painting, shown while an object with a Tilemap is selected.
+    SceneTilemapTool& GetTilemapTool() { return m_tilemapTool; }
     void SetPoseEditing(bool enabled) { m_gizmos.SetPoseEditing(enabled); }
     void SetModelManipulation(bool enabled) { m_modelManipulation = enabled; }
     void SetModelSelectionMode(int mode)
@@ -346,6 +349,7 @@ private:
     // The project's object tools (EditorExtensions.h), in registration order.
     std::vector<std::unique_ptr<ISceneObjectTool>> m_objectTools = EditorExtensions::CreateSceneTools();
     SceneDecalTool m_decalTool;
+    SceneTilemapTool m_tilemapTool;
     bool m_splineEditActive = false;
 };
 }

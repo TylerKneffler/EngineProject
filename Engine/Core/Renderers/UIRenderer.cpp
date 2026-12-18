@@ -9,6 +9,11 @@
 #include "Core/Components/UI/UILineGraph.h"
 #include "Core/Components/UI/UIObject.h"
 #include "Core/Components/UI/UIText.h"
+#include "Core/Components/UI/UISlider.h"
+#include "Core/Components/UI/UITextField.h"
+#include "Core/Components/UI/UIScrollView.h"
+#include "Core/UI/UIInteraction.h"
+#include <unordered_map>
 #include "Core/Components/Materials/Texture.h"
 #include <limits>
 #include "Core/Graphics/IGraphicsBuffer.h"
@@ -233,10 +238,19 @@ bool ClipQuad(float& x0, float& y0, float& x1, float& y1,
     return x1 > x0 && y1 > y0;
 }
 
+// The canvas the quads being added belong to (BuildDrawList sets it per widget): a World canvas maps its
+// units through the game camera; null or a screen canvas fills the view.
+thread_local const Engine::UI::CanvasMapping* t_mapping = nullptr;
+
 glm::vec2 ToNdc(float x, float y, const glm::vec2& canvas)
 {
+    if (t_mapping && t_mapping->world) return t_mapping->ToNdc(x, y);
     return { x / canvas.x * 2.f - 1.f, 1.f - y / canvas.y * 2.f };
 }
+
+// A rect's outline, `width` canvas units inside it.
+void AddFrame(std::vector<UIVertex>& vertices, const Engine::Model::UIRect& rect, float width, const glm::vec4& color,
+    const glm::vec2& canvas);
 
 void AddQuad(std::vector<UIVertex>& vertices, float x0, float y0, float x1, float y1,
     float u0, float v0, float u1, float v1, const glm::vec4& color,
@@ -274,6 +288,17 @@ void AddLine(std::vector<UIVertex>& vertices, glm::vec2 from, glm::vec2 to, floa
     const glm::vec2 side = glm::vec2(-direction.y, direction.x) / length * (width * .5f);
     AddCorners(vertices, from + side, to + side, to - side, from - side, color, canvas);
 }
+
+void AddFrame(std::vector<UIVertex>& vertices, const Engine::Model::UIRect& rect, float width, const glm::vec4& color,
+    const glm::vec2& canvas)
+{
+    const float x0 = rect.x, y0 = rect.y, x1 = rect.x + rect.width, y1 = rect.y + rect.height;
+    width = std::min({ width, rect.width * 0.5f, rect.height * 0.5f });
+    AddQuad(vertices, x0, y0, x1, y0 + width, 0.f, 0.f, 1.f, 1.f, color, canvas);
+    AddQuad(vertices, x0, y1 - width, x1, y1, 0.f, 0.f, 1.f, 1.f, color, canvas);
+    AddQuad(vertices, x0, y0 + width, x0 + width, y1 - width, 0.f, 0.f, 1.f, 1.f, color, canvas);
+    AddQuad(vertices, x1 - width, y0 + width, x1, y1 - width, 0.f, 0.f, 1.f, 1.f, color, canvas);
+}
 }
 
 struct UIRenderer::Impl
@@ -288,6 +313,8 @@ struct UIRenderer::Impl
     std::unique_ptr<Engine::Graphics::IGraphicsBuffer> vertexBuffer;
     std::shared_ptr<Engine::Graphics::IGraphicsTexture> whiteTexture;
     std::size_t vertexCapacity = 0;
+    // BuildDrawList's canvases this frame (owner thread).
+    std::unordered_map<Engine::Components::Canvas*, Engine::UI::CanvasMapping> mappings;
     // Last built list's sizes: the next list reserves them (the overlay's graphs
     // are thousands of vertices, grown one line at a time otherwise).
     std::size_t lastListVertices = 0;
@@ -515,39 +542,45 @@ void UIRenderer::UpdateNativeInteraction(Engine::Scene::Scene& scene,
 {
     scene.AssertOwnerThread();
     if (!input.clientWidth || !input.clientHeight) return;
-    const auto buttons = scene.GetComponents<Engine::Components::UIButton>();
-    if (buttons.empty()) return;
+    const auto& buttons = scene.GetComponents<Engine::Components::UIButton>();
+    if (buttons.empty() && scene.GetComponents<Engine::Components::UIScrollView>().empty()) return;
     const float aspect = static_cast<float>(input.clientWidth) /
         static_cast<float>(input.clientHeight);
     Engine::UI::UILayout::Resolve(scene, aspect);
     const bool mouseDown = (input.keys[VK_LBUTTON] & 0x8000) != 0;
+    // The pointer in each canvas's units (World canvases through the game camera).
+    std::unordered_map<Engine::Components::Canvas*, Engine::UI::CanvasMapping> mappings;
+    const glm::vec2 client(float(input.clientCursor.x) / float(input.clientWidth),
+        float(input.clientCursor.y) / float(input.clientHeight));
+    // A panel with Blocks Pointer under the pointer covers the buttons drawn before it.
+    const Engine::UI::PointerWidgets widgets = Engine::UI::FindPointerWidgets(scene, client, aspect);
     for (auto* button : buttons)
     {
         auto* object = button ? button->Owner : nullptr;
         if (!object || !object->IsEnabledInHierarchy()) continue;
         auto* layout = object->GetComponent<Engine::Components::UIObject>();
         if (!layout || !layout->visible) continue;
-        Engine::Components::Canvas* canvas = nullptr;
-        for (auto* current = object; current; current = current->Parent)
-            if ((canvas = current->GetComponent<Engine::Components::Canvas>()))
-                break;
+        Engine::Components::Canvas* canvas = Engine::UI::FindCanvas(object);
         if (!canvas) continue;
-        const glm::vec2 size = canvas->GetLogicalSize(aspect);
+        auto found = mappings.find(canvas);
+        if (found == mappings.end())
+            found = mappings.emplace(canvas, Engine::UI::MapCanvas(scene, *canvas, aspect, 0.f)).first;
         const auto& rect = layout->GetComputedRect();
         const auto& clip = layout->GetComputedClipRect();
-        const float x = input.clientCursor.x *
-            size.x / static_cast<float>(input.clientWidth);
-        const float y = input.clientCursor.y *
-            size.y / static_cast<float>(input.clientHeight);
+        glm::vec2 point(-1e9f);
+        found->second.PointerToCanvas(client, point);
+        const float x = point.x, y = point.y;
         if (rect.width > 0.f && rect.height > 0.f)
             button->SetPointerPosition({(x - rect.x) / rect.width, (y - rect.y) / rect.height});
-        const bool hovered = input.cursorInWindow &&
+        const bool hovered = input.cursorInWindow && !widgets.Covers(layout->GetComputedOrder()) &&
             x >= rect.x && x <= rect.x + rect.width &&
             y >= rect.y && y <= rect.y + rect.height &&
             x >= clip.x && x <= clip.x + clip.width &&
             y >= clip.y && y <= clip.y + clip.height;
         button->UpdateInteraction(hovered, mouseDown);
     }
+    // Focus, keyboard and gamepad, typing and scrolling (after the buttons know the pointer).
+    Engine::UI::UIFocus::For(scene).Update(scene, input, aspect);
 }
 
 bool UIRenderer::CaptureEmbeddedPointer(Engine::Core::NativeInputSnapshot& input) const
@@ -574,6 +607,7 @@ std::shared_ptr<const Engine::UI::UIDrawList> UIRenderer::BuildDrawList(
         scene.GetComponents<Engine::Components::UIImage>().empty() &&
         scene.GetComponents<Engine::Components::UIButton>().empty() &&
         scene.GetComponents<Engine::Components::UILineGraph>().empty()) return nullptr;
+    t_mapping = nullptr;
     const std::vector<Engine::Model::UITextLayout> items =
         Engine::UI::UILayout::Resolve(scene, viewportAspect);
 
@@ -619,6 +653,8 @@ std::shared_ptr<const Engine::UI::UIDrawList> UIRenderer::BuildDrawList(
     {
         const auto& whiteTexture = m_impl->whiteTexture;
         std::vector<std::pair<Engine::Components::Canvas*, glm::vec2>> canvasSizes;
+        std::unordered_map<Engine::Components::Canvas*, Engine::UI::CanvasMapping>& mappings = m_impl->mappings;
+        mappings.clear();
         for (auto* canvas : scene.GetComponents<Engine::Components::Canvas>())
         {
             auto* object=canvas->Owner;
@@ -634,8 +670,19 @@ std::shared_ptr<const Engine::UI::UIDrawList> UIRenderer::BuildDrawList(
                 }
             }
             if (!isNestedCanvas)
+            {
                 canvasSizes.emplace_back(canvas, canvas->GetLogicalSize(viewportAspect));
+                mappings[canvas] = Engine::UI::MapCanvas(scene, *canvas, viewportAspect, viewportPixelHeight);
+            }
         }
+        // The canvas a widget is drawn in: its size, and its mapping for the quads that follow.
+        const auto useCanvas = [&](Engine::Components::Canvas* canvas)
+        {
+            auto found = mappings.find(canvas);
+            if (found == mappings.end() && canvas) found = mappings.find(Engine::UI::FindCanvas(canvas->Owner));
+            t_mapping = found == mappings.end() ? nullptr : &found->second;
+            return t_mapping ? t_mapping->size : glm::vec2(1.f);
+        };
 
         // Images are backgrounds in the retained UI stack: they render before
         // button state overlays and text while respecting the computed rect
@@ -662,9 +709,7 @@ std::shared_ptr<const Engine::UI::UIDrawList> UIRenderer::BuildDrawList(
                 if (canvas) break;
             }
             if (!canvas) continue;
-            glm::vec2 canvasSize(1.f);
-            for (const auto& entry : canvasSizes)
-                if (entry.first == canvas) { canvasSize = entry.second; break; }
+            const glm::vec2 canvasSize = useCanvas(canvas);
 
             const Engine::Model::UIRect& rect = layout->GetComputedRect();
             if (rect.width <= 0.f || rect.height <= 0.f) continue;
@@ -674,9 +719,14 @@ std::shared_ptr<const Engine::UI::UIDrawList> UIRenderer::BuildDrawList(
             std::string fit = image->fitMode;
             std::transform(fit.begin(), fit.end(), fit.begin(),
                 [](unsigned char value) { return static_cast<char>(std::tolower(value)); });
-            const float sourceAspect = solidColorImage ? 1.f :
-                static_cast<float>(texture->GetWidth()) /
-                static_cast<float>(texture->GetHeight());
+            // Atlas: the part of the image drawn (UIImage source rect), in pixels and in the texture's 0..1.
+            const glm::vec2 imageSize = solidColorImage ? glm::vec2(1.f)
+                : glm::vec2(static_cast<float>(texture->GetWidth()), static_cast<float>(texture->GetHeight()));
+            glm::vec4 source(0.f, 0.f, imageSize);
+            if (!solidColorImage && image->sourceWidth > 0.f && image->sourceHeight > 0.f)
+                source = glm::vec4(image->sourceX, image->sourceY,
+                    std::min(image->sourceWidth, imageSize.x), std::min(image->sourceHeight, imageSize.y));
+            const float sourceAspect = source.z / std::max(source.w, 1e-4f);
             const float targetAspect = rect.height > 0.f ? rect.width / rect.height : sourceAspect;
             if (fit == "contain")
             {
@@ -710,14 +760,50 @@ std::shared_ptr<const Engine::UI::UIDrawList> UIRenderer::BuildDrawList(
             }
             else if (fit == "native" || fit == "none")
             {
-                const float width = static_cast<float>(texture->GetWidth());
-                const float height = static_cast<float>(texture->GetHeight());
+                const float width = source.z;
+                const float height = source.w;
                 x0 += (rect.width - width) * 0.5f;
                 y0 += (rect.height - height) * 0.5f;
                 x1 = x0 + width;
                 y1 = y0 + height;
             }
 
+            const glm::vec2 uvStart = glm::vec2(source.x, source.y) / imageSize;
+            const glm::vec2 uvSize = glm::vec2(source.z, source.w) / imageSize;
+            const glm::vec4 imageColor(image->color, std::clamp(image->alpha, 0.f, 1.f));
+            // 9-slice: borders keep their size (shrinking together when they do not fit), the middle stretches.
+            if (!solidColorImage && image->Sliced())
+            {
+                const glm::vec4 border = glm::vec4(image->sliceLeft, image->sliceTop, image->sliceRight, image->sliceBottom);
+                glm::vec4 drawn = border * std::max(image->sliceScale, 0.f);
+                const float shrinkX = std::min(1.f, (x1 - x0) / std::max(drawn.x + drawn.z, 1e-4f));
+                const float shrinkY = std::min(1.f, (y1 - y0) / std::max(drawn.y + drawn.w, 1e-4f));
+                drawn *= glm::vec4(shrinkX, shrinkY, shrinkX, shrinkY);
+                const float xs[4] = { x0, x0 + drawn.x, x1 - drawn.z, x1 };
+                const float ys[4] = { y0, y0 + drawn.y, y1 - drawn.w, y1 };
+                const float us[4] = { uvStart.x, uvStart.x + border.x / imageSize.x,
+                    uvStart.x + uvSize.x - border.z / imageSize.x, uvStart.x + uvSize.x };
+                const float vs[4] = { uvStart.y, uvStart.y + border.y / imageSize.y,
+                    uvStart.y + uvSize.y - border.w / imageSize.y, uvStart.y + uvSize.y };
+                const uint32_t first = static_cast<uint32_t>(vertices.size());
+                for (int row = 0; row < 3; ++row)
+                    for (int column = 0; column < 3; ++column)
+                    {
+                        float qx0 = xs[column], qy0 = ys[row], qx1 = xs[column + 1], qy1 = ys[row + 1];
+                        float qu0 = us[column], qv0 = vs[row], qu1 = us[column + 1], qv1 = vs[row + 1];
+                        if (qx1 - qx0 <= 0.f || qy1 - qy0 <= 0.f) continue;
+                        if (!ClipQuad(qx0, qy0, qx1, qy1, qu0, qv0, qu1, qv1, layout->GetComputedClipRect())) continue;
+                        AddQuad(vertices, qx0, qy0, qx1, qy1, qu0, qv0, qu1, qv1, imageColor, canvasSize);
+                    }
+                if (image->filter == "Nearest")
+                    for (size_t index = first; index < vertices.size(); ++index)
+                        vertices[index].uv += glm::vec2(Engine::UI::NearestUvOffset);
+                const uint32_t count = static_cast<uint32_t>(vertices.size()) - first;
+                if (texture) Engine::Components::Texture::RequestGraphicsFootprint(texture->GetGraphicsTexture(),
+                    std::numeric_limits<float>::infinity());
+                if (count) AppendSegment(segments, texture->GetGraphicsTextureOwner(), first, count, false);
+                continue;
+            }
             const float amount = std::clamp(image->fillAmount, 0.f, 1.f);
             std::string direction = image->fillDirection;
             std::transform(direction.begin(), direction.end(), direction.begin(),
@@ -742,6 +828,9 @@ std::shared_ptr<const Engine::UI::UIDrawList> UIRenderer::BuildDrawList(
                 x1 = x0 + (x1 - x0) * amount;
                 u1 = u0 + (u1 - u0) * amount;
             }
+            // Into the source rect (the fit and fill above work in 0..1 of it).
+            u0 = uvStart.x + u0 * uvSize.x; u1 = uvStart.x + u1 * uvSize.x;
+            v0 = uvStart.y + v0 * uvSize.y; v1 = uvStart.y + v1 * uvSize.y;
             if (image->flipX) std::swap(u0, u1);
             if (image->flipY) std::swap(v0, v1);
             if (!ClipQuad(x0, y0, x1, y1, u0, v0, u1, v1,
@@ -755,6 +844,9 @@ std::shared_ptr<const Engine::UI::UIDrawList> UIRenderer::BuildDrawList(
                 std::numeric_limits<float>::infinity());
             AddQuad(vertices, x0, y0, x1, y1, u0, v0, u1, v1,
                 glm::vec4(image->color, std::clamp(image->alpha, 0.f, 1.f)), canvasSize);
+            if (!solidColorImage && image->filter == "Nearest")
+                for (size_t index = first; index < vertices.size(); ++index)
+                    vertices[index].uv += glm::vec2(Engine::UI::NearestUvOffset);
             // The list holds the texture: a streaming swap or an unload
             // before the replay leaves the recorded one alive.
             AppendSegment(segments, solidColorImage ? whiteTexture : texture->GetGraphicsTextureOwner(),
@@ -773,9 +865,7 @@ std::shared_ptr<const Engine::UI::UIDrawList> UIRenderer::BuildDrawList(
             for (Engine::Core::Object* current = object; current; current = current->Parent)
                 if ((canvas = current->GetComponent<Engine::Components::Canvas>())) break;
             if (!canvas) continue;
-            glm::vec2 canvasSize(1.f);
-            for (const auto& entry : canvasSizes)
-                if (entry.first == canvas) { canvasSize = entry.second; break; }
+            const glm::vec2 canvasSize = useCanvas(canvas);
             const Engine::Model::UIRect& rect = layout->GetComputedRect();
             if (rect.width <= 2.f || rect.height <= 2.f) continue;
             const auto view = graph->Snapshot();
@@ -810,6 +900,7 @@ std::shared_ptr<const Engine::UI::UIDrawList> UIRenderer::BuildDrawList(
         }
 
         const uint32_t firstButtonVertex = static_cast<uint32_t>(vertices.size());
+        Engine::UI::UIFocus& focus = Engine::UI::UIFocus::For(scene);
         for (auto* button : scene.GetComponents<Engine::Components::UIButton>())
         {
             auto* object=button->Owner;
@@ -829,24 +920,15 @@ std::shared_ptr<const Engine::UI::UIDrawList> UIRenderer::BuildDrawList(
             if (!canvas)
                 continue;
 
-            glm::vec2 canvasSize(1.f);
-            for (const auto& entry : canvasSizes)
-            {
-                if (entry.first == canvas)
-                {
-                    canvasSize = entry.second;
-                    break;
-                }
-            }
+            const glm::vec2 canvasSize = useCanvas(canvas);
 
             const Engine::Model::UIRect& rect = layout->GetComputedRect();
             const Engine::Model::UIRect& clip = layout->GetComputedClipRect();
             bool hovered = false;
-            if (hasMousePosition)
+            glm::vec2 mousePosition(-1e9f);
+            if (hasMousePosition && t_mapping && t_mapping->PointerToCanvas(
+                mouseClientPosition / glm::max(mouseClientSize, glm::vec2(1.f)), mousePosition))
             {
-                const glm::vec2 mousePosition(
-                    mouseClientPosition.x * (canvasSize.x / std::max(1.f, mouseClientSize.x)),
-                    mouseClientPosition.y * (canvasSize.y / std::max(1.f, mouseClientSize.y)));
                 if (updateInteraction && rect.width > 0.f && rect.height > 0.f)
                     button->SetPointerPosition({(mousePosition.x - rect.x) / rect.width,
                         (mousePosition.y - rect.y) / rect.height});
@@ -858,11 +940,12 @@ std::shared_ptr<const Engine::UI::UIDrawList> UIRenderer::BuildDrawList(
             if (updateInteraction)
                 button->UpdateInteraction(hovered, mouseDown);
 
+            const bool focused = focus.OutlineVisible() && focus.Focused() == object;
             const glm::vec3 rgb = !button->interactable
                 ? button->disabledColor
                 : (button->IsPressed()
                     ? button->pressedColor
-                    : (button->IsHovered() ? button->hoverColor : button->normalColor));
+                    : (button->IsHovered() || focused ? button->hoverColor : button->normalColor));
             const glm::vec4 color(rgb, std::clamp(button->alpha, 0.f, 1.f));
 
             float x0 = rect.x;
@@ -878,6 +961,48 @@ std::shared_ptr<const Engine::UI::UIDrawList> UIRenderer::BuildDrawList(
             AddQuad(vertices, x0, y0, x1, y1, u0, v0, u1, v1, color, canvasSize);
         }
 
+        // Sliders over their button (the track): the filled part and the handle.
+        for (auto* slider : scene.GetComponents<Engine::Components::UISlider>())
+        {
+            auto* object = slider ? slider->Owner : nullptr;
+            if (!object || !object->IsEnabledInHierarchy()) continue;
+            auto* layout = object->GetComponent<Engine::Components::UIObject>();
+            auto* button = object->GetComponent<Engine::Components::UIButton>();
+            if (!layout || !layout->visible || !button) continue;
+            const glm::vec2 canvasSize = useCanvas(Engine::UI::FindCanvas(object));
+            const Engine::Model::UIRect& rect = layout->GetComputedRect();
+            const Engine::Model::UIRect& clip = layout->GetComputedClipRect();
+            const float amount = slider->Normalized();
+            const float alpha = std::clamp(button->alpha, 0.f, 1.f);
+            float x0 = rect.x, y0 = rect.y, x1 = rect.x + rect.width, y1 = rect.y + rect.height;
+            float hx0 = x0, hy0 = y0, hx1 = x1, hy1 = y1;
+            const float handle = std::max(slider->handleSize, 0.f);
+            if (slider->direction == "RightToLeft")
+            { x0 = x1 - rect.width * amount; hx0 = x0 - handle * .5f; hx1 = x0 + handle * .5f; }
+            else if (slider->direction == "BottomToTop")
+            { y0 = y1 - rect.height * amount; hy0 = y0 - handle * .5f; hy1 = y0 + handle * .5f; }
+            else if (slider->direction == "TopToBottom")
+            { y1 = y0 + rect.height * amount; hy0 = y1 - handle * .5f; hy1 = y1 + handle * .5f; }
+            else
+            { x1 = x0 + rect.width * amount; hx0 = x1 - handle * .5f; hx1 = x1 + handle * .5f; }
+            float u0 = 0.f, v0 = 0.f, u1 = 1.f, v1 = 1.f;
+            if (amount > 0.f && ClipQuad(x0, y0, x1, y1, u0, v0, u1, v1, clip))
+                AddQuad(vertices, x0, y0, x1, y1, u0, v0, u1, v1, glm::vec4(slider->fillColor, alpha), canvasSize);
+            u0 = 0.f; v0 = 0.f; u1 = 1.f; v1 = 1.f;
+            if (handle > 0.f && ClipQuad(hx0, hy0, hx1, hy1, u0, v0, u1, v1, clip))
+                AddQuad(vertices, hx0, hy0, hx1, hy1, u0, v0, u1, v1, glm::vec4(slider->handleColor, alpha), canvasSize);
+        }
+        // The keyboard/gamepad focus: a frame round the focused widget, in its canvas's Focus Color.
+        if (focus.OutlineVisible())
+            if (auto* layout = focus.Focused()->GetComponent<Engine::Components::UIObject>())
+                if (Engine::Components::Canvas* canvas = Engine::UI::FindCanvas(focus.Focused()))
+                {
+                    const glm::vec2 canvasSize = useCanvas(canvas);
+                    const auto& rect = layout->GetComputedRect();
+                    AddFrame(vertices, { rect.x - 3.f, rect.y - 3.f, rect.width + 6.f, rect.height + 6.f }, 3.f,
+                        glm::vec4(canvas->focusColor, 1.f), canvasSize);
+                }
+
         const uint32_t buttonCount = static_cast<uint32_t>(vertices.size()) - firstButtonVertex;
         if (buttonCount > 0)
             segments.push_back({ whiteTexture, firstButtonVertex, buttonCount, false });
@@ -890,8 +1015,10 @@ std::shared_ptr<const Engine::UI::UIDrawList> UIRenderer::BuildDrawList(
         // canvas units: a 1080-unit canvas atlas was stretched by bilinear
         // filtering on larger targets and squeezed on smaller ones (blurry
         // text). Glyph origins snap to the pixel grid below.
-        const float pixelsPerUnit = viewportPixelHeight > 0.f && item.canvasSize.y > 0.f
-            ? viewportPixelHeight / item.canvasSize.y : 1.f;
+        const auto mapping = m_impl->mappings.find(Engine::UI::FindCanvas(item.layout ? item.layout->Owner : nullptr));
+        t_mapping = mapping == m_impl->mappings.end() ? nullptr : &mapping->second;
+        const float pixelsPerUnit = t_mapping && t_mapping->world ? t_mapping->pixelsPerUnit
+            : viewportPixelHeight > 0.f && item.canvasSize.y > 0.f ? viewportPixelHeight / item.canvasSize.y : 1.f;
         const auto snap = [pixelsPerUnit](float value)
         { return std::round(value * pixelsPerUnit) / pixelsPerUnit; };
         FontAtlas* atlas = m_impl->GetAtlas(
@@ -957,6 +1084,7 @@ std::shared_ptr<const Engine::UI::UIDrawList> UIRenderer::BuildDrawList(
         if (!count) continue;
         AppendSegment(segments, atlas->texture, firstVertex, count, true);
     }
+    t_mapping = nullptr;
     if (vertices.empty()) return nullptr;
     m_impl->lastListVertices = vertices.size();
     m_impl->lastListSegments = segments.size();

@@ -50,7 +50,7 @@ struct ObjectData
     float4 lightingClusterParams;
     float4 lightingCameraData;
     float4 softShadow; // tan(half light angle) or 0, blocker taps, filter taps, largest radius (m)
-    float4 reservedLayout; // unused; keeps the ObjectGPUData offsets
+    float4 textureFilter; // x: 1 = Nearest (Material::textureFilter); yzw unused
     uint4 lightingChannels;
     float4 subsurfaceColorWeight;
     float4 subsurfaceRadiusThickness;

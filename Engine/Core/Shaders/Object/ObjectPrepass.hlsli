@@ -42,7 +42,7 @@ void ShadowCoverage(
         float alpha = objectData.baseColor.a *
             ((flags & 4096u) ? 1.0 : vertexColor.a) * edgeFade;
         if (flags & 1u)
-            alpha *= baseColorMap.SampleBias(materialSampler, baseUv, AlphaLodBias(objectData, worldPos)).a *
+            alpha *= SampleMaterialMap(objectData, baseColorMap, baseUv, AlphaLodBias(objectData, worldPos)).a *
                 objectData.pmxTextureTint.a;
         // Impostors: the same threshold as their colour pass
         // (SampleObjectBaseColor); this is also the foliage depth prepass,

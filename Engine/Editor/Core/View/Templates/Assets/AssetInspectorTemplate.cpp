@@ -13,6 +13,9 @@
 #include "Core/Graphics/IGraphicsTexture.h"
 #include "Core/Rendering/Sprites/SpriteAnimationAsset.h"
 #include "Core/Rendering/Sprites/SpriteSheetAsset.h"
+#include "Core/Rendering/Sprites/TilesetAsset.h"
+#include "Core/Rendering/Sprites/SpriteSheetEditing.h"
+#include <chrono>
 #include "Core/Scene/Scene.h"
 #include "Core/Model/Animation/PoseAsset.h"
 #include "Core/Model/Animation/RigAsset.h"
@@ -146,10 +149,164 @@ bool DrawPrefabFields(IEditorUi& ui, pugi::xml_node parent,
 
 AssetInspectorTemplate::~AssetInspectorTemplate() = default;
 
+void AssetInspectorTemplate::DrawSliceSection(IEditorUi& ui, const std::string& image, const std::string& sheet)
+{
+    using Engine::Rendering::SpriteSheetSlicer;
+    ui.Separator();
+    ui.Label("Slice Into Frames");
+    if (ui.IsItemHovered())
+        ui.Tooltip("Cuts the image into frames, by a grid or around its opaque areas, and writes them as an animation of "
+            "the sprite sheet (its other animations stay). 'engine spritesheet slice' does the same.");
+    static const char* const Modes[] = { "Automatic", "Grid" };
+    ui.Combo("Slice By", &m_sliceMode, Modes, 2);
+    if (m_sliceMode == 1)
+    {
+        if (m_slice.cellWidth <= 0) m_slice.cellWidth = m_slice.cellHeight = 16;
+        ui.SliderInt("Cell Width", &m_slice.cellWidth, 1, 512);
+        ui.SliderInt("Cell Height", &m_slice.cellHeight, 1, 512);
+        ui.SliderInt("Margin", &m_slice.margin, 0, 64);
+        ui.SliderInt("Spacing", &m_slice.spacing, 0, 64);
+        ui.Checkbox("Skip Empty Cells", &m_slice.skipEmpty);
+    }
+    else
+    {
+        ui.SliderInt("Join Within (px)", &m_slice.merge, 0, 32);
+        ui.SliderInt("Smallest (px)", &m_slice.minimumSize, 1, 64);
+    }
+    ui.SliderInt("Alpha Above", &m_slice.alphaThreshold, 0, 254);
+    ui.InputText("Animation", m_sliceAnimation, sizeof(m_sliceAnimation));
+    ui.DragFloat("Frame Seconds", &m_sliceDuration, 0.005f, 0.001f, 10.f);
+    const std::string target = "Slice into " + std::filesystem::path(sheet).filename().string();
+    if (ui.Button(target.c_str()))
+    {
+        Engine::Rendering::SpriteSliceSettings settings = m_slice;
+        if (m_sliceMode == 0) settings.cellWidth = settings.cellHeight = 0;
+        std::vector<Engine::Rendering::SpriteSliceRect> frames;
+        std::string error;
+        const std::string animation = m_sliceAnimation[0] ? m_sliceAnimation : "Default";
+        if (SpriteSheetSlicer::SliceFile(image, settings, frames, error) &&
+            SpriteSheetSlicer::WriteAnimation(sheet, image, animation, frames, std::max(m_sliceDuration, 0.001f), true, error))
+        {
+            m_sliceMessage = "Wrote " + std::to_string(frames.size()) + " frames as " + animation + ".";
+            if (OnContentsChanged) OnContentsChanged(sheet);
+        }
+        else m_sliceMessage = error;
+    }
+    if (!m_sliceMessage.empty()) ui.DisabledLabel(m_sliceMessage.c_str());
+}
+
+void AssetInspectorTemplate::DrawFrameTimeline(IEditorUi& ui, const Engine::Rendering::SpriteSheetAsset& sheet,
+    Engine::Scene::Scene* scene)
+{
+    namespace Editing = Engine::Rendering::SpriteSheetEditing;
+    const auto& animations = sheet.GetAnimations();
+    if (animations.empty()) return;
+    ui.Separator();
+    ui.Label("Frame Timeline");
+    std::vector<const char*> names;
+    for (const auto& animation : animations) names.push_back(animation.name.c_str());
+    m_timelineAnimation = std::clamp(m_timelineAnimation, 0, static_cast<int>(names.size()) - 1);
+    if (ui.Combo("Animation", &m_timelineAnimation, names.data(), static_cast<int>(names.size()))) m_timelineFrame = 0;
+    const auto& animation = animations[size_t(m_timelineAnimation)];
+    if (animation.frames.empty()) return;
+    m_timelineFrame = std::clamp(m_timelineFrame, 0, static_cast<int>(animation.frames.size()) - 1);
+
+    // The image all frames come from (the first frame's), as a texture for the thumbnails.
+    const std::string& image = animation.frames.front().image;
+    if (!m_timelineTexture || m_timelineTexture->GetFilePath() != image)
+        m_timelineTexture = ::Engine::Components::Texture::Acquire(image, true);
+    Engine::Graphics::IGraphicsProvider* graphics = scene ? scene->GetGraphicsProvider() : nullptr;
+    if (m_timelineTexture && graphics) m_timelineTexture->Prepare(graphics);
+    void* handle = m_timelineTexture && m_timelineTexture->GetGraphicsTexture()
+        ? m_timelineTexture->GetGraphicsTexture()->GetUiHandle() : nullptr;
+    const float imageWidth = m_timelineTexture ? static_cast<float>(std::max(1u, m_timelineTexture->GetWidth())) : 1.f;
+    const float imageHeight = m_timelineTexture ? static_cast<float>(std::max(1u, m_timelineTexture->GetHeight())) : 1.f;
+    const auto thumbnail = [&](const Engine::Model::SpriteSheetFrame& frame, float height)
+    {
+        const float aspect = frame.height > 0.f ? frame.width / frame.height : 1.f;
+        ui.DrawImageRegion(handle, height * std::clamp(aspect, 0.25f, 4.f), height,
+            frame.x / imageWidth, frame.y / imageHeight,
+            (frame.x + frame.width) / imageWidth, (frame.y + frame.height) / imageHeight);
+    };
+
+    float total = 0.f;
+    for (const auto& frame : animation.frames) total += std::max(frame.duration, 0.001f);
+    if (handle)
+    {
+        // The animation playing, by its frames' durations.
+        static const auto started = std::chrono::steady_clock::now();
+        float time = std::fmod(std::chrono::duration<float>(std::chrono::steady_clock::now() - started).count(), total);
+        size_t playing = 0;
+        while (playing + 1 < animation.frames.size() && time >= std::max(animation.frames[playing].duration, 0.001f))
+            time -= std::max(animation.frames[playing++].duration, 0.001f);
+        thumbnail(animation.frames[playing], 96.f);
+        // The frames in order; click one to edit it.
+        for (size_t index = 0; index < animation.frames.size(); ++index)
+        {
+            if (index % 8) ui.SameLine();
+            thumbnail(animation.frames[index], 40.f);
+            if (ui.IsItemClicked()) m_timelineFrame = static_cast<int>(index);
+            if (ui.IsItemHovered())
+            {
+                const std::string tip = "Frame " + std::to_string(index) + ", " +
+                    std::to_string(static_cast<int>(animation.frames[index].duration * 1000.f + .5f)) + " ms" +
+                    (animation.frames[index].event.empty() ? std::string() : ", event " + animation.frames[index].event);
+                ui.Tooltip(tip.c_str());
+            }
+        }
+    }
+    const std::string summary = std::to_string(animation.frames.size()) + " frames, " +
+        std::to_string(static_cast<int>(total * 1000.f + .5f)) + " ms";
+    ui.ValueLabel("Length", summary.c_str());
+
+    const auto& frame = animation.frames[size_t(m_timelineFrame)];
+    const std::string where = std::to_string(m_timelineFrame) + ": " + std::to_string(int(frame.x)) + "," +
+        std::to_string(int(frame.y)) + " " + std::to_string(int(frame.width)) + "x" + std::to_string(int(frame.height));
+    ui.ValueLabel("Frame", where.c_str());
+    std::string error;
+    bool changed = false;
+    float duration = frame.duration;
+    if (ui.DragFloat("Frame Seconds", &duration, 0.005f, 0.001f, 10.f))
+        changed = Editing::SetFrameDuration(m_selectedPath, animation.name, m_timelineFrame, duration, error);
+    // The name sent to the object's scripts (OnSpriteEvent) when playback reaches this frame.
+    char event[128]{};
+    strncpy_s(event, sizeof(event), frame.event.c_str(), _TRUNCATE);
+    if (ui.InputTextSubmit("Frame Event", event, sizeof(event)) && frame.event != event)
+        changed = Editing::SetFrameEvent(m_selectedPath, animation.name, m_timelineFrame, event, error);
+    if (ui.Button("Earlier") && m_timelineFrame > 0)
+        if ((changed = Editing::MoveFrame(m_selectedPath, animation.name, m_timelineFrame, m_timelineFrame - 1, error)))
+            --m_timelineFrame;
+    ui.SameLine();
+    if (ui.Button("Later") && m_timelineFrame + 1 < static_cast<int>(animation.frames.size()))
+        if ((changed = Editing::MoveFrame(m_selectedPath, animation.name, m_timelineFrame, m_timelineFrame + 1, error)))
+            ++m_timelineFrame;
+    ui.SameLine();
+    if (ui.Button("Duplicate"))
+        changed = Editing::DuplicateFrame(m_selectedPath, animation.name, m_timelineFrame, error);
+    ui.SameLine();
+    if (ui.Button("Delete"))
+        changed = Editing::DeleteFrame(m_selectedPath, animation.name, m_timelineFrame, error);
+    bool loop = animation.loop;
+    if (ui.Checkbox("Loop", &loop))
+        changed = Editing::SetLoop(m_selectedPath, animation.name, loop, error);
+    ui.DragFloat("All Frames Seconds", &m_timelineAllDuration, 0.005f, 0.001f, 10.f);
+    ui.SameLine();
+    if (ui.Button("Set All"))
+        changed = Editing::SetFrameDuration(m_selectedPath, animation.name, -1, m_timelineAllDuration, error);
+    if (!error.empty()) m_timelineMessage = error;
+    if (changed)
+    {
+        m_timelineMessage.clear();
+        if (OnContentsChanged) OnContentsChanged(m_selectedPath);
+    }
+    if (!m_timelineMessage.empty()) ui.DisabledLabel(m_timelineMessage.c_str());
+}
+
 void AssetInspectorTemplate::Select(const std::string& path)
 {
     m_selectedPath = path;
     m_renameError.clear();
+    m_sliceMessage.clear();
     m_texturePreview.reset();
     const std::string extension = LowerAssetExtension(path);
     m_animationPreview = extension == ".anim" || extension == ".animation"
@@ -903,6 +1060,17 @@ void AssetInspectorTemplate::Draw(IEditorUi& ui, Engine::Scene::Scene* scene)
                     [&](const std::string& value) { material.SetOcclusionTexture(value); });
                 changed |= editTexture("Emissive Texture", material.emissiveTexture,
                     [&](const std::string& value) { material.SetEmissiveTexture(value); });
+                {
+                    static const char* filters[] = { "Smooth", "Nearest" };
+                    int filter = material.textureFilter == "Nearest" ? 1 : 0;
+                    if (ui.Combo("Texture Filter", &filter, filters, 2))
+                    {
+                        material.textureFilter = filters[filter];
+                        changed = true;
+                    }
+                    if (ui.IsItemHovered())
+                        ui.Tooltip("Smooth, or Nearest: each texel a hard square, for pixel art.");
+                }
                 ui.DisabledLabel("Texture assets can be dragged directly onto these fields.");
                 ui.Unindent(12.f);
             }
@@ -1038,6 +1206,9 @@ void AssetInspectorTemplate::Draw(IEditorUi& ui, Engine::Scene::Scene* scene)
                 " x " + std::to_string(m_texturePreview->GetHeight());
             ui.ValueLabel("Dimensions", dimensions.c_str());
         }
+        if (!environment)
+            DrawSliceSection(ui, m_selectedPath,
+                std::filesystem::path(m_selectedPath).replace_extension(".spritesheet").generic_string());
         return;
     }
 
@@ -1098,6 +1269,107 @@ void AssetInspectorTemplate::Draw(IEditorUi& ui, Engine::Scene::Scene* scene)
         return;
     }
 
+    if (extension == ".tileset")
+    {
+        using Engine::Rendering::TilesetAsset;
+        TilesetAsset tileset;
+        if (!tileset.Load(m_selectedPath))
+        {
+            ui.ColoredLabel("Invalid tileset asset", { 1.f, 0.35f, 0.35f, 1.f });
+            return;
+        }
+        bool changed = false;
+        char image[512]{};
+        strncpy_s(image, sizeof(image), tileset.image.c_str(), _TRUNCATE);
+        if (ui.InputText("Image", image, sizeof(image)) && image[0]) { tileset.image = image; changed = true; }
+        if (ui.IsItemHovered()) ui.Tooltip("The image, from the tileset's folder.");
+        changed = ui.SliderInt("Tile Width", &tileset.tileWidth, 1, 512) || changed;
+        changed = ui.SliderInt("Tile Height", &tileset.tileHeight, 1, 512) || changed;
+        changed = ui.SliderInt("Margin", &tileset.margin, 0, 64) || changed;
+        changed = ui.SliderInt("Spacing", &tileset.spacing, 0, 64) || changed;
+        const auto tilesField = [&](const char* label, const int* tiles, size_t count, std::vector<int>& parsed)
+        {
+            char text[256]{};
+            strncpy_s(text, sizeof(text), TilesetAsset::FormatTiles(tiles, count).c_str(), _TRUNCATE);
+            return ui.InputText(label, text, sizeof(text)) && TilesetAsset::ParseTiles(text, parsed);
+        };
+        ui.Separator();
+        ui.Label("Animated Tiles");
+        if (ui.IsItemHovered()) ui.Tooltip("A cell with the tile shows the frames in turn, in every tilemap.");
+        for (size_t index = 0; index < tileset.animations.size(); ++index)
+        {
+            auto& animation = tileset.animations[index];
+            ui.PushId(("tileAnimation" + std::to_string(index)).c_str());
+            changed = ui.SliderInt("Tile", &animation.tile, 0, 1023) || changed;
+            std::vector<int> frames;
+            if (tilesField("Frames", animation.frames.data(), animation.frames.size(), frames) && !frames.empty())
+            { animation.frames = frames; changed = true; }
+            changed = ui.DragFloat("Frames a Second", &animation.fps, 0.1f, 0.01f, 120.f) || changed;
+            if (ui.Button("Remove Animation"))
+            {
+                tileset.animations.erase(tileset.animations.begin() + static_cast<std::ptrdiff_t>(index));
+                changed = true;
+                ui.PopId();
+                break;
+            }
+            ui.PopId();
+        }
+        if (ui.Button("Add Animation"))
+        {
+            TilesetAsset::Animation animation;
+            animation.frames = { 0, 1 };
+            tileset.animations.push_back(animation);
+            changed = true;
+        }
+        ui.Separator();
+        ui.Label("Auto-Tile Groups");
+        if (ui.IsItemHovered())
+            ui.Tooltip("16 tiles, by which of the four neighbours are of the group: up 1 + right 2 + down 4 + left 8 "
+                "(0 alone, 15 surrounded). With Corners, the 47-tile blob set: a corner counts when both sides beside it "
+                "do (engine tileset masks lists the order). -1: another tile stands in.");
+        for (size_t index = 0; index < tileset.autoTiles.size(); ++index)
+        {
+            auto& group = tileset.autoTiles[index];
+            ui.PushId(("autoTileGroup" + std::to_string(index)).c_str());
+            char name[128]{};
+            strncpy_s(name, sizeof(name), group.name.c_str(), _TRUNCATE);
+            if (ui.InputText("Name", name, sizeof(name)) && name[0]) { group.name = name; changed = true; }
+            std::vector<int> tiles;
+            bool corners = group.corners;
+            if (ui.Checkbox("Corners (47 tiles)", &corners))
+            {
+                const std::vector<int> kept(group.tiles.begin(),
+                    group.tiles.begin() + static_cast<std::ptrdiff_t>(std::min<size_t>(group.tiles.size(), corners ? 47u : 16u)));
+                group.Assign(kept, corners);
+                changed = true;
+            }
+            if (tilesField("Tiles", group.tiles.data(), group.tiles.size(), tiles) && !tiles.empty() &&
+                tiles.size() <= static_cast<size_t>(TilesetAsset::BlobTileCount))
+            {
+                group.Assign(tiles, group.corners);
+                changed = true;
+            }
+            if (ui.Button("Remove Group"))
+            {
+                tileset.autoTiles.erase(tileset.autoTiles.begin() + static_cast<std::ptrdiff_t>(index));
+                changed = true;
+                ui.PopId();
+                break;
+            }
+            ui.PopId();
+        }
+        if (ui.Button("Add Auto-Tile Group"))
+        {
+            TilesetAsset::AutoTileGroup group;
+            group.name = "Group " + std::to_string(tileset.autoTiles.size() + 1);
+            for (int mask = 0; mask < 16; ++mask) group.tiles[static_cast<size_t>(mask)] = mask;
+            tileset.autoTiles.push_back(group);
+            changed = true;
+        }
+        if (changed && tileset.Save() && OnContentsChanged) OnContentsChanged(m_selectedPath);
+        return;
+    }
+
     if (extension == ".spritesheet")
     {
         Engine::Rendering::SpriteSheetAsset sheet;
@@ -1113,6 +1385,15 @@ void AssetInspectorTemplate::Draw(IEditorUi& ui, Engine::Scene::Scene* scene)
         const std::string frameCount = std::to_string(frames);
         ui.ValueLabel("Animations", animations.c_str());
         ui.ValueLabel("Frames", frameCount.c_str());
+        for (const Engine::Model::SpriteSheetAnimation& animation : sheet.GetAnimations())
+        {
+            const std::string count = std::to_string(animation.frames.size()) + " frames" + (animation.loop ? ", loops" : "");
+            ui.ValueLabel(animation.name.c_str(), count.c_str());
+        }
+        DrawFrameTimeline(ui, sheet, scene);
+        const auto& first = sheet.GetAnimations().front().frames;
+        if (!first.empty() && !first.front().image.empty())
+            DrawSliceSection(ui, first.front().image, m_selectedPath);
         return;
     }
 

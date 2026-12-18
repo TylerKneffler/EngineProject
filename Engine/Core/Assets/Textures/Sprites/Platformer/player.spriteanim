@@ -1,0 +1,8 @@
+{
+  "type": "sprite-animation",
+  "spriteSheet": "player.spritesheet",
+  "animation": "Idle",
+  "speed": 1,
+  "loop": true,
+  "autoplay": true
+}

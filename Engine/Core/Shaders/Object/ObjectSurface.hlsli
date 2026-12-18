@@ -1288,7 +1288,7 @@ float4 ObjectSurfacePS(
             mr = SampleTriplanar(metallicRoughnessMap, triplanarPos, triplanarDx, triplanarDy,
                 triplanarWeights);
         else
-            mr = metallicRoughnessMap.SampleBias(materialSampler, metallicRoughnessUv, textureBias);
+            mr = SampleMaterialMap(objectData, metallicRoughnessMap, metallicRoughnessUv, textureBias);
         roughness *= lerp(1.0, mr.g, materialDetail * textureMask);
         metallic *= lerp(1.0, mr.b, materialDetail * textureMask);
     }
@@ -1306,11 +1306,11 @@ float4 ObjectSurfacePS(
             sampledOcclusion = SampleTriplanar(occlusionMap, triplanarPos, triplanarDx,
                 triplanarDy, triplanarWeights).r;
         else
-            sampledOcclusion = occlusionMap.SampleBias(materialSampler, occlusionUv, textureBias).r;
+            sampledOcclusion = SampleMaterialMap(objectData, occlusionMap, occlusionUv, textureBias).r;
         occlusion = lerp(1.0, sampledOcclusion, objectData.emissiveOcclusion.w * materialDetail * textureMask);
     }
     if (flags & 16u)
-        emissive *= emissiveMap.SampleBias(materialSampler, emissiveUv, textureBias).rgb;
+        emissive *= SampleMaterialMap(objectData, emissiveMap, emissiveUv, textureBias).rgb;
     // Cooked leaves: sky and ambient light reach the crown interior far less
     // than its shell. Direct light keeps more of it (the shadow map already
     // darkens the interior, but too coarsely for single leaves).
@@ -1329,7 +1329,7 @@ float4 ObjectSurfacePS(
             geometryNormal, objectData.materialParams.z * materialDetail * textureMask);
     else if ((flags & 4u) && hasTangents && materialDetail > 0.0)
     {
-        float3 sampledNormal = UnpackNormal(normalMap.SampleBias(materialSampler, normalUv, textureBias).xyz);
+        float3 sampledNormal = UnpackNormal(SampleMaterialMap(objectData, normalMap, normalUv, textureBias).xyz);
         sampledNormal.xy *= objectData.materialParams.z * materialDetail * textureMask;
         normal = normalize(
             sampledNormal.x * tangentDirection +

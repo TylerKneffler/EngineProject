@@ -838,6 +838,7 @@ void PerformanceView::DrawTimings(IEditorUi& ui)
     });
     ui.ValueLabel("Draw candidates / physical draws",(std::to_string(m_renderCpu.candidateDraws)+" / "+std::to_string(m_renderCpu.physicalDraws)).c_str());
     ui.ValueLabel("Automatic batches / GPU batches",(std::to_string(m_renderCpu.automaticBatches)+" / "+std::to_string(m_renderCpu.gpuBatches)).c_str());
+    ui.ValueLabel("Sprite batches / sprites in them",(std::to_string(m_renderCpu.spriteBatches)+" / "+std::to_string(m_renderCpu.spriteBatchedSprites)).c_str());
     ui.ValueLabel("Batch eligible draws / cache hits / worker jobs",(std::to_string(m_renderCpu.batchEligibleDraws)+" / "+std::to_string(m_renderCpu.batchCacheHits)+" / "+std::to_string(m_renderCpu.batchWorkerJobs)).c_str());
     ui.ValueLabel("Instance tile reused / built / parallel passes",(std::to_string(m_renderCpu.instanceTileReused)+" / "+std::to_string(m_renderCpu.instanceTileBuilt)+" / "+std::to_string(m_renderCpu.instanceTileWorkerPasses)).c_str());
     ui.ValueLabel("Reused batch compatibility keys",std::to_string(m_renderCpu.batchReusedKeys).c_str());
@@ -1165,8 +1166,16 @@ Engine::Serialization::JsonValue PerformanceView::GetFigures() const
     memory.Set("processBytes", JsonValue(static_cast<double>(m_snapshot.processMemory)));
     memory.Set("usedBytes", JsonValue(static_cast<double>(m_snapshot.memoryUsed)));
     memory.Set("totalBytes", JsonValue(static_cast<double>(m_snapshot.memoryTotal)));
+    // The last frame's draws, all views.
+    JsonValue draws = JsonValue::MakeObject();
+    draws.Set("draws", JsonValue(static_cast<double>(m_renderCpu.physicalDraws)));
+    draws.Set("triangles", JsonValue(static_cast<double>(m_renderCpu.candidateTriangles)));
+    draws.Set("spriteBatches", JsonValue(static_cast<double>(m_renderCpu.spriteBatches)));
+    draws.Set("spritesInBatches", JsonValue(static_cast<double>(m_renderCpu.spriteBatchedSprites)));
+    draws.Set("particlesBetweenSprites", JsonValue(static_cast<double>(m_renderCpu.interleavedParticleDraws)));
     JsonValue figures = JsonValue::MakeObject();
     figures.Set("frame", std::move(frame));
+    figures.Set("render", std::move(draws));
     figures.Set("cpu", std::move(cpu));
     figures.Set("gpu", std::move(gpu));
     figures.Set("memory", std::move(memory));

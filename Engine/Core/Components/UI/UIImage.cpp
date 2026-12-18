@@ -46,10 +46,24 @@ UIImage::UIImage()
     RegisterField("fitMode", fitMode, "Source");
     RegisterField("color", color, "Appearance");
     RegisterField("alpha", alpha, "Appearance");
+    RegisterField("filter", filter, "Appearance");
+    RegisterFieldTooltip("filter", "Smooth, or Nearest: each texel a hard square, for pixel art.");
     RegisterField("fillAmount", fillAmount, "Fill", false);
     RegisterField("fillDirection", fillDirection, "Fill", false);
     RegisterField("flipX", flipX, "Fill", false);
     RegisterField("flipY", flipY, "Fill", false);
+    RegisterField("sourceX", sourceX, "Atlas");
+    RegisterField("sourceY", sourceY, "Atlas");
+    RegisterField("sourceWidth", sourceWidth, "Atlas");
+    RegisterField("sourceHeight", sourceHeight, "Atlas");
+    RegisterFieldTooltip("sourceWidth", "The part of the image drawn, in pixels from its top left; Source Width 0 draws all of it.");
+    RegisterField("sliceLeft", sliceLeft, "9-Slice");
+    RegisterField("sliceTop", sliceTop, "9-Slice");
+    RegisterField("sliceRight", sliceRight, "9-Slice");
+    RegisterField("sliceBottom", sliceBottom, "9-Slice");
+    RegisterFieldTooltip("sliceLeft", "9-slice borders in image pixels: they keep their size while the middle stretches.");
+    RegisterField("sliceScale", sliceScale, "9-Slice");
+    RegisterFieldTooltip("sliceScale", "Canvas units per image pixel for the 9-slice borders.");
 }
 
 void UIImage::Deserialize(const JsonValue& value)

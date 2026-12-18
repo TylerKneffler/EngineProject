@@ -1,6 +1,7 @@
 #include "pch.h"
 #include "Core/Rendering/RenderSystem.h"
 #include "Core/Rendering/SceneRenderer.h"
+#include "Core/Physics2D/Physics2D.h"
 #include "Core/Runtime/Game.h"
 #include "Core/Runtime/AsyncSceneReader.h"
 #include "Core/Scene/Scene.h"
@@ -14,6 +15,8 @@
 #include "Core/Components/Physics/RigidBody.h"
 #include "Core/Renderers/UIRenderer.h"
 #include "Core/Input/NativeInputSnapshot.h"
+#include "Core/Input/InputActions.h"
+#include "Core/Input/Pointer.h"
 #include "Core/Threading/ComponentUpdateScheduler.h"
 #include "Core/Threading/JobScheduler.h"
 #include <algorithm>
@@ -191,6 +194,14 @@ void Game::Update(float deltaTime)
     m_scene.EnforceParticleBudget();
     m_scene.UpdateWorldReadyGate();
     m_scene.BeginUpdatePass();
+    {
+        auto& actions = m_scene.GetInputActions();
+        actions.Configure(m_scene.settings.input.actions.empty()
+            ? std::string(Engine::Input::InputActions::DefaultActions()) : m_scene.settings.input.actions);
+        actions.BeginTick(m_scene.HasGameInput());
+        // The pointer over the UI and the scene's PointerTargets, for this tick's scripts.
+        Engine::Input::Pointer::For(m_scene).BeginTick(m_scene);
+    }
     struct UpdatingGuard
     {
         Scene& scene;
@@ -303,6 +314,7 @@ void Game::Update(float deltaTime)
     const auto postPhysics = [&]
     {
     m_scene.GetPhysics().FinishPreparedStep();
+    m_scene.GetPhysics2D().Step(physicsDelta);
     afterPhysics = profiling ? Clock::now() : Clock::time_point{};
     for (auto* binding : m_scene.GetComponents<Engine::Components::RigPhysicsBinding>())
         if (binding->Owner->IsEnabledInHierarchy()) binding->PostPhysicsUpdate();

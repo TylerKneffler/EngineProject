@@ -86,6 +86,14 @@ void RegisterEngineCommands()
     RegisterSettingsCommands();
     RegisterObjectCommands();
     RegisterComponentCommands();
+    RegisterTilemapCommands();
+    RegisterPhysics2DCommands();
+    RegisterSpriteAnimationCommands();
+    RegisterCamera2DCommands();
+    RegisterLight2DCommands();
+    RegisterGameUiCommands();
+    RegisterInputCommands();
+    RegisterSpriteSheetCommands();
     RegisterPrefabCommands();
     RegisterAssetCommands();
     RegisterMaterialCommands();

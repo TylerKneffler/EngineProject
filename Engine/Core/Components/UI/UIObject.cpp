@@ -31,5 +31,7 @@ UIObject::UIObject()
     RegisterField("clipChildren", clipChildren, "Layout");
     RegisterField("visible", visible, "Display");
     RegisterField("zOrder", zOrder, "Display");
+    RegisterField("blocksPointer", blocksPointer, "Display");
+    RegisterFieldTooltip("blocksPointer", "The pointer over this rect goes no further: buttons under it and objects in the scene are not hovered, pressed or picked. For panels and popups.");
 }
 }

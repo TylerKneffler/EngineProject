@@ -99,6 +99,16 @@ ParticleVertex VSMain(ParticleInput input, uint vertexId : SV_VertexID)
     result.position = mul(viewProjection, float4(world, 1.0));
     result.color = input.colorAlpha;
     result.uv = float2(corner.x * 0.5 + 0.5, 0.5 - corner.y * 0.5);
+    // Sprite sheet (ParticleEmitter sheetColumns/Rows): particleParams.z = columns * 256 + rows,
+    // rotation.y the particle's frame, left to right then down.
+    [branch] if (particleParams.z > 0.5)
+    {
+        const float columns = floor(particleParams.z / 256.0);
+        const float rows = particleParams.z - columns * 256.0;
+        const float frame = input.rotation.y;
+        const float row = floor(frame / columns);
+        result.uv = (result.uv + float2(frame - row * columns, row)) / float2(columns, rows);
+    }
     result.worldPosition = world;
     result.viewDepth = result.position.w;
     return result;

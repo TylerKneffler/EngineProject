@@ -1,4 +1,5 @@
 #include "Core/Rendering/Lod/DetailBudget.h"
+#include "Core/Rendering/Sprites/SortingLayers.h"
 #include "Core/Rendering/RenderSystem.h"
 #include "Core/Rendering/SceneRenderer.h"
 #include "Core/Runtime/Game.h"
@@ -1973,6 +1974,7 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
     Engine::Rendering::RenderSystem::For(scene).SetDistanceLightingSettings(settings.distanceLighting);
     Engine::Rendering::DetailBudget::Get().Configure(settings.layers,
         settings.detailBudget);
+    Engine::Rendering::SortingLayers::Get().Configure(settings.sortingLayers);
     {
         // Diagnostics: ENGINE_MSAA=1|2|4|8, ENGINE_FXAA, ENGINE_AUTO_EXPOSURE, ENGINE_AMBIENT_OCCLUSION and
         // ENGINE_GRASS_MIN_WIDTH=0|1 override the project's rendering effects,

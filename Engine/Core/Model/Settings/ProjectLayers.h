@@ -20,6 +20,20 @@ struct ProjectLayer
     float budgetWeight = 1.f;
 };
 
+// A named sorting layer for 2D drawing (Sprite::sortingLayerName, Tilemap): its order is the
+// sorting layer number, above 0 drawn in front of the scene, 0 among the meshes by depth,
+// below 0 behind. Changing an order moves every sprite of the layer.
+struct SortingLayer
+{
+    std::string name;
+    int order = 0;
+};
+constexpr size_t MaxSortingLayers = 64;
+inline std::vector<SortingLayer> DefaultSortingLayers()
+{
+    return { { "Background", -10 }, { "Default", 0 }, { "Foreground", 10 }, { "UI", 100 } };
+}
+
 // Maximum number of project layers (an object stores its layer as an index).
 constexpr size_t MaxProjectLayers = 32;
 

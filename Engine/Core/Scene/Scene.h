@@ -40,6 +40,8 @@ namespace Engine::Components
     class SpatialUpdateScheduler;
     class TransformHierarchy;
 }
+namespace Engine::Physics2D { class World; }
+namespace Engine::Input { class InputActions; }
 namespace Engine::Physics
 {
     class IPhysicsAdapter;
@@ -189,6 +191,15 @@ public:
     const Engine::Time::SimulationClock& GetClock() const;
     Engine::Physics::Physics& GetPhysics() { return *m_physics; }
     const Engine::Physics::Physics& GetPhysics() const { return *m_physics; }
+    // 2D physics: RigidBody2D and Collider2D (Core/Physics2D).
+    Engine::Physics2D::World& GetPhysics2D() { return *m_physics2D; }
+    const Engine::Physics2D::World& GetPhysics2D() const { return *m_physics2D; }
+    // Named actions (scene setting input.actions), read once per game tick.
+    Engine::Input::InputActions& GetInputActions() { return *m_inputActions; }
+    const Engine::Input::InputActions& GetInputActions() const { return *m_inputActions; }
+    // Whether the game has the keyboard, mouse and controllers now: gameplay input on and this program's window in
+    // front (or a command's input). Without it, reading GetAsyncKeyState would catch typing in other programs.
+    bool HasGameInput() const;
 
     // --- Editor Settings ---
     // Fallback viewer: rendered from when no game camera is active, the audio
@@ -294,6 +305,9 @@ public:
         m_gameplayInputEnabled = enabled;
     }
     bool IsGameplayInputEnabled() const { return m_gameplayInputEnabled; }
+    // A UI text field is being typed in (Engine::UI::UIFocus): HasGameInput is false meanwhile.
+    void SetUiTextInput(bool typing) { m_uiTextInput = typing; }
+    bool HasUiTextInput() const { return m_uiTextInput; }
     bool IsGameplayInputManaged() const { return m_gameplayInputManaged; }
     void SetGameplayInputAnchor(const glm::vec2& anchor) { m_gameplayInputAnchor = anchor; }
     const glm::vec2& GetGameplayInputAnchor() const { return m_gameplayInputAnchor; }
@@ -525,6 +539,8 @@ private:
     std::function<void()> m_beforeGpuResourceDestruction;
     RenderReaderFence m_renderReaderFence;
     std::unique_ptr<Engine::Physics::Physics> m_physics;
+    std::unique_ptr<Engine::Physics2D::World> m_physics2D;
+    std::unique_ptr<Engine::Input::InputActions> m_inputActions;
 
     std::unique_ptr<Engine::Components::TransformHierarchy> m_transformHierarchy;
     uint64_t m_transformPreparationRevision=UINT64_MAX;
@@ -610,6 +626,7 @@ private:
     void FlushPendingObjectRemovals();
     std::vector<ISceneObserver*> m_observers;
     bool m_mode2D = false;
+    bool m_uiTextInput = false;
     bool m_fallbackCameraConfigured = false;
 };
 }

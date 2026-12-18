@@ -3,6 +3,7 @@
 
 #include "Core/Components/UI/Canvas.h"
 #include "Core/Components/UI/UIText.h"
+#include "Core/Components/UI/UIScrollView.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 #include <algorithm>
@@ -40,16 +41,48 @@ void ResolveObject(Engine::Core::Object* object, Engine::Components::Canvas* can
     const Engine::Model::UIRect& parentRect, const Engine::Model::UIRect& parentClip, int& hierarchyOrder,
     std::vector<Engine::Model::UITextLayout>& output);
 
+// A scroll view's children (UIScrollView): laid out from its rect moved by Scroll, clipped to the rect, and their
+// extent reported back so the scroll stays inside it.
+struct ScrollExtent
+{
+    Engine::Core::Object* object;
+    Engine::Components::UIScrollView* view;
+    Engine::Model::UIRect viewRect, contentOrigin;
+    ~ScrollExtent()
+    {
+        if (!view) return;
+        glm::vec2 extent(0.f);
+        for (Engine::Core::Object* child : object->Children)
+            if (child && child->IsEnabledInHierarchy())
+                if (auto* layout = child->GetComponent<Engine::Components::UIObject>(); layout && layout->visible)
+                {
+                    const auto& rect = layout->GetComputedRect();
+                    extent = glm::max(extent, glm::vec2(rect.x + rect.width + layout->marginRight - contentOrigin.x,
+                        rect.y + rect.height + layout->marginBottom - contentOrigin.y));
+                }
+        view->SetExtent(extent, glm::vec2(viewRect.width, viewRect.height));
+    }
+};
+
 void ResolveChildren(Engine::Core::Object* object, Engine::Components::Canvas* canvas, const glm::vec2& canvasSize,
-    Engine::Components::UIObject* parentLayout, const Engine::Model::UIRect& parentRect, const Engine::Model::UIRect& parentClip,
+    Engine::Components::UIObject* parentLayout, const Engine::Model::UIRect& viewRect, const Engine::Model::UIRect& viewClip,
     int& hierarchyOrder, std::vector<Engine::Model::UITextLayout>& output)
 {
+    auto* scrollView = parentLayout ? object->GetComponent<Engine::Components::UIScrollView>() : nullptr;
+    Engine::Model::UIRect parentRect = viewRect;
+    const Engine::Model::UIRect parentClip = scrollView ? Intersect(viewClip, viewRect) : viewClip;
+    if (scrollView)
+    {
+        parentRect.x -= scrollView->horizontal ? scrollView->scroll.x : 0.f;
+        parentRect.y -= scrollView->vertical ? scrollView->scroll.y : 0.f;
+    }
+    const ScrollExtent extent{ object, scrollView, viewRect, parentRect };
     const bool row = parentLayout && parentLayout->layoutDirection == "Row";
     const bool column = parentLayout && parentLayout->layoutDirection == "Column";
     if (!row && !column)
     {
         const Engine::Model::UIRect childClip = parentLayout && parentLayout->clipChildren
-            ? Intersect(parentClip, parentRect) : parentClip;
+            ? Intersect(parentClip, viewRect) : parentClip;
         for (Engine::Core::Object* child : object->Children)
             ResolveObject(child, canvas, canvasSize, parentRect, childClip,
                 hierarchyOrder, output);
@@ -127,9 +160,10 @@ void ResolveChildren(Engine::Core::Object* object, Engine::Components::Canvas* c
         }
 
         const Engine::Model::UIRect clip = parentLayout->clipChildren
-            ? Intersect(parentClip, parentRect) : parentClip;
+            ? Intersect(parentClip, viewRect) : parentClip;
         layout->SetComputedLayout(rect, clip);
         ++hierarchyOrder;
+        layout->SetComputedOrder(canvas->sortingOrder * 1000000 + layout->zOrder * 1000 + hierarchyOrder);
         if (Engine::Components::UIText* text = child->GetComponent<Engine::Components::UIText>())
             output.push_back({ canvas, layout, text, canvasSize,
                 canvas->sortingOrder * 1000000 + layout->zOrder * 1000 + hierarchyOrder });
@@ -159,6 +193,7 @@ void ResolveObject(Engine::Core::Object* object, Engine::Components::Canvas* can
     if (!layout->visible) return;
     layout->SetComputedLayout(AnchoredRect(*layout, parentRect), parentClip);
     ++hierarchyOrder;
+    layout->SetComputedOrder(canvas->sortingOrder * 1000000 + layout->zOrder * 1000 + hierarchyOrder);
     if (Engine::Components::UIText* text = object->GetComponent<Engine::Components::UIText>())
         output.push_back({ canvas, layout, text, canvasSize,
             canvas->sortingOrder * 1000000 + layout->zOrder * 1000 + hierarchyOrder });
@@ -189,6 +224,7 @@ std::vector<Engine::Model::UITextLayout> UILayout::Resolve(
         if (Engine::Components::UIObject* rootLayout = object->GetComponent<Engine::Components::UIObject>())
         {
             rootLayout->SetComputedLayout(root, root);
+            rootLayout->SetComputedOrder(canvas->sortingOrder * 1000000 + rootLayout->zOrder * 1000);
             if (Engine::Components::UIText* text = object->GetComponent<Engine::Components::UIText>())
                 output.push_back({ canvas, rootLayout, text, size,
                     canvas->sortingOrder * 1000000 + rootLayout->zOrder * 1000 });

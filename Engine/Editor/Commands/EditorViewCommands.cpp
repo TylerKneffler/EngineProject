@@ -78,7 +78,12 @@ CommandResult Describe(const Target& target, const std::string& title = {})
     data.Set("eye", Rounded(pose.eye));
     data.Set("target", Rounded(pose.target));
     data.Set("up", Rounded(glm::dvec3(pose.up)));
-    if (target.scene->IsMode2D()) data.Set("orthographicSize", JsonValue(target.camera->orthographicSize));
+    if (target.scene->IsMode2D())
+    {
+        data.Set("orthographicSize", JsonValue(target.camera->orthographicSize));
+        data.Set("pixelPerfect", JsonValue(target.camera->pixelPerfect));
+        if (target.camera->pixelPerfect) data.Set("pixelsPerUnit", JsonValue(target.camera->pixelsPerUnit));
+    }
     else data.Set("fov", JsonValue(target.camera->fov));
     data.Set("width", JsonValue(static_cast<int>(target.view->GetWidth())));
     data.Set("height", JsonValue(static_cast<int>(target.view->GetHeight())));
@@ -122,6 +127,10 @@ CommandOutcome SetCamera(EditorCommandContext& context, const CommandArguments& 
     if (size <= 0.) return CommandResult::Failure("--size must be above 0.", UsageError);
     if (arguments.Has("size") && !target.scene->IsMode2D())
         return CommandResult::Failure("--size is for 2D scenes; a 3D view has --fov.", UsageError);
+    if ((arguments.Has("pixel-perfect") || arguments.Has("pixels-per-unit")) && !target.scene->IsMode2D())
+        return CommandResult::Failure("--pixel-perfect is for 2D scenes.", UsageError);
+    if (arguments.Has("pixels-per-unit") && arguments.Number("pixels-per-unit") < .01)
+        return CommandResult::Failure("--pixels-per-unit must be 0.01 or more.", UsageError);
     // x to the right, y up, z forward, as the view is now.
     const glm::dvec3 forward = glm::normalize(pose.target - pose.eye);
     glm::dvec3 right = glm::cross(glm::normalize(up), forward);
@@ -135,6 +144,10 @@ CommandOutcome SetCamera(EditorCommandContext& context, const CommandArguments& 
     target.camera->SetWorldPose(pose);
     target.camera->fov = static_cast<float>(fov);
     if (arguments.Has("size")) target.camera->orthographicSize = static_cast<float>(size);
+    if (arguments.Has("pixel-perfect") || arguments.Has("pixels-per-unit"))
+        SceneCameraController::SetPixelPerfect(*target.scene,
+            arguments.Has("pixel-perfect") ? arguments.Flag("pixel-perfect") : target.camera->pixelPerfect,
+            static_cast<float>(arguments.Number("pixels-per-unit", 0.)));
     if (arguments.Has("direction"))
     {
         // Where the camera stands, around the target.
@@ -352,7 +365,9 @@ void RegisterViewCommands()
         { "direction", ArgumentType::String, "look at the target from this side", false, false, false,
             { "front", "back", "left", "right", "top", "bottom", "corner" } },
         { "fov", ArgumentType::Number, "the vertical field of view in degrees" },
-        { "size", ArgumentType::Number, "half the visible height of a 2D view" } };
+        { "size", ArgumentType::Number, "half the visible height of a 2D view" },
+        { "pixel-perfect", ArgumentType::Boolean, "2D: whole screen pixels for each image pixel, as the game camera draws" },
+        { "pixels-per-unit", ArgumentType::Number, "2D Pixel Perfect: image pixels in a world unit (default: the game camera's)" } };
     command.examples = { "view camera --eye 0,2,-5 --target 0,1,0", "view camera --direction top", "view camera --move 0,0,2" };
     command.changesData = command.needsWindow = true;
     RegisterEditorCommand(command, SetCamera);

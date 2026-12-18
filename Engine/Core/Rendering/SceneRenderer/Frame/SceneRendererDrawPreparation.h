@@ -74,6 +74,13 @@ struct PreparedDraw
     bool shadowSurfaceFormat = false;
     bool terrainCell = false;
     bool blended = false;
+    // A Sprite's quad: drawn with its neighbours in one instanced draw when they share the
+    // pipeline and textures and have consecutive object slots (Sprite.hlsl adds SV_InstanceID).
+    bool sprite = false;
+    // Its place in a 2D view's back-to-front order (sorting layer, then farther z first): particles sorted by
+    // layer draw between the sprites around them.
+    int sortingLayer = 0;
+    float sortDepth = 0.f;
     bool pmxOutline = false;
     bool castsShadow = false;
     bool doubleSided = false;

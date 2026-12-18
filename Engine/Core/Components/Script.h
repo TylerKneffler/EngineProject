@@ -1,6 +1,7 @@
 #pragma once
 #include "Core/Components/Component.h"
 #include "Core/Scene/Object.h"
+#include "Core/Physics2D/Contact2D.h"
 #include "Core/Threading/ScriptModuleJobs.h"
 #include <future>
 #include <type_traits>
@@ -57,6 +58,17 @@ public:
     void Enabled() override {}
     void Disabled() override {}
     void OnDestroy() override {}
+
+    // 2D physics (Physics2D::World), after the frame's steps: a collider of this object, or of the
+    // RigidBody2D on it, began or stopped touching another (Collision) or overlapping a trigger (Trigger).
+    virtual void OnCollisionEnter2D(const Engine::Physics2D::Contact2D&) {}
+    virtual void OnCollisionExit2D(const Engine::Physics2D::Contact2D&) {}
+    virtual void OnTriggerEnter2D(const Engine::Physics2D::Contact2D&) {}
+    virtual void OnTriggerExit2D(const Engine::Physics2D::Contact2D&) {}
+    // From a SpriteAnimationManager on this object: a frame with an event name was shown (the sheet's frame "event"),
+    // and a clip that plays once reached its end.
+    virtual void OnSpriteEvent(const std::string& /*event*/, const std::string& /*clip*/, int /*frame*/) {}
+    virtual void OnSpriteAnimationFinished(const std::string& /*clip*/) {}
 
     // Work that may execute script-module code must use the host's queue so
     // hot reload can cancel pending callbacks and join running callbacks.

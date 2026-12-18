@@ -143,7 +143,7 @@ void SceneRendererDrawPreparation::BindObjectGeometry(
 {
     // The mesh's geometry as prepared (MeshRenderState) and its config, not
     // the live mesh (plan B2: phases 1-5 read only the packet).
-    auto* sprite = item.sprite;
+    const bool sprite = item.spriteLike;
     const auto& front = item.meshConfig.front;
     const auto* state = !sprite && item.mesh ? item.meshState : nullptr;
     const auto* geometry = state ? &state->geometry : nullptr;
@@ -154,11 +154,11 @@ void SceneRendererDrawPreparation::BindObjectGeometry(
     // A posed buffer holds full vertices whatever the mesh's own is.
     draw.surfaceFormat = geometry && front.surfaceFormat && draw.vertexBuffer == ownBuffer;
     draw.vertexStride = sprite
-        ? sprite->GetVertexStride()
+        ? uint32_t(sizeof(Engine::Components::Sprite::Vertex))
         : (front.surfaceFormat && !draw.surfaceFormat
             ? uint32_t(sizeof(Engine::Components::Mesh::Vertex)) : front.vertexStride);
     draw.vertexCount = sprite
-        ? sprite->GetVertexCount() : front.vertexCount;
+        ? item.spriteVertexCount : front.vertexCount;
     // shadowMesh marks a mesh draw; its level's geometry is state->Lod(shadowMeshLod).
     draw.shadowMesh = sprite ? nullptr : item.mesh;
     draw.shadowMeshLod = -1;
@@ -373,6 +373,7 @@ ResolvedMaterialRecord SceneRendererDrawPreparation::ResolveMaterialRecord(
         const int parallaxFlags = (record->heightIsDepth ? 1 : 0) |
             (record->parallaxSelfShadow ? 2 : 0) | (record->parallaxClampUv ? 4 : 0) |
             (record->parallaxDepthOffset ? 8 : 0) | (record->parallaxCostView ? 16 : 0);
+        data.textureFilter = { record->nearestTextures ? 1.f : 0.f, 0.f, 0.f, 0.f };
         data.parallaxParams = { record->heightScale, record->heightMinSteps,
             record->heightMaxSteps, static_cast<float>(parallaxFlags) +
                 std::clamp(record->parallaxShadowStrength, 0.f, 1.f) * 0.5f };
@@ -520,6 +521,7 @@ void ApplyMaterialData(const ObjectGPUData& data, const glm::vec3& cameraPositio
     objectData.pmxSphereTint = data.pmxSphereTint;
     objectData.pmxTextureTint = data.pmxTextureTint;
     objectData.pmxToonTint = data.pmxToonTint;
+    objectData.textureFilter = data.textureFilter;
     objectData.reflectionEnvironmentParams = data.reflectionEnvironmentParams;
     std::copy(std::begin(data.reflectionEnvironmentSH),
         std::end(data.reflectionEnvironmentSH),

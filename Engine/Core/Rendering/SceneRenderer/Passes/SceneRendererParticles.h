@@ -27,6 +27,9 @@ struct ParticleFrame
         const Engine::Core::Object* owner = nullptr;
         float softness = 0.f, nearFadeDistance = 0.f;
         bool textured = false;   // the emitter has a texture (resident or not)
+        int sortingLayer = 0;    // ParticleEmitter::GetSortingOrder, for 2D views
+        float sortDepth = 0.f;   // its object's world z
+        int sheetColumns = 1, sheetRows = 1;   // record rotation.y is the frame
     };
     struct FluidSample { glm::vec4 positionAge, velocityLife, colorSize; glm::uvec4 meta; };
     struct FluidSurface
@@ -35,6 +38,8 @@ struct ParticleFrame
         const Engine::Core::Object* owner = nullptr;
         float opacity = 0.f;
         uint32_t particleCount = 0;
+        int sortingLayer = 0;
+        float sortDepth = 0.f;
     };
     struct GpuEmitter
     {
@@ -44,6 +49,8 @@ struct ParticleFrame
         float opacity = 0.f;
         bool alphaBlend = false;
         bool textured = false;   // as Batch::textured
+        int sortingLayer = 0;
+        float sortDepth = 0.f;
     };
     std::vector<Record> records;
     std::vector<Batch> batches;
@@ -59,6 +66,9 @@ public:
     static void Snapshot(SceneRenderer& renderer, ParticleFrame& frame);
     static void RecordGpuSimulation(SceneRenderer& renderer, Engine::Graphics::IGraphicsContext* context);
     static void Render(SceneRenderer& renderer, Engine::Graphics::IGraphicsContext* context,
-        const glm::mat4& viewProjection, const glm::mat4& view);
+        const glm::mat4& viewProjection, const glm::mat4& view,
+        ParticleSortWindow* window = nullptr, bool all = true, int layer = 0, float depth = 0.f);
+    // The view's emitters' sort keys (2D views).
+    static void PrepareSortWindow(SceneRenderer& renderer, ParticleSortWindow& window);
 };
 }

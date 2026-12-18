@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Core/Input/NativeInputSnapshot.h"
 #include <optional>
 #include <string>
 #include <vector>
@@ -21,8 +22,17 @@ public:
         long mouseX = 0, mouseY = 0;        // mouse-look counts, each tick
         bool hasPointer = false;            // a position on the game's UI
         float pointerX = 0.f, pointerY = 0.f;   // 0..1 from the top left
+        // The pointer goes from there to here in a straight line over the ticks (a drag); it is here on the release tick.
+        bool hasPointerTo = false;
+        float pointerToX = 0.f, pointerToY = 0.f;
         unsigned viewWidth = 0, viewHeight = 0;
         unsigned ticks = 1;
+        // Controller 1 (connected while given), wheel notches on the first tick, and a finger held at 0..1 of the view.
+        bool hasPad = false;
+        Engine::Core::NativeGamepad pad;
+        float wheel = 0.f;
+        bool hasTouch = false;
+        float touchX = 0.f, touchY = 0.f;
     };
 
     // Holds the input for press.ticks game ticks, then one tick with it released.
@@ -34,6 +44,8 @@ public:
     void Settle(Engine::Scene::Scene& scene);
     // Play stopped: the scene it was for is gone.
     void Cancel() { m_remaining = 0; m_forced = false; }
+    // Ends the press early: the next tick is its release tick.
+    void ReleaseNext() { if (m_remaining > 1) m_remaining = 1; }
 
     // What the mouse did since the last call, for the person watching; empty
     // when it was not used. Mouse-look starts in the middle of the view.

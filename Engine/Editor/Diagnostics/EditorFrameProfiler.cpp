@@ -504,6 +504,8 @@ namespace Engine::Editor
             << ",\"render_batch_worker_jobs\":" << renderCpu.batchWorkerJobs
             << ",\"render_batch_reused_keys\":" << renderCpu.batchReusedKeys
             << ",\"automatic_batches\":" << renderCpu.automaticBatches
+            << ",\"sprite_batches\":" << renderCpu.spriteBatches
+            << ",\"sprite_batched_sprites\":" << renderCpu.spriteBatchedSprites
             << ",\"automatic_instances\":" << renderCpu.automaticInstances
             << ",\"gpu_instance_batches\":" << renderCpu.gpuBatches
             << ",\"render_changed_upload_bytes\":" << renderCpu.changedUploadBytes;

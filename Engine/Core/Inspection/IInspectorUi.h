@@ -96,6 +96,9 @@ public:
 
     // ---- Images --------------------------------------------------------------
     virtual void DrawImage(void* texture, float width, float height) = 0;
+    // Part of a texture: u0,v0 top left to u1,v1 bottom right.
+    virtual void DrawImageRegion(void* texture, float width, float height, float u0, float v0, float u1, float v1)
+    { (void)u0; (void)v0; (void)u1; (void)v1; DrawImage(texture, width, height); }
     // Draws a square texture as a circular item while preserving normal
     // hover/click/drag-drop behavior for the preview.
     virtual void DrawCircularImage(void* texture, float diameter,

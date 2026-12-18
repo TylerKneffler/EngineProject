@@ -116,7 +116,8 @@ void SceneRendererParticles::Snapshot(SceneRenderer& renderer, ParticleFrame& fr
             frame.gpuEmitters.push_back({ emitter, object, GraphicsTextureOf(texture),
                 std::clamp(emitter->opacity, 0.f, 1.f),
                 emitter->blendMode == static_cast<int>(
-                    Engine::Components::ParticleEmitter::BlendMode::Alpha), texture != nullptr });
+                    Engine::Components::ParticleEmitter::BlendMode::Alpha), texture != nullptr,
+                emitter->GetSortingOrder(), object->transform.GetWorldPosition().z });
         }
         if (records.size() >= RenderLimit) continue;
         const uint32_t batchFirst = static_cast<uint32_t>(records.size());
@@ -148,9 +149,12 @@ void SceneRendererParticles::Snapshot(SceneRenderer& renderer, ParticleFrame& fr
             surfaceEntry.owner = object;
             surfaceEntry.opacity = std::clamp(emitter->opacity, 0.f, 1.f);
             surfaceEntry.particleCount = static_cast<uint32_t>(particles.size());
+            surfaceEntry.sortingLayer = emitter->GetSortingOrder();
+            surfaceEntry.sortDepth = world[3].z;
             continue;
         }
         const auto& particles = emitter->GetParticles();
+        const bool sheet = emitter->SheetFrameCount() > 1;
         const size_t count = std::min(particles.size(),
             RenderLimit - records.size());
         records.resize(records.size() + count);
@@ -167,7 +171,8 @@ void SceneRendererParticles::Snapshot(SceneRenderer& renderer, ParticleFrame& fr
             records[batchFirst + index] = { glm::vec4(position, particle.size),
                 glm::vec4(particle.color, fade *
                     std::clamp(emitter->opacity, 0.f, 1.f)),
-                glm::vec4(particle.rotation, 0.f, 0.f, 0.f) };
+                glm::vec4(particle.rotation, sheet ? static_cast<float>(emitter->SheetFrame(
+                    particle.age, particle.lifetime, particle.id)) : 0.f, 0.f, 0.f) };
         });
         const uint32_t batchCount = static_cast<uint32_t>(records.size()) - batchFirst;
         if (batchCount)
@@ -177,14 +182,51 @@ void SceneRendererParticles::Snapshot(SceneRenderer& renderer, ParticleFrame& fr
                 emitter->blendMode == static_cast<int>(
                     Engine::Components::ParticleEmitter::BlendMode::Alpha),
                 object, std::max(0.f, emitter->softness),
-                std::max(0.f, emitter->nearFadeDistance), texture != nullptr });
+                std::max(0.f, emitter->nearFadeDistance), texture != nullptr,
+                emitter->GetSortingOrder(), world[3].z,
+                sheet ? std::clamp(emitter->sheetColumns, 1, 255) : 1, sheet ? std::clamp(emitter->sheetRows, 1, 255) : 1 });
         }
     }
 }
 
-void SceneRendererParticles::Render(SceneRenderer& renderer, IGraphicsContext* context,
-    const glm::mat4& viewProjection, const glm::mat4& view)
+void SceneRendererParticles::PrepareSortWindow(SceneRenderer& renderer, ParticleSortWindow& window)
 {
+    const ParticleFrame& frame = CurrentParticleFrame(renderer, renderer.FrameSerial());
+    window = {};
+    for (const auto& batch : frame.batches) window.keys.emplace_back(batch.sortingLayer, batch.sortDepth);
+    for (const auto& surface : frame.fluidSurfaces) window.keys.emplace_back(surface.sortingLayer, surface.sortDepth);
+    for (const auto& gpu : frame.gpuEmitters) window.keys.emplace_back(gpu.sortingLayer, gpu.sortDepth);
+    window.order.resize(window.keys.size());
+    for (uint32_t i = 0; i < window.order.size(); ++i) window.order[i] = i;
+    std::stable_sort(window.order.begin(), window.order.end(), [&](uint32_t a, uint32_t b)
+    {
+        return ParticleSortWindow::Before(window.keys[a].first, window.keys[a].second,
+            window.keys[b].first, window.keys[b].second);
+    });
+    window.drawn.assign(window.keys.size(), 0);
+    window.prepared = true;
+}
+
+void SceneRendererParticles::Render(SceneRenderer& renderer, IGraphicsContext* context,
+    const glm::mat4& viewProjection, const glm::mat4& view,
+    ParticleSortWindow* window, bool all, int layer, float depth)
+{
+    // A 2D view's call draws only its window's emitters (in back-to-front order).
+    std::vector<uint32_t> windowItems;
+    if (window)
+    {
+        if (!window->prepared) PrepareSortWindow(renderer, *window);
+        while (window->cursor < window->order.size())
+        {
+            const uint32_t item = window->order[window->cursor];
+            const auto& key = window->keys[item];
+            if (!all && !ParticleSortWindow::Before(key.first, key.second, layer, depth)) break;
+            windowItems.push_back(item);
+            window->drawn[item] = 1;
+            ++window->cursor;
+        }
+        if (windowItems.empty()) return;
+    }
     if (!context || !renderer.m_particlePipeline || !renderer.m_particleAlphaPipeline ||
         !renderer.m_graphicsProvider)
         return;
@@ -208,7 +250,8 @@ void SceneRendererParticles::Render(SceneRenderer& renderer, IGraphicsContext* c
         const auto& records = frame.records;
         for (const auto& batch : frame.batches)
             slot.batches.push_back({ batch.first, batch.count, batch.texture, batch.alphaBlend,
-                batch.owner, batch.softness, batch.nearFadeDistance, batch.textured });
+                batch.owner, batch.softness, batch.nearFadeDistance, batch.textured,
+                batch.sheetColumns, batch.sheetRows });
         for (const auto& surface : frame.fluidSurfaces)
         {
             auto buffer = bufferFactory->CreateBuffer(
@@ -308,11 +351,13 @@ void SceneRendererParticles::Render(SceneRenderer& renderer, IGraphicsContext* c
     constants.cameraRight = glm::vec4(glm::normalize(glm::vec3(cameraWorld[0])), 0.f);
     constants.cameraUp = glm::vec4(glm::normalize(glm::vec3(cameraWorld[1])), 0.f);
     context->BeginGpuTiming(Engine::Graphics::GpuTimingStage::Transparent);
-    for (const auto& batch : slot.batches)
+    const auto drawBatch = [&](const SceneRenderer::ParticleDrawSlot::Batch& batch)
     {
         const uint64_t offset = static_cast<uint64_t>(slot.constantCursor++) * 256u;
         constants.particleParams.x = batch.textured ? 1.f : 0.f;
-        constants.particleParams.z = 0.f;
+        // Particle.hlsl: a sprite sheet's grid, columns * 256 + rows (0: the whole texture).
+        constants.particleParams.z = batch.textured && batch.sheetColumns * batch.sheetRows > 1
+            ? static_cast<float>(batch.sheetColumns * 256 + batch.sheetRows) : 0.f;
         constants.particleParams.w = batch.alphaBlend ? 1.f : 0.f;
         // Particle.hlsl SoftParticleFade: w lanes of the camera axes.
         constants.cameraRight.w = sceneDepth ? batch.softness : 0.f;
@@ -331,12 +376,12 @@ void SceneRendererParticles::Render(SceneRenderer& renderer, IGraphicsContext* c
         context->SetVertexBuffer(0, slot.vertices.get(), sizeof(ParticleGPUData),
             static_cast<uint64_t>(batch.first) * sizeof(ParticleGPUData));
         context->DrawInstanced(6, batch.count);
-    }
+    };
     // GPU-simulated and fluid draws are not soft.
-    constants.cameraRight.w = 0.f;
-    constants.cameraUp.w = 0.f;
-    for (const auto& surface : slot.fluidSurfaces)
+    const auto drawFluid = [&](const SceneRenderer::ParticleDrawSlot::FluidSurfaceBatch& surface)
     {
+        constants.cameraRight.w = 0.f;
+        constants.cameraUp.w = 0.f;
         const uint64_t offset = static_cast<uint64_t>(slot.constantCursor++) * 256u;
         constants.particleParams = glm::vec4(0.f, surface.opacity,
             static_cast<float>(renderer.FrameElapsedTime()), 1.f);
@@ -348,11 +393,13 @@ void SceneRendererParticles::Render(SceneRenderer& renderer, IGraphicsContext* c
         context->SetStructuredBuffer(6, surface.particles.get());
         context->SetStructuredBuffer(7, fogBuffer);
         context->DrawInstanced(6, 1);
-    }
-    for (const auto& gpu : frame.gpuEmitters)
+    };
+    const auto drawGpu = [&](const ParticleFrame::GpuEmitter& gpu)
     {
+        constants.cameraRight.w = 0.f;
+        constants.cameraUp.w = 0.f;
         const auto* emitter = gpu.emitter;
-        if (!emitter->GetGpuDrawBuffer()) continue;
+        if (!emitter->GetGpuDrawBuffer()) return;
         const auto& texture = gpu.texture;
         const uint64_t offset = static_cast<uint64_t>(slot.constantCursor++) * 256u;
         constants.particleParams.x = gpu.textured ? 1.f : 0.f;
@@ -371,6 +418,23 @@ void SceneRendererParticles::Render(SceneRenderer& renderer, IGraphicsContext* c
         context->SetStructuredBuffer(6, emitter->GetGpuDrawBuffer());
         context->SetStructuredBuffer(7, fogBuffer);
         context->DrawInstanced(6, emitter->GetGpuDrawCapacity());
+    };
+    const size_t batchCount = slot.batches.size(), fluidCount = slot.fluidSurfaces.size();
+    if (window)
+    {
+        for (const uint32_t item : windowItems)
+        {
+            if (item < batchCount) drawBatch(slot.batches[item]);
+            else if (item < batchCount + fluidCount) drawFluid(slot.fluidSurfaces[item - batchCount]);
+            else if (item - batchCount - fluidCount < frame.gpuEmitters.size())
+                drawGpu(frame.gpuEmitters[item - batchCount - fluidCount]);
+        }
+    }
+    else
+    {
+        for (const auto& batch : slot.batches) drawBatch(batch);
+        for (const auto& surface : slot.fluidSurfaces) drawFluid(surface);
+        for (const auto& gpu : frame.gpuEmitters) drawGpu(gpu);
     }
     context->EndGpuTiming(Engine::Graphics::GpuTimingStage::Transparent);
 }

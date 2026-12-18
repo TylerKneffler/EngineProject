@@ -87,6 +87,8 @@ public:
     uint32_t GetMipLevels() const { return m_mipLevels; }
     GraphicsTextureFormat GetFormat() const { return m_format; }
     bool HasPixels() const { return !m_pixels.empty(); }
+    // The file could not be read or decoded; Prepare keeps returning false.
+    bool HasLoadFailed() const { return m_decodeFailed; }
     // Decode on demand for editor tools after the render upload has released
     // its CPU copy. Always RGBA8 (or RGBA32F), even when the GPU copy is BC.
     const std::vector<uint8_t>& GetPixels() const;

@@ -56,7 +56,11 @@ std::string Describe(const JsonValue& figures)
             " %, system " + Number(cpu["systemPercent"]) + " %" +
         "\ngpu     " + (gpu["frameMs"].IsNumber() ? Number(gpu["frameMs"], 2) + " ms a frame" : std::string("no timings")) + ", " +
             size(gpu["memoryUsedBytes"]) + " used" +
-        "\nmemory  editor " + size(memory["processBytes"]) + ", system " + size(memory["usedBytes"]) + " of " + size(memory["totalBytes"]);
+        "\nmemory  editor " + size(memory["processBytes"]) + ", system " + size(memory["usedBytes"]) + " of " + size(memory["totalBytes"]) +
+        "\ndraws   " + Number(figures["render"]["draws"], 0) + " in the last frame, " + Number(figures["render"]["spriteBatches"], 0) +
+            " sprite batches of " + Number(figures["render"]["spritesInBatches"], 0) + " sprites" +
+            (figures["render"]["particlesBetweenSprites"].AsDouble() > 0
+                ? ", particles drawn between sprites " + Number(figures["render"]["particlesBetweenSprites"], 0) + " times" : "");
 }
 
 CommandOutcome StartRecording(EditorCommandContext& context, const CommandArguments&)

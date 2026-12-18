@@ -13,6 +13,8 @@ struct SpriteSheetFrame
     float width = 0.f;
     float height = 0.f;
     float duration = 0.1f;
+    // A name sent to the object's scripts when playback reaches this frame (OnSpriteEvent); empty: none.
+    std::string event;
 };
 
 struct SpriteSheetAnimation

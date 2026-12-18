@@ -10,6 +10,10 @@
 #include "Core/Components/Lighting/ReflectionProbe.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Sprite/Sprite.h"
+#include "Core/Components/Sprite/Tilemap.h"
+#include "Core/Components/Physics2D/Collider2D.h"
+#include "Core/Components/Physics2D/Joint2D.h"
+#include "Core/Physics2D/Physics2D.h"
 #include "Core/Components/Particles/ParticleEmitter.h"
 #include "Core/Components/Physics/RigidBody.h"
 #include "Core/Components/Physics/Collider.h"
@@ -848,6 +852,45 @@ EditorGizmoResult EditorGizmoSystem::DrawAndHandle(
                 if (const auto* collider = dynamic_cast<const Engine::Components::Collider*>(component))
                     DrawColliderOverlay(ui, viewProjection, input.available,
                         *object, *collider);
+        // 2D colliders: with Colliders on, and always for the selected object.
+        if (EditorViewportSettings::AreCollidersVisible() || object == viewState.selectedObject)
+        {
+            std::vector<std::vector<glm::vec2>> loops, lines;
+            const glm::mat4 world = object->transform.GetWorldMatrix();
+            for (const auto* component : object->Components)
+                if (const auto* joint = dynamic_cast<const Engine::Components::Joint2D*>(component))
+                {
+                    // The joint: a line between its anchors and a small cross on each.
+                    glm::vec2 anchor(0.f), connected(0.f);
+                    if (!Engine::Physics2D::World::JointAnchors(*joint, anchor, connected)) continue;
+                    const float z = world[3].z;
+                    const EditorUiColor jointColor { .45f, .75f, 1.f, .9f };
+                    DrawWorldLine(ui, viewProjection, input.available, glm::vec3(anchor, z), glm::vec3(connected, z), jointColor);
+                    for (const glm::vec2& point : { anchor, connected })
+                    {
+                        DrawWorldLine(ui, viewProjection, input.available, glm::vec3(point + glm::vec2(-.1f, 0.f), z),
+                            glm::vec3(point + glm::vec2(.1f, 0.f), z), jointColor);
+                        DrawWorldLine(ui, viewProjection, input.available, glm::vec3(point + glm::vec2(0.f, -.1f), z),
+                            glm::vec3(point + glm::vec2(0.f, .1f), z), jointColor);
+                    }
+                }
+            for (const auto* component : object->Components)
+            {
+                const auto* collider = dynamic_cast<const Engine::Components::Collider2D*>(component);
+                if (!collider || !Engine::Physics2D::World::ColliderOutline(*collider, loops, lines)) continue;
+                const EditorUiColor color = collider->isTrigger ? EditorUiColor{ 1.f, .75f, .3f, .85f }
+                    : EditorUiColor{ .3f, 1.f, .62f, .85f };
+                const auto draw = [&](const std::vector<glm::vec2>& points, bool closed)
+                {
+                    for (size_t index = 0; index + 1 < points.size() + (closed ? 1u : 0u); ++index)
+                        DrawWorldLine(ui, viewProjection, input.available,
+                            glm::vec3(world * glm::vec4(points[index], 0.f, 1.f)),
+                            glm::vec3(world * glm::vec4(points[(index + 1) % points.size()], 0.f, 1.f)), color);
+                };
+                for (const auto& loop : loops) draw(loop, true);
+                for (const auto& line : lines) draw(line, false);
+            }
+        }
         if (EditorViewportSettings::AreMeshNormalsVisible())
             if (const auto* mesh = object->GetComponent<Engine::Components::Mesh>();
                 mesh && mesh->IsEditorVisible())
@@ -868,6 +911,13 @@ EditorGizmoResult EditorGizmoSystem::DrawAndHandle(
                 DrawWorldBox(ui,viewProjection,input.available,world,
                     glm::vec3(center-half,0.f),glm::vec3(center+half,0.f),color);
             }
+            if (const auto* tilemap=object->GetComponent<Engine::Components::Tilemap>())
+                if (glm::ivec2 minimum,maximum; tilemap->GetTileBounds(minimum,maximum))
+                {
+                    const glm::vec2 cell(tilemap->cellWidth,tilemap->cellHeight);
+                    DrawWorldBox(ui,viewProjection,input.available,world,
+                        glm::vec3(glm::vec2(minimum)*cell,0.f),glm::vec3(glm::vec2(maximum+1)*cell,0.f),color);
+                }
             if (const auto* emitter=object->GetComponent<Engine::Components::ParticleEmitter>())
             {
                 const auto bounds=emitter->GetWorldBounds(world);

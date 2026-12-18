@@ -45,7 +45,7 @@ std::optional<TerrainFootprint> TerrainFootprintForItem(
     const Item& item,
     const glm::vec3& cameraPosition)
 {
-    if (!item.mesh || !item.hasBounds || item.sprite ||
+    if (!item.mesh || !item.hasBounds || item.spriteLike ||
         item.blended)
         return std::nullopt;
     const glm::mat4& world = item.world;

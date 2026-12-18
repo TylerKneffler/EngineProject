@@ -4,6 +4,7 @@
 #include "Core/Rendering/SceneRenderer/Pipelines/SceneRendererMaterialShaders.h"
 #include "Core/Rendering/Lighting/EnvironmentMap.h"
 #include "Core/Rendering/SceneRenderer/Passes/SceneRendererParticles.h"
+#include "Core/Rendering/SceneRenderer/Passes/SceneRendererLights2D.h"
 #include "pch.h"
 #include <climits>
 #include <cstring>
@@ -16,6 +17,7 @@
 #include "Core/Components/Mesh/MeshRenderState.h"
 #include "Core/Rendering/SceneRenderer/Frame/OccluderGeometry.h"
 #include "Core/Components/Sprite/Sprite.h"
+#include "Core/Components/Sprite/Tilemap.h"
 #include "Core/Components/Terrain/Editing/TerrainPlacementHandle.h"
 #include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
 #include "Core/Components/Terrain/Terrain.h"
@@ -131,6 +133,9 @@ std::shared_ptr<const SceneRenderer::NativeRenderPacket> SceneRenderer::TakeNati
     if (!packet->constants.particles)
         packet->constants.particles = std::make_shared<ParticleFrame>();
     Engine::Rendering::SceneRendererParticles::Snapshot(*this, *packet->constants.particles);
+    if (!packet->constants.lights2D)
+        packet->constants.lights2D = std::make_shared<Light2DFrame>();
+    Light2DFrame::Snapshot(m_scene, *packet->constants.lights2D);
     // The cameras the applications render with: the game camera (Game,
     // Game View) and the editor's navigation camera (Scene View).
     packet->constants.cameras.clear();
@@ -284,10 +289,7 @@ SceneRenderer::CameraSnapshot SceneRenderer::CaptureCameraSnapshot(const Camera&
     snapshot.view = camera.GetViewMatrix();
     if (m_scene.IsMode2D())
     {
-        const glm::vec3 cameraWorld = transform.GetWorldPosition();
-        const glm::vec3 eye(cameraWorld.x, cameraWorld.y, -10.f);
-        snapshot.view2D = glm::lookAtLH(eye, eye + glm::vec3(0.f, 0.f, 1.f),
-            glm::vec3(0.f, 1.f, 0.f));
+        snapshot.view2D = Engine::Components::Camera::View2D(transform.GetWorldMatrix(), camera.useTransformRotation);
     }
     snapshot.poseEye = camera.GetWorldPose().eye;
     return snapshot;
@@ -658,6 +660,7 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
             FrameComponentLookup lookup{}; lookup.object=object;
             lookup.mesh=object->GetComponent<Engine::Components::Mesh>();
             lookup.sprite=object->GetComponent<Engine::Components::Sprite>();
+            lookup.tilemap=object->GetComponent<Engine::Components::Tilemap>();
             lookup.material=object->GetComponent<Engine::Components::Material>();
             lookup.skinnedMesh=GetViewOverlays().meshEditPose ? nullptr:object->GetComponent<Engine::Components::SkinnedMesh>();
             lookup.bakedLighting=object->GetComponent<Engine::Rendering::BakedLightingData>();
@@ -669,7 +672,7 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
         // checks every frame for nothing (todo.md Step 0).
         static const bool skipIrrelevant=[]{ const char* v=std::getenv("ENGINE_SKIP_STATIC_LEAVES"); return !(v && v[0]=='0'); }();
         const auto relevant=[](const FrameComponentLookup& lookup) {
-            return !skipIrrelevant || lookup.mesh || lookup.sprite;
+            return !skipIrrelevant || lookup.mesh || lookup.sprite || lookup.tilemap;
         };
         if(m_frameLookupFull || m_frameLookupEditPose!=GetViewOverlays().meshEditPose)
         {

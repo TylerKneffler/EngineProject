@@ -372,6 +372,8 @@ LRESULT CALLBACK Window::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
     // Raw mouse motion for mouse-look (NativeInputSnapshot); the message
     // still goes on to the hook and DefWindowProc, which frees it.
     if (msg == WM_INPUT) Engine::Core::AccumulateRawMouseInput(lParam);
+    if (msg == WM_POINTERDOWN || msg == WM_POINTERUPDATE || msg == WM_POINTERUP)
+        Engine::Core::AccumulatePointerMessage(hwnd, msg, wParam);
 
     if (self && self->WndProcHook)
         if (self->WndProcHook(hwnd, msg, wParam, lParam))

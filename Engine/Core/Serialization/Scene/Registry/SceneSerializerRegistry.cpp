@@ -21,6 +21,20 @@
 #include "Core/Components/Lighting/LightProbe.h"
 #include "Core/Components/Lighting/ReflectionProbe.h"
 #include "Core/Components/Sprite/Sprite.h"
+#include "Core/Components/Sprite/Tilemap.h"
+#include "Core/Components/Sprite/SpriteText.h"
+#include "Core/Components/Input/PointerTarget.h"
+#include "Core/Components/Physics2D/RigidBody2D.h"
+#include "Core/Components/Physics2D/Collider2D.h"
+#include "Core/Components/Physics2D/Joint2D.h"
+#include "Core/Components/Physics2D/CharacterController2D.h"
+#include "Core/Components/Sprite/SpriteAnimator.h"
+#include "Core/Components/Camera/CameraFollow2D.h"
+#include "Core/Components/Camera/ParallaxLayer2D.h"
+#include "Core/Components/Physics2D/RespawnZone2D.h"
+#include "Core/Components/Light2D/Light2D.h"
+#include "Core/Components/Light2D/ShadowCaster2D.h"
+#include "Core/Components/Physics2D/Physics2DEventLog.h"
 #include "Core/Components/Audio/AudioSource.h"
 #include "Core/Components/Physics/PrimitiveObjectCollider.h"
 #include "Core/Components/Physics/MeshObjectCollider.h"
@@ -28,6 +42,9 @@
 #include "Core/Components/Physics/RigidBody.h"
 #include "Core/Components/UI/Canvas.h"
 #include "Core/Components/UI/UIButton.h"
+#include "Core/Components/UI/UISlider.h"
+#include "Core/Components/UI/UITextField.h"
+#include "Core/Components/UI/UIScrollView.h"
 #include "Core/Components/UI/UIImage.h"
 #include "Core/Components/UI/UILineGraph.h"
 #include "Core/Components/UI/UIObject.h"
@@ -212,6 +229,20 @@ void SceneSerializer::EnsureBuiltinsRegistered()
     RegisterComponentType<Engine::Components::LightProbeGroup>();
     RegisterComponentType<Engine::Components::ReflectionProbe>();
     RegisterComponentType<Engine::Components::Sprite>();
+    RegisterComponentType<Engine::Components::Tilemap>();
+    RegisterComponentType<Engine::Components::SpriteText>();
+    RegisterComponentType<Engine::Components::PointerTarget>();
+    RegisterComponentType<Engine::Components::RigidBody2D>();
+    RegisterComponentType<Engine::Components::Collider2D>();
+    RegisterComponentType<Engine::Components::Joint2D>();
+    RegisterComponentType<Engine::Components::CharacterController2D>();
+    RegisterComponentType<Engine::Components::SpriteAnimator>();
+    RegisterComponentType<Engine::Components::CameraFollow2D>();
+    RegisterComponentType<Engine::Components::ParallaxLayer2D>();
+    RegisterComponentType<Engine::Components::RespawnZone2D>();
+    RegisterComponentType<Engine::Components::Light2D>();
+    RegisterComponentType<Engine::Components::ShadowCaster2D>();
+    RegisterComponentType<Engine::Components::Physics2DEventLog>();
     RegisterComponentType<Engine::Components::AudioSource>();
     RegisterComponentType<Engine::Components::RigidBody>();
     RegisterComponentType<Engine::Components::PrimitiveObjectCollider>();
@@ -219,6 +250,9 @@ void SceneSerializer::EnsureBuiltinsRegistered()
     RegisterComponentType<Engine::Components::Cloth>();
     RegisterComponentType<Engine::Components::Canvas>();
     RegisterComponentType<Engine::Components::UIButton>();
+    RegisterComponentType<Engine::Components::UISlider>();
+    RegisterComponentType<Engine::Components::UITextField>();
+    RegisterComponentType<Engine::Components::UIScrollView>();
     RegisterComponentType<Engine::Components::UIImage>();
     RegisterComponentType<Engine::Components::UILineGraph>();
     RegisterComponentType<Engine::Components::UIObject>();

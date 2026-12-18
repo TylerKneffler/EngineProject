@@ -29,8 +29,23 @@ PSInput VSMain(VSInput input)
     return output;
 }
 
+// UVs past NEAREST_UV_OFFSET (UIDrawList.h NearestUvOffset) mark a Nearest image: the texel
+// under the pixel, in the mip the sampler would pick (rounded to one level).
+static const float NEAREST_UV_OFFSET = 4.0;
+
 float4 PSImage(PSInput input) : SV_TARGET
 {
+    [branch] if (input.uv.x > NEAREST_UV_OFFSET - 1.0)
+    {
+        const float2 uv = input.uv - NEAREST_UV_OFFSET;
+        uint width = 1u, height = 1u, levels = 1u;
+        fontAtlas.GetDimensions(0, width, height, levels);
+        const float lod = fontAtlas.CalculateLevelOfDetailUnclamped(fontSampler, uv);
+        const uint level = (uint)clamp(round(lod), 0.0, (float)levels - 1.0);
+        const float2 size = float2(max(width >> level, 1u), max(height >> level, 1u));
+        const float2 texel = clamp(floor(uv * size), 0.0, size - 1.0);
+        return fontAtlas.SampleLevel(fontSampler, (texel + 0.5) / size, (float)level) * input.color;
+    }
     return fontAtlas.Sample(fontSampler, input.uv) * input.color;
 }
 

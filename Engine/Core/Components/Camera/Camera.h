@@ -75,6 +75,19 @@ public:
         return result;
     }
 
+    // The size in pixels of the view this camera draws (the editor's Scene View sets it each
+    // frame). With Pixel Perfect on an orthographic camera, GetViewMatrix and GetProjectionMatrix
+    // then return the snapped matrices the renderer draws with (SnapToPixels), so gizmos and
+    // picking line up with the image. 0: unknown, nothing is snapped. Not saved.
+    void SetViewportPixels(uint32_t width, uint32_t height) { m_viewportWidth = width; m_viewportHeight = height; }
+    // Width over height of the view it last drew; fallback before the first.
+    float GetViewportAspect(float fallback) const
+    { return m_viewportWidth && m_viewportHeight ? float(m_viewportWidth) / float(m_viewportHeight) : fallback; }
+    // The view of a 2D scene: from the camera's x,y looking along +z, turned by its rotation about z when it aims by
+    // its Transform (not the editor's orbiting camera).
+    static glm::mat4 View2D(const glm::mat4& cameraWorld, bool turns);
+    bool SnapsToPixels() const { return pixelPerfect && orthographic && m_viewportWidth && m_viewportHeight; }
+
     // Returns the view matrix using the owner Transform's world position as the eye.
     // Asserts that Owner and its Transform are valid.
     glm::mat4 GetViewMatrix() const;
@@ -136,5 +149,9 @@ public:
     // has no parent (yaw/pitch, no roll); otherwise it switches to aiming at
     // the target point.
     void SetWorldPose(const Pose& pose);
+
+private:
+    uint32_t m_viewportWidth = 0;
+    uint32_t m_viewportHeight = 0;
 };
 }

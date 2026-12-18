@@ -46,7 +46,7 @@ float SceneRendererViewPreparation::ComputeNearestLightingDistanceSquared(
     const glm::vec3& cameraPosition)
 {
     const glm::vec3 centerDelta = glm::vec3(itemWorld[3]) - cameraPosition;
-    if (!item.mesh || item.sprite || !item.hasBounds)
+    if (!item.mesh || item.spriteLike || !item.hasBounds)
         return glm::dot(centerDelta, centerDelta);
 
     const glm::vec3 minimum = item.boundsMinimum;
@@ -62,7 +62,25 @@ bool SceneRendererViewPreparation::IsOutsideViewFrustum(
     const glm::mat4& itemWorld,
     const glm::mat4& viewProjection)
 {
-    if (!item.mesh || item.sprite || !item.hasBounds)
+    if (item.spriteLike)
+    {
+        // The drawn quad (SceneRendering: pivot offset, then the world size), against the
+        // sides of the view only: in 2D the layer moves the sprite in depth when it is drawn.
+        const glm::mat4 localToClip = viewProjection * glm::scale(
+            glm::translate(itemWorld, glm::vec3(item.spritePivotOffset, 0.f)), glm::vec3(item.spriteWorldSize, 1.f));
+        std::array<glm::vec4, 4> quad{};
+        for (int corner = 0; corner < 4; ++corner)
+            quad[corner] = localToClip * glm::vec4((corner & 1) ? .5f : -.5f, (corner & 2) ? .5f : -.5f, 0.f, 1.f);
+        // A corner behind a perspective camera (w <= 0) cannot be judged by its sides.
+        if (std::any_of(quad.begin(), quad.end(), [](const glm::vec4& point) { return point.w <= 0.f; }))
+            return false;
+        const auto allOutside = [&](const auto& predicate) { return std::all_of(quad.begin(), quad.end(), predicate); };
+        return allOutside([](const glm::vec4& point) { return point.x < -point.w; }) ||
+            allOutside([](const glm::vec4& point) { return point.x > point.w; }) ||
+            allOutside([](const glm::vec4& point) { return point.y < -point.w; }) ||
+            allOutside([](const glm::vec4& point) { return point.y > point.w; });
+    }
+    if (!item.mesh || !item.hasBounds)
         return false;
 
     const glm::vec3 minimum = item.boundsMinimum;
@@ -138,7 +156,8 @@ void SceneRendererViewPreparation::PrepareVisibleItems(
             if (shadowOnly && (!item.mesh || !item.castsShadows)) return;
             if (item.belongsToPreview && !includeEditorVisuals) return;
             const auto& world = item.world;
-            if (!shadowOnly && !useSpatialCandidates &&
+            // Sprites have no bounds in the spatial index: always candidates, tested here.
+            if (!shadowOnly && (!useSpatialCandidates || item.spriteLike) &&
                 outsideViewFrustum(item, world)) { localOutsideRejected[candidateIndex] = 1; return; }
             if (hiddenByTerrain(item)) { localTerrainRejected[candidateIndex] = 1; return; }
             if (hiddenBySolid(item)) { localSolidRejected[candidateIndex] = 1; return; }

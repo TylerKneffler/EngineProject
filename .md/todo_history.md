@@ -1818,3 +1818,376 @@ open items below were folded into it). Kept here as written.
   put the normal, UV and tangent into the bone fields; every corner had UV 0,0, a transparent texel. New check scene:
   `Scenes/Showcases/sprite_showcase.scene` (layers, draw order, tint, alpha, rotation, scale, animation, a mesh behind).
   Checked in the sandbox editor on Vulkan and DX12; not on DX11, in a project or in the game application.
+
+### 2D engine (2026-12-17)
+- [x] **A sprite whose file cannot be loaded says so in the Console, once, with the path.** New engine log
+  (`Core/Diagnostics/EngineLog.h`: `EngineLog`, `EngineLogOnce`, any thread); the editor drains it into the Console each
+  frame, so warnings reach `engine problems`. `Sprite` and `SpriteAnimationManager` report a missing `.spriteanim`,
+  `.spritesheet` or image, and an image that does not decode (`Texture::HasLoadFailed`), as
+  `[Sprite] <object>: the image could not be loaded: <path>`, once per path. Checked with a copy of the showcase with a
+  missing animation and a missing image: two warnings, once each.
+- [x] **Nearest filtering for mesh materials and UI images.** `Material.textureFilter` (Smooth/Nearest, in the Textures
+  group, saved in the material file only when Nearest) goes to `ObjectData.textureFilter.x` (the old `reservedLayout`,
+  same offsets); `SampleMaterialMap` in `ObjectMaterialSampling.hlsli` then reads the texel under the pixel in the mip
+  SampleBias would choose, rounded to one level (base colour, metallic/roughness, occlusion, emissive, normal, prepass
+  alpha; not triplanar or terrain). `UIImage.filter`: a Nearest image's UVs are offset by `UI::NearestUvOffset` in the
+  draw list and `UI.hlsl` snaps them; no new pipelines. Checked on Vulkan: smooth and nearest quads and UI images side by
+  side, the nearest ones hard-edged. DX11 compile of `UI.hlsl` checked with fxc; DX12/DX11 not run.
+- [x] **Pixel Perfect in the editor's overlays.** `Camera::SetViewportPixels` (the Scene View sets it each frame): with
+  Pixel Perfect on an orthographic camera, `GetViewMatrix(D)` and `GetProjectionMatrix(D)` return the snapped matrices the
+  renderer draws with, so gizmos and picking follow the image. The 2D Scene View gets Scene Display > Pixel Perfect (the
+  game camera's Pixels Per Unit) and `view camera --pixel-perfect --pixels-per-unit`. Checked in the showcase at size 7.3
+  (zoom rounds to 9): `view pick` at the right edge of a sprite and in the gap after it now names the sprite and nothing,
+  as the image shows; unsnapped math was 30 pixels off there.
+- [x] **Sprites are batched and culled.** A run of sprites in draw order with the same pipeline (blend mode) and
+  texture and no material shader of their own is one instanced draw: their object slots go in a small `uint4` buffer
+  at the mesh-instance binding (t45, Vulkan 46/1), its first word the count; `Sprite.hlsl` `SpriteObjectIndex` reads
+  the slot (a single sprite's draw binds the empty buffer there: count 0, `draw.objectIndex`). Slots need not be
+  consecutive (they are per object and stable, so they are not). The selected sprite and sprites with a shader of
+  their own draw alone. `ENGINE_SPRITE_BATCHING=0` for A/B; `perf stats` now shows the last frame's draws and sprite
+  batches (`render` in its JSON; also the Performance panel and the frame profiler). Culling: sprites test their
+  drawn quad against the sides of the view (not depth: in 2D the layer moves them in depth), in 2D and 3D views.
+  Checked with 400 sprites in view and 400 far away (`.local/sprite-tests/stress.scene`, not kept): 380 draws became 1,
+  the far ones are not drawn; the showcase went from 21 to 14 draws; images identical with batching on and off, and
+  identical on Vulkan and DX12. The editor's frame time did not change (1.46 vs 1.47 ms): per-sprite preparation, not
+  draws, is the cost at this count. DX11 not run (shaders compile with fxc).
+- [x] **Tilesets and tilemaps, drawn in chunks.** A `.tileset` (`TilesetAsset`: image, tile size, margin, spacing;
+  tiles numbered from 0 left to right, then top to bottom) and a `Tilemap` component (tileset, cell size, chunk size 16,
+  sorting layer, filter (Nearest by default), blend, tint, alpha). The cells are saved as `tiles`, "x,y,tile" entries
+  separated by ';', written back from the cells only when the component is serialized, so undo and save see them. Each
+  chunk with tiles is one draw with `Sprite.hlsl`: its quads are in one vertex buffer, rebuilt only when one of its cells
+  changes (old buffers wait 8 frames before release). Each vertex carries its tile's rectangle in TANGENT (z is 0 on a
+  sprite's quad) and the chunk's cells in NORMAL.xy, so the mip follows the whole chunk: no seams with Smooth either.
+  In the renderer a chunk is a sprite-like item (`FrameRenderItem::spriteLike`, with its own render slot: gpuLod
+  -16 - chunk), sorted and culled as a sprite; chunks are not batched with sprites. Editor: Create > 2D > Tilemap, its
+  inspector (tileset picker, Clear Tiles), 2D picking on painted cells, and `engine tileset create`,
+  `tilemap set <object> x,y tile [--to x,y]` (-1 erases), `tilemap get [x,y]`, `tilemap clear`. Missing tilesets or
+  images and tiles past the tileset's last are reported once in the Console. Checked in a copy of the sprite showcase
+  with a 4 x 4 test tileset: tiles in the right order and hard-edged, Smooth without seams near and far, a cell 40 to
+  the right in its own chunk; undo/redo of a painted cell and of the filter; save and reload; the DX12 image identical
+  to Vulkan; `view pick` names the tilemap on a painted cell and nothing on an empty one. DX11 not run (fxc compiles
+  `Sprite.hlsl`).
+- [x] **Tile painting in the Scene View.** `SceneTilemapTool`: while an object with a Tilemap is selected (Object edit
+  mode), a palette at the right shows the tileset's image (whole-pixel scale; click a tile to take it, the chosen one is
+  framed) and the modes Select, Brush, Rectangle, Erase and Pick. Brush and Erase set every cell on the line between
+  mouse positions (no gaps on a fast drag), Rectangle fills the dragged rectangle on release, Pick takes the clicked
+  cell's tile and goes back to Brush; the hovered cell or the rectangle is outlined. A drag reports the edit as in
+  progress (`ReportSceneEditInProgress`), so one drag is one undo step. Esc goes back to Select. Commands:
+  `tilemap tool <mode> [--tile n]` and `tilemap stroke <object> x,y [--to x,y]` (view coordinates 0 to 1, red dot),
+  which run the tool's own `CellAt` and `Apply`. Checked: brush and rectangle strokes by command changed the expected
+  cells, each undone by one `edit undo`; the palette's radio buttons and tile label found and clicked with `ui`. Not
+  checked: dragging with a real mouse (the background editor's window shows black in `ui screenshot`), so the
+  press/drag/release handling in `Update` has only been read, not run.
+- [x] **Auto-tiling and animated tiles.** A `.tileset` may hold `animations` (a tile, the tiles it shows in turn, fps)
+  and `autoTiles` groups (a name and 16 tiles by which of the four neighbours are of the group: up 1 + right 2 + down 4
+  + left 8; -1 falls back to the last tile). Membership comes from the tile numbers, so a tilemap stores nothing more.
+  `Tilemap::SetAutoTile` paints with a group (or erases) and refits the cell and its neighbours of the group. Animated
+  tiles: chunks that contain one are rebuilt when an animation's frame changes (steady clock, also in the editor).
+  A tilemap reads its tileset again when the file changes. Editor: the asset inspector edits a `.tileset` (image, tile
+  size, margin, spacing, animations, auto-tile groups); the tile tool gets an Auto-tile choice (Pick takes a cell's
+  group; Erase refits neighbours). Commands: `tileset get`, `tileset animation <file> <tile> <frames> [--fps]
+  [--remove]`, `tileset autotile <file> <name> <16 tiles> [--remove]`, `tilemap set ... --auto <group>`,
+  `tilemap tool --auto <group|none>`. Checked with a 16-tile test set whose tiles draw arms to their neighbours: a
+  cross, a single cell and a 2 x 2 block got masks 15/2/8/4/1, 0 and 6/12/3/9, drawn connected; an animated tile
+  (0,1,2,3 at 2 fps), added to the tileset while the scene was open, changed between two captures 0.7 s apart.
+- [x] **Sprite sheet slicer.** `SpriteSheetSlicer` cuts an image by a grid (cell size, margin, spacing, empty cells
+  skipped) or around its opaque areas (4-connected flood of alpha above a threshold, boxes within N pixels joined,
+  tiny ones dropped, frames in reading order) and writes them as a named animation of a `.spritesheet`, keeping its
+  other animations. The asset inspector shows a Slice Into Frames section for images (writes `<image>.spritesheet`)
+  and sprite sheets, which now also list their animations; `engine spritesheet slice <image> [--grid 16x24]
+  [--sheet] [--animation] [--dry-run] ...` and `engine spritesheet get <sheet> [--frames]`. Checked: the 4 x 4 test
+  tiles by a 16 px grid gave 16 frames; the slime sheet (560 x 504, 7 rows) automatically gave its 49 frames in
+  reading order with tight boxes (19 x 15 at 24,33 where the hand-made sheet has 24 x 20 with padding). Note: tight
+  boxes differ per frame, so a grid suits animations better; automatic suits atlases of separate sprites.
+- [x] **Frame timeline for sprite animations.** The sprite sheet inspector has a Frame Timeline: an animation
+  combo, the animation playing by its frames' durations (96 px), the frames as 40 px thumbnails (click to pick one,
+  hover for its number and milliseconds), the total length, and for the picked frame its rectangle, Frame Seconds,
+  Earlier/Later, Duplicate, Delete, plus Loop and Set All durations. Edits go through `SpriteSheetEditing`, which
+  changes one animation of the file's JSON in place (named or listed animations) and keeps the rest as written.
+  `IInspectorUi::DrawImageRegion` draws part of a texture (thumbnails). Command: `spritesheet frames <sheet>
+  <animation> [frame] [--duration] [--move-to] [--duplicate] [--delete] [--loop|--no-loop]`. Checked by command on
+  a sliced copy of the slime sheet: duration, move, duplicate, delete, loop off all landed in the file, and a frame
+  past the end is refused. The inspector UI itself was not seen (no command selects an asset, and the background
+  editor's screenshots are black).
+- [x] **Named sorting layers.** Project settings hold `sortingLayers` (name and order; defaults Background -10,
+  Default 0, Foreground 10, UI 100), saved as `SortingLayers/SortingLayer` in the project file and edited in
+  Preferences > Layers (and `settings set project.SortingLayers.<name>.Order`, `settings add|remove sorting-layers`).
+  Sprite and Tilemap get `sortingLayerName`; the renderer and 2D picking use its order (`GetSortingOrder`, through the
+  `SortingLayers` registry the editor and game configure from the project), the number without a name or for an
+  unknown one. Inspectors show one Sorting Layer combo (the named layers, or Number with the number field); choosing a
+  name also sets the number to its order, so the file still sorts sensibly without the table. Checked on Vulkan: the
+  test tilemap on Foreground covered the overlapping sprites; changing Foreground's order to -5 in the project
+  settings put it behind them without touching the tilemap. Game target builds.
+- Tilemap selection outline and flood fill (2026-12-17): the tile tool draws the selected tilemap's painted area
+  as a yellow box in the Scene View, and the Bounds overlay boxes tilemaps as it boxes sprites. New Fill mode
+  (palette radio, `tilemap tool fill`, alias `flood`): floods the 4-connected cells holding the clicked cell's tile,
+  empty cells only within the painted bounds plus one cell, with the brush tile or auto-tile group; one undo step.
+  Checked on Vulkan: inside a 7x7 ring of tile 1, fill painted exactly the 25 inner cells, a second fill recoloured
+  only those, `edit undo` restored them; capture showed the ring intact. Not seen: the overlays themselves (a
+  background editor's UI screenshot is black).
+- Auto-tiling with corners, the 47-tile blob set (2026-12-17): an auto-tile group is 16 tiles by sides or, with
+  `"corners": true` (or more than 16 tiles), 47 blob tiles: a corner counts only when both sides beside it are of the
+  group; index = rank of the reduced eight-neighbour mask (up 1, up-right 2, right 4, ... up-left 128). Missing
+  entries fall back to the same sides without corners, then the last tile. Painting refits all eight neighbours.
+  `tileset autotile ... --corners`, new `tileset masks` (the 47 indices and their neighbours), a Corners checkbox in
+  the .tileset inspector, `tilemap set <cell> -1 --auto G` erases and refits. Checked on Vulkan with a generated
+  47-tile image whose tiles draw their own neighbours: a 4x3 block with an arm and a lone cell got exactly the
+  expected indices (10,31,31,26 / 12,46,46,43,13 / 4,36,36,34 / 0), erasing a corner cell refitted its three
+  neighbours to 26/45/28 as expected, the capture showed one connected shape, undo restored it. Not seen: the inspector
+  checkbox.
+- 2D bodies and colliders on Box2D v3.1.1 (2026-12-17): `Core/Physics2D/Physics2D` (one `World` per scene,
+  `Scene::GetPhysics2D`, reset with the scene) follows the scene's `RigidBody2D` (Dynamic, Kinematic, Static; gravity
+  scale, damping, fixed rotation, continuous, can sleep, start velocity; velocity/force/impulse/torque/teleport API that
+  waits for the body before its first step) and `Collider2D` (Box, Circle, Capsule upright or horizontal, Polygon
+  convex up to 8 points with a warning and hull otherwise, Edge segments open or looped; offset, density, friction,
+  restitution, trigger, layer and collidesWith mask) on the object or under a parent's body; a collider without one gets
+  a static body. Shapes rebuild when the collider or its place on the body changes; transforms moved by scripts or the
+  editor teleport dynamic bodies, kinematic bodies reach their transform over the frame's steps (pushing) and stop
+  there. Stepped in `Game::Update` after 3D physics at the scene's fixed rate: new scene settings `physics2D`
+  (gravityX/Y, rate, subSteps, maximumStepsPerFrame). Dynamic bodies write x, y and rotation z back. Editor: Collider2D
+  outlines (selected object, or all with Colliders on; triggers orange), inspectors per shape/type, `physics2d status
+  | get <object> | push <object> --velocity/--impulse`, `[Physics2D]` logs (bodies added/removed, collider warnings).
+  README lists Box2D. Checked on Vulkan in play: a 30-degree crate fell (velocity 5.4 after 0.5 s), landed on a corner,
+  settled flat at y -2.0 on a floor whose top is -2.5 and slept; capsule rested at -2.2 with mass 0.883, triangle
+  (mass 0.6) slid down an edge ramp; ball with restitution 0.8 kept bouncing; push --velocity threw the crate (capture
+  shows it turned in the air); a kinematic capsule moved 0.1 a frame pushed the crate at 6 units/s and stopped exactly
+  at its target; play stop restored positions; gravityY -3, Kinematic and the polygon points survived save and reload.
+  Game target builds. Not seen: the collider outlines and inspectors (background editor UI).
+- Tilemap collision with merged edges (2026-12-17): Collider2D shape Tilemap traces the painted cells of the Tilemap on
+  the same object into closed loops (solid on the left, so Box2D chains push outward; cells touching only at a corner
+  stay separate loops), drops the corners inside straight runs, and makes each loop a looped chain: no ghost collisions
+  at cell seams. Solid Tiles ("0-3, 7"; empty = all) picks the colliding tiles. Rebuilds when a cell changes (new
+  `Tilemap::GetRevision`), the filter or the cell size does. Warnings for an unreadable filter, a missing Tilemap, a
+  trigger or a dynamic body. Overlay draws the loops. Checked in play (Vulkan): a 17-cell floor with a 2x2 bump plus two
+  corner-touching cells made exactly 16 segments; a crate slid at 6 units/s across 9 cell seams with constant
+  friction deceleration, y fixed and no spin, and stopped flush against the bump; erasing the bump in play rebuilt to
+  12 segments, Solid Tiles 3 to 8, bad text gave a [Physics2D] warning.
+- 2D queries, callbacks, one-way platforms and joints (2026-12-17):
+  - Callbacks: `Script` has `OnCollisionEnter2D/Exit2D` and `OnTriggerEnter2D/Exit2D` (`Physics2D/Contact2D`: other
+    object, both colliders, other body, point, normal from this toward the other). The world collects Box2D's contact
+    and sensor events after every fixed step, counts shape pairs per collider pair (a tilemap's segments are one
+    enter), sends exits for removed colliders (other = null) and keeps touching pairs across shape rebuilds; scripts on
+    the collider's object and its body's object hear them after the transforms are written. Polling:
+    `World::GetTouching`. New `Physics2DEventLog` component logs its object's events (`[Physics2D] Crate: collision
+    enter with Floor at x,y, normal 0,-1`).
+  - Queries: `World::Raycast/RaycastAll/OverlapPoint/OverlapCircle/OverlapBox` with layer masks; commands
+    `physics2d ray | overlap | events`, `physics2d get` lists what a collider touches and its joints.
+  - One-way: `Collider2D.oneWay` (pre-solve keeps the contact only when the other is on the platform's local-up side
+    and not rising through it; also for Tilemap colliders).
+  - Joints: `Joint2D` (Hinge, Slider, Distance, Weld, Wheel; connected RigidBody2D or the world; anchors, auto
+    connected anchor, axis, limits, motor, spring, collide connected); the connected body is Box2D's body A so slider
+    translation, motor direction and hinge angle are the joint's own body's. Overlay draws anchors; notes for a
+    missing body.
+  - Collider rebuilds are keyed on the body-relative pose to 1/10000 (float noise rebuilt shapes before; status shows
+    the count).
+  - Checked in play (Vulkan): crate through a trigger zone gave trigger enter/exit on both, then collision with the
+    floor (normal 0,-1); deleting the floor gave "collision exit from (removed)"; a ball launched from below rose
+    through a one-way shelf at undisturbed speed and landed on top at 0.65; ray from above listed zone, crate, floor at
+    4, 6.5, 7.5; overlaps matched. Hinge pendulum kept 1.5 from the pivot (+-0.0006), weld kept 2.693 between two boxes,
+    slider motor rose 1 unit/s and stopped at its 3-unit limit, rope kept 2.236, wheel motor spun at -360 deg/s.
+    Game builds. Not seen: overlays and inspectors (background UI).
+
+- [x] 2D character controller (2026-12-17).
+  - `CharacterController2D` (`Components/Physics2D`) on an object with a Dynamic RigidBody2D: runs with A/D or the
+    arrows (move speed, ground and air acceleration), jumps with Space/Up to Jump Height (launch speed from the scene's
+    2D gravity and the body's Gravity Scale), Jump Cut on early release, Coyote Time, Jump Buffer, Air Jumps, Max Fall
+    Speed. Keys are virtual-key codes (properties); Read Keys off leaves it to scripts (`SetMoveInput`, `Jump`,
+    `HoldJump`). Keys count only while the game has the input (a command's input, or gameplay input on with this
+    process in front): GetAsyncKeyState alone read typing in other programs.
+  - Ground: three short rays down from the body's shape bounds (`Physics2D::World::GetBodyBounds`), skipping its own
+    body and triggers, up to Max Slope; moving away from the ground along its normal is not standing. On the ground
+    it runs along the slope and adds a moving platform's velocity; gravity is off while it stands
+    (`RigidBody2D::gravityMultiplier`, runtime only, restored on disable/destroy) so it does not creep down slopes.
+  - Flip Sprite mirrors the object's Sprite. Warnings: no RigidBody2D, not Dynamic, collider friction above 0.
+    `physics2d get` shows grounded, facing, ground normal and air jumps left.
+  - Checked in play (Vulkan, gravity -9.81): uncut jump rose 2.485 of 2.5, a tap 0.79, released mid-rise 2.32; ran at
+    6 u/s; coyote jump 3 frames past the ledge (none with 0); double jump once, not a third; buffered press 0.12 s
+    before landing jumped on touchdown (not with 0); stood on a 40-degree ramp 8 s without moving, ran down and up it
+    at 6 u/s grounded; rode the slider lift at 1 u/s and jumped off it with the lift's speed added; sprite flipped
+    with A/D; save and reload kept edits. Editor and Game build.
+  - Note for tests: `play step --keys` releases keys on an extra tick that runs with the next call, so two `--keys`
+    calls in a row are one held press; put a keyless step between presses. Not seen: the inspector (background UI).
+
+- [x] Sprite clips by name, the sheet's loop flag, speed/loop/autoplay per object (2026-12-17).
+  - `SpriteAnimationManager::Play(clip)` (from frame 0; unknown name: warning naming the count, false), `Stop`,
+    `IsFinished`, `GetClipName`, `GetClipNames`, `Loops`. Per-object properties `clip` (empty: the .spriteanim's;
+    changing it, also by hand, starts at frame 0), `speed` (times the .spriteanim's), `loopMode` (Default: loops when
+    the sheet animation and the .spriteanim both loop, so the sheet's `loop` counts now; Loop; Once). `playing` is
+    saved per object and is its autoplay (tooltip says so). The inspector has Pick Clip and Pick Loop combos and a
+    Playing line; the shared .spriteanim settings sit under "Shared .spriteanim (every object that uses it)".
+  - Frame events: a sheet frame's `"event"` name (JSON, XML attribute) goes to the object's Scripts as
+    `OnSpriteEvent(event, clip, frame)` when the frame is reached (frame 0 again each loop); a clip that plays once
+    sends `OnSpriteAnimationFinished(clip)`. Queued in the worker Update, sent on the owner thread.
+    Set with the asset inspector's Frame Event field or `spritesheet frames <sheet> <anim> <frame> --event Name`
+    (`""` removes); `spritesheet get --frames` shows them.
+  - Commands: `sprite status <obj>` (clip, frame, playing/finished, looping, speed, clips, last 32 events),
+    `sprite play <obj> [clip]`, `sprite stop <obj>`.
+  - Checked (Vulkan): Idle (looping) sent Blink at frame 0 each round; `sprite play Anim Hit` restarted at 0, sent
+    Impact at frame 2, finished on frame 3 (sheet loop false, .spriteanim loop true: plays once); `Nope` failed with
+    the list; loopMode Loop with speed 2 looped Hit; setting clip while at frame 2 restarted at 0; the .spriteanim's
+    bytes did not change; save and reload kept clip, speed, loopMode. Editor and Game build. Not seen: the inspector
+    (background UI) and a Script receiving the calls (the recent-events list is filled in the same loop).
+
+- [x] Sprite animation state machine (2026-12-17).
+  - `SpriteAnimator` (`Components/Sprite`) drives the SpriteAnimationManager on its object. Text properties, editable in
+    the inspector: States `Idle; Run; Hurt=Hit` (state = clip, or Name=Clip), Transitions `From > To: cond & cond; ...`
+    checked in order each frame (`Any` leaves every other state), Entry State. Conditions: `param op number`
+    (> < >= <= == !=), `param`, `!param`, `finished` (a play-once clip ended). Triggers are used up by the transition
+    that reads them.
+  - Parameters: scripts' `SetFloat`, `SetBool`, `SetTrigger`; built in from the object: vx, vy, speed (RigidBody2D),
+    grounded, facing (CharacterController2D). `GoTo(state)` jumps directly.
+  - Unreadable lines are listed under the inspector's Read line and logged once as a warning (`[Sprite] <obj>:
+    SpriteAnimator: ...`); a state whose clip the sheet lacks warns too. Commands: `sprite animator <obj>` (state,
+    parameters, problems, last 32 transitions with time and reason), `sprite param <obj> <name> <value>|--trigger`.
+  - Checked (Vulkan) on the controller test character: entry Idle; D gave Idle > Run (speed > 0.5), release Run > Idle;
+    Space gave Idle > Jump, Jump > Fall at the apex, Fall > Idle on landing; `sprite param Hero hurt --trigger` gave
+    Hurt (Hit, plays once) and Hurt > Idle after its 0.4 s; a missing state and `speed >> 2` were reported; save and
+    reload kept the fields and Entry State Fall started in Fall. Editor and Game build. Not seen: the inspector.
+
+- [x] 2D camera: follow, dead zone, bounds, shake, rotation, parallax layers (2026-12-17).
+  - Rotation: the 2D view (`Camera::View2D`, used by the renderer's live and packet paths) now turns with the camera's
+    rotation about z when the camera aims by its Transform; the editor's orbiting Scene View camera stays level.
+    Sprite culling already used the frustum sides, so rotated views keep their corners.
+  - `CameraFollow2D` (`Components/Camera`, on the camera's object): Target (reference), Offset, Dead Zone (box round
+    the view centre), Smoothing (seconds, exponential; 0 snaps), Look Ahead (seconds of the target's RigidBody2D
+    velocity), Use Bounds with Bounds Min/Max (the view's edges stay inside; the extent comes from the camera's
+    orthographic size and its last view aspect, 16:9 before one; a view larger than the bounds centres on them), Angle,
+    Shake Frequency, Shake Angle. `Shake(strength, seconds)` fades quadratically (sums of sines, same every run;
+    a weaker shake does not cut a stronger one), `SnapToTarget()`. Inspector has a Test Shake button.
+  - `ParallaxLayer2D`: Factor (x,y share of the camera's movement since play started) and Repeat Width (jumps by
+    whole widths to stay round the camera). CameraFollow2D moves the layers right after itself, so their order
+    does not matter; without one they follow the game camera in their own Update.
+  - Commands: `camera2d status` (game camera position and angle, follow state, every layer with its start),
+    `camera2d shake [strength] [seconds]`, `camera2d snap`. Warnings: CameraFollow2D on an object without a Camera.
+  - Checked (Vulkan, tilemap test scene): the camera snapped to the hero, then trailed it by half the 1-unit dead
+    zone (6.544 for 7.044); a 0.5 layer moved half the camera's distance; bounds -20..20 x -10..12 held the centre at
+    4.889 (20 - 8.5 x 16/9) and -1.5; `camera2d shake 0.5 1` moved and twisted it (up to 1.3 deg) and it came back
+    exactly; repeat width 4 put the layer at 5.272; Angle 15 in play; a Game view capture at 20 deg was turned with
+    every corner sprite drawn; save and reload kept the fields. Editor and Game build. Not seen: the inspectors.
+
+- [x] Input: gamepad, action mapping, mouse wheel, touch (2026-12-17).
+  - Devices in `NativeInputSnapshot`: four XInput controllers (`gamepads`, buttons, sticks past XInput's dead zones,
+    triggers; an empty slot is asked again only after a second; links xinput.lib), `wheel` notches from raw mouse
+    input, `touches` from WM_POINTER touch contacts (0..1 of the client area, down/began/ended so a short tap is
+    seen). All only while the window has focus. `ReadNativeGamepad`, `FindVirtualKeyByName` (moved from the editor).
+  - `Engine::Input::InputActions` (`Core/Input`), `Scene::GetInputActions()`, read once per game tick at the start of
+    `Game::Update`: `Value`, `IsDown`, `WasPressed`, `WasReleased`, `GetTouch`. Bindings from the new scene setting
+    `input.actions` ("Name = binding | binding", one per line or ';'; empty: defaults MoveX, MoveY, Jump, Fire, Zoom,
+    Tap): key names, Mouse.Wheel, Touch, Pad.A..DpadRight, Pad.LeftX..RT, Pad1..Pad4, trailing -/+. Unknown parts
+    are listed and logged once (`[Input] ...`). `Scene::HasGameInput()` (gameplay input on and this program in front,
+    or a command's input) gates all of it; CharacterController2D uses it now and reads Move Action / Jump Action
+    (default MoveX, Jump) with its keys, so a stick part way runs part speed.
+  - Editor: the scene's properties have Input Actions (a row per action, x to remove, New Action) and the Physics 2D
+    settings (missing there until now). Commands: `input actions`, `input devices`; `play step` and `play input`
+    take `--pad A,RT,LeftX=-0.5`, `--wheel N`, `--touch x,y`.
+  - Checked (Vulkan, injected input): defaults listed; `--pad LeftX=0.5` ran the hero at 3 u/s (half of 6), MoveX
+    0.5; `--pad A` jumped (6.5 u/s up), Jump down; `--wheel 2` gave Zoom 2 for one tick then 0; `--touch 0.25,0.75`
+    gave Tap down and the touch position, then released; Pad5.B, Pad.Q and Bogus were reported; the setting
+    survived save and reload. Editor and Game build. Not seen: a real controller (none connected), real touch and
+    wheel through the window (only injected), the new property sections (background UI).
+
+- [x] Fix: a Sprite lost its animation frames after an earlier object was deleted (2026-12-17, found building the
+  platformer test scene).
+  - The Sprite preset captured its SpriteAnimationManager reference while the object was still named "Sprite", then
+    `--name` renamed it; the reference kept name "Sprite" and hierarchy index path "3". Deleting an earlier object made
+    the path find another object, the name matched nothing, and the lookup fell back to the other object's manager.
+  - `Sprite::SetAnimationManager` now stores a manager on the sprite's own object as an unassigned reference (this
+    object's); `ResolveAnimationManager` uses the own manager when a saved reference lands, by path alone, on an
+    object of another name. A new Sprite's reference reads objectName "" / objectPath ""; the saved scene with the
+    stale reference drew the player again. ComponentReference in general still trusts a stale path when the name
+    matches nothing (not changed).
+
+- [x] 2D platformer showcase and play-step tooling (2026-12-17, user asked to keep the test level as a showcase).
+  - `Assets/Scenes/Showcases/platformer_showcase.scene`: a blob auto-tiled level (Tilemap collider) with a one-way
+    plank, a 2-high step, a floating platform reachable from it, a 5-wide pit, a 2-high pillar and end walls; a slime
+    player (CharacterController2D, SpriteAnimator Idle/Run/Jump/Fall/Hurt, frames cut 48x40 on the slime's feet and
+    centred), CameraFollow2D (dead zone, look ahead, bounds), sky, mountain and hill parallax strips (repeat 32) and
+    clouds, and a FallZone. Art in `Assets/Textures/Sprites/Platformer` (generated; player frames from the Slime sheets).
+  - `RespawnZone2D` (`Components/Physics2D`): a dynamic body entering its trigger goes back to Spawn Point (or Respawn
+    At), stopped, and the camera snaps; logged `[Physics2D] Player fell into FallZone: back at ...`.
+  - `play step --until "Player.x > 18 & Player.grounded"` steps until the condition (fields x y vx vy grounded state),
+    `--watch` / `--trace file.jsonl` write every frame's state, `--realtime` keeps stepped frames to the clock so a
+    person can watch (before, steps ran as fast as possible and a script's reads stalled between them).
+    The editor's step loop calls `EditorCommandContext::afterStepFrame`; a held condition ends the press with its
+    release tick (`EditorGameInput::ReleaseNext`).
+  - Inspection: `.local/sprite-tests/platformer/run.sh` plays the whole level in 15 calls (plank from below, step,
+    platform, pit, pillar, wall, hurt and shake) in real time, 794 frames traced, every segment held; captures looked
+    at. Found and fixed on the way: player drawn 0.3 units off its collider (frame boxes), an unclimbable 3-high
+    pillar, a platform out of reach, a bottomless pit, the template's slime left in the scene. Free play: 0.55 ms a
+    frame. Not seen: a person playing it with a keyboard.
+
+- [x] Particles: sorting layer and sprite sheet frames (2026-12-17).
+  - `ParticleEmitter.sortingLayer` / `sortingLayerName` (as a Sprite's). In a 2D view the scene pass keeps a
+    `ParticleSortWindow` (SceneRenderer.h): before each draw it draws the emitters that sort before it (layer, then
+    farther z), so particles sit between sprites; a sprite batch breaks where an emitter falls inside it. After the
+    particle pass it rebinds structured buffers 6-8 and texture 0. 3D views draw particles after everything, as before.
+    `perf stats` adds "particles drawn between sprites N times".
+  - Sheet frames: `sheetColumns`, `sheetRows`, `sheetFrames` (0 = all), `sheetMode` (over lifetime, random, frames per
+    second), `sheetFramesPerSecond`. The frame goes in the vertex's spare `rotation.y`, the grid in
+    `particleParams.z` (columns * 256 + rows, Particle.hlsl VSMain). CPU particles only; GPU-simulated ones draw the
+    whole texture (the inspector says so).
+  - Fixed: changing any emitter field during play (a command or undo calls Deserialize -> Reset) stopped the emitter
+    for good; it now keeps playing.
+  - Showcase: `Fireflies` in platformer_showcase (firefly.png, 4 frames at 6 fps, layer -2: in front of the hills,
+    behind the ground and the player).
+  - Checked (Vulkan, game captures): an emitter at layer 3 drew over the tiles and under the player, at -1 behind both
+    and over the hills, at 7 over everything; an 8-colour test sheet showed whole frames at random and red -> blue over
+    lifetime; particle_showcase (3D) unchanged; fields round-trip. Not seen: the inspector rows.
+
+- [x] 2D lights, normal-mapped sprites, 2D shadows (2026-12-17).
+  - `Light2D` (`Components/Light2D`): Global (adds to the ambient), Point, Spot (cone round the object's +X); colour,
+    intensity, radius, inner radius, falloff, angle/inner angle, height (for normal maps), casts shadows, shadow strength.
+    A scene without one draws exactly as before (unlit).
+  - `ShadowCaster2D`: the outline of the object's Collider2D (`World::ColliderOutline`, tilemap colliders included) or
+    its sprite's rectangle, cached until the collider, tilemap or sprite size changes; `selfShadows` off keeps its own
+    sprite/tilemap lit.
+  - Sprite and Tilemap: `lit` (default on) and `normalMap` (same layout as the image/tileset image, +X right, +Y up;
+    flipped with the sprite, turned with its object).
+  - Renderer: `Light2DFrame` (Passes/SceneRendererLights2D) is read when the frame is prepared (packet constant
+    `lights2D`) and written after the 3D lights in the light buffer (header, 32 lights, 512 segments; the buffer grew
+    by 545 LightData entries, 70 KB). Each light carries only the segments within its radius. A sprite's flags go in
+    ObjectGPUData::textureFilter.yzw (lit, normal map, own caster id). Sprite.hlsl `Lighting2D`: hard shadows by
+    ray-segment tests per pixel. Over the limits: logged once as `[Light2D]`.
+  - `engine light2d status`: ambient, each light, each caster's segment count and source, lit/unlit sprites.
+  - Showcase: `platformer_lights_showcase.scene`, the platformer at night (ambient, a lantern on the player, two torches
+    with shadows from the level and the plank; torch.png).
+  - Checked (Vulkan, game captures): lamp pool and ambient; the plank's shadow wedge over hills and ground; a spot cone
+    stopped by the plank; a normal-mapped ball lit on the lamp side and still after Flip X, a flat one evenly; night
+    scene 0.49 ms a frame. Not seen: inspectors. Limits: lights and shadows reach every sorting layer (a foreground
+    caster shadows the far hills); particles and material-shader sprites (SpriteOutline) are not lit; hard shadows only.
+- [x] UI: slider, text field, scroll view, 9-slice and atlas images, world-space canvas, gamepad focus (2026-12-17).
+  - Components: `UISlider` (on a UIButton; value, range, step, direction, fill and handle), `UITextField` (on a
+    UIButton and UIText; placeholder, max length, caret, submit), `UIScrollView` (vertical/horizontal, wheel step, drag
+    to scroll; the layout shifts and clips children and reports the content extent). `UIImage` gained an atlas source
+    rect (sourceX/Y/Width/Height) and 9-slice borders (sliceLeft/Top/Right/Bottom, sliceScale). `Canvas.renderMode`
+    Screen/World with worldScale and focusColor.
+  - Focus (`Core/UI/UIInteraction`): arrows, d-pad or left stick move focus (repeat 0.4 s then 0.12 s), a focused
+    slider steps along its axis, Enter/pad A submits or starts typing, Escape/pad B cancels; mouse press focuses the
+    hovered widget; wheel and drag scroll the scroll view under the pointer, and focus scrolls its widget into view.
+    While typing, gameplay keys are off (`Scene::HasUiTextInput`). World canvases map the pointer by a ray onto the
+    canvas plane.
+  - Commands: `gameui status` (focus, canvases, widgets and their values, scroll views), `gameui focus <object|none>`.
+  - Showcase: `Scenes/Showcases/ui_showcase.scene` (settings panel from `Textures/UI/panel.png` 9-slice, icons from the
+    `icons.png` atlas, name field, volume slider, scrolling list of 12 levels, Play/Quit, a world-canvas sign with a
+    slider).
+  - Checked in play (Vulkan game captures and `gameui status`): Down/Up and d-pad focus; Right/Left and stick step the
+    slider; Enter starts typing, letters, Space and Backspace edit, Enter keeps the text; wheel scrolls the list by 60
+    a notch and it clips; a click focuses a list button; pointer clicks set both the screen and the world slider.
+    Not checked: inspectors, a real pad, touch, Shift for capitals (keys are typed unshifted in `play step`); arrows
+    also reach a player script that reads them while a widget has focus.
+- [x] A lean 2D frame (2026-12-17).
+  - Audit of the 3D frame in a 2D scene: TAA, camera effects, fog, clouds, physical atmosphere, ambient occlusion
+    (and so the depth copy and the occlusion pyramid), CPU and GPU occlusion and the spatial query were already off in
+    2D; clusters and shadow maps run only for 3D lights. The platformer lights showcase took 0.30 ms a frame, 0.006 ms
+    of it GPU: nothing 3D left to cut there. Post effects stay (scene settings; bloom suits glowing sprites).
+  - The real cost was per sprite, outside the renderer. A copy of the platformer with 4000 plain sprites (Vulkan,
+    GameBackendCapture, 1920x1080) took 70 ms a frame: `ComponentUpdateScheduler::Run` tested every pair of worker
+    updates (`typeid` in the inner loop), quadratic in 4000 SpriteAnimationManagers. Now dependencies come per shared
+    name (last writer; readers since it) and per `after` type in linear time, and nodes with no dependencies either
+    way run in chunks of 64 rather than a job each. A SpriteAnimationManager without an animation file no longer
+    asks for updates (`RequiresUpdate`; setting a file refreshes the scene's update list), and Sprite resolves its
+    image path once per path, not per frame.
+  - Result: 70 ms -> 2.9 ms a frame at 4000 sprites (object updates 65 -> 0 ms; preparation ~2.2 ms and recording
+    ~1.6 ms remain, ~0.5 us a sprite each). Test: `.local/tests/ComponentUpdateSchedulerTests.cpp` (ordering of
+    readers and writers, `after`, cycles, 5000 independent nodes 0.9 ms). Checked: the stress capture, the
+    platformer player still animates, an animation file set during play starts updating.
