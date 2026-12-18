@@ -206,9 +206,15 @@ void SceneRenderer::RecordGpuParticleSimulation(IGraphicsContext* context)
 }
 
 void SceneRenderer::RenderParticles(IGraphicsContext* context,
-    const glm::mat4& viewProjection, const glm::mat4& view)
+    const glm::mat4& viewProjection, const glm::mat4& view,
+    ParticleSortWindow* window, bool all, int layer, float depth)
 {
-    SceneRendererParticles::Render(*this, context, viewProjection, view);
+    SceneRendererParticles::Render(*this, context, viewProjection, view, window, all, layer, depth);
+}
+
+void SceneRenderer::PrepareParticleSortWindow(ParticleSortWindow& window)
+{
+    SceneRendererParticles::PrepareSortWindow(*this, window);
 }
 
 SceneRenderer::MaterialShaderFuture SceneRenderer::QueueMaterialShaderBytecode(

@@ -12,6 +12,7 @@
 #include "Core/Components/Animation/SkinnedMesh.h"
 #include "Core/Components/Animation/Skeleton.h"
 #include "Core/Components/Sprite/Sprite.h"
+#include "Core/Components/Sprite/Tilemap.h"
 #include "Core/Components/Particles/ParticleEmitter.h"
 #include "Core/Components/SpatialUpdate.h"
 #include "Core/Model/MeshData.h"
@@ -72,6 +73,8 @@ template<class Item> void RefreshFrameItemValues(Item& item)
     else item.baked = {};
     if (item.sprite)
         item.spriteColor = glm::vec4(item.sprite->tint, std::clamp(item.sprite->alpha, 0.f, 1.f));
+    else if (item.tilemap)
+        item.spriteColor = glm::vec4(item.tilemap->tint, std::clamp(item.tilemap->alpha, 0.f, 1.f));
 }
 }
 
@@ -317,6 +320,45 @@ void SceneRendererFramePreparation::PrepareFrameItems(
         }
         Engine::Components::Mesh* mesh = lookup.mesh;
         Engine::Components::Sprite* sprite = lookup.sprite;
+        // A tilemap: one sprite-like item for each chunk with tiles (Tilemap::PrepareRenderData).
+        if (Engine::Components::Tilemap* tilemap = lookup.tilemap; tilemap && candidate->IsEnabledInHierarchy())
+        {
+            static thread_local std::vector<Engine::Components::Tilemap::ChunkRenderData> chunks;
+            tilemap->PrepareRenderData(renderer.m_graphicsProvider, chunks);
+            const glm::mat4 world = preparedTransforms
+                ? renderer.SceneTransforms().ReadPreparedWorldMatrix(candidate->transform)
+                : candidate->transform.GetWorldMatrix();
+            const bool preview = renderer.GetViewOverlays().previewObject &&
+                Engine::Rendering::IsObjectOrDescendant(candidate, renderer.GetViewOverlays().previewObject);
+            for (const auto& chunk : chunks)
+            {
+                SceneRenderer::FrameRenderItem item{};
+                item.object = candidate;
+                item.tilemap = tilemap;
+                item.spriteLike = true;
+                item.bakedLighting = lookup.bakedLighting;
+                RefreshFrameItemValues(item);
+                item.castsShadows = false;
+                item.belongsToPreview = preview;
+                item.authoredWorld = item.world = world;
+                item.spriteVertexBuffer = chunk.vertexBuffer;
+                item.spriteVertexCount = chunk.vertexCount;
+                item.spriteTexture = chunk.texture;
+                item.spriteWorldSize = chunk.size;
+                item.spritePivotOffset = chunk.center;
+                item.spriteParameters = chunk.parameters;
+                item.spritePixels = chunk.pixels;
+                item.spriteBlend = chunk.blend;
+                item.spriteLit = chunk.lit;
+                item.spriteNormalTexture = chunk.normalTexture;
+                item.sortingLayer = tilemap->GetSortingOrder();
+                // Its own render slot: gpuLod is free below -1 for anything but a mesh level.
+                item.gpuLod = -16 - static_cast<int>(chunk.chunkIndex);
+                item.blended = true;
+                renderer.m_frameRenderItems.push_back(item);
+            }
+            if (!mesh && !sprite) continue;
+        }
         const auto worldRevision = [&]
         {
             return preparedTransforms ? renderer.SceneTransforms().ReadPreparedWorldRevision(candidate->transform) : candidate->transform.GetWorldRevision();
@@ -376,6 +418,7 @@ void SceneRendererFramePreparation::PrepareFrameItems(
         item.mesh = mesh;
         if (mesh) item.shadowCasterFade = { std::max(0.f, mesh->runtimeShadowDistance), std::max(0.f, mesh->runtimeShadowFadeWidth) };
         item.sprite = sprite;
+        item.spriteLike = sprite != nullptr;
         item.material = lookup.material;
         item.skinnedMesh = lookup.skinnedMesh;
         item.bakedLighting = lookup.bakedLighting;
@@ -405,7 +448,9 @@ void SceneRendererFramePreparation::PrepareFrameItems(
             item.spriteBorder = spriteData.border;
             item.spritePixels = spriteData.pixels;
             item.spriteBlend = spriteData.blend;
-            item.sortingLayer = sprite->sortingLayer;
+            item.spriteLit = spriteData.lit;
+            item.spriteNormalTexture = spriteData.normalTexture;
+            item.sortingLayer = sprite->GetSortingOrder();
         }
         // A sprite uses its object's material only for a shader of its own.
         if (item.material && (!sprite || !item.material->shader.empty()))

@@ -46,6 +46,9 @@ public:
     glm::vec3 diffuseColor  { 1.f, 0.5f, 0.1f }; // base/albedo colour
     PROPERTY(Inspector, EditAnywhere, Category = "Material | Color")
     bool useVertexColors = true;
+    // Smooth, or Nearest: each texel a hard square, for pixel art (all of the material's textures).
+    PROPERTY(Inspector, EditAnywhere, Category = "Material | Textures")
+    std::string textureFilter { "Smooth" };
     
     PROPERTY(Inspector, EditAnywhere, Category = "Material | Color")
     glm::vec3 ambientColor  { 0.1f, 0.1f, 0.1f };

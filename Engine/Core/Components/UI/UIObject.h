@@ -69,14 +69,22 @@ public:
     bool visible = true;
     PROPERTY(Inspector, EditAnywhere, Category = "UI")
     int zOrder = 0;
+    // The pointer over this rect goes no further: buttons drawn under it are not hovered or pressed, and
+    // objects in the scene are not picked (Engine::Input::Pointer). For panels and popups.
+    PROPERTY(Inspector, EditAnywhere, Category = "UI")
+    bool blocksPointer = false;
 
     const UIRect& GetComputedRect() const { return m_computedRect; }
     const UIRect& GetComputedClipRect() const { return m_computedClipRect; }
     void SetComputedLayout(const UIRect& rect, const UIRect& clip)
     { m_computedRect = rect; m_computedClipRect = clip; }
+    // Where the last layout put it in the draw order (canvas sorting order, Z Order, hierarchy): higher is on top.
+    int GetComputedOrder() const { return m_computedOrder; }
+    void SetComputedOrder(int order) { m_computedOrder = order; }
 
 private:
     UIRect m_computedRect{};
     UIRect m_computedClipRect{};
+    int m_computedOrder = 0;
 };
 }

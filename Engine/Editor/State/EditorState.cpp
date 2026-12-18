@@ -1,5 +1,6 @@
 #include "Editor/Startup/EditorStartupSettings.h"
 #include "Core/Rendering/Lod/DetailBudget.h"
+#include "Core/Rendering/Sprites/SortingLayers.h"
 #include "Core/Rendering/RenderSystem.h"
 #include "Core/Rendering/SceneRenderer.h"
 #include "Core/Rendering/Textures/MaterialCachePolicy.h"
@@ -293,6 +294,7 @@ bool EditorState::Init()
             m_projectSettings.physicsMaximumSubsteps);
         Engine::Rendering::RenderSystem::For(*m_scene).SetRealtimeShadowSettings(m_projectSettings.realtimeShadows);
         Engine::Rendering::RenderSystem::For(*m_scene).SetDistanceLightingSettings(m_projectSettings.distanceLighting);
+        Engine::Rendering::SortingLayers::Get().Configure(m_projectSettings.sortingLayers);
         Engine::Rendering::DetailBudget::Get().Configure(
             m_projectSettings.layers, EffectiveDetailBudget(m_projectSettings));
         Engine::Rendering::MaterialCachePolicy::Get().SetProjectSettings(

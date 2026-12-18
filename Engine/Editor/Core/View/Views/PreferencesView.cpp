@@ -2049,6 +2049,46 @@ void PreferencesView::DrawLayersSection(IEditorUi& ui)
     }
 
     ui.Separator();
+    ui.Label("Sorting Layers");
+    ui.DisabledLabel("Named 2D drawing orders for sprites and tilemaps (their Sorting Layer). Above 0:");
+    ui.DisabledLabel("in front of the scene; 0: among the meshes by depth; below 0: behind it.");
+    ui.DisabledLabel("Sprites keep the name, so a changed order moves all of the layer's sprites.");
+    auto& sorting = m_settings.sortingLayers;
+    int removeSorting = -1;
+    for (size_t i = 0; i < sorting.size(); ++i)
+    {
+        auto& layer = sorting[i];
+        ui.PushId(&layer);
+        char name[64];
+        strncpy_s(name, layer.name.c_str(), sizeof(name));
+        if (ui.InputText("Name", name, sizeof(name)) && name[0])
+        {
+            layer.name = name;
+            NotifyChanged();
+        }
+        if (ui.SliderInt("Order", &layer.order, -1000, 1000)) NotifyChanged();
+        if (ui.Button("Remove")) removeSorting = static_cast<int>(i);
+        ui.Separator();
+        ui.PopId();
+    }
+    if (removeSorting >= 0)
+    {
+        sorting.erase(sorting.begin() + removeSorting);
+        NotifyChanged();
+    }
+    if (sorting.size() < Engine::Model::MaxSortingLayers && ui.Button("Add Sorting Layer"))
+    {
+        sorting.push_back({ "Sorting Layer " + std::to_string(sorting.size() + 1), sorting.empty() ? 0 : sorting.back().order + 1 });
+        NotifyChanged();
+    }
+    ui.SameLine();
+    if (ui.Button("Reset Sorting Layers"))
+    {
+        sorting = Engine::Model::DefaultSortingLayers();
+        NotifyChanged();
+    }
+
+    ui.Separator();
     ui.Label("Detail Budget");
     ui.DisabledLabel("Scales every layer's LOD distances so the GPU time of geometry");
     ui.DisabledLabel("(opaque, terrain, grass, trees, shadows) and the CPU time of recording");
@@ -2486,6 +2526,17 @@ void PreferencesView::WriteSettings(pugi::xml_node projectNode) const
                     layer.lodDistanceScale);
                 layerNode.append_attribute("BudgetWeight").set_value(
                     layer.budgetWeight);
+            }
+            auto sortingNode = prop.child("SortingLayers");
+            if (!sortingNode)
+                sortingNode = prop.append_child("SortingLayers");
+            while (auto layerNode = sortingNode.child("SortingLayer"))
+                sortingNode.remove_child(layerNode);
+            for (const auto& layer : m_settings.sortingLayers)
+            {
+                auto layerNode = sortingNode.append_child("SortingLayer");
+                layerNode.append_attribute("Name").set_value(layer.name.c_str());
+                layerNode.append_attribute("Order").set_value(layer.order);
             }
             auto budgetNode = prop.child("DetailBudget");
             if (!budgetNode)

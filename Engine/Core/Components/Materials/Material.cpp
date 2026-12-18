@@ -23,6 +23,8 @@ Material::Material()
     RegisterEditorFieldGroup("shader", "Shader");
     RegisterField("diffuse", diffuseColor, "Colors");
     RegisterField("useVertexColors", useVertexColors, "Colors");
+    RegisterField("textureFilter", textureFilter, "Textures");
+    RegisterFieldTooltip("textureFilter", "Smooth, or Nearest: each texel a hard square, for pixel art.");
     RegisterField("ambient", ambientColor, "Colors");
     RegisterField("specular", specularColor, "Colors");
     RegisterField("emissiveColor", emissiveColor, "Colors");
@@ -445,6 +447,7 @@ bool Material::LoadFromFile(const std::string& path)
         if (root.Has("parallaxShadowStrength"))
             parallaxShadowStrength = root["parallaxShadowStrength"].AsFloat();
         if (root.Has("parallaxClampUv")) parallaxClampUv = root["parallaxClampUv"].AsBool();
+        textureFilter = root.Has("textureFilter") && root["textureFilter"].AsString() == "Nearest" ? "Nearest" : "Smooth";
         if (root.Has("parallaxDepthOffset"))
             parallaxDepthOffset = root["parallaxDepthOffset"].AsBool();
         if (root.Has("terrainHeightBlendStrength"))
@@ -583,6 +586,7 @@ Material::JsonValue Material::FileData(bool everything) const
     if (everything || parallaxSelfShadow || parallaxShadowStrength != 1.f)
         root.Set("parallaxShadowStrength", JsonValue(parallaxShadowStrength));
     if (everything || parallaxClampUv) root.Set("parallaxClampUv", JsonValue(parallaxClampUv));
+    if (everything || textureFilter != "Smooth") root.Set("textureFilter", JsonValue(textureFilter));
     if (everything || parallaxDepthOffset) root.Set("parallaxDepthOffset", JsonValue(parallaxDepthOffset));
     root.Set("terrainHeightBlendStrength", JsonValue(terrainHeightBlendStrength));
     root.Set("terrainMacroColor", J3(terrainMacroColor));

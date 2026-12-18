@@ -5,6 +5,7 @@
 #include "Core/Rendering/Lod/DetailBudget.h"
 #include "Editor/Core/View/Views/PropertiesView.h"
 #include "Editor/UI/IEditorUi.h"
+#include "Core/Input/InputActions.h"
 #include "Core/Components/Materials/Texture.h"
 #include "Editor/UI/EditorComponentIcons.h"
 #include "Editor/UI/EditorIcons.h"
@@ -1249,6 +1250,72 @@ void PropertiesView::DrawPanel(IEditorUi& ui)
             if (sunChanged && OnComponentsChanged)
                 OnComponentsChanged();
 
+            ui.Separator();
+            ui.Label("Physics 2D");
+            {
+                auto& physics = m_scene->settings.physics2D;
+                bool physicsChanged = ui.DragFloat("Gravity X", &physics.gravityX, 0.05f, -1000.f, 1000.f);
+                physicsChanged |= ui.DragFloat("Gravity Y", &physics.gravityY, 0.05f, -1000.f, 1000.f);
+                ui.Tooltip("Units a second squared; -9.81 is Earth's for a world of metres.");
+                physicsChanged |= ui.DragFloat("Steps a Second", &physics.rate, 1.f, 1.f, 1000.f);
+                physicsChanged |= ui.SliderInt("Sub-steps", &physics.subSteps, 1, 16);
+                ui.Tooltip("Solver sub-steps in each step: more keep stacks and joints stiffer.");
+                physicsChanged |= ui.SliderInt("Most Steps a Frame", &physics.maximumStepsPerFrame, 1, 64);
+                ui.Tooltip("A slow frame runs at most this many steps; the rest of the time is dropped.");
+                if (physicsChanged && OnComponentsChanged)
+                    OnComponentsChanged();
+            }
+
+            ui.Separator();
+            ui.Label("Input Actions");
+            ui.Tooltip("Name = binding | binding: keys (Space, A, Left, MouseLeft), Mouse.Wheel, Touch, Pad.A B X Y LB RB "
+                "Start Back DpadUp.., Pad.LeftX LeftY RightX RightY LT RT (Pad1..Pad4 for one controller). A trailing - or + "
+                "makes a key count -1 or +1. Scripts read Scene::GetInputActions(); `engine input actions` lists them.");
+            {
+                auto& stored = m_scene->settings.input.actions;
+                auto entries = Engine::Input::InputActions::SplitActions(
+                    stored.empty() ? std::string(Engine::Input::InputActions::DefaultActions()) : stored);
+                bool actionsChanged = false;
+                for (size_t index = 0; index < entries.size(); ++index)
+                {
+                    char buffer[512]{};
+                    strncpy_s(buffer, sizeof(buffer), entries[index].second.c_str(), _TRUNCATE);
+                    const std::string rowId = "inputAction" + std::to_string(index);
+                    ui.PushId(rowId.c_str());
+                    if (ui.InputTextSubmit(entries[index].first.c_str(), buffer, sizeof(buffer)))
+                    {
+                        entries[index].second = buffer;
+                        actionsChanged = true;
+                    }
+                    ui.SameLine();
+                    if (ui.Button("x"))
+                    {
+                        entries.erase(entries.begin() + static_cast<std::ptrdiff_t>(index));
+                        actionsChanged = true;
+                        ui.PopId();
+                        break;
+                    }
+                    ui.PopId();
+                }
+                static char newAction[512]{};
+                if (ui.InputTextSubmit("New Action", newAction, sizeof(newAction)) && newAction[0])
+                {
+                    const auto added = Engine::Input::InputActions::SplitActions(newAction);
+                    entries.insert(entries.end(), added.begin(), added.end());
+                    newAction[0] = 0;
+                    actionsChanged = true;
+                }
+                ui.Tooltip("Name = bindings, then Enter: 'Dash = Shift | Pad.B'.");
+                if (actionsChanged)
+                {
+                    std::string text;
+                    for (const auto& [name, bindings] : entries) text += (text.empty() ? "" : "\n") + name + " = " + bindings;
+                    stored = text;
+                    if (OnComponentsChanged) OnComponentsChanged();
+                }
+                const auto& problems = m_scene->GetInputActions().GetProblems();
+                for (const std::string& problem : problems) ui.DisabledLabel(problem.c_str());
+            }
         }
         ui.EndTextWrap();
         ui.EndWindow();

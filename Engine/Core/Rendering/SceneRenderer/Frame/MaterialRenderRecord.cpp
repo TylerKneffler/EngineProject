@@ -48,6 +48,7 @@ void AddLiveFields(KeyHash& key, const Material& material)
 {
     key.Add(material.shader);
     key.Add(material.alphaMode);
+    key.Add(material.textureFilter);
     key.Add(static_cast<uint64_t>(
         (material.doubleSided ? 1u : 0u) | (material.castsShadows ? 2u : 0u) |
         (material.shadowCasterOnly ? 4u : 0u) | (material.edgeEnabled ? 8u : 0u) |
@@ -224,6 +225,7 @@ const MaterialRenderRecord* SceneRenderer::HoldFrameMaterialRecord(Engine::Compo
         r.heightIsDepth = material.heightIsDepth;
         r.parallaxSelfShadow = material.parallaxSelfShadow;
         r.parallaxClampUv = material.parallaxClampUv;
+        r.nearestTextures = material.textureFilter == "Nearest";
         r.parallaxDepthOffset = material.parallaxDepthOffset;
         r.parallaxCostView = material.parallaxCostView;
         r.doubleSided = material.doubleSided;
@@ -278,6 +280,13 @@ void SceneRenderer::HoldFrameMaterialRecords()
             if (auto owner = item.spriteTexture->GetGraphicsTextureOwner())
             {
                 item.spriteGraphicsTexture = owner.get();
+                m_frameTextureOwners.push_back(std::move(owner));
+            }
+        item.spriteNormalGraphicsTexture = nullptr;
+        if (item.spriteNormalTexture)
+            if (auto owner = item.spriteNormalTexture->GetGraphicsTextureOwner())
+            {
+                item.spriteNormalGraphicsTexture = owner.get();
                 m_frameTextureOwners.push_back(std::move(owner));
             }
     }

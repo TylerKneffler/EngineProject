@@ -99,6 +99,9 @@ struct ProjectSettings
     std::vector<Engine::Model::ProjectLayer> layers =
         Engine::Model::DefaultProjectLayers();
     Engine::Model::DetailBudgetSettings detailBudget;
+    // Named sorting layers for sprites and tilemaps (ProjectLayers.h).
+    std::vector<Engine::Model::SortingLayer> sortingLayers =
+        Engine::Model::DefaultSortingLayers();
     // Video profiles for testing lesser hardware (VideoProfiles.h). The game
     // applies the active one; empty applies none.
     std::vector<Engine::Model::VideoProfile> videoProfiles =

@@ -15,6 +15,10 @@ namespace Engine::UI
 // buttons, text runs, clipped and in draw order); the UI pass replays only
 // this (UIRenderer::Replay), so recording reads no UI component. No component
 // pointers: textures are held by their shared owners until the list goes.
+// An image drawn with Nearest filtering (UIImage::filter) has this added to its UVs; UI.hlsl
+// takes it off and loads whole texels. Image UVs are otherwise inside 0..1.
+constexpr float NearestUvOffset = 4.f;
+
 struct UIDrawVertex
 {
     glm::vec2 position{};   // normalized device coordinates

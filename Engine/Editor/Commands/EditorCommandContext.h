@@ -39,6 +39,11 @@ struct EditorCommandContext final : ProjectCommandContext
     // Frames to simulate while paused (play.step).
     unsigned stepFrames = 0;
     float stepSeconds = 1.f / 60.f;
+    // play.step --realtime: stepped frames keep to the clock (one per stepSeconds), so a person can watch.
+    bool stepRealtime = false;
+    double stepClockOwed = 0.0;
+    // After each stepped frame (play.step --until / --trace): true ends the step there.
+    std::function<bool()> afterStepFrame;
 
     // Counts finished builds; a cancelled one does not count.
     uint64_t finishedBuilds = 0;
@@ -74,6 +79,14 @@ void RegisterBuildCommands();
 void RegisterSettingsCommands();
 void RegisterObjectCommands();
 void RegisterComponentCommands();
+void RegisterTilemapCommands();
+void RegisterPhysics2DCommands();
+void RegisterSpriteAnimationCommands();
+void RegisterCamera2DCommands();
+void RegisterLight2DCommands();
+void RegisterGameUiCommands();
+void RegisterInputCommands();
+void RegisterSpriteSheetCommands();
 void RegisterPrefabCommands();
 void RegisterAssetCommands();
 void RegisterMaterialCommands();

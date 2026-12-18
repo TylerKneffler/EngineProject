@@ -35,6 +35,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
+namespace Engine::Components { class Tilemap; }
 
 namespace Engine::Renderers { class UIRenderer; }
 namespace Engine::UI { struct UIDrawList; }
@@ -44,6 +45,28 @@ namespace Engine::Graphics { class GraphicsCommandPacket; class IGraphicsContext
 namespace Engine::Rendering
 {
 struct ParticleFrame;
+struct Light2DFrame;
+// A 2D view draws each emitter's particles at its place among the sprites (back to front: sorting
+// layer, then farther z first). The scene pass keeps one for the view: each call draws the emitters
+// that come before (layer, depth) and are not drawn yet; `all` draws the rest.
+struct ParticleSortWindow
+{
+    std::vector<uint8_t> drawn;
+    std::vector<std::pair<int, float>> keys;   // every emitter's, in draw order (batches, fluid, GPU)
+    std::vector<uint32_t> order;               // indices into keys, back to front
+    size_t cursor = 0;                         // first of `order` not drawn
+    bool prepared = false;
+    static bool Before(int layer, float depth, int otherLayer, float otherDepth)
+    {
+        return layer != otherLayer ? layer < otherLayer : depth > otherDepth;
+    }
+    // True when an emitter not drawn yet comes before (layer, depth).
+    bool Pending(int layer, float depth) const
+    {
+        return cursor < order.size() &&
+            Before(keys[order[cursor]].first, keys[order[cursor]].second, layer, depth);
+    }
+};
 struct TerrainFrame;
 struct MaterialRenderRecord;
 struct TerrainDrawRecord;
@@ -165,6 +188,7 @@ public:
         // Lists collected from the scene for the frame (A2).
         std::vector<Engine::Rendering::RealtimeLightingPipeline::LightSource> lights;
         std::shared_ptr<ParticleFrame> particles;       // SceneRendererParticles.h
+        std::shared_ptr<Light2DFrame> lights2D;         // SceneRendererLights2D.h
         Engine::Components::LightProbeSnapshot probes;
         std::shared_ptr<TerrainFrame> terrain;          // Frame/SceneTerrainFrame.h
         // The graphics frame the packet was prepared for (A7): recording keys
@@ -575,6 +599,7 @@ private:
             float softness = 0.f;         // ParticleEmitter::softness
             float nearFadeDistance = 0.f; // ParticleEmitter::nearFadeDistance
             bool textured = false;
+            int sheetColumns = 1, sheetRows = 1;
         };
         struct FluidSurfaceBatch
         {
@@ -1059,7 +1084,11 @@ private:
     void BuildGridPipeline();
     void BuildParticlePipeline();
     void RenderParticles(IGraphicsContext* context,
-        const glm::mat4& viewProjection, const glm::mat4& view);
+        const glm::mat4& viewProjection, const glm::mat4& view,
+        ParticleSortWindow* window = nullptr, bool all = true, int layer = 0, float depth = 0.f);
+    void PrepareParticleSortWindow(ParticleSortWindow& window);
+    // The frame's 2D lights (the packet's, or read now on an immediate path).
+    const Light2DFrame& FrameLights2D();
     void BuildSkyboxPipeline();
     void BuildObjectPipeline();
     void EnsureObjectRenderCapacity(uint32_t requiredObjects);
@@ -1080,6 +1109,11 @@ private:
         int objectLayer = 0;
         Engine::Components::Mesh* mesh = nullptr;
         Engine::Components::Sprite* sprite = nullptr;
+        // One chunk of a tilemap: drawn as a sprite whose quads are in spriteVertexBuffer.
+        Engine::Components::Tilemap* tilemap = nullptr;
+        // A sprite or a tilemap chunk: Sprite.hlsl, sorted and culled as a sprite.
+        bool spriteLike = false;
+        uint32_t spriteVertexCount = 6;
         Engine::Components::Material* material = nullptr;
         Engine::Components::SkinnedMesh* skinnedMesh = nullptr;
         // Identity only (static item cache key): recording reads `baked`.
@@ -1099,6 +1133,10 @@ private:
         // spriteTexture's GPU texture when the item was prepared (A5; the
         // packet holds it: m_frameTextureOwners).
         const Engine::Graphics::IGraphicsTexture* spriteGraphicsTexture = nullptr;
+        // 2D lights: Sprite/Tilemap lit and normalMap (its GPU texture resolved with the image's).
+        const Engine::Components::Texture* spriteNormalTexture = nullptr;
+        const Engine::Graphics::IGraphicsTexture* spriteNormalGraphicsTexture = nullptr;
+        bool spriteLit = true;
         glm::mat4 world{1.f};
         glm::mat4 authoredWorld{1.f};
         glm::vec3 boundsMinimum{0.f}, boundsMaximum{0.f};
@@ -1260,6 +1298,7 @@ private:
         Object* object = nullptr;
         Engine::Components::Mesh* mesh = nullptr;
         Engine::Components::Sprite* sprite = nullptr;
+        Engine::Components::Tilemap* tilemap = nullptr;
         Engine::Components::Material* material = nullptr;
         Engine::Components::SkinnedMesh* skinnedMesh = nullptr;
         const Engine::Rendering::BakedLightingData* bakedLighting = nullptr;

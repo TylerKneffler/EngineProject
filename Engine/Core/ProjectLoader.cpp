@@ -583,6 +583,19 @@ void ProjectLoader::ParseRendering(const pugi::xml_node& projectNode, ProjectSet
                 settings.layers = std::move(layers);
             }
         }
+        if (auto sortingNode = prop.child("SortingLayers"))
+        {
+            std::vector<Engine::Model::SortingLayer> layers;
+            for (auto layerNode : sortingNode.children("SortingLayer"))
+            {
+                if (layers.size() >= Engine::Model::MaxSortingLayers) break;
+                Engine::Model::SortingLayer layer;
+                layer.name = layerNode.attribute("Name").as_string();
+                layer.order = std::clamp(layerNode.attribute("Order").as_int(0), -100000, 100000);
+                if (!layer.name.empty()) layers.push_back(std::move(layer));
+            }
+            settings.sortingLayers = std::move(layers);
+        }
         if (auto budgetNode = prop.child("DetailBudget"))
         {
             auto& budget = settings.detailBudget;

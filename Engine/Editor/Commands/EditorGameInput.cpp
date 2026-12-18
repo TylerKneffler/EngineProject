@@ -39,10 +39,20 @@ void EditorGameInput::Apply(Engine::Scene::Scene& scene, Engine::Core::NativeInp
     }
     scene.SetGameplayInputEnabled(true);
     const bool leftDown = !released && std::find(m_press.keys.begin(), m_press.keys.end(), VK_LBUTTON) != m_press.keys.end();
+    float pointerX = m_press.pointerX, pointerY = m_press.pointerY;
+    if (m_press.hasPointer && m_press.hasPointerTo)
+    {
+        // The first tick is at the start, the last held tick and the release tick at the end.
+        const unsigned held = std::max(1u, m_press.ticks);
+        const unsigned done = held + 1u - m_remaining;
+        const float share = held > 1u ? std::min(1.f, static_cast<float>(done) / static_cast<float>(held - 1u)) : 1.f;
+        pointerX += (m_press.pointerToX - pointerX) * share;
+        pointerY += (m_press.pointerToY - pointerY) * share;
+    }
     if (m_press.hasPointer)
     {
         auto& renderer = Engine::Rendering::RenderSystem::For(scene);
-        renderer.SetUiPointerInput(m_press.pointerX * m_press.viewWidth, m_press.pointerY * m_press.viewHeight,
+        renderer.SetUiPointerInput(pointerX * m_press.viewWidth, pointerY * m_press.viewHeight,
             static_cast<float>(m_press.viewWidth), static_cast<float>(m_press.viewHeight), true, leftDown);
         input.focused = true;
         renderer.CaptureEmbeddedUiInput(input);
@@ -53,6 +63,22 @@ void EditorGameInput::Apply(Engine::Scene::Scene& scene, Engine::Core::NativeInp
     if (!released)
         for (const int key : m_press.keys)
             input.keys[static_cast<size_t>(key)] = static_cast<SHORT>(0x8000 | (m_first ? 1 : 0));
+    input.gamepads = {};
+    if (m_press.hasPad && !released) input.gamepads[0] = m_press.pad;
+    input.wheel = m_first ? m_press.wheel : 0.f;
+    input.touchCount = 0;
+    if (m_press.hasTouch)
+    {
+        Engine::Core::NativeTouch touch;
+        touch.id = 1;
+        touch.x = m_press.touchX;
+        touch.y = m_press.touchY;
+        touch.down = !released;
+        touch.began = m_first;
+        touch.ended = released;
+        input.touches[0] = touch;
+        input.touchCount = 1;
+    }
     input.hasRawMouse = true;
     input.rawMouseX = released ? 0 : m_press.mouseX;
     input.rawMouseY = released ? 0 : m_press.mouseY;
@@ -63,7 +89,7 @@ void EditorGameInput::Apply(Engine::Scene::Scene& scene, Engine::Core::NativeInp
         m_mouseUsed = true;
         m_mouse.down = hasButton && !released;
         m_mouse.pressed |= hasButton && m_first;
-        if (m_press.hasPointer) { m_mouse.x = m_press.pointerX; m_mouse.y = m_press.pointerY; }
+        if (m_press.hasPointer) { m_mouse.x = pointerX; m_mouse.y = pointerY; }
         else if (m_press.viewWidth && m_press.viewHeight)
         {
             m_mouse.x = std::clamp(m_mouse.x + static_cast<float>(input.rawMouseX) / m_press.viewWidth, 0.f, 1.f);
@@ -83,28 +109,6 @@ void EditorGameInput::Settle(Engine::Scene::Scene& scene)
 
 int FindVirtualKey(const std::string& name)
 {
-    std::string key;
-    for (const char character : name)
-        if (character != ' ' && character != '_' && character != '-')
-            key += static_cast<char>(std::toupper(static_cast<unsigned char>(character)));
-    if (key.size() == 1 && std::isalnum(static_cast<unsigned char>(key[0]))) return key[0];
-    if (key.size() >= 2 && key.size() <= 3 && key[0] == 'F' &&
-        std::all_of(key.begin() + 1, key.end(), [](unsigned char digit) { return std::isdigit(digit) != 0; }))
-    {
-        const int number = std::stoi(key.substr(1));
-        return number >= 1 && number <= 24 ? VK_F1 + number - 1 : 0;
-    }
-    static const std::pair<const char*, int> Names[] = {
-        { "SPACE", VK_SPACE }, { "ENTER", VK_RETURN }, { "RETURN", VK_RETURN }, { "ESCAPE", VK_ESCAPE },
-        { "ESC", VK_ESCAPE }, { "TAB", VK_TAB }, { "BACKSPACE", VK_BACK }, { "DELETE", VK_DELETE },
-        { "INSERT", VK_INSERT }, { "HOME", VK_HOME }, { "END", VK_END }, { "PAGEUP", VK_PRIOR },
-        { "PAGEDOWN", VK_NEXT }, { "SHIFT", VK_SHIFT }, { "CTRL", VK_CONTROL }, { "CONTROL", VK_CONTROL },
-        { "ALT", VK_MENU }, { "UP", VK_UP }, { "DOWN", VK_DOWN }, { "LEFT", VK_LEFT }, { "RIGHT", VK_RIGHT },
-        { "UPARROW", VK_UP }, { "DOWNARROW", VK_DOWN }, { "LEFTARROW", VK_LEFT }, { "RIGHTARROW", VK_RIGHT },
-        { "MOUSELEFT", VK_LBUTTON }, { "MOUSERIGHT", VK_RBUTTON }, { "MOUSEMIDDLE", VK_MBUTTON }
-    };
-    for (const auto& [label, code] : Names)
-        if (key == label) return code;
-    return 0;
+    return Engine::Core::FindVirtualKeyByName(name);
 }
 }

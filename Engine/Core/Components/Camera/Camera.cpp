@@ -88,12 +88,22 @@ glm::mat4 Camera::GetViewMatrix() const
     assert(Owner && "Camera requires an owner Object with a Transform");
     const glm::mat4 world = Owner->transform.GetWorldMatrix();
     const glm::vec3 p = glm::vec3(world[3]);
-    if (!useTransformRotation)
-        return glm::lookAtLH(p, target, up);
+    glm::mat4 view = !useTransformRotation ? glm::lookAtLH(p, target, up)
+        : glm::lookAtLH(p, p + glm::normalize(glm::vec3(world[2])), glm::normalize(glm::vec3(world[1])));
+    if (SnapsToPixels())
+    {
+        // The renderer's snap (SceneRendering), so overlays fall on the drawn pixels.
+        Projection projection = GetProjection();
+        SnapToPixels(projection, view, m_viewportWidth, m_viewportHeight);
+    }
+    return view;
+}
 
-    const glm::vec3 forward = glm::normalize(glm::vec3(world[2]));
-    const glm::vec3 cameraUp = glm::normalize(glm::vec3(world[1]));
-    return glm::lookAtLH(p, p + forward, cameraUp);
+glm::mat4 Camera::View2D(const glm::mat4& cameraWorld, bool turns)
+{
+    const glm::vec3 eye(cameraWorld[3].x, cameraWorld[3].y, -10.f);
+    const float angle = turns ? std::atan2(cameraWorld[0].y, cameraWorld[0].x) : 0.f;
+    return glm::lookAtLH(eye, eye + glm::vec3(0.f, 0.f, 1.f), glm::vec3(-std::sin(angle), std::cos(angle), 0.f));
 }
 
 glm::dmat4 Camera::GetViewMatrixD() const
@@ -101,10 +111,20 @@ glm::dmat4 Camera::GetViewMatrixD() const
     assert(Owner && "Camera requires an owner Object with a Transform");
     const glm::dmat4 world = Owner->transform.GetWorldMatrixD();
     const glm::dvec3 eye(world[3]);
-    if (!useTransformRotation)
-        return glm::lookAtLH(eye, glm::dvec3(target), glm::dvec3(up));
-    return glm::lookAtLH(eye, eye + glm::normalize(glm::dvec3(world[2])),
-        glm::normalize(glm::dvec3(world[1])));
+    glm::dmat4 view = !useTransformRotation
+        ? glm::lookAtLH(eye, glm::dvec3(target), glm::dvec3(up))
+        : glm::lookAtLH(eye, eye + glm::normalize(glm::dvec3(world[2])),
+            glm::normalize(glm::dvec3(world[1])));
+    if (SnapsToPixels())
+    {
+        // The renderer's snap (SceneRendering), so overlays fall on the drawn pixels.
+        Projection projection = GetProjection();
+        glm::mat4 snapped(view);
+        SnapToPixels(projection, snapped, m_viewportWidth, m_viewportHeight);
+        view[3].x = snapped[3].x;
+        view[3].y = snapped[3].y;
+    }
+    return view;
 }
 
 Camera::Pose Camera::GetWorldPose() const
@@ -163,6 +183,7 @@ void Camera::SetWorldPose(const Pose& pose)
 
 glm::mat4 Camera::GetProjectionMatrix(float aspect, bool forceOrthographic) const
 {
+    if (SnapsToPixels()) return glm::mat4(GetProjectionMatrixD(aspect, forceOrthographic));
     if (orthographic || forceOrthographic)
     {
         const float halfHeight = glm::max(orthographicSize, 0.01f);
@@ -179,7 +200,14 @@ glm::dmat4 Camera::GetProjectionMatrixD(double aspect,
 {
     if (orthographic || forceOrthographic)
     {
-        const double halfHeight = std::max(static_cast<double>(orthographicSize), .01);
+        double halfHeight = std::max(static_cast<double>(orthographicSize), .01);
+        if (SnapsToPixels())
+        {
+            Projection projection = GetProjection();
+            glm::mat4 view(1.f);
+            SnapToPixels(projection, view, m_viewportWidth, m_viewportHeight);
+            halfHeight = projection.orthographicSize;
+        }
         const double halfWidth = halfHeight * std::max(aspect, .01);
         return glm::orthoLH_ZO(-halfWidth, halfWidth, -halfHeight, halfHeight,
             static_cast<double>(nearPlane), static_cast<double>(farPlane));

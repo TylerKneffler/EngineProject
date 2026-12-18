@@ -252,6 +252,21 @@ Engine::Serialization::JsonValue SerializeSceneSettings(const Engine::Model::Sce
         value.Set("ambientOcclusion", occlusionValue);
     }
     {
+        const auto& physics = settings.physics2D;
+        auto physicsValue = Engine::Serialization::JsonValue::MakeObject();
+        physicsValue.Set("gravityX", Engine::Serialization::JsonValue(physics.gravityX));
+        physicsValue.Set("gravityY", Engine::Serialization::JsonValue(physics.gravityY));
+        physicsValue.Set("rate", Engine::Serialization::JsonValue(physics.rate));
+        physicsValue.Set("subSteps", Engine::Serialization::JsonValue(physics.subSteps));
+        physicsValue.Set("maximumStepsPerFrame", Engine::Serialization::JsonValue(physics.maximumStepsPerFrame));
+        value.Set("physics2D", physicsValue);
+    }
+    {
+        auto inputValue = Engine::Serialization::JsonValue::MakeObject();
+        inputValue.Set("actions", Engine::Serialization::JsonValue(settings.input.actions));
+        value.Set("input", inputValue);
+    }
+    {
         const auto& contact = settings.contactShadows;
         auto contactValue = Engine::Serialization::JsonValue::MakeObject();
         contactValue.Set("enabled", Engine::Serialization::JsonValue(contact.enabled));
@@ -528,6 +543,25 @@ void DeserializeSceneSettings(Engine::Model::SceneSettings& settings, const Engi
                 *target = field->AsFloat();
         occlusion.Normalize();
     }
+    settings.physics2D = {};
+    if (const auto* physicsValue = FindField(value, "physics2D"))
+    {
+        auto& physics = settings.physics2D;
+        const std::pair<const char*, float*> floats[] = {
+            { "gravityX", &physics.gravityX }, { "gravityY", &physics.gravityY }, { "rate", &physics.rate } };
+        for (const auto& [key, target] : floats)
+            if (const auto* field = FindField(*physicsValue, key))
+                *target = field->AsFloat();
+        if (const auto* field = FindField(*physicsValue, "subSteps"))
+            physics.subSteps = std::clamp(field->AsInt(), 1, 16);
+        if (const auto* field = FindField(*physicsValue, "maximumStepsPerFrame"))
+            physics.maximumStepsPerFrame = std::clamp(field->AsInt(), 1, 64);
+        physics.rate = std::clamp(physics.rate, 1.f, 1000.f);
+    }
+    settings.input = {};
+    if (const auto* inputValue = FindField(value, "input"))
+        if (const auto* field = FindField(*inputValue, "actions"); field && field->IsString())
+            settings.input.actions = field->AsString();
     settings.contactShadows = {};
     if (const auto* contactValue = FindField(value, "contactShadows"))
     {

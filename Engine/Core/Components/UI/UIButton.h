@@ -32,6 +32,8 @@ public:
     bool IsHovered() const { return m_hovered; }
     bool IsPressed() const { return m_pressed; }
     bool ConsumeClick();
+    // A click from the keyboard or gamepad on the focused button (UIFocus): as a pointer click.
+    void Submit();
     // The pointer over this button's rect at the last interaction update:
     // (0, 0) top-left, (1, 1) bottom-right, unclamped (a drag past the edge
     // reads below 0 or above 1). Sliders read it while pressed.

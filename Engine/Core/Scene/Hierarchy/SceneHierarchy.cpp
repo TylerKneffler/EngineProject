@@ -1,4 +1,5 @@
 #include "Core/Serialization/PrefabLoadProfile.h"
+#include "Core/Physics2D/Physics2D.h"
 #include <cstdlib>
 #include <set>
 #include <cstdio>
@@ -28,6 +29,7 @@
 #include "Core/Physics/Physics.h"
 #include "Core/Physics/IPhysicsAdapter.h"
 #include "Core/Input/NativeInputSnapshot.h"
+#include "Core/Input/InputActions.h"
 #include "Core/Threading/ComponentUpdateScheduler.h"
 #include "Core/Threading/JobScheduler.h"
 #include <algorithm>
@@ -81,6 +83,8 @@ Scene::Scene(PhysicsAdapterFactory physicsAdapterFactory)
 {
     m_physics = std::make_unique<Engine::Physics::Physics>(
         *this, physicsAdapterFactory ? physicsAdapterFactory(*this) : nullptr);
+    m_physics2D = std::make_unique<Engine::Physics2D::World>(*this);
+    m_inputActions = std::make_unique<Engine::Input::InputActions>();
     CommitPendingObjectChanges();
 }
 
@@ -101,6 +105,7 @@ Scene::~Scene()
     }
     catch (...) { /* Component destructors still join their own workers. */ }
     m_physics->Reset();
+    m_physics2D->Reset();
     for (const auto& object : m_objects)
         if (object)
             object->OwnerScene = nullptr;
@@ -949,6 +954,7 @@ void Scene::ClearObjects()
     m_pendingObjectAdditions.clear();
     m_pendingObjectRemovals.clear();
     m_physics->Reset();
+    m_physics2D->Reset();
     for (const auto& object : m_objects)
         if (object)
             object->OwnerScene = nullptr;
@@ -1269,6 +1275,17 @@ void Scene::PublishSceneSnapshot()
         std::move(immutable), std::memory_order_release);
     m_lastSnapshotPublishMs = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - publishBegin).count();
+}
+
+bool Scene::HasGameInput() const
+{
+    if (!IsGameplayInputEnabled() || m_uiTextInput) return false;
+    if (Engine::Core::CurrentNativeInputSnapshot()) return Engine::Core::IsNativeInputFocused();
+    const HWND foreground = GetForegroundWindow();
+    DWORD process = 0;
+    if (!foreground) return false;
+    GetWindowThreadProcessId(foreground, &process);
+    return process == GetCurrentProcessId();
 }
 
 }

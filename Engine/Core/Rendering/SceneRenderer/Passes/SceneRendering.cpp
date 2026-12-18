@@ -1,4 +1,5 @@
 #include "Core/Rendering/Lod/LodPriority.h"
+#include "Core/Rendering/SceneRenderer/Passes/SceneRendererLights2D.h"
 #include "Core/Rendering/RenderingEffects.h"
 #include "Core/Rendering/Lod/CellHandover.h"
 #include "Core/Components/Terrain/TerrainEvents.h"
@@ -498,7 +499,7 @@ bool TreeWindEnabled()
 // (LOD 0, not the previous level kept for a cross-fade).
 template<class FrameItem> bool IsFunnelMesh(const FrameItem& item)
 {
-    if (!item.mesh && !item.sprite) return false;
+    if (!item.mesh && !item.spriteLike) return false;
     if (item.terrainSurface || item.terrainCell || item.gpuLod > 0 || item.previousLod) return false;
     return !item.mesh || (!item.meshConfig.front.instanced && !item.meshConfig.front.terrainFormat);
 }
@@ -609,6 +610,7 @@ void ApplyResolvedMaterialRecord(const ResolvedMaterialRecord& material,
     objectData.pmxSphereTint=cachedData.pmxSphereTint;
     objectData.pmxTextureTint=cachedData.pmxTextureTint;
     objectData.pmxToonTint=cachedData.pmxToonTint;
+    objectData.textureFilter=cachedData.textureFilter;
     objectData.reflectionEnvironmentParams=cachedData.reflectionEnvironmentParams;
     std::copy(std::begin(cachedData.reflectionEnvironmentSH),std::end(cachedData.reflectionEnvironmentSH),objectData.reflectionEnvironmentSH);
     objectData.subsurfaceColorWeight=cachedData.subsurfaceColorWeight;
@@ -808,6 +810,24 @@ void SceneRenderer::JoinEarlyCameraOcclusion(uint64_t serial)
     if (early.job.valid()) early.job.wait();
     if (early.superseded.valid()) early.superseded.wait();
     early = {};
+}
+
+const Light2DFrame& SceneRenderer::FrameLights2D()
+{
+    if (const auto* constants = RecordingConstants(); constants && constants->lights2D)
+        return *constants->lights2D;
+    // Immediate paths (no packet): read once per frame serial.
+    thread_local Light2DFrame live;
+    thread_local uint64_t liveSerial = UINT64_MAX;
+    thread_local const SceneRenderer* liveRenderer = nullptr;
+    const uint64_t serial = FrameSerial();
+    if (serial == 0 || serial != liveSerial || liveRenderer != this)
+    {
+        Light2DFrame::Snapshot(m_scene, live);
+        liveSerial = serial;
+        liveRenderer = this;
+    }
+    return live;
 }
 
 void SceneRenderer::StartPreparedCameraOcclusion()
@@ -1214,12 +1234,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
 
     if (!cameraSnapshot) view = cam->GetViewMatrix();
     if (!cameraSnapshot && mode2D && cam->Owner)
-    {
-        const glm::vec3 cameraWorld = cam->Owner->transform.GetWorldPosition();
-        const glm::vec3 eye(cameraWorld.x, cameraWorld.y, -10.f);
-        view = glm::lookAtLH(eye, eye + glm::vec3(0.f, 0.f, 1.f),
-            glm::vec3(0.f, 1.f, 0.f));
-    }
+        view = Engine::Components::Camera::View2D(cam->Owner->transform.GetWorldMatrix(), cam->useTransformRotation);
     if (cameraProjection.pixelPerfect && (mode2D || cameraProjection.orthographic))
         Engine::Components::Camera::SnapToPixels(cameraProjection, view, viewportWidth, viewportHeight);
     // Reverse-Z (Graphics/DepthConvention.h): every view-projection derived
@@ -1743,6 +1758,9 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             shadowSelection.valid = false;
         }
     }
+    // 2D lights after the 3D ones (SceneRendererLights2D.h); a 2D view's lit sprites read them.
+    const Light2DFrame& lights2D = FrameLights2D();
+    if (mode2D) lights2D.Write(static_cast<Engine::Model::LightData*>(m_lightDataMapped));
     m_lightDataBuffer->FlushMappedWrites();
     RecordFrameUploadBytes(static_cast<uint64_t>(m_frameLightCount) *
         sizeof(Engine::Model::LightData));
@@ -2140,7 +2158,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     };
     const auto hiddenBySolid = [&](const FrameRenderItem& item)
     {
-        if (!item.mesh || item.blended || item.sprite || !item.hasBounds)
+        if (!item.mesh || item.blended || item.spriteLike || !item.hasBounds)
             return false;
         if (solidOcclusionEnabled && Engine::Rendering::SceneRendererVisibility::HiddenBySolid(
             item, cameraPosition, solidBlockers))
@@ -2685,7 +2703,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             else if (nearDistance > bandEnd + margin || farDistance < bandStart - margin)
                 return 0;
         }
-        Engine::Components::Sprite* sprite = renderItem->sprite;
+        // A sprite or a tilemap chunk: Sprite.hlsl.
+        const bool sprite = renderItem->spriteLike;
         // The material is identity only (retained keys, caches); what recording
         // reads of it comes from its prepared record (A5).
         Engine::Components::Material* mat = renderItem->material;
@@ -2710,7 +2729,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         const bool allowReflections = lightingPolicy.allowReflections;
         const bool allowRealtimeShadows = lightingPolicy.allowRealtimeShadows;
         if (SceneRendererDrawPreparation::IsBelowProjectedSizeThreshold(
-            sortedItem, mesh, sprite != nullptr, belongsToPreview, shadowOnly,
+            sortedItem, mesh, sprite, belongsToPreview, shadowOnly,
             cam, viewportHeight, lightingPolicy.minimumProjectedPixels))
             return 0;
 
@@ -2875,7 +2894,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             // Workers share the view's foliage pipeline map.
             materialPipeline = SceneRendererMaterialShaders::ResolveObjectPipeline(
                 *this, draw, mat, record, mesh, materialPipeline, isPreview,
-                draw.blended, sprite != nullptr, wireframeMode, shadowOnly,
+                draw.blended, sprite, wireframeMode, shadowOnly,
                 draw.terrain, draw.terrainCell,
                 renderItem->skinJointCount, foliagePipelines,
                 fastOnly ? &fastPipelineMutex : nullptr);
@@ -3054,6 +3073,10 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         preparedDraw.mesh = mesh;
         // A sprite's material counts only for a shader of its own.
         const bool spriteShader = sprite && mat && record && !record->shader.empty() && !wireframeMode;
+        // Only a sprite's quad batches: a tilemap chunk has its own vertex buffer.
+        preparedDraw.sprite = renderItem->sprite != nullptr;
+        preparedDraw.sortingLayer = sortedItem.sortingLayer;
+        preparedDraw.sortDepth = sortedItem.worldDepth;
         preparedDraw.material = sprite && !spriteShader ? nullptr : mat;
         preparedDraw.materialRecord = sprite && !spriteShader ? nullptr : record;
         if (mesh)
@@ -3313,6 +3336,16 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 objectData.parallaxParams.z = static_cast<float>(renderItem->spriteBlend);
                 objectData.textureUvSets0 = renderItem->spriteBorder;
                 objectData.textureUvSets1 = renderItem->spritePixels;
+                // 2D lights (Sprite.hlsl Lighting2D): lit, normal map, the sprite's own shadow caster.
+                // ObjectData.textureFilter (Sprite.hlsl reservedLayout) y, z, w; x is Object.hlsl's filter.
+                objectData.textureFilter = glm::vec4(objectData.textureFilter.x, 0.f, 0.f, 0.f);
+                if (mode2D && renderItem->spriteLit && lights2D.active)
+                {
+                    const bool normal = renderItem->spriteNormalGraphicsTexture != nullptr;
+                    objectData.textureFilter = glm::vec4(objectData.textureFilter.x, 1.f, normal ? 1.f : 0.f,
+                        static_cast<float>(lights2D.CasterId(renderItem->object)));
+                    if (normal) preparedDraw.textures[2] = renderItem->spriteNormalGraphicsTexture;
+                }
             }
             alphaMode = Engine::Components::MaterialAlphaMode::Blend;
             doubleSided = true;
@@ -3455,7 +3488,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         if (performanceHeatMode)
         {
             PerformanceHeatDrawInput heat;
-            heat.key = PerformanceHeatMap::MakeKey(obj, mesh ? static_cast<const void*>(mesh) : sprite);
+            heat.key = PerformanceHeatMap::MakeKey(obj, mesh ? static_cast<const void*>(mesh)
+                : renderItem->sprite ? static_cast<const void*>(renderItem->sprite) : static_cast<const void*>(renderItem->tilemap));
             heat.name = obj ? &obj->name : nullptr;
             heat.cpuMicroseconds = std::chrono::duration<double,std::micro>(
                 RenderClock::now() - drawPreparationStart).count();
@@ -3477,7 +3511,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 }
             }
             else if (sprite)
-                heat.vertexElements = 6;
+                heat.vertexElements = renderItem->spriteVertexCount;
             heat.vertexShaderWeight = 1.f +
                 (renderItem->skinJointCount > 0 && !useSoftSurface ? 1.5f : 0.f) +
                 (useGpuMorphs ? 0.25f * static_cast<float>(mf.activeMorphTargetCount) : 0.f) +
@@ -6008,10 +6042,107 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             0, m_objectConstantBuffer.get(), draw.constantBufferOffset);
         geometrySubmission.SubmitGeometry(draw, false, placementId);
     };
+    // Sprite batches: a run of sprites with the same pipeline (blend mode) and texture and no
+    // material shader of their own is one instanced draw; their object slots go in a small
+    // buffer at the mesh-instance binding (Sprite.hlsl SpriteObjectIndex).
+    // ENGINE_SPRITE_BATCHING=0 draws them one by one (A/B).
+    static const bool spriteBatching = ReadEnvFlag("ENGINE_SPRITE_BATCHING", true);
+    const auto spriteBatchable = [&](const PreparedDraw& draw)
+    {
+        if (!draw.sprite || draw.materialRecord || draw.occlusionCandidate || !draw.vertexBuffer ||
+            draw.automaticGroup != UINT32_MAX || !lodSelection.IsSelected(draw))
+            return false;
+        // The selection's outline is drawn after its own draw.
+        if (includeEditorVisuals && GetViewOverlays().selectedMesh == nullptr &&
+            draw.object == GetViewOverlays().selectedObject)
+            return false;
+        return std::any_of(m_spritePipelines.begin(), m_spritePipelines.end(),
+            [&](const auto& pipeline) { return pipeline.get() == draw.pipeline; });
+    };
+    size_t skipBatchedSprites = 0;
+    std::vector<uint32_t> spriteBatchWords;
+    // 2D: particles draw at their emitter's place among the sprites (sorting layer, then z), not
+    // after all of them. The particle pass changes the pipeline, texture 0 and buffers 6-8.
+    const bool interleaveParticles = FrameMode2D();
+    ParticleSortWindow particleWindow;
+    if (interleaveParticles) PrepareParticleSortWindow(particleWindow);
+    const auto drawParticlesBefore = [&](const PreparedDraw& draw)
+    {
+        ensureRecordsUploaded();
+        if (activeGpuStage) { context->EndGpuTiming(*activeGpuStage); activeGpuStage.reset(); }
+        RenderParticles(context, proj * view, view, &particleWindow, false, draw.sortingLayer, draw.sortDepth);
+        context->SetStructuredBuffer(6, m_lightDataBuffer.get());
+        context->SetStructuredBuffer(7, m_objectDataBuffer.get());
+        context->SetStructuredBuffer(8, RecordingBoneBuffer());
+        texturesBound = false;
+        ++PassTimings().interleavedParticleDraws;
+    };
     for (const PreparedDraw& draw : preparedDraws)
     {
+        if (skipBatchedSprites) { --skipBatchedSprites; continue; }
+        if (interleaveParticles && particleWindow.Pending(draw.sortingLayer, draw.sortDepth))
+            drawParticlesBefore(draw);
         if (draw.blended && !retestsDone) runRetests();
         if (terrainOnlyDebug && !draw.terrain && !draw.terrainCell) continue;
+        if (spriteBatching && spriteBatchable(draw))
+        {
+            const size_t first = static_cast<size_t>(&draw - preparedDraws.data());
+            uint32_t count = 1;
+            while (first + count < preparedDraws.size())
+            {
+                const PreparedDraw& next = preparedDraws[first + count];
+                if (!spriteBatchable(next) || next.pipeline != draw.pipeline || next.textures != draw.textures ||
+                    (interleaveParticles && particleWindow.Pending(next.sortingLayer, next.sortDepth)) ||
+                    next.textureSlotCount != draw.textureSlotCount || next.vertexStride != draw.vertexStride ||
+                    next.vertexCount != draw.vertexCount)
+                    break;
+                ++count;
+            }
+            if (count > 1)
+            {
+                // The count, three unused words, then the slots, in whole uint4s.
+                spriteBatchWords.assign(4u + ((count + 3u) & ~3u), 0u);
+                spriteBatchWords[0] = count;
+                for (uint32_t member = 0; member < count; ++member)
+                    spriteBatchWords[4u + member] = preparedDraws[first + member].drawData.objectIndex;
+                std::shared_ptr<Engine::Graphics::IGraphicsBuffer> slots =
+                    m_graphicsProvider->GetBufferFactory()->CreateStaticShaderResource(
+                        spriteBatchWords.size() * sizeof(uint32_t), spriteBatchWords.data(), sizeof(glm::uvec4));
+                if (slots)
+                {
+                    ensureRecordsUploaded();
+                    switchGpuStage(colorGpuStage(draw));
+                    if (drawTags) tagDraw("sprites", draw.object, "instances " + std::to_string(count));
+                    context->SetPipeline(geometrySubmission.GeometryPipeline(draw, draw.pipeline));
+                    context->SetConstantBuffer(0, m_objectConstantBuffer.get(), draw.constantBufferOffset);
+                    for (uint32_t textureSlot = 0; textureSlot < std::max(draw.textureSlotCount, boundTextureSlotCount); ++textureSlot)
+                        if (!texturesBound || boundTextures[textureSlot] != draw.textures[textureSlot])
+                            context->SetTexture(textureSlot, draw.textures[textureSlot]);
+                    boundTextures = draw.textures;
+                    texturesBound = true;
+                    boundTextureSlotCount = draw.textureSlotCount;
+                    context->SetStructuredBuffer(10, m_emptyMorphDeltaBuffer.get());
+                    context->SetStructuredBuffer(11, m_emptyMorphWeightBuffer.get());
+                    context->SetStructuredBuffer(45, slots.get());
+                    context->SetStructuredBuffer(46, m_emptyMorphDeltaBuffer.get());
+                    // Every sprite's quad is the same: the first one's buffer serves the run.
+                    context->SetVertexBuffer(0, draw.vertexBuffer, draw.vertexStride, 0);
+                    context->DrawInstanced(draw.vertexCount, count, 0, 0);
+                    {
+                        // Freed once the GPU is past this frame.
+                        auto retireLock = LockRecordingShared();
+                        m_caches->persistentInstances.Retire(std::move(slots));
+                    }
+                    ++PassOrdinaryDraws();
+                    ++PassTimings().spriteBatches;
+                    PassTimings().spriteBatchedSprites += count;
+                    PassTimings().submittedInstances += count;
+                    PassTimings().submittedTriangles += uint64_t(draw.vertexCount / 3u) * count;
+                    skipBatchedSprites = count - 1;
+                    continue;
+                }
+            }
+        }
         if(draw.automaticGroup!=UINT32_MAX)
         {
             if(submittedAutomaticGroups[draw.automaticGroup]) continue;
@@ -6298,7 +6429,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     }
 
     ensureRecordsUploaded();
-    RenderParticles(context, proj * view, view);
+    RenderParticles(context, proj * view, view, interleaveParticles ? &particleWindow : nullptr);
     // Scene helpers (grid) after opaque objects so blending works correctly.
     if (includeEditorVisuals && FrameSettings().showGrid && m_gridPipeline)
     {

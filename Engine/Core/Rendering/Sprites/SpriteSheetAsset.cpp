@@ -24,6 +24,7 @@ Engine::Model::SpriteSheetFrame ReadJsonFrame(const Engine::Serialization::JsonV
     frame.width = Number(value, "width", Number(value, "w", 0.f));
     frame.height = Number(value, "height", Number(value, "h", 0.f));
     frame.duration = std::max(Number(value, "duration", 0.1f), 0.001f);
+    if (value.Has("event") && value["event"].IsString()) frame.event = value["event"].AsString();
     return frame;
 }
 bool SpriteSheetAsset::Load(const std::string& path)
@@ -144,6 +145,7 @@ bool SpriteSheetAsset::LoadXml(const std::string& source)
             frame.height = frameNode.attribute("height").as_float(
                 frameNode.attribute("h").as_float());
             frame.duration = std::max(frameNode.attribute("duration").as_float(0.1f), 0.001f);
+            frame.event = frameNode.attribute("event").as_string();
             animation.frames.push_back(std::move(frame));
         }
         if (!animation.frames.empty())

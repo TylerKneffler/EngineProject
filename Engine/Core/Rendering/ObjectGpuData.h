@@ -66,7 +66,7 @@ struct ObjectGPUData
     // Contact-hardening shadows (Light::softShadows): tangent of half the light's
     // angular size (0 off), blocker taps, filter taps, largest penumbra radius in metres.
     glm::vec4 softShadow{ 0.f };
-    glm::vec4 reservedLayout{ 0.f }; // unused; keeps the offsets Object.hlsl reads
+    glm::vec4 textureFilter{ 0.f }; // x: 1 = Nearest (Material::textureFilter); yzw unused
     glm::uvec4 lightingChannels{ 0xffffffffu, 0u, 0u, 0u };
     glm::vec4 subsurfaceColorWeight{ 0.f }; // RGB color, enabled weight
     glm::vec4 subsurfaceRadiusThickness{ 0.f }; // RGB scene units, thickness in scene units

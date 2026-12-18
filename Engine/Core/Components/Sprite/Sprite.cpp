@@ -4,9 +4,10 @@
 #include "Core/Graphics/IGraphicsProvider.h"
 #include "Core/Scene/Object.h"
 #include "Core/Inspection/IInspectorUi.h"
+#include "Core/Diagnostics/EngineLog.h"
+#include "Core/Rendering/Sprites/SortingLayers.h"
 #include <algorithm>
 #include <cctype>
-#include <cstdio>
 #include <filesystem>
 #include <iterator>
 #include <vector>
@@ -64,6 +65,12 @@ Sprite::Sprite()
     RegisterField("animationManager", animationManager);
     RegisterField("animationManagerReference", animationManagerReference);
     RegisterField("sortingLayer", sortingLayer);
+    RegisterField("sortingLayerName", sortingLayerName);
+    RegisterFieldTooltip("sortingLayerName", "A named sorting layer of the project (Preferences > Layers).");
+    RegisterField("lit", lit);
+    RegisterFieldTooltip("lit", "Lit by 2D lights (Light2D) once the scene has one. Off: drawn as it is.");
+    RegisterField("normalMap", normalMap);
+    RegisterFieldTooltip("normalMap", "A normal map laid out like the image (+X right, +Y up), shading it by 2D lights.");
     RegisterField("pixelsPerUnit", pixelsPerUnit);
     RegisterField("filter", filter);
     RegisterFieldTooltip("filter", "Smooth, or Nearest: hard pixels, for pixel art.");
@@ -137,12 +144,15 @@ bool Sprite::DrawProperties(Engine::Core::IInspectorUi& ui)
         animationManager = manager ? manager->GetTypeName() : std::string{};
         changed = true;
     }
-    changed = ui.SliderInt("Sorting Layer", &sortingLayer, -1000, 1000) || changed;
+    changed = Engine::Rendering::DrawSortingLayerField(ui, sortingLayerName, sortingLayer) || changed;
     changed = ui.DragFloat("Pixels Per Unit", &pixelsPerUnit, 0.5f, 0.01f, 10000.f) || changed;
     changed = DrawChoice(ui, "Filter", filter, Filters) || changed;
     changed = DrawChoice(ui, "Blend", blend, Blends) || changed;
     changed = ui.ColorEdit3("Tint", &tint.x) || changed;
     changed = ui.DragFloat("Alpha", &alpha, 0.01f, 0.f, 1.f) || changed;
+    changed = ui.Checkbox("Lit", &lit) || changed;
+    if (ui.IsItemHovered()) ui.Tooltip(FindEditorFieldTooltip("lit"));
+    if (lit) changed = DrawAssetPathPicker(ui, this, "normalMap", "Normal Map", "texture", normalMap) || changed;
     changed = ui.Checkbox("Flip X", &flipX) || changed;
     changed = ui.Checkbox("Flip Y", &flipY) || changed;
     changed = ui.DragFloat("Pivot X", &pivotX, 0.01f, -10.f, 10.f) || changed;
@@ -163,11 +173,19 @@ bool Sprite::DrawProperties(Engine::Core::IInspectorUi& ui)
     return changed;
 }
 
+int Sprite::GetSortingOrder() const
+{
+    return Engine::Rendering::SortingLayers::Get().Resolve(sortingLayerName, sortingLayer);
+}
+
 void Sprite::SetAnimationManager(SpriteAnimationManager* manager)
 {
     m_animationManager = manager;
-    animationManagerReference = Engine::Core::CaptureComponentReference(
-        manager, "SpriteAnimationManager");
+    // The usual manager is this object's own: kept as "this object's" (unassigned), not by name and hierarchy
+    // position, which went stale when the object was renamed (presets name it after creating it) and an earlier
+    // object was deleted.
+    animationManagerReference = manager && manager->Owner == Owner ? Engine::Core::ComponentReference { "SpriteAnimationManager" }
+        : Engine::Core::CaptureComponentReference(manager, "SpriteAnimationManager");
     animationManager = m_animationManager ? m_animationManager->GetTypeName() : std::string{};
 }
 
@@ -180,9 +198,14 @@ SpriteAnimationManager* Sprite::ResolveAnimationManager() const
     }
     // Resolve on demand so deleting or replacing the single manager component
     // cannot leave the renderer holding a stale pointer.
+    auto* own = Owner->GetComponent<SpriteAnimationManager>();
     m_animationManager = animationManagerReference.IsAssigned()
-        ? Engine::Core::ResolveComponentReference<SpriteAnimationManager>(Owner, animationManagerReference)
-        : Owner->GetComponent<SpriteAnimationManager>();
+        ? Engine::Core::ResolveComponentReference<SpriteAnimationManager>(Owner, animationManagerReference) : own;
+    // Scenes saved with such a stale reference: one that only its old hierarchy position finds, on an object of
+    // another name, while this object has a manager of its own, meant this object's.
+    if (own && m_animationManager != own && animationManagerReference.IsAssigned() &&
+        (!m_animationManager || (m_animationManager->Owner && m_animationManager->Owner->name != animationManagerReference.objectName)))
+        m_animationManager = own;
     return m_animationManager;
 }
 
@@ -197,19 +220,36 @@ bool Sprite::PrepareRenderData(IGraphicsProvider* graphicsProvider, RenderData& 
     data = {};
     if (!graphicsProvider)
         return false;
-    if (image != m_loadedImage) LoadImageSource();
-    if (!image.empty())
+    if (!m_generatedTexture && image != m_loadedImage) LoadImageSource();
+    if (m_generatedTexture)
+    {
+        // Small and already in memory: uploaded at once, not through the streaming queue.
+        if (!m_generatedTexture->PrepareImmediate(graphicsProvider)) return false;
+    }
+    else if (!image.empty())
     {
         // The sheet's frames may be in several images.
         const auto* selected = SelectedSheetFrame();
-        const std::string texturePath = selected ? selected->image
-            : m_sheet.GetPath().empty() ? Mesh::ResolveFilePath(image) : std::string{};
+        // Resolved once per image path, not per frame (thousands of sprites).
+        if (m_resolvedImageFor != image)
+        {
+            m_resolvedImageFor = image;
+            m_resolvedImage = Mesh::ResolveFilePath(image);
+        }
+        static const std::string none;
+        const std::string& texturePath = selected ? selected->image
+            : m_sheet.GetPath().empty() ? m_resolvedImage : none;
         if (texturePath != m_loadedTexturePath)
         {
             m_loadedTexturePath = texturePath;
-            m_imageTexture = texturePath.empty() ? nullptr : Texture::Acquire(texturePath, true);
+            m_imageTexture = nullptr;
+            if (!texturePath.empty() && !std::filesystem::exists(texturePath))
+                ReportSpriteLoadFailure(*this, "the image", texturePath);
+            else if (!texturePath.empty())
+                m_imageTexture = Texture::Acquire(texturePath, true);
         }
-        if (!m_imageTexture || !m_imageTexture->Prepare(graphicsProvider))
+        if (!m_imageTexture || !CheckSpriteTexture(*this, m_imageTexture.get(), "the image") ||
+            !m_imageTexture->Prepare(graphicsProvider))
             return false;
     }
     else
@@ -251,6 +291,19 @@ bool Sprite::PrepareRenderData(IGraphicsProvider* graphicsProvider, RenderData& 
     data.worldSize = WorldSize(source);
     data.pivotOffset = GetPivotOffset();
     data.blend = ChoiceIndex(blend, Blends);
+    data.lit = lit;
+    if (normalMap != m_loadedNormalMap)
+    {
+        m_loadedNormalMap = normalMap;
+        m_normalTexture = nullptr;
+        const std::string path = normalMap.empty() ? std::string{} : Mesh::ResolveFilePath(normalMap);
+        if (!path.empty() && !std::filesystem::exists(path))
+            ReportSpriteLoadFailure(*this, "the normal map", path);
+        else if (!path.empty())
+            m_normalTexture = Texture::Acquire(path, false);
+    }
+    if (lit && m_normalTexture && m_normalTexture->Prepare(graphicsProvider) && m_normalTexture->GetGraphicsTexture())
+        data.normalTexture = m_normalTexture.get();
     const glm::vec2 frameSize = source.FrameSize();
     const glm::vec2 textureSize(source.texture->GetWidth(), source.texture->GetHeight());
     const uint32_t flags = (filter == "Nearest" ? NearestFilter : 0) | (flipX ? FlippedX : 0) |
@@ -270,6 +323,13 @@ void Sprite::SetImage(const std::string& path)
     MarkConfigurationDirty();
 }
 
+void Sprite::SetGeneratedTexture(std::shared_ptr<Texture> texture)
+{
+    if (m_generatedTexture == texture) return;
+    m_generatedTexture = std::move(texture);
+    MarkConfigurationDirty();
+}
+
 void Sprite::LoadImageSource()
 {
     m_loadedImage = image;
@@ -281,12 +341,13 @@ void Sprite::LoadImageSource()
         [](unsigned char value) { return static_cast<char>(std::tolower(value)); });
     if (extension != ".spritesheet") return;
     // Once for each path: it is not read again until `image` changes.
-    if (!m_sheet.Load(Mesh::ResolveFilePath(image)))
-        std::fprintf(stderr, "[Sprite] %s: could not read the sprite sheet %s\n",
-            Owner ? Owner->name.c_str() : "?", image.c_str());
+    const std::string resolved = Mesh::ResolveFilePath(image);
+    if (!m_sheet.Load(resolved))
+        ReportSpriteLoadFailure(*this, "the sprite sheet", resolved);
     else if (!sheetAnimation.empty() && !m_sheet.FindAnimation(sheetAnimation))
-        std::fprintf(stderr, "[Sprite] %s: %s has no animation '%s'; its first is shown\n",
-            Owner ? Owner->name.c_str() : "?", image.c_str(), sheetAnimation.c_str());
+        Engine::Core::EngineLogOnce(Engine::Core::EngineLogLevel::Warning, "sprite-anim:" + resolved + "#" + sheetAnimation,
+            "[Sprite] " + (Owner ? Owner->name : std::string("?")) + ": " + resolved + " has no animation '" +
+            sheetAnimation + "'; its first is shown");
 }
 
 const Engine::Model::SpriteSheetFrame* Sprite::SelectedSheetFrame() const
@@ -300,6 +361,7 @@ const Engine::Model::SpriteSheetFrame* Sprite::SelectedSheetFrame() const
 
 Sprite::Source Sprite::ResolveSource() const
 {
+    if (m_generatedTexture) return { m_generatedTexture.get(), nullptr };
     if (!image.empty())
         return { m_imageTexture.get(), SelectedSheetFrame() };
     const SpriteAnimationManager* manager = ResolveAnimationManager();

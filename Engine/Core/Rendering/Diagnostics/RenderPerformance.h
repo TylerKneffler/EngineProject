@@ -174,6 +174,8 @@ struct RenderCpuTimings
     uint64_t workerJobs=0, workerTasks=0;
     uint64_t gpuGrassBatches=0, grassBatchCacheHits=0, grassPlacementUploadBytes=0;
     uint64_t automaticBatches=0, automaticInstances=0, gpuBatches=0, changedUploadBytes=0;
+    uint64_t spriteBatches=0, spriteBatchedSprites=0; // sprite runs drawn as one, and the sprites in them
+    uint64_t interleavedParticleDraws=0; // 2D: particle passes drawn between sprites (sorting layers)
     // Camera view: whether the instance cull used last frame's GPU depth
     // pyramid (1) or culled without it (0), and the margin it grew boxes by.
     uint32_t gpuOcclusionUsed=0; float gpuOcclusionMargin=0.f;
@@ -232,6 +234,7 @@ struct RenderCpuTimings
         ADD(gpuGrassBatches); ADD(grassBatchCacheHits); ADD(grassPlacementUploadBytes);
         ADD(totalMs); ADD(startupMs); ADD(terrainPreparationMs); ADD(occlusionMs); ADD(otherMs);
         ADD(automaticBatches); ADD(automaticInstances); ADD(gpuBatches); ADD(changedUploadBytes);
+        ADD(spriteBatches); ADD(spriteBatchedSprites); ADD(interleavedParticleDraws);
         ADD(foliageDepthDraws);
         ADD(candidateDraws); ADD(physicalDraws); ADD(candidateTriangles); ADD(views);
         ADD(visibilityFrameItems); ADD(visibilityCandidates); ADD(visibilityAccepted);

@@ -52,6 +52,7 @@
 #include "Core/Scene/SceneCounters.h"
 #include <deque>
 #include <filesystem>
+#include "Core/Diagnostics/EngineLog.h"
 #include <fstream>
 #include <optional>
 #include <unordered_set>
@@ -668,6 +669,14 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
             pausedFenced = true;
         }
         if(editorState->PollBackgroundWork()) renderer->MarkDirty();
+        // Engine messages for the user (a sprite whose image is missing) go to the Console.
+        Engine::Core::DrainEngineLog([&](Engine::Core::EngineLogLevel level, const std::string& message)
+        {
+            if (auto* console = editorState->GetConsole())
+                console->AddLog(level == Engine::Core::EngineLogLevel::Error ? Engine::Editor::ConsoleView::Level::Error
+                    : level == Engine::Core::EngineLogLevel::Warning ? Engine::Editor::ConsoleView::Level::Warning
+                    : Engine::Editor::ConsoleView::Level::Info, message);
+        });
         if (playState != Engine::Editor::PlayState::Playing)
         {
             scene->SetGameplayInputEnabled(false);
@@ -764,11 +773,30 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
         else if (playState == Engine::Editor::PlayState::Paused &&
             commandContext.stepFrames && playGame && !pendingPlayStart)
         {
-            // "engine play step": as many as fit, so a long step still draws.
+            // "engine play step": as many as fit, so a long step still draws; with --realtime only as many as
+            // the clock has reached since the last editor frame.
             const auto stepBegin = Clock::now();
-            do updatePlayGame(commandContext.stepSeconds);
-            while (--commandContext.stepFrames &&
-                Clock::now() - stepBegin < std::chrono::milliseconds(50));
+            static auto lastRealtimeFrame = Clock::now();
+            if (commandContext.stepRealtime)
+            {
+                commandContext.stepClockOwed += std::chrono::duration<double>(stepBegin - lastRealtimeFrame).count();
+                commandContext.stepClockOwed = std::min(commandContext.stepClockOwed, 4.0 * commandContext.stepSeconds);
+            }
+            lastRealtimeFrame = stepBegin;
+            if (!commandContext.stepRealtime || commandContext.stepClockOwed >= commandContext.stepSeconds)
+            do
+            {
+                if (commandContext.stepRealtime) commandContext.stepClockOwed -= commandContext.stepSeconds;
+                updatePlayGame(commandContext.stepSeconds);
+                if (commandContext.afterStepFrame && commandContext.afterStepFrame())
+                {
+                    commandContext.stepFrames = 1;   // the loop's decrement ends the step
+                    commandContext.input.ReleaseNext();
+                }
+            }
+            while (--commandContext.stepFrames && (commandContext.stepRealtime
+                ? commandContext.stepClockOwed >= commandContext.stepSeconds
+                : Clock::now() - stepBegin < std::chrono::milliseconds(50)));
             scene->FenceBackgroundWork();
             commandContext.input.Settle(*scene);
             renderer->MarkDirty();

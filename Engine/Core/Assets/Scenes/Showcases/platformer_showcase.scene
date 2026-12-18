@@ -1,0 +1,364 @@
+<?xml version="1.0"?>
+<Scene xmlns:components="urn:engine-components" version="1">
+  <settings dimension="1" showGrid="true" gridHalfSize="10" gridCellSize="1" gridOpacity="0.31999999284744263" gridFadeDistance="80" skyboxEnabled="true" skyboxTexture="" hdriLightingEnabled="false" hdriIntensity="1" hdriExposure="0" hdriRotation="0" toneMapping="0" textureLodEnabled="false" textureLodNearDistance="20" textureLodFarDistance="80" textureLodMipBias="4" textureLodSimplifyShading="false" textureLodDisableAlphaAtFar="false" textureLodAlphaMipBias="0" outputExposure="0" bloomEnabled="false" bloomIntensity="0.039999999105930328" colorGradingEnabled="false" gradingBalance="0" gradingContrast="1" gradingSaturation="1" sunDiscEnabled="false" sunDiscAngularDiameter="0.52999997138977051" sunDiscIntensity="40" sunGlowIntensity="0.34999999403953552" renderMode="0" renderScaleMode="0" renderScale="1" dynamicInternalRenderScale="false" temporalUpscaling="false" renderScaleTargetMs="16.670000076293945" renderScaleMinimum="0.5" renderScaleMaximum="1" sceneViewUiOverlay="false" cpuOcclusionCulling="true" gpuOcclusionCulling="true" canopySkyShade="1" gpuOcclusionMaxCameraMove="10" gpuOcclusionMaxTurnDegrees="45" gpuOcclusionTwoPhase="true" gpuOcclusionPyramidWidth="256" parallelShadowRecording="true" prepassVisibilityCulling="true" terrainSeamlessSwaps="true" prefabBuildBudgetMs="3" prefabUploadsPerFrame="1" runtimeBuildBudgetMs="4" lodTransitionSeconds="0.5" lodTransitionFraction="0.11999999731779099" waitForWorldBeforePlay="true" waitForWorldSeconds="30" batchStaticObjects="true" staticBatchSize="64">
+    <graphicsQuality preset="0" geometry="-1" vegetation="-1" viewDistance="-1" texture="-1" material="-1" shadows="-1" renderScale="-1" />
+    <gridColor _arrayEncoding="spaceSeparatedNumbers">0.5 0.5 0.5</gridColor>
+    <gridOriginColor _arrayEncoding="spaceSeparatedNumbers">0.30000001192092896 0.5 0.80000001192092896</gridOriginColor>
+    <ambientColor _arrayEncoding="spaceSeparatedNumbers">0.11999999731779099 0.11999999731779099 0.11999999731779099</ambientColor>
+    <atmosphereFog enabled="false" density="0.00019999999494757503" heightFalloff="0.0040000001899898052" baseHeight="0" startDistance="0" maxOpacity="1" inscatterIntensity="1" sunGlowStrength="0.25" sunGlowAnisotropy="0.69999998807907104" skyDistance="30000" cloudiness="0" cloudSize="45" cloudDrift="1.5" groundMist="0" groundMistTop="0" lightShafts="false" lightShaftSamples="8" lightShaftStrength="1">
+      <inscatterColor _arrayEncoding="spaceSeparatedNumbers">0.55000001192092896 0.64999997615814209 0.80000001192092896</inscatterColor>
+    </atmosphereFog>
+    <volumetricClouds enabled="false" coverage="0.44999998807907104" density="0.029999999329447746" baseHeight="2600" thickness="1400" shapeScale="2400" detail="0.44999998807907104" windSpeed="6" windDirection="30" ambientIntensity="0.80000001192092896" sunIntensity="1" steps="48" resolutionDivisor="4" maxDistance="30000">
+      <ambientColor _arrayEncoding="spaceSeparatedNumbers">0.55000001192092896 0.62000000476837158 0.75</ambientColor>
+    </volumetricClouds>
+    <physicalSky enabled="false" groundHeight="0" rayleighScale="1" mieScale="1" mieScaleHeight="1200" mieAnisotropy="0.80000001192092896" ozoneScale="1" skyIntensity="1" attenuateSun="true" aerialPerspective="true">
+      <groundAlbedo _arrayEncoding="spaceSeparatedNumbers">0.30000001192092896 0.30000001192092896 0.30000001192092896</groundAlbedo>
+    </physicalSky>
+    <autoExposure enabled="false" minEv="-8" maxEv="4" speedUp="3" speedDown="1" lowPercent="0.5" highPercent="0.94999998807907104" groundWeight="0" />
+    <ambientOcclusion enabled="false" radius="1.5" intensity="1" temporalBlend="0.15000000596046448" specularOcclusion="0" />
+    <physics2D gravityX="0" gravityY="-9.8100004196166992" rate="60" subSteps="4" maximumStepsPerFrame="8" />
+    <input actions="" />
+    <contactShadows enabled="false" length="0.60000002384185791" thickness="0.25" steps="12" intensity="1" />
+    <screenSpaceReflections enabled="false" intensity="1" maxRoughness="0.5" maxDistance="40" thickness="0.5" steps="24" edgeFade="0.10000000149011612" />
+    <screenSpaceGI enabled="false" intensity="1" radius="4" thickness="0.5" steps="8" temporalBlend="0.079999998211860657" maxBrightness="10" />
+    <cameraEffects physicalExposure="false" aperture="8" shutterSpeed="125" iso="100" referenceEv100="13" depthOfField="false" autoFocus="false" focusDistance="10" sensorHeight="24" maxBlur="4" focusSpeed="4" apertureBlades="0" bladeRotation="0" motionBlur="false" motionBlurStrength="1" vignetteIntensity="0" vignetteFalloff="2" grainIntensity="0" grainSize="1" chromaticAberration="0" lensFlareIntensity="0" lensFlareThreshold="2" lensFlareGhosts="5" lensFlareGhostSpacing="0.34999999403953552" lensFlareHalo="0.25" lensFlareHaloRadius="0.44999998807907104" lensFlareColorSpread="0.5" lensDirtTexture="" lensDirtIntensity="4" />
+    <gradingShadowTint _arrayEncoding="spaceSeparatedNumbers">0.89999997615814209 0.95999997854232788 1.0800000429153442</gradingShadowTint>
+    <gradingHighlightTint _arrayEncoding="spaceSeparatedNumbers">1.059999942779541 0.99000000953674316 0.89999997615814209</gradingHighlightTint>
+  </settings>
+  <objects>
+    <item name="Camera" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-15 0 -10</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Camera Camera.active="true" Camera.useTransformRotation="true" Camera.fov="60" Camera.near="0.0099999997764825821" Camera.far="100" Camera.orthographic="true" Camera.orthographicSize="6" Camera.pixelPerfect="false" Camera.pixelsPerUnit="100" Camera.overrideSceneEffects="false" Camera.physicalExposure="false" Camera.aperture="8" Camera.shutterSpeed="125" Camera.iso="100" Camera.referenceEv100="13" Camera.depthOfField="false" Camera.autoFocus="false" Camera.focusDistance="10" Camera.sensorHeight="24" Camera.maxBlur="4" Camera.focusSpeed="4" Camera.apertureBlades="0" Camera.bladeRotation="0" Camera.motionBlur="false" Camera.motionBlurStrength="1" Camera.vignetteIntensity="0" Camera.vignetteFalloff="2" Camera.grainIntensity="0" Camera.grainSize="1" Camera.chromaticAberration="0" Camera.lensFlareIntensity="0" Camera.lensFlareThreshold="2" Camera.lensFlareGhosts="5" Camera.lensFlareGhostSpacing="0.34999999403953552" Camera.lensFlareHalo="0.25" Camera.lensFlareHaloRadius="0.44999998807907104" Camera.lensFlareColorSpread="0.5" Camera.lensDirtTexture="" Camera.lensDirtIntensity="4">
+          <Camera.target _arrayEncoding="spaceSeparatedNumbers">0 0 0</Camera.target>
+          <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+        </components:Camera>
+        <components:CameraFollow2D CameraFollow2D.smoothing="0.15000000596046448" CameraFollow2D.lookAhead="0.25" CameraFollow2D.useBounds="true" CameraFollow2D.angle="0" CameraFollow2D.shakeFrequency="25" CameraFollow2D.shakeAngle="2">
+          <CameraFollow2D.target expectedType="Transform" objectPath="" objectName="Player" componentType="Transform" componentIndex="0" />
+          <CameraFollow2D.offset _arrayEncoding="spaceSeparatedNumbers">0 1.5 0</CameraFollow2D.offset>
+          <CameraFollow2D.deadZone _arrayEncoding="spaceSeparatedNumbers">2 1.5 0</CameraFollow2D.deadZone>
+          <CameraFollow2D.boundsMin _arrayEncoding="spaceSeparatedNumbers">-24 -7 0</CameraFollow2D.boundsMin>
+          <CameraFollow2D.boundsMax _arrayEncoding="spaceSeparatedNumbers">48 14 0</CameraFollow2D.boundsMax>
+        </components:CameraFollow2D>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Level" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Tilemap Tilemap.tileset="Assets/Textures/Sprites/Platformer/blob.tileset" Tilemap.sortingLayer="0" Tilemap.sortingLayerName="" Tilemap.cellWidth="1" Tilemap.cellHeight="1" Tilemap.chunkSize="16" Tilemap.filter="Nearest" Tilemap.blend="Alpha" Tilemap.alpha="1" Tilemap.tiles="-24,-6,4;-23,-6,36;-22,-6,36;-21,-6,36;-20,-6,36;-19,-6,36;-18,-6,36;-17,-6,36;-16,-6,36;-15,-6,36;-14,-6,36;-13,-6,36;-12,-6,36;-11,-6,36;-10,-6,36;-9,-6,36;-8,-6,36;-7,-6,36;-6,-6,36;-5,-6,36;-4,-6,36;-3,-6,36;-2,-6,36;-1,-6,36;0,-6,36;1,-6,36;2,-6,36;3,-6,36;4,-6,36;5,-6,36;6,-6,36;7,-6,36;8,-6,36;9,-6,36;10,-6,36;11,-6,36;12,-6,36;13,-6,36;14,-6,36;15,-6,36;16,-6,36;17,-6,36;18,-6,36;19,-6,34;25,-6,4;26,-6,36;27,-6,36;28,-6,36;29,-6,36;30,-6,36;31,-6,36;32,-6,36;33,-6,36;34,-6,36;35,-6,36;36,-6,36;37,-6,36;38,-6,36;39,-6,36;40,-6,36;41,-6,36;42,-6,36;43,-6,36;44,-6,36;45,-6,36;46,-6,36;47,-6,34;-24,-5,12;-23,-5,46;-22,-5,46;-21,-5,46;-20,-5,46;-19,-5,46;-18,-5,46;-17,-5,46;-16,-5,46;-15,-5,46;-14,-5,46;-13,-5,46;-12,-5,46;-11,-5,46;-10,-5,46;-9,-5,46;-8,-5,46;-7,-5,46;-6,-5,46;-5,-5,46;-4,-5,46;-3,-5,46;-2,-5,46;-1,-5,46;0,-5,46;1,-5,46;2,-5,46;3,-5,46;4,-5,46;5,-5,46;6,-5,46;7,-5,46;8,-5,46;9,-5,46;10,-5,46;11,-5,46;12,-5,46;13,-5,46;14,-5,46;15,-5,46;16,-5,46;17,-5,46;18,-5,46;19,-5,42;25,-5,12;26,-5,46;27,-5,46;28,-5,46;29,-5,46;30,-5,46;31,-5,46;32,-5,46;33,-5,46;34,-5,46;35,-5,46;36,-5,46;37,-5,46;38,-5,46;39,-5,46;40,-5,46;41,-5,46;42,-5,46;43,-5,46;44,-5,46;45,-5,46;46,-5,46;47,-5,42;-24,-4,12;-23,-4,45;-22,-4,31;-21,-4,31;-20,-4,31;-19,-4,31;-18,-4,31;-17,-4,31;-16,-4,31;-15,-4,31;-14,-4,31;-13,-4,31;-12,-4,31;-11,-4,31;-10,-4,31;-9,-4,31;-8,-4,31;-7,-4,31;-6,-4,31;-5,-4,31;-4,-4,31;-3,-4,31;-2,-4,31;-1,-4,31;0,-4,31;1,-4,31;2,-4,31;3,-4,31;4,-4,31;5,-4,31;6,-4,31;7,-4,31;8,-4,33;9,-4,46;10,-4,46;11,-4,45;12,-4,31;13,-4,31;14,-4,31;15,-4,31;16,-4,31;17,-4,31;18,-4,31;19,-4,26;25,-4,10;26,-4,31;27,-4,31;28,-4,31;29,-4,31;30,-4,33;31,-4,45;32,-4,31;33,-4,31;34,-4,31;35,-4,31;36,-4,31;37,-4,31;38,-4,31;39,-4,31;40,-4,31;41,-4,31;42,-4,31;43,-4,31;44,-4,31;45,-4,31;46,-4,33;47,-4,42;-24,-3,12;-23,-3,42;8,-3,12;9,-3,46;10,-3,46;11,-3,42;30,-3,12;31,-3,42;46,-3,12;47,-3,42;-24,-2,12;-23,-2,42;8,-2,10;9,-2,31;10,-2,31;11,-2,26;30,-2,10;31,-2,26;46,-2,12;47,-2,42;-24,-1,12;-23,-1,42;46,-1,12;47,-1,42;-24,0,12;-23,0,42;13,0,2;14,0,15;15,0,15;16,0,15;17,0,13;46,0,12;47,0,42;-24,1,12;-23,1,42;46,1,12;47,1,42;-24,2,12;-23,2,42;46,2,12;47,2,42;-24,3,12;-23,3,42;46,3,12;47,3,42;-24,4,12;-23,4,42;46,4,12;47,4,42;-24,5,12;-23,5,42;46,5,12;47,5,42;-24,6,10;-23,6,26;46,6,10;47,6,26">
+          <Tilemap.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Tilemap.tint>
+        </components:Tilemap>
+        <components:Collider2D Collider2D.shape="Tilemap" Collider2D.radius="0.5" Collider2D.horizontal="false" Collider2D.points="-0.5,-0.5; 0.5,-0.5; 0,0.5" Collider2D.loop="false" Collider2D.solidTiles="" Collider2D.density="1" Collider2D.friction="0.60000002384185791" Collider2D.restitution="0" Collider2D.isTrigger="false" Collider2D.oneWay="false" Collider2D.layer="0" Collider2D.collidesWith="-1">
+          <Collider2D.offset _arrayEncoding="spaceSeparatedNumbers">0 0 0</Collider2D.offset>
+          <Collider2D.size _arrayEncoding="spaceSeparatedNumbers">1 1 0</Collider2D.size>
+        </components:Collider2D>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Player" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-15 -2 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Platformer/player.spriteanim" SpriteAnimationManager.playing="true" SpriteAnimationManager.frame="0" SpriteAnimationManager.clip="" SpriteAnimationManager.speed="1" SpriteAnimationManager.loopMode="Default" />
+        <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="5" Sprite.sortingLayerName="" Sprite.pixelsPerUnit="16" Sprite.filter="Nearest" Sprite.blend="Alpha" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="Sprite" componentType="SpriteAnimationManager" componentIndex="0" />
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+        </components:Sprite>
+        <components:RigidBody2D RigidBody2D.bodyType="Dynamic" RigidBody2D.gravityScale="1" RigidBody2D.linearDamping="0" RigidBody2D.angularDamping="0.05000000074505806" RigidBody2D.fixedRotation="true" RigidBody2D.continuous="false" RigidBody2D.canSleep="true">
+          <RigidBody2D.startVelocity _arrayEncoding="spaceSeparatedNumbers">0 0 0</RigidBody2D.startVelocity>
+        </components:RigidBody2D>
+        <components:Collider2D Collider2D.shape="Box" Collider2D.radius="0.5" Collider2D.horizontal="false" Collider2D.points="-0.5,-0.5; 0.5,-0.5; 0,0.5" Collider2D.loop="false" Collider2D.solidTiles="" Collider2D.density="1" Collider2D.friction="0" Collider2D.restitution="0" Collider2D.isTrigger="false" Collider2D.oneWay="false" Collider2D.layer="0" Collider2D.collidesWith="-1">
+          <Collider2D.offset _arrayEncoding="spaceSeparatedNumbers">0 0.5 0</Collider2D.offset>
+          <Collider2D.size _arrayEncoding="spaceSeparatedNumbers">1.1000000238418579 1 0</Collider2D.size>
+        </components:Collider2D>
+        <components:CharacterController2D CharacterController2D.moveSpeed="6" CharacterController2D.groundAcceleration="70" CharacterController2D.airAcceleration="35" CharacterController2D.jumpHeight="2.5" CharacterController2D.airJumps="0" CharacterController2D.coyoteTime="0.10000000149011612" CharacterController2D.jumpBuffer="0.11999999731779099" CharacterController2D.jumpCut="0.5" CharacterController2D.maxFallSpeed="20" CharacterController2D.maxSlope="50" CharacterController2D.groundDistance="0.079999998211860657" CharacterController2D.readKeys="true" CharacterController2D.leftKey="65" CharacterController2D.rightKey="68" CharacterController2D.jumpKey="32" CharacterController2D.alternateLeftKey="37" CharacterController2D.alternateRightKey="39" CharacterController2D.alternateJumpKey="38" CharacterController2D.moveAction="MoveX" CharacterController2D.jumpAction="Jump" CharacterController2D.flipSprite="true" />
+        <components:SpriteAnimator SpriteAnimator.states="Idle; Run; Jump; Fall; Hurt=Hit" SpriteAnimator.transitions="Any > Hurt: hurt; Hurt > Idle: finished; Idle > Run: speed > 0.5 &amp; grounded; Run > Idle: speed &lt;= 0.5; Idle > Jump: vy > 0.5 &amp; !grounded; Run > Jump: vy > 0.5 &amp; !grounded; Idle > Fall: vy &lt; -1 &amp; !grounded; Run > Fall: vy &lt; -1 &amp; !grounded; Jump > Fall: vy &lt; 0; Fall > Idle: grounded" SpriteAnimator.entryState="" />
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Plank" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">3 -1.5 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="" SpriteAnimationManager.playing="true" SpriteAnimationManager.frame="0" SpriteAnimationManager.clip="" SpriteAnimationManager.speed="1" SpriteAnimationManager.loopMode="Default" />
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Platformer/plank.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.pixelsPerUnit="12" Sprite.filter="Nearest" Sprite.blend="Alpha" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="Sprite" componentType="SpriteAnimationManager" componentIndex="0" />
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+        </components:Sprite>
+        <components:Collider2D Collider2D.shape="Box" Collider2D.radius="0.5" Collider2D.horizontal="false" Collider2D.points="-0.5,-0.5; 0.5,-0.5; 0,0.5" Collider2D.loop="false" Collider2D.solidTiles="" Collider2D.density="1" Collider2D.friction="0.60000002384185791" Collider2D.restitution="0" Collider2D.isTrigger="false" Collider2D.oneWay="true" Collider2D.layer="0" Collider2D.collidesWith="-1">
+          <Collider2D.offset _arrayEncoding="spaceSeparatedNumbers">0 0 0</Collider2D.offset>
+          <Collider2D.size _arrayEncoding="spaceSeparatedNumbers">2.5999999046325684 0.40000000596046448 0</Collider2D.size>
+        </components:Collider2D>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Mountains" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 -1 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:ParallaxLayer2D ParallaxLayer2D.repeatWidth="32">
+          <ParallaxLayer2D.factor _arrayEncoding="spaceSeparatedNumbers">0.80000001192092896 0.80000001192092896 0</ParallaxLayer2D.factor>
+        </components:ParallaxLayer2D>
+      </components>
+      <children>
+        <item name="Mountains0" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-32 0 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:SpriteAnimationManager SpriteAnimationManager.animationFile="" SpriteAnimationManager.playing="true" SpriteAnimationManager.frame="0" SpriteAnimationManager.clip="" SpriteAnimationManager.speed="1" SpriteAnimationManager.loopMode="Default" />
+            <components:Sprite Sprite.image="Assets/Textures/Sprites/Platformer/mountains.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="-10" Sprite.sortingLayerName="" Sprite.pixelsPerUnit="8" Sprite.filter="Nearest" Sprite.blend="Alpha" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="Sprite" componentType="SpriteAnimationManager" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+            </components:Sprite>
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Mountains1" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:SpriteAnimationManager SpriteAnimationManager.animationFile="" SpriteAnimationManager.playing="true" SpriteAnimationManager.frame="0" SpriteAnimationManager.clip="" SpriteAnimationManager.speed="1" SpriteAnimationManager.loopMode="Default" />
+            <components:Sprite Sprite.image="Assets/Textures/Sprites/Platformer/mountains.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="-10" Sprite.sortingLayerName="" Sprite.pixelsPerUnit="8" Sprite.filter="Nearest" Sprite.blend="Alpha" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="Sprite" componentType="SpriteAnimationManager" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+            </components:Sprite>
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Mountains2" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">32 0 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:SpriteAnimationManager SpriteAnimationManager.animationFile="" SpriteAnimationManager.playing="true" SpriteAnimationManager.frame="0" SpriteAnimationManager.clip="" SpriteAnimationManager.speed="1" SpriteAnimationManager.loopMode="Default" />
+            <components:Sprite Sprite.image="Assets/Textures/Sprites/Platformer/mountains.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="-10" Sprite.sortingLayerName="" Sprite.pixelsPerUnit="8" Sprite.filter="Nearest" Sprite.blend="Alpha" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="Sprite" componentType="SpriteAnimationManager" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+            </components:Sprite>
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+      </children>
+    </item>
+    <item name="Hills" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 -1.2 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:ParallaxLayer2D ParallaxLayer2D.repeatWidth="32">
+          <ParallaxLayer2D.factor _arrayEncoding="spaceSeparatedNumbers">0.5 0.5 0</ParallaxLayer2D.factor>
+        </components:ParallaxLayer2D>
+      </components>
+      <children>
+        <item name="Hills0" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-32 0 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:SpriteAnimationManager SpriteAnimationManager.animationFile="" SpriteAnimationManager.playing="true" SpriteAnimationManager.frame="0" SpriteAnimationManager.clip="" SpriteAnimationManager.speed="1" SpriteAnimationManager.loopMode="Default" />
+            <components:Sprite Sprite.image="Assets/Textures/Sprites/Platformer/hills.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="-5" Sprite.sortingLayerName="" Sprite.pixelsPerUnit="8" Sprite.filter="Nearest" Sprite.blend="Alpha" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="Sprite" componentType="SpriteAnimationManager" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+            </components:Sprite>
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Hills1" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:SpriteAnimationManager SpriteAnimationManager.animationFile="" SpriteAnimationManager.playing="true" SpriteAnimationManager.frame="0" SpriteAnimationManager.clip="" SpriteAnimationManager.speed="1" SpriteAnimationManager.loopMode="Default" />
+            <components:Sprite Sprite.image="Assets/Textures/Sprites/Platformer/hills.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="-5" Sprite.sortingLayerName="" Sprite.pixelsPerUnit="8" Sprite.filter="Nearest" Sprite.blend="Alpha" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="Sprite" componentType="SpriteAnimationManager" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+            </components:Sprite>
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Hills2" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">32 0 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:SpriteAnimationManager SpriteAnimationManager.animationFile="" SpriteAnimationManager.playing="true" SpriteAnimationManager.frame="0" SpriteAnimationManager.clip="" SpriteAnimationManager.speed="1" SpriteAnimationManager.loopMode="Default" />
+            <components:Sprite Sprite.image="Assets/Textures/Sprites/Platformer/hills.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="-5" Sprite.sortingLayerName="" Sprite.pixelsPerUnit="8" Sprite.filter="Nearest" Sprite.blend="Alpha" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="Sprite" componentType="SpriteAnimationManager" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+            </components:Sprite>
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+      </children>
+    </item>
+    <item name="Cloud0" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-10 5 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="" SpriteAnimationManager.playing="true" SpriteAnimationManager.frame="0" SpriteAnimationManager.clip="" SpriteAnimationManager.speed="1" SpriteAnimationManager.loopMode="Default" />
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Platformer/cloud.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="-8" Sprite.sortingLayerName="" Sprite.pixelsPerUnit="20" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="Sprite" componentType="SpriteAnimationManager" componentIndex="0" />
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+        </components:Sprite>
+        <components:ParallaxLayer2D ParallaxLayer2D.repeatWidth="0">
+          <ParallaxLayer2D.factor _arrayEncoding="spaceSeparatedNumbers">0.89999997615814209 0.89999997615814209 0</ParallaxLayer2D.factor>
+        </components:ParallaxLayer2D>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Cloud1" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">4 6.5 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="" SpriteAnimationManager.playing="true" SpriteAnimationManager.frame="0" SpriteAnimationManager.clip="" SpriteAnimationManager.speed="1" SpriteAnimationManager.loopMode="Default" />
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Platformer/cloud.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="-8" Sprite.sortingLayerName="" Sprite.pixelsPerUnit="20" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="Sprite" componentType="SpriteAnimationManager" componentIndex="0" />
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+        </components:Sprite>
+        <components:ParallaxLayer2D ParallaxLayer2D.repeatWidth="0">
+          <ParallaxLayer2D.factor _arrayEncoding="spaceSeparatedNumbers">0.89999997615814209 0.89999997615814209 0</ParallaxLayer2D.factor>
+        </components:ParallaxLayer2D>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Cloud2" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">20 5.5 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="" SpriteAnimationManager.playing="true" SpriteAnimationManager.frame="0" SpriteAnimationManager.clip="" SpriteAnimationManager.speed="1" SpriteAnimationManager.loopMode="Default" />
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Platformer/cloud.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="-8" Sprite.sortingLayerName="" Sprite.pixelsPerUnit="20" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="Sprite" componentType="SpriteAnimationManager" componentIndex="0" />
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+        </components:Sprite>
+        <components:ParallaxLayer2D ParallaxLayer2D.repeatWidth="0">
+          <ParallaxLayer2D.factor _arrayEncoding="spaceSeparatedNumbers">0.89999997615814209 0.89999997615814209 0</ParallaxLayer2D.factor>
+        </components:ParallaxLayer2D>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Cloud3" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">34 7 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="" SpriteAnimationManager.playing="true" SpriteAnimationManager.frame="0" SpriteAnimationManager.clip="" SpriteAnimationManager.speed="1" SpriteAnimationManager.loopMode="Default" />
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Platformer/cloud.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="-8" Sprite.sortingLayerName="" Sprite.pixelsPerUnit="20" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="Sprite" componentType="SpriteAnimationManager" componentIndex="0" />
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+        </components:Sprite>
+        <components:ParallaxLayer2D ParallaxLayer2D.repeatWidth="0">
+          <ParallaxLayer2D.factor _arrayEncoding="spaceSeparatedNumbers">0.89999997615814209 0.89999997615814209 0</ParallaxLayer2D.factor>
+        </components:ParallaxLayer2D>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Sky" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-15 1 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">80 1.6000000238418579 1</Transform.scale>
+      </transform>
+      <components>
+        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="" SpriteAnimationManager.playing="true" SpriteAnimationManager.frame="0" SpriteAnimationManager.clip="" SpriteAnimationManager.speed="1" SpriteAnimationManager.loopMode="Default" />
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Platformer/sky.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="-20" Sprite.sortingLayerName="" Sprite.pixelsPerUnit="4" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
+        </components:Sprite>
+        <components:ParallaxLayer2D ParallaxLayer2D.repeatWidth="0">
+          <ParallaxLayer2D.factor _arrayEncoding="spaceSeparatedNumbers">1 1 0</ParallaxLayer2D.factor>
+        </components:ParallaxLayer2D>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Spawn" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-15 -2 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components _arrayEncoding="spaceSeparatedNumbers"></components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="FallZone" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">12 -14 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Collider2D Collider2D.shape="Box" Collider2D.radius="0.5" Collider2D.horizontal="false" Collider2D.points="-0.5,-0.5; 0.5,-0.5; 0,0.5" Collider2D.loop="false" Collider2D.solidTiles="" Collider2D.density="1" Collider2D.friction="0.60000002384185791" Collider2D.restitution="0" Collider2D.isTrigger="true" Collider2D.oneWay="false" Collider2D.layer="0" Collider2D.collidesWith="-1">
+          <Collider2D.offset _arrayEncoding="spaceSeparatedNumbers">0 0 0</Collider2D.offset>
+          <Collider2D.size _arrayEncoding="spaceSeparatedNumbers">200 2 0</Collider2D.size>
+        </components:Collider2D>
+        <components:RespawnZone2D RespawnZone2D.snapCamera="true">
+          <RespawnZone2D.spawnPoint expectedType="Transform" objectPath="" objectName="Spawn" componentType="Transform" componentIndex="0" />
+          <RespawnZone2D.respawnAt _arrayEncoding="spaceSeparatedNumbers">0 0 0</RespawnZone2D.respawnAt>
+        </components:RespawnZone2D>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Fireflies" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-6 -1 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:ParticleEmitter ParticleEmitter.rate="5" ParticleEmitter.burstOnStart="20" ParticleEmitter.maxParticles="1024" ParticleEmitter.lifetime="5" ParticleEmitter.speed="0.34999999403953552" ParticleEmitter.spreadDegrees="180" ParticleEmitter.drag="0" ParticleEmitter.size="0.30000001192092896" ParticleEmitter.shape="1" ParticleEmitter.sphereRadius="0.5" ParticleEmitter.worldSpace="true" ParticleEmitter.playOnStart="true" ParticleEmitter.duration="0" ParticleEmitter.loop="false" ParticleEmitter.seed="1" ParticleEmitter.texturePath="Assets/Textures/Sprites/Platformer/firefly.png" ParticleEmitter.sheetColumns="4" ParticleEmitter.sheetRows="1" ParticleEmitter.sheetFrames="0" ParticleEmitter.sheetMode="2" ParticleEmitter.sheetFramesPerSecond="6" ParticleEmitter.sortingLayer="-2" ParticleEmitter.sortingLayerName="" ParticleEmitter.opacity="1" ParticleEmitter.softness="0" ParticleEmitter.nearFadeDistance="0" ParticleEmitter.fadeInTime="1" ParticleEmitter.sizeVariation="0" ParticleEmitter.randomRotation="false" ParticleEmitter.blendMode="0" ParticleEmitter.collisionMode="0" ParticleEmitter.collisionBounce="0.5" ParticleEmitter.collisionFriction="0.20000000298023224" ParticleEmitter.collisionMask="-1" ParticleEmitter.useGpuSimulation="false" ParticleEmitter.fluidEnabled="false" ParticleEmitter.fluidSmoothingRadius="0.30000001192092896" ParticleEmitter.fluidParticleMass="0.019999999552965164" ParticleEmitter.fluidRestDensity="8" ParticleEmitter.fluidPressureStiffness="8" ParticleEmitter.fluidViscosity="0.05000000074505806" ParticleEmitter.fluidSubsteps="4" ParticleEmitter.fluidBoundaryBounce="0.10000000149011612" ParticleEmitter.fluidMaxSpeed="8" ParticleEmitter.fluidVisual="true" ParticleEmitter.fluidVisualRadiusScale="1.3500000238418579" ParticleEmitter.fluidCouplingMode="0" ParticleEmitter.fluidRigidBounce="0.20000000298023224" ParticleEmitter.fluidRigidFriction="0.10000000149011612" ParticleEmitter.fluidImpulseScale="1" ParticleEmitter.fluidCollisionMask="-1">
+          <ParticleEmitter.direction _arrayEncoding="spaceSeparatedNumbers">0 1 0</ParticleEmitter.direction>
+          <ParticleEmitter.gravity _arrayEncoding="spaceSeparatedNumbers">0 0.05000000074505806 0</ParticleEmitter.gravity>
+          <ParticleEmitter.color _arrayEncoding="spaceSeparatedNumbers">1 1 0.75</ParticleEmitter.color>
+          <ParticleEmitter.boxExtents _arrayEncoding="spaceSeparatedNumbers">14 2 0</ParticleEmitter.boxExtents>
+          <ParticleEmitter.fluidBoundsMin _arrayEncoding="spaceSeparatedNumbers">-1 -1 -1</ParticleEmitter.fluidBoundsMin>
+          <ParticleEmitter.fluidBoundsMax _arrayEncoding="spaceSeparatedNumbers">1 1 1</ParticleEmitter.fluidBoundsMax>
+        </components:ParticleEmitter>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+  </objects>
+</Scene>

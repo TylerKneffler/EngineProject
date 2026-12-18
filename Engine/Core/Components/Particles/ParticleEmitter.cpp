@@ -1,3 +1,4 @@
+#include "Core/Rendering/Sprites/SortingLayers.h"
 #include "Core/Components/Particles/ParticleEmitter.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
@@ -106,6 +107,18 @@ ParticleEmitter::ParticleEmitter()
     RegisterField("loop", loop);
     RegisterField("seed", seed);
     RegisterField("texturePath", texturePath);
+    RegisterField("sheetColumns", sheetColumns);
+    RegisterFieldTooltip("sheetColumns", "The texture is a grid of frames: columns, rows. 1 x 1 is the whole texture.");
+    RegisterField("sheetRows", sheetRows);
+    RegisterField("sheetFrames", sheetFrames);
+    RegisterFieldTooltip("sheetFrames", "Frames used, left to right then down; 0 = columns x rows.");
+    RegisterField("sheetMode", sheetMode);
+    RegisterFieldTooltip("sheetMode", "0: play the frames once over each particle's life; 1: a random frame each; 2: loop at Frames per second.");
+    RegisterField("sheetFramesPerSecond", sheetFramesPerSecond);
+    RegisterField("sortingLayer", sortingLayer);
+    RegisterFieldTooltip("sortingLayer", "2D: drawn among the sprites by this layer (and the object's z), as a Sprite is.");
+    RegisterField("sortingLayerName", sortingLayerName);
+    RegisterFieldTooltip("sortingLayerName", "A named sorting layer of the project (Preferences > Layers); its order replaces Sorting Layer.");
     RegisterField("opacity", opacity);
     RegisterField("softness", softness);
     RegisterField("nearFadeDistance", nearFadeDistance);
@@ -498,10 +511,14 @@ void ParticleEmitter::Start()
 
 void ParticleEmitter::Deserialize(const JsonValue& value)
 {
+    // An edit while playing (a command or undo reapplies the fields) restarts the particles but
+    // keeps it playing; before, every play-mode edit stopped the emitter.
+    const bool wasPlaying = m_playing;
     Component::Deserialize(value);
     m_texture.reset();
     m_loadedTexturePath.clear();
     Reset();
+    if (wasPlaying) Play();
 }
 
 std::shared_ptr<Texture> ParticleEmitter::PrepareTexture(
@@ -937,6 +954,37 @@ std::vector<Engine::Core::Component::Action> ParticleEmitter::GetActions()
             return done("Stepped"); }, noOwner } };
 }
 
+int ParticleEmitter::SheetFrameCount() const
+{
+    const int cells = std::clamp(sheetColumns, 1, 255) * std::clamp(sheetRows, 1, 255);
+    return sheetFrames > 0 ? std::min(sheetFrames, cells) : cells;
+}
+
+int ParticleEmitter::SheetFrame(float age, float lifetime, uint64_t id) const
+{
+    const int frames = SheetFrameCount();
+    if (frames <= 1) return 0;
+    switch (static_cast<SheetMode>(sheetMode))
+    {
+    case SheetMode::Random:
+    {
+        uint64_t hash = id * 0x9E3779B97F4A7C15ull;
+        hash ^= hash >> 29;
+        return static_cast<int>(hash % static_cast<uint64_t>(frames));
+    }
+    case SheetMode::FramesPerSecond:
+        return static_cast<int>(std::fmod(std::max(0.f, age) * std::max(0.f, sheetFramesPerSecond),
+            static_cast<float>(frames)));
+    default:
+        return std::clamp(static_cast<int>(age / std::max(lifetime, 0.001f) * frames), 0, frames - 1);
+    }
+}
+
+int ParticleEmitter::GetSortingOrder() const
+{
+    return Engine::Rendering::SortingLayers::Get().Resolve(sortingLayerName, sortingLayer);
+}
+
 bool ParticleEmitter::DrawProperties(Engine::Core::IInspectorUi& ui)
 {
     bool changed = false;
@@ -1019,6 +1067,18 @@ bool ParticleEmitter::DrawProperties(Engine::Core::IInspectorUi& ui)
     if (ui.InputUInt("Seed", &editorSeed))
     { seed = static_cast<int>(std::clamp(editorSeed, 1u, 2147483647u)); changed = true; }
     renderChanged = DrawAssetPathPicker(ui, this, "texturePath", "Texture", "texture", texturePath) || renderChanged;
+    renderChanged = Engine::Rendering::DrawSortingLayerField(ui, sortingLayerName, sortingLayer) || renderChanged;
+    renderChanged = ui.SliderInt("Sheet columns", &sheetColumns, 1, 64) || renderChanged;
+    renderChanged = ui.SliderInt("Sheet rows", &sheetRows, 1, 64) || renderChanged;
+    if (sheetColumns * sheetRows > 1)
+    {
+        renderChanged = ui.SliderInt("Sheet frames (0 = all)", &sheetFrames, 0, sheetColumns * sheetRows) || renderChanged;
+        const char* sheetModes[] = { "Over lifetime", "Random frame", "Frames per second" };
+        renderChanged = ui.Combo("Sheet animation", &sheetMode, sheetModes, 3) || renderChanged;
+        if (sheetMode == static_cast<int>(SheetMode::FramesPerSecond))
+            renderChanged = ui.DragFloat("Frames per second", &sheetFramesPerSecond, 0.5f, 0.f, 240.f) || renderChanged;
+        if (useGpuSimulation) ui.DisabledLabel("GPU particles draw the whole texture, not sheet frames.");
+    }
     renderChanged = ui.DragFloat("Opacity", &opacity, 0.01f, 0.f, 1.f) || renderChanged;
     const char* blends[] = { "Additive", "Alpha" };
     renderChanged = ui.Combo("Blend", &blendMode, blends, 2) || renderChanged;

@@ -1348,6 +1348,10 @@ void SceneView::DrawPanel(IEditorUi& ui)
     }
 
     const bool mode2D = m_scene && m_scene->IsMode2D();
+    // Pixel Perfect: the camera's own matrices (gizmos, picking) snap as the image does.
+    if (m_scene)
+        if (auto* camera = m_scene->editorCamera.GetComponent<Engine::Components::Camera>())
+            camera->SetViewportPixels(GetWidth(), GetHeight());
     SetClearColor(mode2D ? 0.28f : 0.0f,
         mode2D ? 0.30f : 0.0f,
         mode2D ? 0.34f : 0.502f);
@@ -1962,6 +1966,13 @@ void SceneView::DrawPanel(IEditorUi& ui)
         decalToolActive = decal.active;
         overlayConsumedClick = decal.consumedClick || overlayConsumedClick;
         if (decal.created && OnObjectCreated) OnObjectCreated(decal.created);
+    }
+    // Tile painting (Scene/SceneTilemapTool.h): while an object with a Tilemap is selected.
+    if (m_scene && m_editMode == SceneEditMode::Object && !splineToolActive && !objectToolActive && !decalToolActive)
+    {
+        const auto tiles = m_tilemapTool.Update(ui, *m_scene, selected, input, AllowObjectTransform);
+        overlayConsumedClick = tiles.consumedClick || overlayConsumedClick;
+        m_splineEditActive = tiles.editActive || m_splineEditActive;
     }
     const EditorUiContextMenuResult createMenu = AllowObjectCreation
         ? ui.ContextMenu(this, "Create", nullptr, true)

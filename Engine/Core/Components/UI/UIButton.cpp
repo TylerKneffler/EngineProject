@@ -66,6 +66,14 @@ void UIButton::UpdateInteraction(bool hovered, bool mouseDown)
         Notify(m_onClick);
 }
 
+void UIButton::Submit()
+{
+    if (!interactable) return;
+    const bool hadPendingClick = m_clicked;
+    m_clicked = true;
+    if (!hadPendingClick) Notify(m_onClick);
+}
+
 bool UIButton::ConsumeClick()
 {
     const bool clicked = m_clicked;

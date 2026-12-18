@@ -32,6 +32,16 @@ void SceneCameraController::SnapToDirection(Engine::Scene::Scene& scene,
         : glm::vec3(0.f, 1.f, 0.f);
 }
 
+float SceneCameraController::SetPixelPerfect(Engine::Scene::Scene& scene, bool enabled, float pixelsPerUnit)
+{
+    auto* camera = scene.editorCamera.GetComponent<Engine::Components::Camera>();
+    if (!camera) return 0.f;
+    camera->pixelPerfect = enabled;
+    if (pixelsPerUnit > 0.f) camera->pixelsPerUnit = pixelsPerUnit;
+    else if (const auto* game = scene.FindGameCamera()) camera->pixelsPerUnit = game->pixelsPerUnit;
+    return camera->pixelsPerUnit;
+}
+
 void SceneCameraController::MoveToViewpoint(Engine::Scene::Scene& scene,
     const Engine::Components::Camera& viewpoint)
 {

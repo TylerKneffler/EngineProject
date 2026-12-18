@@ -81,7 +81,23 @@ public:
     bool loop = false;
     int seed = 1;
     std::string texturePath;
+    // 2D views: where its particles go among the sprites (as a Sprite's sorting layer, then its object's z).
+    // In 3D they draw after the scene's other transparent things, as before.
+    int sortingLayer = 0;
+    std::string sortingLayerName;
+    int GetSortingOrder() const;
     float opacity = 1.f;
+    // Sprite sheet: the texture is a grid of frames (left to right, top to bottom); 1 x 1 is the
+    // whole texture. CPU simulation only (GPU particles draw the whole texture).
+    int sheetColumns = 1;
+    int sheetRows = 1;
+    int sheetFrames = 0;           // frames used; 0 = columns x rows
+    enum class SheetMode { OverLifetime = 0, Random = 1, FramesPerSecond = 2 };
+    int sheetMode = 0;             // SheetMode
+    float sheetFramesPerSecond = 12.f;
+    int SheetFrameCount() const;
+    // The frame a particle shows (0 when the texture is one frame).
+    int SheetFrame(float age, float lifetime, uint64_t id) const;
     // Soft particles: fade where the sprite comes within this many metres of
     // the scene behind it (main view, from the frame's depth copy), so large
     // mist and cloud sprites meet terrain without a hard line. 0 = hard.

@@ -23,5 +23,8 @@ public:
     // Gives the Scene View a scene camera's eye and direction.
     static void MoveToViewpoint(Engine::Scene::Scene& scene,
         const Engine::Components::Camera& viewpoint);
+    // 2D: the Scene View draws Pixel Perfect (Camera::pixelPerfect) with the game camera's
+    // Pixels Per Unit, or pixelsPerUnit when it is above 0. Returns the Pixels Per Unit used.
+    static float SetPixelPerfect(Engine::Scene::Scene& scene, bool enabled, float pixelsPerUnit = 0.f);
 };
 }

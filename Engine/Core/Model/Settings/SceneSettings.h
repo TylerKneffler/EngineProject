@@ -267,6 +267,24 @@ struct VolumetricCloudSettings
     }
 };
 
+// 2D physics (Physics2D::World): gravity in world units a second squared, the fixed step rate, the
+// solver's sub-steps in a step, and how many steps one frame may take before falling behind.
+struct Physics2DSettings
+{
+    float gravityX = 0.f;
+    float gravityY = -9.81f;
+    float rate = 60.f;
+    int subSteps = 4;
+    int maximumStepsPerFrame = 8;
+};
+
+// Named input actions (Engine::Input::InputActions): "Name = binding | binding", one a line. Empty: the
+// defaults (MoveX, MoveY, Jump, Fire, Zoom, Tap; InputActions::DefaultActions).
+struct InputSettings
+{
+    std::string actions;
+};
+
 struct SceneSettings
 {
     // Dimensional editing and rendering behavior belongs to the scene so one
@@ -294,6 +312,8 @@ struct SceneSettings
     AutoExposureSettings autoExposure;
     AmbientOcclusionSettings ambientOcclusion;
     ContactShadowSettings contactShadows;
+    Physics2DSettings physics2D;
+    InputSettings input;
     ScreenSpaceReflectionSettings screenSpaceReflections;
     ScreenSpaceGISettings screenSpaceGI;
     // Physical camera and lens for every view (a Camera can override it).

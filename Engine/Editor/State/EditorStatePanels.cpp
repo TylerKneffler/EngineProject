@@ -4,6 +4,7 @@
 #include "Core/Rendering/SceneRenderer.h"
 #include "Core/Components/Terrain/Editing/TerrainPlacementHandle.h"
 #include "Core/Rendering/Lod/DetailBudget.h"
+#include "Core/Rendering/Sprites/SortingLayers.h"
 #include "Core/Rendering/Textures/MaterialCachePolicy.h"
 #include "Core/Rendering/RenderingEffects.h"
 #include "Core/Graphics/IGraphicsContext.h"
@@ -124,6 +125,7 @@ void EditorState::InitializePanels()
     m_preferences->OnSettingsChanged = [this]() {
         m_projectSettings = m_preferences->GetSettings();
         Engine::Graphics::SetGpuWorkloadCounters(m_projectSettings.editorCountGpuWorkload);
+        Engine::Rendering::SortingLayers::Get().Configure(m_projectSettings.sortingLayers);
         Engine::Rendering::DetailBudget::Get().Configure(
             m_projectSettings.layers, EffectiveDetailBudget(m_projectSettings));
         Engine::Rendering::MaterialCachePolicy::Get().SetProjectSettings(

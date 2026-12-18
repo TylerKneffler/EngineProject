@@ -1814,6 +1814,14 @@ void EditorState::DrawToolbarMenus(IEditorUi& ui)
         }
         ImGui::MenuItem("Grid", nullptr, &scene->settings.showGrid);
         ImGui::MenuItem("Scene UI", nullptr, &scene->settings.sceneViewUiOverlay);
+        if (scene->IsMode2D())
+            if (const auto* camera = scene->editorCamera.GetComponent<Engine::Components::Camera>())
+            {
+                if (ImGui::MenuItem("Pixel Perfect", nullptr, camera->pixelPerfect))
+                    SceneCameraController::SetPixelPerfect(*scene, !camera->pixelPerfect);
+                ImGui::SetItemTooltip("Whole screen pixels for each image pixel, at the game camera's "
+                    "Pixels Per Unit (%.0f), as the game draws it. Gizmos and picking follow.", camera->pixelsPerUnit);
+            }
         ImGui::Separator();
         if (ImGui::BeginMenu("Visuals"))
         {

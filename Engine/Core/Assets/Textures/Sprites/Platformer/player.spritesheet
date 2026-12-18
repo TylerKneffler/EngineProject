@@ -1,0 +1,207 @@
+{
+  "animations": {
+    "Idle": {
+      "loop": true,
+      "frames": [
+        {
+          "image": "../Slime/slime_idle2.png",
+          "x": 10,
+          "y": 8,
+          "width": 48,
+          "height": 40,
+          "duration": 0.12
+        },
+        {
+          "image": "../Slime/slime_idle2.png",
+          "x": 90,
+          "y": 8,
+          "width": 48,
+          "height": 40,
+          "duration": 0.12
+        },
+        {
+          "image": "../Slime/slime_idle2.png",
+          "x": 170,
+          "y": 8,
+          "width": 48,
+          "height": 40,
+          "duration": 0.12
+        },
+        {
+          "image": "../Slime/slime_idle2.png",
+          "x": 250,
+          "y": 8,
+          "width": 48,
+          "height": 40,
+          "duration": 0.12
+        },
+        {
+          "image": "../Slime/slime_idle2.png",
+          "x": 330,
+          "y": 8,
+          "width": 48,
+          "height": 40,
+          "duration": 0.12
+        },
+        {
+          "image": "../Slime/slime_idle2.png",
+          "x": 410,
+          "y": 8,
+          "width": 48,
+          "height": 40,
+          "duration": 0.12
+        },
+        {
+          "image": "../Slime/slime_idle2.png",
+          "x": 490,
+          "y": 8,
+          "width": 48,
+          "height": 40,
+          "duration": 0.12
+        }
+      ]
+    },
+    "Run": {
+      "loop": true,
+      "frames": [
+        {
+          "image": "../Slime/slime_move.png",
+          "x": 10,
+          "y": 8,
+          "width": 48,
+          "height": 40,
+          "duration": 0.07
+        },
+        {
+          "image": "../Slime/slime_move.png",
+          "x": 90,
+          "y": 8,
+          "width": 48,
+          "height": 40,
+          "duration": 0.07
+        },
+        {
+          "image": "../Slime/slime_move.png",
+          "x": 170,
+          "y": 8,
+          "width": 48,
+          "height": 40,
+          "duration": 0.07
+        },
+        {
+          "image": "../Slime/slime_move.png",
+          "x": 250,
+          "y": 8,
+          "width": 48,
+          "height": 40,
+          "duration": 0.07,
+          "event": "Step"
+        },
+        {
+          "image": "../Slime/slime_move.png",
+          "x": 330,
+          "y": 8,
+          "width": 48,
+          "height": 40,
+          "duration": 0.07
+        },
+        {
+          "image": "../Slime/slime_move.png",
+          "x": 410,
+          "y": 8,
+          "width": 48,
+          "height": 40,
+          "duration": 0.07
+        },
+        {
+          "image": "../Slime/slime_move.png",
+          "x": 490,
+          "y": 8,
+          "width": 48,
+          "height": 40,
+          "duration": 0.07
+        }
+      ]
+    },
+    "Jump": {
+      "loop": true,
+      "frames": [
+        {
+          "image": "../Slime/slime_jump.png",
+          "x": 170,
+          "y": -8,
+          "width": 48,
+          "height": 40,
+          "duration": 0.1
+        },
+        {
+          "image": "../Slime/slime_jump.png",
+          "x": 250,
+          "y": -16,
+          "width": 48,
+          "height": 40,
+          "duration": 0.1
+        }
+      ]
+    },
+    "Fall": {
+      "loop": true,
+      "frames": [
+        {
+          "image": "../Slime/slime_jump.png",
+          "x": 570,
+          "y": -16,
+          "width": 48,
+          "height": 40,
+          "duration": 0.1
+        },
+        {
+          "image": "../Slime/slime_jump.png",
+          "x": 650,
+          "y": -8,
+          "width": 48,
+          "height": 40,
+          "duration": 0.1
+        }
+      ]
+    },
+    "Hit": {
+      "loop": false,
+      "frames": [
+        {
+          "image": "../Slime/slime_hit.png",
+          "x": 10,
+          "y": 8,
+          "width": 48,
+          "height": 40,
+          "duration": 0.08
+        },
+        {
+          "image": "../Slime/slime_hit.png",
+          "x": 90,
+          "y": 8,
+          "width": 48,
+          "height": 40,
+          "duration": 0.08,
+          "event": "Impact"
+        },
+        {
+          "image": "../Slime/slime_hit.png",
+          "x": 10,
+          "y": 8,
+          "width": 48,
+          "height": 40,
+          "duration": 0.08
+        },
+        {
+          "image": "../Slime/slime_hit.png",
+          "x": 90,
+          "y": 8,
+          "width": 48,
+          "height": 40,
+          "duration": 0.08
+        }
+      ]
+    }
+  }
+}

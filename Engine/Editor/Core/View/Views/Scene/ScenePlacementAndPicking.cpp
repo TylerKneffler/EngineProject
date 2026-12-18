@@ -14,6 +14,7 @@
 #include "Core/Components/Animation/Skeleton.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Sprite/Sprite.h"
+#include "Core/Components/Sprite/Tilemap.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Rendering/Visibility/RenderSpatialIndex.h"
 #include "Core/Threading/JobScheduler.h"
@@ -1197,8 +1198,37 @@ Engine::Core::Object* ScenePlacementAndPicking::PickObjectInViewport(
             Engine::Core::Object* obj = objPtr.get();
             Engine::Components::Sprite* sprite = obj && obj->IsEnabledInHierarchy()
                 ? obj->GetComponent<Engine::Components::Sprite>() : nullptr;
-            if (!sprite || std::abs(rayDir.z) < 0.000001f)
+            // A tilemap is hit where a cell has a tile.
+            const Engine::Components::Tilemap* tilemap = obj && !sprite && obj->IsEnabledInHierarchy()
+                ? obj->GetComponent<Engine::Components::Tilemap>() : nullptr;
+            if ((!sprite && !tilemap) || std::abs(rayDir.z) < 0.000001f)
                 continue;
+            if (tilemap)
+            {
+                glm::mat4 world = obj->transform.GetWorldMatrix();
+                world[3].z = 0.f;
+                const glm::mat4 inverseWorld = glm::inverse(world);
+                const glm::vec3 localOrigin = glm::vec3(inverseWorld * glm::vec4(rayOrigin, 1.f));
+                const glm::vec3 localDirection = glm::vec3(inverseWorld * glm::vec4(rayDir, 0.f));
+                if (std::abs(localDirection.z) < 0.000001f)
+                    continue;
+                const float distance = -localOrigin.z / localDirection.z;
+                if (distance < 0.f)
+                    continue;
+                const glm::vec3 hit = localOrigin + localDirection * distance;
+                const glm::ivec2 cell = tilemap->LocalToCell(glm::vec2(hit));
+                if (tilemap->GetTile(cell.x, cell.y) < 0)
+                    continue;
+                const float z = obj->transform.GetWorldPosition().z;
+                if (!frontmost || tilemap->GetSortingOrder() > frontLayer ||
+                    (tilemap->GetSortingOrder() == frontLayer && z <= frontZ))
+                {
+                    frontmost = obj;
+                    frontLayer = tilemap->GetSortingOrder();
+                    frontZ = z;
+                }
+                continue;
+            }
 
             glm::mat4 world = obj->transform.GetWorldMatrix();
             world[3].z = 0.f;
@@ -1222,11 +1252,11 @@ Engine::Core::Object* ScenePlacementAndPicking::PickObjectInViewport(
                 continue;
 
             const float z = obj->transform.GetWorldPosition().z;
-            if (!frontmost || sprite->sortingLayer > frontLayer ||
-                (sprite->sortingLayer == frontLayer && z <= frontZ))
+            if (!frontmost || sprite->GetSortingOrder() > frontLayer ||
+                (sprite->GetSortingOrder() == frontLayer && z <= frontZ))
             {
                 frontmost = obj;
-                frontLayer = sprite->sortingLayer;
+                frontLayer = sprite->GetSortingOrder();
                 frontZ = z;
             }
         }

@@ -6,6 +6,8 @@
 #include "Core/Components/Path/SplinePath.h"
 #include "Core/Components/Sprite/Sprite.h"
 #include "Core/Components/Sprite/SpriteAnimationManager.h"
+#include "Core/Components/Sprite/Tilemap.h"
+#include "Core/Components/Sprite/SpriteText.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 #include "Editor/Core/EditorExtensions.h"
@@ -96,6 +98,14 @@ std::vector<CreateObjectPreset> CreateObjectPresets()
         Engine::Core::Object* object = scene.AddObject("Sprite");
         auto* manager = object->AddComponent<Engine::Components::SpriteAnimationManager>();
         object->AddComponent<Engine::Components::Sprite>()->SetAnimationManager(manager);
+        return object;
+    } });
+    presets.push_back({ "Tilemap", "2D", "", With<Engine::Components::Tilemap>("Tilemap") });
+    presets.push_back({ "Text", "2D", "", [](Engine::Scene::Scene& scene)
+    {
+        Engine::Core::Object* object = scene.AddObject("Text");
+        object->AddComponent<Engine::Components::Sprite>();
+        object->AddComponent<Engine::Components::SpriteText>()->Refresh();
         return object;
     } });
     presets.push_back({ "Particle Emitter", "", "", With<Engine::Components::ParticleEmitter>("Particle Emitter") });

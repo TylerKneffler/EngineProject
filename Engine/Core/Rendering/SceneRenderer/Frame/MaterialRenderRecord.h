@@ -95,6 +95,7 @@ struct MaterialRenderRecord
     bool groundOverlayPaint = false;   // Material::groundOverlayPaint
     bool impostorBillboard = false, interiorEnabled = false, edgeEnabled = false;
     bool heightIsDepth = false, parallaxSelfShadow = false, parallaxClampUv = false;
+    bool nearestTextures = false; // Material::textureFilter "Nearest"
     bool parallaxDepthOffset = false, parallaxCostView = false;
     bool doubleSided = false, shaderUsesTime = false, castsShadows = true;
     bool shadowCasterOnly = false, unlit = false, overrideTextureLod = false;

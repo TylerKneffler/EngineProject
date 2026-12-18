@@ -430,6 +430,7 @@ const SettingList* FindList(const std::string& name)
 {
     static const SettingList Lists[] = {
         { "layers", "Layers", "Layer", 1, Engine::Model::MaxProjectLayers },
+        { "sorting-layers", "SortingLayers", "SortingLayer", 0, Engine::Model::MaxSortingLayers },
         { "video-profiles", "VideoProfiles", "Profile", 0, 64 },
         { "lighting-bands", "DistanceLighting", "Band", 1, MaximumLightingBands } };
     for (const auto& list : Lists) if (name == list.name) return &list;
@@ -519,7 +520,7 @@ void RegisterSettingsCommands()
     RegisterEditorCommand(command, Save);
 
     const std::vector<CommandArgument> listArguments = {
-        { "list", ArgumentType::String, "which list", true, true, false, { "layers", "video-profiles", "lighting-bands" } },
+        { "list", ArgumentType::String, "which list", true, true, false, { "layers", "sorting-layers", "video-profiles", "lighting-bands" } },
         { "name", ArgumentType::String, "the entry's name", true, true }, save };
     command = {};
     command.name = "settings.add";

@@ -434,6 +434,21 @@ if(MSVC AND ENGINE_OPTIMIZE_BULLET_IN_DEBUG)
     unset(_engine_debug_c_flags)
 endif()
 
+# 2D physics (Core/Physics2D): Box2D v3, the C library alone.
+set(BOX2D_SAMPLES OFF CACHE BOOL "" FORCE)
+set(BOX2D_BENCHMARKS OFF CACHE BOOL "" FORCE)
+set(BOX2D_DOCS OFF CACHE BOOL "" FORCE)
+set(BOX2D_UNIT_TESTS OFF CACHE BOOL "" FORCE)
+set(BOX2D_VALIDATE OFF CACHE BOOL "" FORCE)
+engine_fetch_library(
+    box2d
+    GIT_REPOSITORY https://github.com/erincatto/box2d.git
+    GIT_TAG        v3.1.1
+)
+if(TARGET box2d AND MSVC)
+    target_compile_options(box2d PRIVATE /w)
+endif()
+
 # Mesh booleans for the editor (Tools > Mesh boolean, Core/Mesh/MeshBoolean):
 # the 3D library alone, no 2D cross sections (Clipper2), parallel backend
 # (TBB), bindings or tests.
@@ -500,6 +515,7 @@ if(TARGET ShaderMerge)
 endif()
 target_link_libraries(Engine PUBLIC
     d3d12.lib 
+    xinput.lib
     dxgi.lib 
     d3dcompiler.lib 
     d3d11.lib 
@@ -517,6 +533,7 @@ target_link_libraries(Engine PUBLIC
     BulletCollision
     BulletSoftBody
     LinearMath
+    box2d
 )
 target_compile_definitions(Engine PUBLIC
     ENGINE_SHADERS_PATH="${ENGINE_COMPILED_SHADERS_PATH}"
@@ -1642,6 +1659,16 @@ if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_LOCAL_TEST_ROOT}/JobSchedulerTest
         "${ENGINE_ROOT}/Engine/Core/Threading/JobScheduler.cpp")
     target_include_directories(JobSchedulerTests PRIVATE "${ENGINE_ROOT}/Engine")
     add_test(NAME JobScheduler COMMAND JobSchedulerTests)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_LOCAL_TEST_ROOT}/ComponentUpdateSchedulerTests.cpp")
+    enable_testing()
+    add_executable(ComponentUpdateSchedulerTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/ComponentUpdateSchedulerTests.cpp")
+    target_link_libraries(ComponentUpdateSchedulerTests PRIVATE Engine)
+    target_include_directories(ComponentUpdateSchedulerTests PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(ComponentUpdateSchedulerTests PRIVATE NOMINMAX)
+    add_test(NAME ComponentUpdateScheduler COMMAND ComponentUpdateSchedulerTests)
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND

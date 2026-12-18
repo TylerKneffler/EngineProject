@@ -1,3 +1,4 @@
+#include "Core/Rendering/SceneRenderer/Passes/SceneRendererLights2D.h"
 #include "Core/Rendering/SceneRenderer.h"
 #include "Core/Rendering/SceneRenderer/Pipelines/SceneRendererResources.h"
 
@@ -127,7 +128,7 @@ void SceneRendererResources::Initialize(SceneRenderer& renderer, Engine::Graphic
     renderer.m_lightDataBuffer = bufferFactory->CreateBuffer(
         Engine::Graphics::IGraphicsBuffer::Usage::ShaderResource,
         Engine::Graphics::IGraphicsBuffer::AccessMode::Upload,
-        static_cast<uint64_t>(SceneRenderer::kMaxLights) *
+        static_cast<uint64_t>(SceneRenderer::kMaxLights + Light2DFrame::Entries) *
             sizeof(Engine::Model::LightData),
         nullptr, sizeof(Engine::Model::LightData));
     renderer.m_lightDataMapped = renderer.m_lightDataBuffer ? renderer.m_lightDataBuffer->Map() : nullptr;

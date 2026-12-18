@@ -109,6 +109,7 @@ public:
         EditorUiColor, float, float) override;
     float FrameRate() const override;
     void DrawImage(void*, float, float) override;
+    void DrawImageRegion(void*, float, float, float, float, float, float) override;
     void DrawCircularImage(void*, float, EditorUiColor) override;
     EditorUiViewportInput Viewport(void*, float, EditorUiColor) override;
     void DrawViewportLine(EditorUiVec2, EditorUiVec2, EditorUiColor, float) override;

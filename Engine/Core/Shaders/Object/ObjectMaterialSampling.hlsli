@@ -157,6 +157,24 @@ bool IsDetailHeatDraw(ObjectData data)
     return data.morphParams.z < -50.0 && !IsTriangleDraw(data);
 }
 
+// Material::textureFilter Nearest: the texel under the pixel, in the mip SampleBias would pick
+// (rounded to one level), so pixel art stays hard up close and does not shimmer far away.
+bool NearestMaterialTextures(ObjectData data) { return data.textureFilter.x > 0.5; }
+
+float4 SampleMaterialMap(ObjectData data, Texture2D map, float2 uv, float bias)
+{
+    [branch] if (NearestMaterialTextures(data))
+    {
+        uint width, height, levels;
+        map.GetDimensions(0, width, height, levels);
+        const float lod = map.CalculateLevelOfDetailUnclamped(materialSampler, uv) + bias;
+        const uint level = (uint)clamp(round(lod), 0.0, (float)levels - 1.0);
+        const float2 size = float2(max(width >> level, 1u), max(height >> level, 1u));
+        return map.SampleLevel(materialSampler, (floor(uv * size) + 0.5) / size, (float)level);
+    }
+    return map.SampleBias(materialSampler, uv, bias);
+}
+
 float4 SampleObjectBaseColor(ObjectData data, float2 sourceUv, float textureBias,
     float alphaMultiplier, float alphaBias)
 {
@@ -174,7 +192,7 @@ float4 SampleObjectBaseColor(ObjectData data, float2 sourceUv, float textureBias
     }
     [branch] if ((uint)data.materialParams.w & 32u)
     {
-        float4 color = baseColorMap.SampleBias(materialSampler, sourceUv, alphaBias);
+        float4 color = SampleMaterialMap(data, baseColorMap, sourceUv, alphaBias);
         // Octahedral impostors: atlases cooked with --alpha-fill, alpha the
         // covered share.
         const bool impostor = IsImpostorFlags((uint)data.materialParams.w);
@@ -187,10 +205,10 @@ float4 SampleObjectBaseColor(ObjectData data, float2 sourceUv, float textureBias
         if (impostor) color.a = 1.0;
         // Only surviving pixels fetch a separate color mip when needed.
         [branch] if (textureBias != alphaBias)
-            color.rgb = baseColorMap.SampleBias(materialSampler, sourceUv, textureBias).rgb;
+            color.rgb = SampleMaterialMap(data, baseColorMap, sourceUv, textureBias).rgb;
         return color;
     }
-    return baseColorMap.SampleBias(materialSampler, sourceUv, textureBias);
+    return SampleMaterialMap(data, baseColorMap, sourceUv, textureBias);
 }
 
 // Height textures are white = raised unless the material marks them as depth

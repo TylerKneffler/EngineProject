@@ -1718,6 +1718,7 @@ void ImGuiEditorUi::UsageHistory(const char* id,const float* values,size_t count
     }
 }
 void ImGuiEditorUi::DrawImage(void*tex,float w,float h){ImGui::Image(static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(tex)),{w,h});}
+void ImGuiEditorUi::DrawImageRegion(void*tex,float w,float h,float u0,float v0,float u1,float v1){ImGui::Image(static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(tex)),{w,h},{u0,v0},{u1,v1});}
 void ImGuiEditorUi::DrawCircularImage(void* tex,float diameter,EditorUiColor border)
 {
     const ImVec2 minimum=ImGui::GetCursorScreenPos();
