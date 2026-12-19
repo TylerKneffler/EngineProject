@@ -36,8 +36,8 @@ struct Hit
 
 Pointer& Pointer::For(Engine::Scene::Scene& scene)
 {
-    static std::unordered_map<const Engine::Scene::Scene*, Pointer> pointers;
-    return pointers[&scene];
+    // On the scene, not in a static here: a scene script library links its own copy of this code.
+    return scene.GetPointer();
 }
 
 bool Pointer::PointOnPlane(const glm::vec3& planePoint, const glm::vec3& planeNormal, glm::vec3& point) const
