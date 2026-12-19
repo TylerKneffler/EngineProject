@@ -41,7 +41,7 @@ namespace Engine::Components
     class TransformHierarchy;
 }
 namespace Engine::Physics2D { class World; }
-namespace Engine::Input { class InputActions; }
+namespace Engine::Input { class InputActions; class Pointer; }
 namespace Engine::Physics
 {
     class IPhysicsAdapter;
@@ -197,6 +197,9 @@ public:
     // Named actions (scene setting input.actions), read once per game tick.
     Engine::Input::InputActions& GetInputActions() { return *m_inputActions; }
     const Engine::Input::InputActions& GetInputActions() const { return *m_inputActions; }
+    // The scene's pointer (Engine::Input::Pointer::For). Held here, not in a static, so scene scripts in their own
+    // library, which link their own copy of the engine, read the same pointer the game ticks.
+    Engine::Input::Pointer& GetPointer() { return *m_pointer; }
     // Whether the game has the keyboard, mouse and controllers now: gameplay input on and this program's window in
     // front (or a command's input). Without it, reading GetAsyncKeyState would catch typing in other programs.
     bool HasGameInput() const;
@@ -541,6 +544,7 @@ private:
     std::unique_ptr<Engine::Physics::Physics> m_physics;
     std::unique_ptr<Engine::Physics2D::World> m_physics2D;
     std::unique_ptr<Engine::Input::InputActions> m_inputActions;
+    std::unique_ptr<Engine::Input::Pointer> m_pointer;
 
     std::unique_ptr<Engine::Components::TransformHierarchy> m_transformHierarchy;
     uint64_t m_transformPreparationRevision=UINT64_MAX;

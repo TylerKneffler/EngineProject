@@ -398,6 +398,18 @@ LRESULT CALLBACK Window::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             }
             return 0;
 
+        case WM_SYSCOMMAND:
+            // Alt pressed and let go on its own asks for the window menu (SC_KEYMENU with no key): the window has
+            // none, and Windows would sit in menu mode, eating the next keys and the hover until a click. Games
+            // use Alt as a key (hold to inspect), so it is ignored; Alt+Space still opens the system menu.
+            if ((wParam & 0xFFF0) == SC_KEYMENU && lParam == 0)
+                return 0;
+            break;
+
+        case WM_MENUCHAR:
+            // Alt with another key that no menu takes: close quietly instead of beeping.
+            return MAKELRESULT(0, MNC_CLOSE);
+
         case WM_DESTROY:
             // WM_DESTROY is sent when the window is being destroyed (after the user
             // clicks the X button or DestroyWindow is called). PostQuitMessage(0)

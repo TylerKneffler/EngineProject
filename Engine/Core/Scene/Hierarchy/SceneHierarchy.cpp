@@ -30,6 +30,7 @@
 #include "Core/Physics/IPhysicsAdapter.h"
 #include "Core/Input/NativeInputSnapshot.h"
 #include "Core/Input/InputActions.h"
+#include "Core/Input/Pointer.h"
 #include "Core/Threading/ComponentUpdateScheduler.h"
 #include "Core/Threading/JobScheduler.h"
 #include <algorithm>
@@ -85,6 +86,7 @@ Scene::Scene(PhysicsAdapterFactory physicsAdapterFactory)
         *this, physicsAdapterFactory ? physicsAdapterFactory(*this) : nullptr);
     m_physics2D = std::make_unique<Engine::Physics2D::World>(*this);
     m_inputActions = std::make_unique<Engine::Input::InputActions>();
+    m_pointer = std::make_unique<Engine::Input::Pointer>();
     CommitPendingObjectChanges();
 }
 
