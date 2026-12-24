@@ -535,21 +535,21 @@ void Mesh::ReplaceIndexBuffer(std::shared_ptr<IGraphicsBuffer> buffer)
     m_indexBuffer = std::move(buffer);
 }
 
-void Mesh::ReplacePosedVertexBuffer(std::unique_ptr<IGraphicsBuffer> buffer)
+void Mesh::ReplacePosedVertexBuffer(std::shared_ptr<IGraphicsBuffer> buffer)
 {
     if (Owner && Owner->GetScene())
         Owner->GetScene()->RetireGraphicsBuffer(std::move(m_posedVertexBuffer));
     m_posedVertexBuffer = std::move(buffer);
 }
 
-void Mesh::ReplaceMorphDeltaBuffer(std::unique_ptr<IGraphicsBuffer> buffer)
+void Mesh::ReplaceMorphDeltaBuffer(std::shared_ptr<IGraphicsBuffer> buffer)
 {
     if (Owner && Owner->GetScene())
         Owner->GetScene()->RetireGraphicsBuffer(std::move(m_morphDeltaBuffer));
     m_morphDeltaBuffer = std::move(buffer);
 }
 
-void Mesh::ReplaceMorphWeightBuffer(std::unique_ptr<IGraphicsBuffer> buffer)
+void Mesh::ReplaceMorphWeightBuffer(std::shared_ptr<IGraphicsBuffer> buffer)
 {
     if (Owner && Owner->GetScene())
         Owner->GetScene()->RetireGraphicsBuffer(std::move(m_morphWeightBuffer));

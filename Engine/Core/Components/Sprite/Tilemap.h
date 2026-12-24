@@ -124,7 +124,7 @@ private:
         uint32_t index = 0;
         bool dirty = true;
         bool animated = false;  // has a tile with an animation: rebuilt when its frame changes
-        std::unique_ptr<IGraphicsBuffer> vertexBuffer;
+        std::shared_ptr<IGraphicsBuffer> vertexBuffer; // shared: see Sprite::m_vertexBuffer
         uint32_t vertexCount = 0;
     };
     ChunkKey ChunkOf(int x, int y) const;
@@ -132,7 +132,7 @@ private:
     std::string EncodeTiles() const;
     void LoadTileset();
     void RebuildChunk(IGraphicsProvider* graphicsProvider, const ChunkKey& key, Chunk& chunk);
-    void RetireBuffer(std::unique_ptr<IGraphicsBuffer> buffer);
+    void RetireBuffer(std::shared_ptr<IGraphicsBuffer> buffer);
 
     std::map<ChunkKey, Chunk> m_chunks;
     size_t m_tileCount = 0;
@@ -153,7 +153,7 @@ private:
     glm::ivec2 m_grid{ 0 };
     glm::vec4 m_builtShape{ 0.f };          // cell size and image size the buffers were built for
     // Replaced buffers wait some frames: a frame still being drawn may use them.
-    std::vector<std::pair<uint64_t, std::unique_ptr<IGraphicsBuffer>>> m_retired;
+    std::vector<std::pair<uint64_t, std::shared_ptr<IGraphicsBuffer>>> m_retired;
     uint64_t m_prepareCount = 0;
 };
 }

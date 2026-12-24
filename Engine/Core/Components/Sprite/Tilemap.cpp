@@ -376,7 +376,7 @@ void Tilemap::LoadTileset()
     m_texture = Texture::Acquire(image, true);
 }
 
-void Tilemap::RetireBuffer(std::unique_ptr<IGraphicsBuffer> buffer)
+void Tilemap::RetireBuffer(std::shared_ptr<IGraphicsBuffer> buffer)
 {
     if (buffer) m_retired.emplace_back(m_prepareCount, std::move(buffer));
 }

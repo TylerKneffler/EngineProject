@@ -157,7 +157,9 @@ private:
 
     mutable SpriteAnimationManager* m_animationManager = nullptr;
     bool m_editorVisible = true;
-    std::unique_ptr<IGraphicsBuffer> m_vertexBuffer;
+    // Shared, so a recorded frame that draws it keeps it (GraphicsCommandPacket::TrackBuffer): with the pipelined
+    // frame the sprite can be removed before that frame is submitted.
+    std::shared_ptr<IGraphicsBuffer> m_vertexBuffer;
     std::string m_loadedImage;        // the `image` that m_sheet or m_imageTexture holds
     std::string m_loadedTexturePath;  // m_imageTexture's file
     std::string m_resolvedImageFor, m_resolvedImage;  // image, and its resolved file path

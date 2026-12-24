@@ -678,9 +678,9 @@ private:
     bool UsesDeferredGraphicsRetirement() const;
     void ReplaceVertexBuffer(std::shared_ptr<IGraphicsBuffer> buffer);
     void ReplaceIndexBuffer(std::shared_ptr<IGraphicsBuffer> buffer);
-    void ReplacePosedVertexBuffer(std::unique_ptr<IGraphicsBuffer> buffer);
-    void ReplaceMorphDeltaBuffer(std::unique_ptr<IGraphicsBuffer> buffer);
-    void ReplaceMorphWeightBuffer(std::unique_ptr<IGraphicsBuffer> buffer);
+    void ReplacePosedVertexBuffer(std::shared_ptr<IGraphicsBuffer> buffer);
+    void ReplaceMorphDeltaBuffer(std::shared_ptr<IGraphicsBuffer> buffer);
+    void ReplaceMorphWeightBuffer(std::shared_ptr<IGraphicsBuffer> buffer);
     void ClearInstancing()
     {
         m_instanceSource.reset(); m_instances.reset(); m_instanceRanges.clear();
@@ -745,13 +745,13 @@ private:
     // the ones just made for the next.
     bool InstallFileBuffers(IGraphicsBufferFactory* bufferFactory);
     void KeepFileBuffers(IGraphicsBufferFactory* bufferFactory);
-    std::unique_ptr<IGraphicsBuffer> m_posedVertexBuffer;
+    std::shared_ptr<IGraphicsBuffer> m_posedVertexBuffer;
     std::vector<glm::vec3> m_surfaceOffsets;
     uint64_t m_surfaceOffsetsRevision = 1;
     std::shared_ptr<IGraphicsBuffer> m_indexBuffer;
-    std::unique_ptr<IGraphicsBuffer> m_morphDeltaBuffer;
+    std::shared_ptr<IGraphicsBuffer> m_morphDeltaBuffer;
     uint32_t m_morphDeltaStrideFloat4 = 3;
-    std::unique_ptr<IGraphicsBuffer> m_morphWeightBuffer;
+    std::shared_ptr<IGraphicsBuffer> m_morphWeightBuffer;
     IGraphicsBufferFactory* m_bufferFactory = nullptr;
     bool m_ready = false;
     bool m_editorVisible = true;

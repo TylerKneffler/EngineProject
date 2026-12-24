@@ -205,8 +205,8 @@ private:
     };
     struct GpuRuntime
     {
-        std::unique_ptr<Engine::Graphics::IGraphicsBuffer> buffers[2];
-        std::unique_ptr<Engine::Graphics::IGraphicsBuffer> readback;
+        std::shared_ptr<Engine::Graphics::IGraphicsBuffer> buffers[2];
+        std::shared_ptr<Engine::Graphics::IGraphicsBuffer> readback;
         std::unique_ptr<Engine::Graphics::IPipelineState> clearPipeline;
         std::unique_ptr<Engine::Graphics::IPipelineState> updatePipeline;
         std::unique_ptr<Engine::Graphics::IPipelineState> spawnPipeline;
