@@ -891,6 +891,10 @@ if(ENGINE_VULKAN_ENABLED)
                 string(REGEX REPLACE "^[^\"]*\"([^\"]+)\"$" "\\1" INCLUDE_PATH "${INCLUDE_DIRECTIVE}")
                 get_filename_component(INCLUDED_SOURCE "${INCLUDE_PATH}" ABSOLUTE
                     BASE_DIR "${CURRENT_DIRECTORY}")
+                # Else from the engine's assets, as the compilers do ("Shaders/Water.hlsl").
+                if(NOT EXISTS "${INCLUDED_SOURCE}")
+                    set(INCLUDED_SOURCE "${ENGINE_ROOT}/Engine/Core/Assets/${INCLUDE_PATH}")
+                endif()
                 list(APPEND PENDING "${INCLUDED_SOURCE}")
             endforeach()
         endwhile()

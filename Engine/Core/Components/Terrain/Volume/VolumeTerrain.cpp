@@ -7,6 +7,7 @@
 #include "Core/Components/Physics/MeshObjectCollider.h"
 #include "Core/Components/Physics/RigidBody.h"
 #include "Core/Components/Terrain/Terrain.h"
+#include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Components/Terrain/Objects/TerrainBatchAppearance.h"
 #include "Core/Components/Terrain/Volume/TerrainVolumeBuild.h"
 #include "Core/Scene/Object.h"
@@ -1624,6 +1625,30 @@ void VolumeTerrain::InstallBuilt(Built& built, Engine::Graphics::IGraphicsProvid
 }
 
 void VolumeTerrain::AdvanceEditorFrame() { ++g_editorFrame; }
+
+bool VolumeTerrain::HasManager() const
+{
+    if (group) return true;   // set by the manager on its cells
+    for (const auto* parent = Owner ? Owner->Parent : nullptr; parent; parent = parent->Parent)
+        if (parent->GetComponent<TerrainManager>()) return true;
+    return false;
+}
+
+void VolumeTerrain::UpdateEditorStandalone(Engine::Scene::Scene& scene)
+{
+    if (scene.HasStarted()) return;
+    // Collected first: an update adds chunk objects to the scene.
+    std::vector<VolumeTerrain*> standalone;
+    for (auto* volume : scene.GetComponents<VolumeTerrain>())
+        if (volume->Owner && !volume->HasManager() && volume->Owner->IsEnabledInHierarchy())
+            standalone.push_back(volume);
+    // Managers' streaming advances the frame too: here only when none did
+    // since the last call.
+    static uint64_t lastFrame = 0;
+    if (!standalone.empty() && g_editorFrame.load() == lastFrame) AdvanceEditorFrame();
+    lastFrame = g_editorFrame.load();
+    for (auto* volume : standalone) volume->Update();
+}
 
 void VolumeTerrain::SetReviewLevel(int level)
 {

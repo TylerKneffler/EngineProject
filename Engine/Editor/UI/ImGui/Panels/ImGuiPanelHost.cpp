@@ -14,6 +14,8 @@
 #include "Editor/Core/View/Views/AssetsExplorerView.h"
 #include "Editor/Core/View/Views/PerformanceView.h"
 #include "Core/Component.h"
+#include "Core/Components/Terrain/Volume/VolumeTerrain.h"
+#include "Core/Scene/Scene.h"
 #include "imgui.h"
 #include "imgui_internal.h"
 #include <cstdio>
@@ -866,6 +868,10 @@ void ImGuiPanelHost::DrawPanels(EditorState& state)
     // Inspectors that take a dragged multi-selection read it here.
     m_ui.SetEditorSelection(state.GetHierarchySelection());
     state.UpdateAnimationPlayback(ImGui::GetIO().DeltaTime);
+    // Here, not in the Scene View: the Game view shows this ground too while
+    // the Scene View's tab is hidden.
+    if (auto* scene = state.GetActiveDocumentScene())
+        Engine::Components::VolumeTerrain::UpdateEditorStandalone(*scene);
     auto& panels = state.GetPanels();
     bool hasPerformance = false;
     for (const auto& panel : panels)

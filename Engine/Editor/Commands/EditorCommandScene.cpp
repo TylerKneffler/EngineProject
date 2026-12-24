@@ -3,6 +3,7 @@
 
 #include "Core/Component.h"
 #include "Core/Components/Terrain/TerrainManager.h"
+#include "Core/Components/Terrain/Volume/VolumeTerrain.h"
 #include "Core/Components/Transform.h"
 #include "Core/Rendering/Textures/TextureResidency.h"
 #include "Core/Runtime/Game.h"
@@ -98,6 +99,10 @@ std::string LoadingStatus(const EditorCommandContext& context)
             {
                 if (std::string status = terrain->EditorLoadingStatus(); !status.empty()) return status;
             }
+            // A terrain without a manager: its ground is meshed on workers.
+            else if (const auto* volume = dynamic_cast<const Engine::Components::VolumeTerrain*>(component);
+                volume && !volume->HasManager() && !volume->ChunksReady())
+                return ObjectPath(*object) + ": terrain meshes";
             else if (!component->IsReadyForPlay())
             {
                 const std::string reason = component->NotReadyReason();

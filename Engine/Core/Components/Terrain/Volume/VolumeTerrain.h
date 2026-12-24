@@ -16,6 +16,7 @@
 #include <vector>
 
 namespace Engine::Core { class Object; }
+namespace Engine::Scene { class Scene; }
 
 namespace Engine::Components
 {
@@ -344,6 +345,12 @@ public:
     // Edit mode: the scene clock stands still, so the editor starts each
     // frame of volume updates with this (TerrainManager::UpdateEditorStreaming).
     static void AdvanceEditorFrame();
+    // Edit mode runs no component Update: once a frame the editor updates the
+    // volumes no Terrain Manager does (a Terrain of its own) with this.
+    // Nothing while the scene plays.
+    static void UpdateEditorStandalone(Engine::Scene::Scene& scene);
+    // Under a Terrain Manager, which updates it in edit mode.
+    bool HasManager() const;
 private:
     uint64_t m_preparedStep = 0;
     // Idle (VolumeTerrain::Update): the last full pass had nothing to finish,
