@@ -39,6 +39,7 @@ struct EditorUiViewportInput
     bool leftDown = false;
     bool leftReleased = false;
     bool rightDown = false;
+    bool leftHeld = false;  // the left button itself, also with Alt, which gives the editor's panels the right one
     bool middleDown = false;
     bool zoomDragDown = false;
     bool modelDepthDown = false;

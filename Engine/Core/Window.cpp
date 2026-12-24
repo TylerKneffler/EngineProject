@@ -132,6 +132,33 @@ Window::~Window()
         DestroyWindow(m_hwnd);
 }
 
+void Window::SetFullscreen(bool on)
+{
+    if (!m_hwnd || on == m_fullscreen)
+        return;
+    const LONG_PTR style = GetWindowLongPtrW(m_hwnd, GWL_STYLE);
+    if (on)
+    {
+        m_windowedPlacement.length = sizeof(m_windowedPlacement);
+        MONITORINFO monitor{};
+        monitor.cbSize = sizeof(monitor);
+        if (!GetWindowPlacement(m_hwnd, &m_windowedPlacement) ||
+            !GetMonitorInfoW(MonitorFromWindow(m_hwnd, MONITOR_DEFAULTTONEAREST), &monitor))
+            return;
+        m_fullscreen = true;
+        SetWindowLongPtrW(m_hwnd, GWL_STYLE, style & ~static_cast<LONG_PTR>(WS_OVERLAPPEDWINDOW));
+        const RECT& area = monitor.rcMonitor;
+        SetWindowPos(m_hwnd, nullptr, area.left, area.top, area.right - area.left, area.bottom - area.top,
+            SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+        return;
+    }
+    m_fullscreen = false;
+    SetWindowLongPtrW(m_hwnd, GWL_STYLE, style | WS_OVERLAPPEDWINDOW);
+    SetWindowPlacement(m_hwnd, &m_windowedPlacement);
+    SetWindowPos(m_hwnd, nullptr, 0, 0, 0, 0,
+        SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_FRAMECHANGED);
+}
+
 void Window::ReleaseGameplayInput()
 {
     ReleaseInputFocus(false);
@@ -417,7 +444,10 @@ LRESULT CALLBACK Window::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
             // detects that and returns, ending the application cleanly.
             ReleaseInputFocus(false);
             if (self && !self->m_placementKey.empty())
+            {
+                self->SetFullscreen(false); // the placement to save is the window's own
                 SaveWindowPlacement(self->m_placementKey, hwnd);
+            }
             PostQuitMessage(0);
             return 0;
 

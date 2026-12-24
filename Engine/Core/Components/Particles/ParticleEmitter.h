@@ -72,6 +72,18 @@ public:
     float drag = 0.f;
     glm::vec3 color{1.f};
     float size = 0.1f;
+    // Over a particle's life its size goes to endSize times what it started with, and with changeColor
+    // its colour to endColor. CPU simulation only.
+    float endSize = 1.f;
+    bool changeColor = false;
+    glm::vec3 endColor{1.f};
+    float SizeOf(const Particle& particle) const;
+    glm::vec3 ColorOf(const Particle& particle) const;
+    // For 2D views: particles start and fly in the emitter's own XY plane, evenly over the spread, instead
+    // of in a cone round the direction. Sphere is then a disc. CPU simulation only.
+    bool flat = false;
+    // Random spread of the start speed (0..1 share of speed): a flat burst is otherwise a ring. CPU simulation only.
+    float speedVariation = 0.f;
     int shape = static_cast<int>(Shape::Point);
     glm::vec3 boxExtents{0.5f};
     float sphereRadius = 0.5f;
@@ -192,6 +204,7 @@ private:
     void SpawnOne(const glm::mat4& emitterWorld);
     void Step(float seconds, const glm::mat4& emitterWorld);
     void ResolveCollisions(const glm::mat4& emitterWorld, float seconds);
+    bool CanSimulateOnGpu() const;
     bool SyncConfiguredSolver();
     bool InitializeGpuSimulation();
     void ScheduleGpuStep(float seconds, const glm::mat4& emitterWorld);

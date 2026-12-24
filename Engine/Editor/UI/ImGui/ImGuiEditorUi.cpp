@@ -1783,6 +1783,9 @@ EditorUiViewportInput ImGuiEditorUi::Viewport(void* texture,float aspect,EditorU
         ImGui::IsMouseClicked(ImGuiMouseButton_Left, false);
     out.leftDown = ImGui::IsMouseDown(ImGuiMouseButton_Left);
     out.leftReleased = ImGui::IsMouseReleased(ImGuiMouseButton_Left);
+    // Window turns Alt with the left button into the right one (trackpads). A game gets the button really held.
+    const auto held = [](int key) { return (GetAsyncKeyState(key) & 0x8000) != 0; };
+    out.leftHeld = out.leftDown || (ImGui::IsMouseDown(ImGuiMouseButton_Right) && held(VK_LBUTTON) && !held(VK_RBUTTON));
     const bool anyMouseDown = out.leftDown ||
         ImGui::IsMouseDown(ImGuiMouseButton_Right) ||
         ImGui::IsMouseDown(ImGuiMouseButton_Middle);

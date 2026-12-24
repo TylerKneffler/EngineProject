@@ -9,6 +9,9 @@ namespace Engine::Audio
 {
 // One process-wide output device and node graph. AudioSource components feed
 // named buses into this mixer; buses are created lazily and default to unity.
+// The output device is silent in a headless run and while another process is in
+// the foreground (a background launch, a window the user switched away from);
+// the master volume is kept. An offline mix (video export) is never muted.
 class AudioMixer
 {
 public:

@@ -79,8 +79,25 @@ std::vector<CreateObjectItem> BuiltInCreateItems()
     path.tooltip = "A curve through points that you place by clicking the ground (SplinePath)";
     path.create = With<::SplinePath>("Path");
     path.editPath = true;
+    CreateObjectItem particles;
+    particles.menu = "2D";
+    particles.label = "2D Particles";
+    particles.tooltip = "A particle emitter set up for a 2D view: flat, all round, no gravity, shrinking away";
+    particles.create = [](Engine::Scene::Scene& scene)
+    {
+        Engine::Core::Object* object = scene.AddObject("2D Particles");
+        auto* emitter = object->AddComponent<Engine::Components::ParticleEmitter>();
+        emitter->flat = true;
+        emitter->spreadDegrees = 180.f;
+        emitter->speedVariation = 0.5f;
+        emitter->gravity = glm::vec3(0.f);
+        emitter->endSize = 0.f;
+        emitter->blendMode = static_cast<int>(Engine::Components::ParticleEmitter::BlendMode::Alpha);
+        return object;
+    };
     return {
         std::move(path),
+        std::move(particles),
         LightItem("Directional Light", "Lights the whole scene from its rotation, like the sun", Type::Directional),
         LightItem("Point Light", "Lights all round, within its range", Type::Point),
         LightItem("Spot Light", "Lights a cone along its forward axis", Type::Spot) };

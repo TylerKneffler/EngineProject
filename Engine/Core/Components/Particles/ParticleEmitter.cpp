@@ -98,6 +98,15 @@ ParticleEmitter::ParticleEmitter()
     RegisterField("drag", drag);
     RegisterField("color", color);
     RegisterField("size", size);
+    RegisterField("endSize", endSize);
+    RegisterFieldTooltip("endSize", "What a particle's size is multiplied by at the end of its life: 0 shrinks it away, 2 grows it to twice its size. CPU simulation.");
+    RegisterField("changeColor", changeColor);
+    RegisterFieldTooltip("changeColor", "A particle's colour goes from Color to End Color over its life. CPU simulation.");
+    RegisterField("endColor", endColor);
+    RegisterField("speedVariation", speedVariation);
+    RegisterFieldTooltip("speedVariation", "Random spread of the start speed, as a share of it (0 to 1). CPU simulation.");
+    RegisterField("flat", flat);
+    RegisterFieldTooltip("flat", "For 2D views: particles start and fly in the emitter's own XY plane, evenly over the spread. CPU simulation.");
     RegisterField("shape", shape);
     RegisterField("boxExtents", boxExtents);
     RegisterField("sphereRadius", sphereRadius);
@@ -207,12 +216,31 @@ bool ParticleEmitter::SyncConfiguredSolver()
     return true;
 }
 
+bool ParticleEmitter::CanSimulateOnGpu() const
+{
+    return useGpuSimulation && !m_gpuPreviewCpu && worldSpace && !flat &&
+        !changeColor && endSize == 1.f &&
+        collisionMode == static_cast<int>(CollisionMode::None) &&
+        dynamic_cast<BallisticParticleSolver*>(m_solver.get());
+}
+
+float ParticleEmitter::SizeOf(const Particle& particle) const
+{
+    if (endSize == 1.f) return particle.size;
+    const float share = std::clamp(particle.age / std::max(particle.lifetime, 0.001f), 0.f, 1.f);
+    return particle.size * (1.f + (std::max(0.f, endSize) - 1.f) * share);
+}
+
+glm::vec3 ParticleEmitter::ColorOf(const Particle& particle) const
+{
+    if (!changeColor) return particle.color;
+    return glm::mix(particle.color, endColor,
+        std::clamp(particle.age / std::max(particle.lifetime, 0.001f), 0.f, 1.f));
+}
+
 bool ParticleEmitter::InitializeGpuSimulation()
 {
-    if (!useGpuSimulation || m_gpuPreviewCpu || !worldSpace ||
-        collisionMode != static_cast<int>(CollisionMode::None) ||
-        !dynamic_cast<BallisticParticleSolver*>(m_solver.get()) ||
-        !Owner || !Owner->GetScene()) return false;
+    if (!CanSimulateOnGpu() || !Owner || !Owner->GetScene()) return false;
     const uint32_t capacity = static_cast<uint32_t>(std::min<size_t>(
         std::clamp(maxParticles, 0, 100000),
         Owner->GetScene()->GetParticleCapacityFor(this)));
@@ -262,10 +290,7 @@ bool ParticleEmitter::InitializeGpuSimulation()
 
 bool ParticleEmitter::IsGpuSimulationActive() const
 {
-    return useGpuSimulation && !m_gpuPreviewCpu && worldSpace &&
-        collisionMode == static_cast<int>(CollisionMode::None) &&
-        dynamic_cast<BallisticParticleSolver*>(m_solver.get()) &&
-        m_gpu && m_gpu->initialized;
+    return CanSimulateOnGpu() && m_gpu && m_gpu->initialized;
 }
 
 uint32_t ParticleEmitter::GetGpuDrawCapacity() const
@@ -486,7 +511,7 @@ ParticleEmitter::Bounds ParticleEmitter::GetWorldBounds(
             glm::vec3(emitterWorld * glm::vec4(particle.position, 1.f));
         const float visualScale = fluidEnabled && fluidVisual ?
             std::clamp(fluidVisualRadiusScale, 0.5f, 3.f) : 1.f;
-        const glm::vec3 radius(std::max(0.f, particle.size) *
+        const glm::vec3 radius(std::max(0.f, SizeOf(particle)) *
             visualScale * CornerRadius);
         if (!bounds.valid)
         {
@@ -627,16 +652,36 @@ void ParticleEmitter::SpawnOne(const glm::mat4& emitterWorld)
     else if (shape == static_cast<int>(Shape::Sphere))
         localPosition = RandomInUnitSphere() * std::max(0.f, sphereRadius);
 
-    const glm::vec3 axis = SafeDirection(direction);
     const float cone = std::clamp(spreadDegrees, 0.f, 180.f) * Pi / 180.f;
-    const float cosTheta = 1.f - RandomUnit() * (1.f - std::cos(cone));
-    const float sinTheta = std::sqrt(std::max(0.f, 1.f - cosTheta * cosTheta));
-    const float phi = 2.f * Pi * RandomUnit();
-    const glm::vec3 tangent = SafeDirection(glm::cross(axis,
-        std::abs(axis.y) < 0.9f ? glm::vec3(0.f, 1.f, 0.f) : glm::vec3(1.f, 0.f, 0.f)));
-    const glm::vec3 bitangent = glm::cross(axis, tangent);
-    const glm::vec3 localVelocity = std::max(0.f, speed) *
-        (axis * cosTheta + sinTheta * (tangent * std::cos(phi) + bitangent * std::sin(phi)));
+    glm::vec3 localVelocity(0.f);
+    if (flat)
+    {
+        if (shape == static_cast<int>(Shape::Sphere))
+        {
+            // A disc, evenly filled (the sphere's points would crowd its middle).
+            const float angle = 2.f * Pi * RandomUnit();
+            localPosition = std::sqrt(RandomUnit()) * std::max(0.f, sphereRadius) *
+                glm::vec3(std::cos(angle), std::sin(angle), 0.f);
+        }
+        localPosition.z = 0.f;
+        const glm::vec3 axis = SafeDirection({ direction.x, direction.y, 0.f });
+        const float angle = std::atan2(axis.y, axis.x) + cone * (2.f * RandomUnit() - 1.f);
+        localVelocity = std::max(0.f, speed) * glm::vec3(std::cos(angle), std::sin(angle), 0.f);
+    }
+    else
+    {
+        const glm::vec3 axis = SafeDirection(direction);
+        const float cosTheta = 1.f - RandomUnit() * (1.f - std::cos(cone));
+        const float sinTheta = std::sqrt(std::max(0.f, 1.f - cosTheta * cosTheta));
+        const float phi = 2.f * Pi * RandomUnit();
+        const glm::vec3 tangent = SafeDirection(glm::cross(axis,
+            std::abs(axis.y) < 0.9f ? glm::vec3(0.f, 1.f, 0.f) : glm::vec3(1.f, 0.f, 0.f)));
+        const glm::vec3 bitangent = glm::cross(axis, tangent);
+        localVelocity = std::max(0.f, speed) *
+            (axis * cosTheta + sinTheta * (tangent * std::cos(phi) + bitangent * std::sin(phi)));
+    }
+    if (speedVariation > 0.f)
+        localVelocity *= 1.f + std::clamp(speedVariation, 0.f, 1.f) * (2.f * RandomUnit() - 1.f);
 
     if (worldSpace)
     {
@@ -824,7 +869,7 @@ void ParticleEmitter::ResolveCollisions(const glm::mat4& emitterWorld,
         const glm::vec3 travel = end - start;
         const float distance = glm::length(travel);
         if (!std::isfinite(distance)) continue;
-        const float radius = std::max(0.01f, particle.size);
+        const float radius = std::max(0.01f, SizeOf(particle));
         if (distance > 1e-6f)
         {
             requests.push_back({ start, travel / distance, distance, radius,
@@ -852,7 +897,7 @@ void ParticleEmitter::ResolveCollisions(const glm::mat4& emitterWorld,
         if (!particle.active || particle.age >= particle.lifetime) continue;
         // A point ray can miss a grazing wall and then begin the next step
         // inside it. Sweep the visible particle radius instead.
-        const float collisionRadius = std::max(0.01f, particle.size);
+        const float collisionRadius = std::max(0.01f, SizeOf(particle));
         std::vector<Engine::Physics::Physics::RaycastHit> hits;
         for (size_t request = requestOffsets[index - first];
             request < requestOffsets[index - first + 1u]; ++request)
@@ -1001,6 +1046,14 @@ bool ParticleEmitter::DrawProperties(Engine::Core::IInspectorUi& ui)
     changed = ui.DragFloat("Drag", &drag, 0.01f, 0.f, 100.f) || changed;
     changed = ui.ColorEdit3("Color", &color.x) || changed;
     changed = ui.DragFloat("Size", &size, 0.01f, 0.f, 100.f) || changed;
+    changed = ui.DragFloat("End size (x start)", &endSize, 0.01f, 0.f, 100.f) || changed;
+    ui.Tooltip("What a particle's size is multiplied by at the end of its life.");
+    changed = ui.Checkbox("Change color over life", &changeColor) || changed;
+    if (changeColor)
+        changed = ui.ColorEdit3("End color", &endColor.x) || changed;
+    changed = ui.DragFloat("Speed variation", &speedVariation, 0.01f, 0.f, 1.f) || changed;
+    changed = ui.Checkbox("Flat (2D)", &flat) || changed;
+    ui.Tooltip("Particles start and fly in the emitter's own XY plane, evenly over the spread.");
     const char* shapes[] = { "Point", "Box", "Sphere" };
     changed = ui.Combo("Shape", &shape, shapes, 3) || changed;
     if (shape == static_cast<int>(Shape::Box))
@@ -1010,7 +1063,7 @@ bool ParticleEmitter::DrawProperties(Engine::Core::IInspectorUi& ui)
     changed = ui.Checkbox("World space", &worldSpace) || changed;
     changed = ui.Checkbox("GPU simulation", &useGpuSimulation) || changed;
     if (useGpuSimulation)
-        ui.DisabledLabel("GPU uses world-space ballistic motion; other modes use CPU.");
+        ui.DisabledLabel("GPU uses world-space ballistic motion; other modes (flat, size or color over life too) use CPU.");
     ui.Separator();
     ui.DisabledLabel("Fluid solver (CPU, 3D SPH)");
     changed = ui.Checkbox("Enable fluid", &fluidEnabled) || changed;

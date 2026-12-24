@@ -4,6 +4,7 @@
 #include "Core/Scene/StaticObjects.h"
 #include "Core/Time/SimulationClock.h"
 #include <cstdint>
+#include <atomic>
 #include <functional>
 #include <memory>
 #include <string>
@@ -90,6 +91,15 @@ public:
     using SceneLoadedCallback = std::function<void(Scene*)>;
     void SetOnSceneLoaded(SceneLoadedCallback callback) { m_onSceneLoaded = std::move(callback); }
 
+    // ---- Asking the host ----------------------------------------------------------
+    // From scripts; the host does it after the frame. The game's window closes, or fills its monitor without a
+    // border and goes back. In the editor quitting stops play, and fullscreen does nothing.
+    void RequestQuit() { m_quitRequest = true; }
+    void RequestFullscreen(bool on) { m_fullscreenRequest = on ? 1 : 0; }
+    // For the host: each request is taken once. -1: no fullscreen request.
+    bool TakeQuitRequest() { return m_quitRequest.exchange(false); }
+    int TakeFullscreenRequest() { return m_fullscreenRequest.exchange(-1); }
+
     // ---- Systems ----------------------------------------------------------------
     // Listener tracking and mixer command draining for the scene's AudioSources.
     // Sources stop when the scene is cleared and when the Game ends.
@@ -114,5 +124,7 @@ private:
     std::string m_defaultScenePath;
     SceneLoadedCallback m_onSceneLoaded;
     uint64_t m_loadGeneration = 0;
+    std::atomic<bool> m_quitRequest{ false };
+    std::atomic<int> m_fullscreenRequest{ -1 };
 };
 }

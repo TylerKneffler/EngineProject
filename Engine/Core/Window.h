@@ -68,6 +68,11 @@ public:
     // this key as it is destroyed; StartupSplash::PlaceWindow restores it.
     void SetPlacementKey(std::wstring key) { m_placementKey = std::move(key); }
 
+    // Fills the window's monitor without a border, or goes back to where it was. The placement saved for the next
+    // start stays the one from before.
+    void SetFullscreen(bool on);
+    bool IsFullscreen() const { return m_fullscreen; }
+
     // Release the pointer when the host pauses or stops gameplay.
     void ReleaseGameplayInput();
 
@@ -123,6 +128,8 @@ private:
     bool m_altLeftClickActive = false;
     bool m_focused = false;
     bool m_escapeHeld = false;
+    bool m_fullscreen = false;
+    WINDOWPLACEMENT m_windowedPlacement{};  // while fullscreen: where it goes back to
 
 };
 }

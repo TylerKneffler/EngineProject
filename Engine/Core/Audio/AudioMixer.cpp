@@ -1,4 +1,5 @@
 #include "Core/Audio/AudioMixer.h"
+#include "Core/Startup/LaunchActivation.h"
 
 #include <miniaudio.h>
 #include <algorithm>
@@ -18,6 +19,7 @@ struct AudioMixer::Impl
     ma_engine engine{};
     bool initialized = false;
     bool offline = false;
+    bool muted = false;
     float masterVolume = 1.f;
     std::unordered_map<std::string, float> busVolumes;
     std::unordered_map<std::string, std::unique_ptr<ma_sound_group>> buses;
@@ -28,6 +30,19 @@ struct AudioMixer::Impl
     std::deque<std::function<void()>> commands;
     std::thread decodeWorker;
     bool stopping = false;
+
+    void ApplyVolume()
+    {
+        if (initialized) ma_engine_set_volume(&engine, muted && !offline ? 0.f : masterVolume);
+    }
+
+    void UpdateMute()
+    {
+        const bool mute = Engine::Core::IsHiddenLaunch() || Engine::Core::IsAnotherProcessInForeground();
+        if (mute == muted) return;
+        muted = mute;
+        ApplyVolume();
+    }
 };
 
 AudioMixer& AudioMixer::Get()
@@ -48,6 +63,7 @@ AudioMixer::AudioMixer() : m_impl(new Impl())
         result = ma_engine_init(&config, &m_impl->engine);
     }
     m_impl->initialized = result == MA_SUCCESS;
+    m_impl->UpdateMute();
     m_impl->decodeWorker = std::thread([this] {
         for (;;)
         {
@@ -113,8 +129,7 @@ bool AudioMixer::ConfigureOffline(uint32_t sampleRate, uint32_t channels)
     config.channels = channels;
     m_impl->initialized = ma_engine_init(&config, &m_impl->engine) == MA_SUCCESS;
     m_impl->offline = m_impl->initialized;
-    if (m_impl->initialized)
-        ma_engine_set_volume(&m_impl->engine, m_impl->masterVolume);
+    m_impl->ApplyVolume();
     return m_impl->offline;
 }
 
@@ -131,8 +146,7 @@ void AudioMixer::SetMasterVolume(float volume)
 {
     if (!m_impl) return;
     m_impl->masterVolume = std::max(0.f, volume);
-    if (m_impl->initialized)
-        ma_engine_set_volume(&m_impl->engine, m_impl->masterVolume);
+    m_impl->ApplyVolume();
 }
 
 float AudioMixer::GetMasterVolume() const
@@ -219,5 +233,6 @@ void AudioMixer::DrainCommands()
         commands.swap(m_impl->commands);
     }
     for (auto& command : commands) command();
+    m_impl->UpdateMute();
 }
 }

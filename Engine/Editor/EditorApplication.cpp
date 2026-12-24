@@ -1226,6 +1226,12 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
             Engine::Rendering::RenderSystem::For(*scene).SetLastNativeOcclusionCulledCount(occlusionCulled);
             if (playGame) playGame->ProcessPendingSceneLoad();
         }
+        if (playGame)
+        {
+            // The game asked to quit: here that stops play. The editor's window is not the game's to resize.
+            playGame->TakeFullscreenRequest();
+            if (playGame->TakeQuitRequest()) gameBuildManager->Stop();
+        }
         if (deferredClearGameplayFocus)
         {
             deferredClearGameplayFocus = false;

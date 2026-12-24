@@ -76,7 +76,7 @@ void GameView::DrawPanel(IEditorUi& ui)
         if (m_scene)
             Engine::Rendering::RenderSystem::For(*m_scene).SetUiPointerInput(input.mousePosInViewport.x,
                 input.mousePosInViewport.y, input.available.x, input.available.y,
-                input.hovered, input.leftDown);
+                input.hovered, input.leftHeld);
         EditorUiVec2 available = input.available;
         if (available.x > 1.f && available.y > 1.f)
         {

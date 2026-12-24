@@ -2436,6 +2436,15 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
                 ? renderLoop.LastOcclusionCulled() : renderLoop.BeginFrame();
         auto tick = simulation.FinishFrame(width && height,
             previousOcclusionCulled);
+        // What the game's scripts asked of the window, once it has been put in its place and shown (the first frame is
+        // drawn before that). A capture or benchmark keeps its size and its own end.
+        if (auto* game = scene.GetGame(); game && IsWindowVisible(window->GetHWND()))
+        {
+            const int fullscreen = game->TakeFullscreenRequest();
+            const bool quit = game->TakeQuitRequest();
+            if (!benchmark && fullscreen >= 0) window->SetFullscreen(fullscreen == 1);
+            if (!benchmark && quit) PostMessageW(window->GetHWND(), WM_CLOSE, 0, 0);
+        }
         // Every frame, not only benchmark ones: the performance overlay reads
         // it too (it showed 0 fps in normal play).
         tick.intervalMs = double(deltaTime) * 1000.0;

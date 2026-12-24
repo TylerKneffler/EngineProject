@@ -142,8 +142,8 @@ void SceneRendererParticles::Snapshot(SceneRenderer& renderer, ParticleFrame& fr
                 surface[i + 1u].velocityLife = glm::vec4(
                     emitter->worldSpace ? particle.velocity :
                     glm::mat3(world) * particle.velocity, 0.f);
-                surface[i + 1u].colorSize = glm::vec4(particle.color,
-                    particle.size * std::clamp(emitter->fluidVisualRadiusScale,
+                surface[i + 1u].colorSize = glm::vec4(emitter->ColorOf(particle),
+                    emitter->SizeOf(particle) * std::clamp(emitter->fluidVisualRadiusScale,
                         0.5f, 3.f));
             });
             surfaceEntry.owner = object;
@@ -168,8 +168,8 @@ void SceneRendererParticles::Snapshot(SceneRenderer& renderer, ParticleFrame& fr
                 std::max(particle.lifetime, 0.001f), 0.f, 1.f);
             if (emitter->fadeInTime > 0.f)
                 fade = std::min(fade, std::clamp(particle.age / emitter->fadeInTime, 0.f, 1.f));
-            records[batchFirst + index] = { glm::vec4(position, particle.size),
-                glm::vec4(particle.color, fade *
+            records[batchFirst + index] = { glm::vec4(position, emitter->SizeOf(particle)),
+                glm::vec4(emitter->ColorOf(particle), fade *
                     std::clamp(emitter->opacity, 0.f, 1.f)),
                 glm::vec4(particle.rotation, sheet ? static_cast<float>(emitter->SheetFrame(
                     particle.age, particle.lifetime, particle.id)) : 0.f, 0.f, 0.f) };
