@@ -146,6 +146,11 @@ public:
     // Relief self-shadowing from directional lights within 12 m. Costs about
     // as much again as the relief itself, so it is opt-in.
     bool reliefShadows = false;
+    // A terrain of its own (not a Terrain Manager's cell): how many pixels, on a
+    // 1080-line screen, its drawn ground may depart from the heights where it is
+    // drawn coarser (VolumeTerrain::screenError). What stands on the heights,
+    // like far grass, floats by as much. 0: fixed distances, whatever the shape.
+    float screenError = 0.f;
     // Transient: ground cover (e.g. grass) growing on some paint layers
     // publishes its colours here, so the ground under and beyond it is tinted
     // to match. Within fadeEnd of the camera gaps between plants take the

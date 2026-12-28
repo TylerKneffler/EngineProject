@@ -81,6 +81,29 @@ public:
     // tiles keep only accents, shrubs and bushes. Not serialized; set by the
     // scene's driver.
     bool gpuBlades = false;
+    // Far blades (GPU blades only): past the fine grass's reach fewer, wider
+    // blades carry the meadow on to this distance (metres), about a pixel or
+    // two wide each. As far as the cells with this field are loaded. Replaces
+    // the far tuft ring and the sheets. 0: none. Not scaled by the detail budget.
+    PROPERTY(Inspector, EditAnywhere, Category = "Grass | LOD", ClampMin = "0", ClampMax = "4000")
+    float farBladeReach = 0.f;
+    // How the GPU grass is drawn, nearest first, separated by semicolons, the
+    // last for all farther rings: "blades", "clumps" (tufts of eight blades)
+    // or "cards" (see-through strips of five). The first is the fine grass,
+    // each next one a ring out to farBladeReach.
+    PROPERTY(Inspector, EditAnywhere, Category = "Grass | LOD")
+    std::string bladeStyles = "blades";
+    // GPU blades per square metre near the viewer: of the short sward, and of
+    // the tall fields (the patch densities below are the mesh grass's).
+    PROPERTY(Inspector, EditAnywhere, Category = "Grass | LOD", ClampMin = "0", ClampMax = "1200")
+    float shortBladesPerSquareMeter = 300.f;
+    PROPERTY(Inspector, EditAnywhere, Category = "Grass | LOD", ClampMin = "0", ClampMax = "1200")
+    float tallBladesPerSquareMeter = 350.f;
+    // GPU blades stand at full density to this distance (metres) and thin with
+    // its square beyond, at every range: twice the distance is four times the
+    // blades from there on.
+    PROPERTY(Inspector, EditAnywhere, Category = "Grass | LOD", ClampMin = "1", ClampMax = "30")
+    float fullBladeDistance = 7.f;
     PROPERTY(Inspector, EditAnywhere, Category = "Grass | Tiles", ClampMin = "0")
     float shortPatchesPerSquareMeter = .5f;
     PROPERTY(Inspector, EditAnywhere, Category = "Grass | Tiles", ClampMin = "0")

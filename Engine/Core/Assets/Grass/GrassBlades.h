@@ -6,6 +6,7 @@
 #include <deque>
 #include <map>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace Engine::Scene { class Scene; }
@@ -24,14 +25,25 @@ struct GrassBladeGenerator;   // GrassBlades.cpp
 class GrassBlades
 {
 public:
+    // How a ring draws its grass: single blades, clumps of eight blades, or
+    // see-through cards with a picture of several.
+    enum class Style : int { Blades, Clumps, Cards };
+    static constexpr int MaximumRings = 4;
+    // "blades;clumps;cards": one a ring, nearest first; the last goes on.
+    static void ReadStyles(const std::string& list, Style (&styles)[MaximumRings]);
+
     struct Settings
     {
+        Style styles[MaximumRings] = {};
         float shortDensity = 300.f;    // blades per m2
         float tallDensity = 350.f;    // blades per m2 inside a tall field
         float fieldSize = 28.f, fieldCoverage = .85f, shortUnderTall = .25f;
         int seed = 18731;
         float keepDistance = 7.f;    // full density inside, (d0 / d)^2 beyond
         float reach = 60.f, fadeBand = 10.f;
+        // Beyond `reach` rings of fewer, wider blades on larger patches carry
+        // the grass on to here (metres; no farther than `reach`: none).
+        float farReach = 0.f;
         float clumpSize = .8f;
         // Pockets between tussocks (GrassBlades.hlsl header 23-27): tussock
         // spacing, pocket width in tussock sizes from the border, short
@@ -80,8 +92,16 @@ private:
     Settings m_settings;
     bool m_dirty = true;
     const void* m_settingsKey = nullptr;
-    uint64_t m_carrierId = 0;
-    std::shared_ptr<GrassBladeGenerator> m_field;
+    // The near blades, then the far rings (Settings::farReach), nearest first.
+    struct Ring
+    {
+        std::shared_ptr<GrassBladeGenerator> field;
+        uint64_t carrierId = 0;
+        bool used = false;
+        Style style = Style::Blades;   // what the carrier was made for
+    };
+    Ring m_rings[MaximumRings];
+    void UpdateCarrier(Engine::Scene::Scene& scene, Engine::Graphics::IGraphicsProvider* provider, int ring);
     // Earlier data buffers, kept a few rebuilds for frames still in flight.
     std::deque<std::shared_ptr<Engine::Graphics::IGraphicsBuffer>> m_retired;
 };

@@ -95,6 +95,7 @@ struct GrassFieldRegistration
         Engine::Serialization::RegisterComponentType<GrassField>("GrassField");
         Engine::EngineExtensions::RegisterFoliageShader("Assets/Shaders/GrassFootBend.hlsl");
         Engine::EngineExtensions::RegisterFoliageShader("Assets/Shaders/GrassBlades.hlsl");
+        Engine::EngineExtensions::RegisterFoliageShader("Assets/Shaders/GrassCards.hlsl");
         Engine::EngineExtensions::RegisterFoliageShader("Assets/Shaders/GrassSheet.hlsl");
     }
 };
@@ -120,6 +121,11 @@ GrassField::GrassField()
     RegisterField("fineReachFraction", fineReachFraction, "LOD");
     // GPU blades (GrassBlades.h): falls back to mesh grass where they are off.
     RegisterField("gpuBlades", gpuBlades, "LOD");
+    RegisterField("farBladeReach", farBladeReach, "LOD");
+    RegisterField("bladeStyles", bladeStyles, "LOD");
+    RegisterField("shortBladesPerSquareMeter", shortBladesPerSquareMeter, "LOD");
+    RegisterField("tallBladesPerSquareMeter", tallBladesPerSquareMeter, "LOD");
+    RegisterField("fullBladeDistance", fullBladeDistance, "LOD");
     RegisterField("tileSize", tileSize, "Tiles");
     RegisterField("shortPatchesPerSquareMeter", shortPatchesPerSquareMeter, "Tiles");
     RegisterField("tallPatchesPerSquareMeter", tallPatchesPerSquareMeter, "Tiles");
@@ -1940,6 +1946,7 @@ uint64_t GrassField::SpatialRegionRevision() const
     }
     HashBytes(revision,&m_regionStringsHash,sizeof(m_regionStringsHash)); HashFloat(revision,windStrength);
     HashBytes(revision,&useEditorCamera,sizeof(useEditorCamera)); HashFloat(revision,tileSize); HashFloat(revision,visibleRadius);
+    HashFloat(revision,gpuBlades ? farBladeReach : 0.f);
     if(Owner && Owner->GetScene()) { const bool started=Owner->GetScene()->HasStarted(); HashBytes(revision,&started,sizeof(started)); }
     if(m_cachedLayer)
     {
@@ -1982,7 +1989,9 @@ Engine::Components::SpatialUpdateRegion GrassField::DescribeSpatialRegion()
     const float low=m_heightRangeLow,high=m_heightRangeHigh;
     auto bounds=Engine::Rendering::TransformBounds({0,low,0},
         {terrain.cellsX*terrain.cellWidth,high,terrain.cellsY*terrain.cellDepth},world);
-    const float radius=(m_cachedLayer ? std::max(1.f,m_cachedLayer->viewDistance):std::max(2.f,visibleRadius))*OuterRadiusScale()+2.f*std::max(1.f,tileSize);
+    float radius=(m_cachedLayer ? std::max(1.f,m_cachedLayer->viewDistance):std::max(2.f,visibleRadius))*OuterRadiusScale()+2.f*std::max(1.f,tileSize);
+    // The far blades need this cell's heights and paint as far out as they reach.
+    if(gpuBlades) radius=std::max(radius,farBladeReach);
     const float scale=glm::length(glm::vec3(glm::length(glm::vec3(world[0])),glm::length(glm::vec3(world[1])),glm::length(glm::vec3(world[2]))));
     bounds.minimum-=glm::vec3(radius*scale); bounds.maximum+=glm::vec3(radius*scale);
     return {Owner,m_cachedViewer,bounds};
@@ -2144,6 +2153,11 @@ void GrassField::SyncGpuBlades()
     settings.fieldCoverage = tallFieldCoverage;
     settings.shortUnderTall = shortUnderTallShare;
     settings.reach = GrassRadius() * std::clamp(fineReachFraction, .05f, 1.f);
+    settings.farReach = farBladeReach;
+    settings.shortDensity = std::clamp(shortBladesPerSquareMeter, 0.f, 1200.f);
+    settings.tallDensity = std::clamp(tallBladesPerSquareMeter, 0.f, 1200.f);
+    settings.keepDistance = std::clamp(fullBladeDistance, 1.f, 30.f);
+    GrassBlades::ReadStyles(bladeStyles, settings.styles);
     settings.windStrength = windStrength;
     settings.projectLayer = Owner->layer;
     settings.shortHeight[0] = std::min(shortBladeMinimum, shortBladeMaximum);

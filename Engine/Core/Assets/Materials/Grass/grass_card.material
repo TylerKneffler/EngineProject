@@ -1,0 +1,21 @@
+{
+    "version": 1,
+    "baseColor": [
+        0.8,
+        0.82,
+        0.8
+    ],
+    "specularModel": "MetallicRoughness",
+    "metallic": 0,
+    "roughness": 0.9,
+    "castsShadows": false,
+    "doubleSided": true,
+    "normalScale": 1,
+    "baseColorTexture": "Assets/Textures/Grass/grass_card.ktx2",
+    "alphaMode": "Mask",
+    "alphaCutoff": 0.35,
+    "alphaEdgeFade": 0,
+    "useVertexColors": true,
+    "foliageTranslucency": 0.8,
+    "shader": "Assets/Shaders/GrassCards.hlsl"
+}

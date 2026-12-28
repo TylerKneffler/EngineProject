@@ -15,6 +15,10 @@
 //  * density: short blades thin under the tall grass fields, tall blades grow
 //    in them (the same field noise as GrassField::TallField, in cell-local
 //    coordinates, so the fields line up with the far ring's tall tufts);
+//  * rings: past the near blades further dispatches carry on with larger patches
+//    (GrassBlades::Settings::farReach), so blades stay about as wide on screen
+//    and the work per ring the same. Two rings share the band where they meet:
+//    the inner one's blades thin out as the outer one's come in;
 //  * clumps: a Voronoi cell per blade (nearest jittered point of a clumpSize
 //    grid) gives height, lean and hue shared by its blades;
 //  * culling: patches outside the view frustum or behind the camera's
@@ -24,10 +28,10 @@
 // fieldData (floats): header [0..63], cell table [64..319] (64 cells x
 // origin x, origin z, base y, data offset), then per cell a samples x samples
 // height grid (relative to base y) followed by a grid of grass paint weight.
-// Header: 0 cell count, 1 samples per side, 2 sample spacing (m), 3 patch size
-// (m), 4 short blades per m2, 5 tall blades per m2 (in a field), 6 field size,
+// Header: 0 cell count, 1 samples per side, 2 sample spacing (m), 3 unused,
+// 4 short blades per m2, 5 tall blades per m2 (in a field), 6 field size,
 // 7 field coverage, 8 short share under tall, 9 seed, 10 keep distance, 11 fade
-// start, 12 clump size, 13 max blades per patch, 14-15 short height range,
+// start (last ring), 12 clump size, 13 unused, 14-15 short height range,
 // 16-17 tall height range, 18 short width, 19 tall width, 20 dry share,
 // 21-22 paint weight range (none .. all), 23 tussock size (m), 24 pocket width
 // (tussock sizes from the border of two tussocks), 25 short blades thinned at
@@ -42,14 +46,17 @@
 //  row1: height | width (half), yaw | bend (half), bytes tall, shade, dry, hue,
 //        lean x | z (half)
 //  row2: phase (float bits), terrain normal x | z (half), pocket shade (float
-//        bits, 1 = none), 0
+//        bits, 1 = none), how far the blade stands for the mean of many (float bits, 0-1)
 struct OutputRecord { uint4 row0; uint4 row1; uint4 row2; };
 struct BladeConstants
 {
     float4x4 viewProjection;
     float4 camera;  // xyz position, w reach
     int4 grid;      // patch origin x, z (in patches), patches per side, mode (1 reset)
-    uint4 draw;     // object slot, index count, capacity, flags (1 occlusion)
+    uint4 draw;     // object slot, index count, capacity, flags (1 occlusion; bits 8-15: blades one record stands for)
+    // Patch size (m); distances over which the ring comes in (end 0: it starts at
+    // the camera); where it begins to hand over to the next (0: the last ring).
+    float4 ring;
 };
 #ifdef VULKAN
 [[vk::push_constant]] BladeConstants constants;
@@ -237,6 +244,16 @@ float KeepShare(float distance, float keepDistance)
 
 uint PackHalf2(float a, float b) { return f32tof16(a) | (f32tof16(b) << 16); }
 
+// How much of the grass at this distance is the ring's own.
+float RingShare(float distance)
+{
+    const float4 ring = constants.ring;
+    float share = 1.0;
+    if (ring.z > 0.0) share *= smoothstep(ring.y, ring.z, distance);
+    if (ring.w > 0.0) share *= 1.0 - smoothstep(ring.w, constants.camera.w, distance);
+    return share;
+}
+
 [numthreads(64, 1, 1)]
 void CSMain(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID)
 {
@@ -254,23 +271,34 @@ void CSMain(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID)
     const int side = constants.grid.z;
     const int px = constants.grid.x + (int)(group.x % (uint)side);
     const int pz = constants.grid.y + (int)(group.x / (uint)side);
-    const float patch = fieldData[3];
+    const float patch = constants.ring.x;
     const float2 low = float2(px, pz) * patch;
     const float2 centre = low + patch * 0.5;
     const float3 camera = constants.camera.xyz;
     const float reach = constants.camera.w;
     if (length(centre - camera.xz) - patch * 0.7072 > reach) return;
     Cell cell;
-    if (!FindCell(centre, cell)) return;
-    // Patch box from its corner heights and the tallest blade.
-    float lowY = 3.0e38, highY = -3.0e38;
-    [unroll] for (uint corner = 0u; corner < 4u; ++corner)
+    if (!FindCell(centre, cell))
     {
-        const float2 at = low + float2((corner & 1u) ? patch : 0.0, (corner & 2u) ? patch : 0.0);
+        // A large patch may reach past the edge of the ground.
+        bool found = false;
+        [loop] for (uint side4 = 0u; side4 < 4u && !found; ++side4)
+            found = FindCell(low + patch * float2((side4 & 1u) ? 0.98 : 0.02, (side4 & 2u) ? 0.98 : 0.02), cell);
+        if (!found) return;
+    }
+    // Patch box from its heights (every 8 m or closer) and the tallest blade.
+    float lowY = 3.0e38, highY = -3.0e38;
+    const uint steps = clamp((uint)ceil(patch / 8.0), 1u, 8u);
+    [loop] for (uint corner = 0u; corner < (steps + 1u) * (steps + 1u); ++corner)
+    {
+        const float2 at = low + float2(corner % (steps + 1u), corner / (steps + 1u)) * (patch / (float)steps);
         const float y = cell.baseY + SampleGrid(cell, 0u, at - cell.origin);
         lowY = min(lowY, y); highY = max(highY, y);
     }
     const float tallest = max(fieldData[15], fieldData[17]) * 1.3 * (1.0 + fieldData[31]);
+    // Ground between the samples of a large patch.
+    const float slack = steps > 1u ? 1.0 : 0.0;
+    lowY -= slack; highY += slack;
     const float3 boxCentre = float3(centre.x, (lowY + highY + tallest) * 0.5, centre.y);
     const float3 boxExtent = float3(patch * 0.5 + 0.3, (highY + tallest - lowY) * 0.5 + 0.1, patch * 0.5 + 0.3);
     float4 rows[4];
@@ -284,8 +312,11 @@ void CSMain(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID)
     const uint seed = (uint)fieldData[9];
     const float keepDistance = max(1.0, fieldData[10]);
     const float fadeStart = fieldData[11];
-    const uint maxPerPatch = (uint)fieldData[13];
-    const float nearest = max(0.0, length(boxCentre - camera) - length(boxExtent));
+    const float bladesPerRecord = (float)max(1u, (constants.draw.w >> 8) & 255u);   // clumps and cards
+    const uint maxPerPatch = (uint)ceil((fieldData[4] + fieldData[5]) * patch * patch / bladesPerRecord);
+    if (constants.ring.z > 0.0 && length(abs(boxCentre - camera) + boxExtent) < constants.ring.y) return;
+    const float nearest = max(constants.ring.z > 0.0 ? constants.ring.y : 0.0,
+        length(boxCentre - camera) - length(boxExtent));
     const uint count = min(maxPerPatch, (uint)ceil((float)maxPerPatch * KeepShare(nearest, keepDistance)));
     const float shortDensity = fieldData[4], tallDensity = fieldData[5];
     const float maximumDensity = max(1.0e-3, shortDensity + tallDensity);
@@ -295,8 +326,14 @@ void CSMain(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID)
     {
         uint h = Avalanche(patchSeed ^ (index * 0x9e3779b9u));
         const float2 position = low + float2(Unit(h), Unit(Avalanche(h ^ 0x1u))) * patch;
-        const float2 local = position - cell.origin;
-        if (any(local < 0.0) || any(local >= cell.extent)) continue;
+        float2 local = position - cell.origin;
+        if (any(local < 0.0) || any(local >= cell.extent))
+        {
+            Cell other;
+            if (!FindCell(position, other)) continue;
+            cell = other;
+            local = position - cell.origin;
+        }
         const float y = cell.baseY + SampleGrid(cell, 0u, local);
         const float3 root = float3(position.x, y, position.y);
         const float distance = length(root - camera);
@@ -304,8 +341,9 @@ void CSMain(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID)
         // Rank thinning with a grow-in for the last kept blade.
         const float share = KeepShare(distance, keepDistance);
         const float rank = ((float)index + 0.5) / (float)maxPerPatch;
-        if (rank > share) continue;
-        const float growIn = saturate((share - rank) * (float)maxPerPatch);
+        const float ownShare = share * RingShare(distance);
+        if (rank > ownShare) continue;
+        const float growIn = saturate((ownShare - rank) * (float)maxPerPatch);
         // Grass paint.
         const float paint = smoothstep(fieldData[21], fieldData[22], SamplePaint(cell, local));
         if (Unit(Avalanche(h ^ 0x2u)) >= paint) continue;
@@ -317,7 +355,7 @@ void CSMain(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID)
         if (Unit(Avalanche(h ^ 0x3u)) * maximumDensity >= total) continue;
         const bool tall = Unit(Avalanche(h ^ 0x4u)) * total < tallHere;
         // Fade out toward the reach by shrinking to the root.
-        const float shrink = (1.0 - smoothstep(fadeStart, reach, distance)) * growIn;
+        const float shrink = (constants.ring.w > 0.0 ? 1.0 : 1.0 - smoothstep(fadeStart, reach, distance)) * growIn;
         if (shrink <= 0.02) continue;
         // Voronoi clump: the nearest jittered point of the clump grid.
         const int2 clumpCell = int2(floor(position / clumpSize));
@@ -368,7 +406,7 @@ void CSMain(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID)
         // Measurement (draw flag 2): zero-height blades cost vertices but no pixels.
         if ((constants.draw.w & 2u) != 0u) height = 0.0;
         float width = (tall ? fieldData[19] : fieldData[18]) * (0.8 + 0.4 * Unit(Avalanche(h ^ 0x6u))) *
-            rsqrt(max(share, 0.01)) * lerp(0.6, 1.0, shrink);
+            rsqrt(max(share, 1.0e-6)) * lerp(0.6, 1.0, shrink);
         // Blades fan out from their clump's centre.
         const float2 outward = position - clumpPoint;
         const float randomYaw = Unit(Avalanche(h ^ 0x7u)) * 6.2831853;
@@ -402,7 +440,8 @@ void CSMain(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID)
             (tall ? 255u : 0u) | ((uint)(shade * 255.0) << 8) | ((dry ? 255u : 0u) << 16) | ((uint)(hue * 255.0) << 24),
             PackHalf2(cos(leanAngle) * leanAmount, sin(leanAngle) * leanAmount));
         record.row2 = uint4(asuint(dot(position, float2(8.3, 6.1)) + Unit(Avalanche(h ^ 0xdu)) * 6.2831853),
-            PackHalf2(normal.x, normal.z), asuint(pocketShade), 0u);
+            PackHalf2(normal.x, normal.z), asuint(pocketShade),
+            asuint(0.7 * smoothstep(60.0, 260.0, distance)));
         outputInstances[destination + 1u] = record;
     }
 }

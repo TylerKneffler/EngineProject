@@ -103,7 +103,10 @@ SceneInstanceBatching::Result SceneInstanceBatching::Prepare(SceneRenderer& rend
         assign(std::get<8>(key),draw.drawData.flags | (draw.terrain ? 0x08000000u : 0u) | (draw.doubleSided ? 0x04000000u : 0u));
         assign(std::get<9>(key),draw.castsShadow);
         assign(std::get<10>(key),draw.gpuLod);
-        assign(std::get<13>(key),static_cast<const void*>(automaticInstancing ? nullptr:draw.object));
+        // Generated instances (GpuInstanceGenerator) are the object's own: two that
+        // share a template (the grass blades' far rings) would draw only the first.
+        assign(std::get<13>(key),static_cast<const void*>(
+            automaticInstancing && !draw.meshConfig.instanceGenerator ? nullptr:draw.object));
         auto& ranges=std::get<11>(key);
         std::array<const void*,3> lodBuffers{};
         const auto& meshState=*draw.meshState;

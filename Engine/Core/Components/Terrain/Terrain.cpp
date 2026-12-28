@@ -777,10 +777,16 @@ void Terrain::EnsureVolume()
 {
     // A terrain of its own (not a Terrain Manager's cell: the manager gives
     // its cells volumes joined into one sheet) draws and collides as a volume.
-    if (!Owner || Owner->GetComponent<VolumeTerrain>()) return;
+    if (!Owner) return;
+    if (auto* existing = Owner->GetComponent<VolumeTerrain>())
+    {
+        if (existing->fromTerrain && screenError > 0.f) existing->screenError = screenError;
+        return;
+    }
     for (auto* parent = Owner->Parent; parent; parent = parent->Parent)
         if (parent->GetComponent<TerrainManager>()) return;
     auto* volume = Owner->AddComponent<VolumeTerrain>();
+    volume->screenError = screenError;
     volume->fromTerrain = true;
     volume->sampleSpacing = std::clamp(std::min(cellWidth, cellDepth), .25f, 4.f);
     volume->drawDistance = std::numeric_limits<float>::max();
@@ -1095,7 +1101,8 @@ Terrain::JsonValue Terrain::Serialize() const
         .Set("textureTiling", JsonValue(textureTiling))
         .Set("bakedAssetPath", JsonValue(bakedAssetPath))
         .Set("reliefMapping", JsonValue(reliefMapping))
-        .Set("reliefShadows", JsonValue(reliefShadows));
+        .Set("reliefShadows", JsonValue(reliefShadows))
+        .Set("screenError", JsonValue(screenError));
     JsonValue h = JsonValue::MakeArray(), w = JsonValue::MakeArray(), ls = JsonValue::MakeArray();
     for (float value : heights) h.Push(JsonValue(value));
     for (float value : weights) w.Push(JsonValue(value));
@@ -1134,6 +1141,7 @@ void Terrain::Deserialize(const JsonValue& value)
         ? value["bakedAssetPath"].AsString() : std::string{};
     reliefMapping = !value.Has("reliefMapping") || value["reliefMapping"].AsBool();
     reliefShadows = value.Has("reliefShadows") && value["reliefShadows"].AsBool();
+    screenError = value.Has("screenError") ? std::clamp(value["screenError"].AsFloat(), 0.f, 64.f) : 0.f;
     heights.assign(static_cast<size_t>(cellsX + 1) * (cellsY + 1), 0.f);
     for (size_t i = 0; i < std::min(heights.size(), value["heights"].ArraySize()); ++i)
         heights[i] = value["heights"].ArrayAt(i).AsFloat();
@@ -1252,6 +1260,15 @@ bool Terrain::DrawProperties(Engine::Core::IInspectorUi& ui)
     geometryChanged |= ui.DragFloat("Texture tiling", &textureTiling, .25f, 1.f, 128.f);
     changed |= ui.Checkbox("Near-camera relief (parallax)", &reliefMapping);
     changed |= ui.Checkbox("Relief shadows (costly)", &reliefShadows);
+    if (ui.DragFloat("Screen error (px)", &screenError, .05f, 0.f, 64.f))
+    {
+        changed = true;
+        // A manager's cells take the manager's (volumeScreenError).
+        bool managed = false;
+        for (auto* parent = Owner ? Owner->Parent : nullptr; parent && !managed; parent = parent->Parent)
+            managed = parent->GetComponent<TerrainManager>() != nullptr;
+        if (auto* volume = Owner && !managed ? Owner->GetComponent<VolumeTerrain>() : nullptr) volume->screenError = screenError;
+    }
     // Paint samples per cell edge: off (vertices), 2, 4, 8 or 16.
     static constexpr int paintSteps[] = {0, 2, 4, 8, 16};
     int paintStep = 0;
