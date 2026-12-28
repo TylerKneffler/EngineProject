@@ -1471,6 +1471,19 @@ if(NOT ENGINE_PROJECT_DIR AND ENGINE_VULKAN_ENABLED AND
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/CharacterController3DTests.cpp")
+    enable_testing()
+    add_executable(CharacterController3DTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/CharacterController3DTests.cpp")
+    target_link_libraries(CharacterController3DTests PRIVATE Engine)
+    target_include_directories(CharacterController3DTests PRIVATE
+        "${ENGINE_ROOT}/Engine")
+    add_test(NAME CharacterController3D COMMAND CharacterController3DTests)
+    set_tests_properties(CharacterController3D PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}")
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
    EXISTS "${ENGINE_LOCAL_TEST_ROOT}/CompoundColliderTests.cpp")
     enable_testing()
     add_executable(CompoundColliderTests EXCLUDE_FROM_ALL

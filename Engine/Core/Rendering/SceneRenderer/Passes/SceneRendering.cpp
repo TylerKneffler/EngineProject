@@ -1206,9 +1206,15 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             std::string(shadowOnly ? "shadow " : "camera ") + kind + " '" +
             (object ? object->name : std::string("?")) + "' " + detail));
     };
-    const auto poolBefore=m_caches->persistentInstances.stats;
+    // Under the lock: a pass recording at the same time (parallelShadowRecording)
+    // grows, replaces and retires the pool's buffers, which ResidentBytes walks.
+    const auto poolBefore=[&]
+    {
+        auto poolLock = LockRecordingShared();
+        PassTimings().instances.residentBytes=m_caches->persistentInstances.ResidentBytes();
+        return m_caches->persistentInstances.stats;
+    }();
     PassTimings().instances.retirements=newInstanceFrame ? poolBefore.retirements:0;
-    PassTimings().instances.residentBytes=m_caches->persistentInstances.ResidentBytes();
     glm::mat4 authoredCameraWorld(1.f);
     bool hasAuthoredCameraWorld = false;
     const bool mode2D = FrameMode2D();
@@ -4158,6 +4164,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     // instanced group; the same values for every group of a pass).
     const auto assignPoolStats = [&]()
     {
+        auto poolLock = LockRecordingShared();   // the other pass may be changing the pool
         const auto& stats=m_caches->persistentInstances.stats;
         auto& storage=PassTimings().instances;
         storage.newBytes=stats.newBytes-poolBefore.newBytes;

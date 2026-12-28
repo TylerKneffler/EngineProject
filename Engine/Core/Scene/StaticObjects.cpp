@@ -44,7 +44,7 @@ BatchBuilder& Builder()
 // Matched by type name so this file does not depend on every such component;
 // anything missing here is still caught while playing by MotionWatch.
 const char* const MovingComponents[] = {
-    "FirstPersonController", "SplineFollower", "TransformConstraint",
+    "CharacterController3D", "FirstPersonController", "SplineFollower", "TransformConstraint",
     "AnimationManager", "Skeleton", "IKBone", "ChainIK", "TwoBoneIK",
     "GroundedFootIK", "CameraTrack", "SceneCameraLightTrack", "Cloth", "PathCamera"};
 

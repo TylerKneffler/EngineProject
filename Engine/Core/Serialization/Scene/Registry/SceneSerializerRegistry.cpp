@@ -77,6 +77,7 @@
 #include "Core/Components/Path/SplineInstancePlacementProvider.h"
 #include "Core/Components/Path/SplineFollower.h"
 #include "Core/Components/Cinematics/CameraTrack.h"
+#include "Core/Components/Controllers/CharacterController3D.h"
 #include "Core/Components/Controllers/FirstPersonController.h"
 #include "Core/Components/Controllers/PathCamera.h"
 #include "Core/Components/Utilities/PerformanceOverlayView.h"
@@ -285,6 +286,7 @@ void SceneSerializer::EnsureBuiltinsRegistered()
     RegisterComponentType<SplineInstancePlacementProvider>();
     RegisterComponentType<SplineFollower>();
     RegisterComponentType<CameraTrack>();
+    RegisterComponentType<Engine::Components::CharacterController3D>("CharacterController3D");
     RegisterComponentType<FirstPersonController>("FirstPersonController");
     RegisterComponentType<PathCamera>("PathCamera");
     RegisterComponentType<PerformanceOverlayView>("PerformanceOverlayView");

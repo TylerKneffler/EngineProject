@@ -19,6 +19,7 @@ imgui.ini
 !.local/tests/MeshCombineTests.cpp
 !.local/tests/ObjectCombineTests.cpp
 !.local/tests/CompoundColliderTests.cpp
+!.local/tests/CharacterController3DTests.cpp
 !.local/tests/MeshEditToolsTests.cpp
 !.local/tests/MaterialMergeTests.cpp
 !.local/tests/MeshBooleanTests.cpp
