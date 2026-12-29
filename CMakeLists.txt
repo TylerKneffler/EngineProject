@@ -1484,6 +1484,65 @@ if(NOT ENGINE_PROJECT_DIR AND
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/ControlRigTests.cpp")
+    enable_testing()
+    add_executable(ControlRigTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/ControlRigTests.cpp")
+    target_link_libraries(ControlRigTests PRIVATE Engine)
+    target_include_directories(ControlRigTests PRIVATE
+        "${ENGINE_ROOT}/Engine")
+    add_test(NAME ControlRig COMMAND ControlRigTests)
+    set_tests_properties(ControlRig PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}")
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/SpriteWarpTests.cpp")
+    enable_testing()
+    add_executable(SpriteWarpTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/SpriteWarpTests.cpp")
+    target_link_libraries(SpriteWarpTests PRIVATE Engine)
+    target_include_directories(SpriteWarpTests PRIVATE
+        "${ENGINE_ROOT}/Engine")
+    add_test(NAME SpriteWarp COMMAND SpriteWarpTests)
+    set_tests_properties(SpriteWarp PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}")
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/FaceInputTests.cpp")
+    enable_testing()
+    add_executable(FaceInputTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/FaceInputTests.cpp")
+    target_link_libraries(FaceInputTests PRIVATE Engine)
+    target_include_directories(FaceInputTests PRIVATE
+        "${ENGINE_ROOT}/Engine")
+    add_test(NAME FaceInput COMMAND FaceInputTests)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/AnimationKeyReductionTests.cpp")
+    enable_testing()
+    add_executable(AnimationKeyReductionTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/AnimationKeyReductionTests.cpp")
+    target_link_libraries(AnimationKeyReductionTests PRIVATE Engine)
+    target_include_directories(AnimationKeyReductionTests PRIVATE
+        "${ENGINE_ROOT}/Engine")
+    add_test(NAME AnimationKeyReduction COMMAND AnimationKeyReductionTests)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/DeformBonesTests.cpp")
+    enable_testing()
+    add_executable(DeformBonesTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/DeformBonesTests.cpp")
+    target_link_libraries(DeformBonesTests PRIVATE Engine)
+    target_include_directories(DeformBonesTests PRIVATE
+        "${ENGINE_ROOT}/Engine")
+    add_test(NAME DeformBones COMMAND DeformBonesTests)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
    EXISTS "${ENGINE_LOCAL_TEST_ROOT}/CompoundColliderTests.cpp")
     enable_testing()
     add_executable(CompoundColliderTests EXCLUDE_FROM_ALL

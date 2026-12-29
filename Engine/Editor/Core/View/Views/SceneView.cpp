@@ -1931,7 +1931,7 @@ void SceneView::DrawPanel(IEditorUi& ui)
             m_scene, m_toolbar, AllowObjectTransform);
         break;
     }
-    if (OnDrawRigControls && m_scene && Engine::Editor::EditorViewState::For(*m_scene).bonesVisible)
+    if (OnDrawRigControls && m_scene)
         overlayConsumedClick = OnDrawRigControls(ui, input) || overlayConsumedClick;
     // Path tool (Scene/SceneSplineTool.h): a selected SplinePath's points on
     // the ground; paths that follow the ground re-run after terrain edits.
@@ -1956,6 +1956,7 @@ void SceneView::DrawPanel(IEditorUi& ui)
                 AllowObjectTransform && AllowObjectCreation);
             overlayConsumedClick = edit.consumedClick || overlayConsumedClick;
             m_splineEditActive = edit.editActive || m_splineEditActive;
+            if (edit.select && OnObjectSelected) { OnObjectSelected(edit.select); break; }
             if (tool->IsActive(selected)) { objectToolActive = true; break; }
         }
     // Decal paint tool (Scene/SceneDecalTool.h): images painted onto clicked surfaces.

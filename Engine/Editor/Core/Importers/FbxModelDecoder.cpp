@@ -1,6 +1,7 @@
 #include "Editor/Core/Importers/FbxModelDecoder.h"
 #include "Editor/Core/Importers/AssetJobControl.h"
 #include "Editor/Core/Importers/LegacyFbxModelDecoder.h"
+#include "Core/Model/Animation/DeformBones.h"
 #include "Core/Serialization/Json.h"
 
 #include <assimp/Importer.hpp>
@@ -346,6 +347,22 @@ bool DecodeAnimationOnly(const std::string& sourcePath,
                         }
             }
         }
+        std::vector<std::vector<float>> sourceTimes(channels.size());
+        for (const ufbx_anim_layer* layer : stack->layers)
+            for (const ufbx_anim_prop& property : layer->anim_props)
+            {
+                const auto node = property.element->type == UFBX_ELEMENT_NODE
+                    ? indices.find(ufbx_as_node(property.element)) : indices.end();
+                const std::string name(property.prop_name.data, property.prop_name.length);
+                const int path = name == UFBX_Lcl_Translation ? 0 : name == UFBX_Lcl_Rotation ? 1 : name == UFBX_Lcl_Scaling ? 2 : -1;
+                if (node == indices.end() || path < 0) continue;
+                auto& times = sourceTimes[static_cast<size_t>(node->second) * 3 + path];
+                for (const ufbx_anim_curve* curve : property.anim_value->curves)
+                    if (curve)
+                        for (const ufbx_keyframe& key : curve->keyframes)
+                            if (key.time >= stack->time_begin && key.time <= stack->time_end)
+                                times.push_back(static_cast<float>(key.time - stack->time_begin));
+            }
         std::sort(sampleTimes.begin(), sampleTimes.end());
         sampleTimes.erase(std::unique(sampleTimes.begin(), sampleTimes.end(),
             [](double a, double b) { return std::abs(a - b) < 1e-7; }),
@@ -413,7 +430,12 @@ bool DecodeAnimationOnly(const std::string& sourcePath,
                     differs = glm::length(value - base) > 1e-4f;
                 }
             }
-            if (differs) animation.channels.push_back(std::move(channel));
+            if (!differs) continue;
+            auto& times = sourceTimes[static_cast<size_t>(&channel - channels.data())];
+            std::sort(times.begin(), times.end());
+            times.erase(std::unique(times.begin(), times.end()), times.end());
+            animation.sourceKeyTimes.push_back(std::move(times));
+            animation.channels.push_back(std::move(channel));
         }
         model.animations.push_back(std::move(animation));
     }
@@ -566,7 +588,7 @@ static bool AppendDuplicateNodeAnimations(const ufbx_scene& scene,
     return true;
 }
 
-bool FbxModelDecoder::Decode(const std::string& sourcePath, Engine::Model::ImportedModel& model,
+static bool DecodeFile(const std::string& sourcePath, Engine::Model::ImportedModel& model,
     std::string& error)
 {
     AssetJobCheckpoint(0.03f);
@@ -1295,6 +1317,14 @@ bool FbxModelDecoder::Decode(const std::string& sourcePath, Engine::Model::Impor
             primitive.bindMeshToModel = runtimeWorld[node];
         }
     model.skins = std::move(armatures);
+    return true;
+}
+
+bool FbxModelDecoder::Decode(const std::string& sourcePath, Engine::Model::ImportedModel& model,
+    std::string& error)
+{
+    if (!DecodeFile(sourcePath, model, error)) return false;
+    Engine::Model::DeformBones::Connect(model);
     return true;
 }
 }

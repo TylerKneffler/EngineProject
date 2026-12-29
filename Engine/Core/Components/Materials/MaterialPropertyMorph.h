@@ -13,6 +13,8 @@ public:
     std::vector<Engine::Model::ImportedMaterialMorph> morphs;
     void Apply();
     void SetAnimatedMorphWeights(const std::unordered_map<std::string, float>& weights);
+    // What a ControlRig adds to the weights.
+    void SetDrivenMorphWeights(const std::unordered_map<std::string, float>& weights) { m_drivenMorphWeights = weights; }
     void Start() override;
     JsonValue Serialize() const override;
     void Deserialize(const JsonValue& value) override;
@@ -36,6 +38,6 @@ private:
     State m_input;
     State m_output;
     bool m_applied = false;
-    std::unordered_map<std::string, float> m_animatedMorphWeights;
+    std::unordered_map<std::string, float> m_animatedMorphWeights, m_drivenMorphWeights;
 };
 }

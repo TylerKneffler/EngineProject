@@ -7,10 +7,12 @@
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Animation/ModelAnimation.h"
 #include "Core/Components/Animation/BoneGroup.h"
+#include "Core/Model/Animation/DeformBones.h"
 #include "Core/Model/Animation/RigAsset.h"
 #include "Editor/Core/Importers/AnimationAssetWriter.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
+#include "Core/Serialization/Json.h"
 #include "Core/Serialization/SceneSerializer.h"
 
 #include <fastgltf/core.hpp>
@@ -20,6 +22,8 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -231,6 +235,76 @@ struct ImportedPrimitiveRuntime
 {
     std::vector<Engine::Model::MorphTarget> morphTargets;
 };
+
+// glTF has no place for the names of morph targets; Blender and others put them
+// into the mesh's extras as "targetNames". By mesh; empty when there are none.
+std::vector<std::vector<std::string>> ReadMorphNames(const fs::path& source)
+{
+    std::ifstream file(source, std::ios::binary);
+    std::string text((std::istreambuf_iterator<char>(file)), std::istreambuf_iterator<char>());
+    // A .glb starts with a header of 12 bytes, then the JSON's length, its type and the JSON.
+    if (text.compare(0, 4, "glTF") == 0)
+    {
+        std::uint32_t length = 0;
+        if (text.size() < 20) return {};
+        std::memcpy(&length, text.data() + 12, sizeof(length));
+        text = text.substr(20, length);
+    }
+    if (text.find("targetNames") == std::string::npos) return {};
+    std::vector<std::vector<std::string>> result;
+    const auto document = Engine::Serialization::JsonParse(text);
+    const auto& meshes = document["meshes"];
+    for (std::size_t mesh = 0; meshes.IsArray() && mesh < meshes.ArraySize(); ++mesh)
+    {
+        auto& names = result.emplace_back();
+        const auto& given = meshes.ArrayAt(mesh)["extras"]["targetNames"];
+        for (std::size_t name = 0; given.IsArray() && name < given.ArraySize(); ++name)
+            names.push_back(given.ArrayAt(name).IsString() ? given.ArrayAt(name).AsString() : std::string());
+    }
+    return result;
+}
+
+// The hierarchy as the other importers have it.
+std::vector<Engine::Model::ImportedNode> HierarchyOf(const fastgltf::Asset& asset)
+{
+    std::vector<Engine::Model::ImportedNode> nodes(asset.nodes.size());
+    for (size_t index = 0; index < nodes.size(); ++index)
+    {
+        nodes[index].name = std::string(asset.nodes[index].name);
+        for (const size_t child : asset.nodes[index].children)
+            if (child < nodes.size()) nodes[child].parent = static_cast<int>(index);
+        if (const auto* trs = std::get_if<fastgltf::TRS>(&asset.nodes[index].transform))
+        {
+            nodes[index].translation = { trs->translation.x(), trs->translation.y(), trs->translation.z() };
+            nodes[index].rotation = glm::quat(trs->rotation.w(), trs->rotation.x(), trs->rotation.y(), trs->rotation.z());
+            nodes[index].scale = { trs->scale.x(), trs->scale.y(), trs->scale.z() };
+        }
+    }
+    return nodes;
+}
+
+void MoveInHierarchy(fastgltf::Asset& asset, const std::vector<Engine::Model::ImportedNode>& nodes,
+    const std::vector<Engine::Model::DeformBones::Connection>& connections)
+{
+    const auto removeFrom = [](auto& children, size_t node)
+    {
+        size_t kept = 0;
+        for (size_t child = 0; child < children.size(); ++child) if (children[child] != node) children[kept++] = children[child];
+        children.resize(kept);
+    };
+    for (const auto& connection : connections)
+    {
+        for (auto& node : asset.nodes) removeFrom(node.children, connection.node);
+        for (auto& scene : asset.scenes) removeFrom(scene.nodeIndices, connection.node);
+        asset.nodes[connection.parent].children.emplace_back(connection.node);
+        const auto& moved = nodes[connection.node];
+        fastgltf::TRS trs;
+        trs.translation = fastgltf::math::fvec3(moved.translation.x, moved.translation.y, moved.translation.z);
+        trs.rotation = fastgltf::math::fquat(moved.rotation.x, moved.rotation.y, moved.rotation.z, moved.rotation.w);
+        trs.scale = fastgltf::math::fvec3(moved.scale.x, moved.scale.y, moved.scale.z);
+        asset.nodes[connection.node].transform = trs;
+    }
+}
 }
 
 Engine::Model::ModelImportResult GltfImporter::Import(
@@ -282,6 +356,7 @@ Engine::Model::ModelImportResult GltfImporter::Import(
         if (loaded.error() != fastgltf::Error::None)
             throw std::runtime_error(std::string(fastgltf::getErrorMessage(loaded.error())));
         fastgltf::Asset asset = std::move(loaded.get());
+        const auto morphNames = ReadMorphNames(source);
 
         std::vector<std::string> imagePaths(asset.images.size());
         for (size_t imageIndex = 0; imageIndex < asset.images.size(); ++imageIndex)
@@ -519,6 +594,11 @@ Engine::Model::ModelImportResult GltfImporter::Import(
                 vertices.reserve(indices.size());
                 ImportedPrimitiveRuntime& runtime = meshRuntime[meshIndex][primitiveIndex];
                 runtime.morphTargets.resize(primitive.targets.size());
+                for (size_t target = 0; target < runtime.morphTargets.size(); ++target)
+                {
+                    if (meshIndex < morphNames.size() && target < morphNames[meshIndex].size()) runtime.morphTargets[target].name = morphNames[meshIndex][target];
+                    if (runtime.morphTargets[target].name.empty()) runtime.morphTargets[target].name = "Morph " + std::to_string(target + 1);
+                }
                 for (uint32_t index : indices)
                 {
                     if (index >= positions.size())
@@ -745,6 +825,16 @@ Engine::Model::ModelImportResult GltfImporter::Import(
         }
         if (manager) manager->clip = manager->clips.front().clipName;
 
+        auto hierarchy = HierarchyOf(asset);
+        const auto connections = Engine::Model::DeformBones::FindLoose(hierarchy);
+        if (!connections.empty())
+        {
+            std::vector<Engine::Model::DeformBones::Motion> motions;
+            if (manager) for (auto& clip : manager->clips) motions.push_back({ &clip.channels });
+            Engine::Model::DeformBones::Connect(hierarchy, connections, motions);
+            MoveInHierarchy(asset, hierarchy, connections);
+        }
+
         ::Engine::Components::Model* modelComponent =
             prefabRoot->AddComponent<::Engine::Components::Model>();
         struct BoneBinding
@@ -950,6 +1040,7 @@ Engine::Model::ModelImportResult GltfImporter::Import(
         result.prefabPath = prefabPath.generic_string();
         result.outputDirectory = output.generic_string();
         result.message = "Imported " + source.filename().string();
+        result.note = Engine::Model::DeformBones::Describe(connections.size());
         return result;
     }
     catch (const std::exception& error)

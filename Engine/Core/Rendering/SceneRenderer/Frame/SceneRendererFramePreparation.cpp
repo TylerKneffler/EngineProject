@@ -440,6 +440,7 @@ void SceneRendererFramePreparation::PrepareFrameItems(
         if (sprite)
         {
             item.spriteVertexBuffer = spriteData.vertexBuffer;
+            item.spriteVertexCount = spriteData.vertexCount;
             item.spriteTexture = spriteData.texture;
             item.spriteWorldSize = spriteData.worldSize;
             item.spriteUvRect = spriteData.uvRect;

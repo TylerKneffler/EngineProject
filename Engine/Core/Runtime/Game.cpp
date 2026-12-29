@@ -10,6 +10,7 @@
 #include "Core/Physics/Physics.h"
 #include "Core/Components/Animation/RigConstraints.h"
 #include "Core/Components/Animation/RigMorphControls.h"
+#include "Core/Components/Animation/ControlRig.h"
 #include "Core/Components/Animation/SoftTissueSurface.h"
 #include "Core/Components/Physics/RigPhysicsBinding.h"
 #include "Core/Components/Physics/RigidBody.h"
@@ -318,12 +319,15 @@ void Game::Update(float deltaTime)
     afterPhysics = profiling ? Clock::now() : Clock::time_point{};
     for (auto* binding : m_scene.GetComponents<Engine::Components::RigPhysicsBinding>())
         if (binding->Owner->IsEnabledInHierarchy()) binding->PostPhysicsUpdate();
+    for (auto* controls : m_scene.GetComponents<Engine::Components::ControlRig>()) controls->RemoveCorrectives();
     for (auto* constraints : m_scene.GetComponents<Engine::Components::RigConstraints>())
         if (constraints->Owner->IsEnabledInHierarchy())
         { constraints->RefreshPoseOutputs(); constraints->PostPhysicsUpdate(); }
     for (auto* morphs : m_scene.GetComponents<Engine::Components::RigMorphControls>())
         if (morphs->Owner->IsEnabledInHierarchy() && !morphs->Owner->GetComponent<Engine::Components::RigConstraints>())
             morphs->RefreshPoseOutputs();
+    for (auto* controls : m_scene.GetComponents<Engine::Components::ControlRig>())
+        if (controls->Owner->IsEnabledInHierarchy()) controls->RefreshPoseOutputs();
     // Contacts and final bone poses are available only after physics.
     for (auto* tissue : m_scene.GetComponents<Engine::Components::SoftTissueSurface>())
         if (tissue->Owner->IsEnabledInHierarchy())

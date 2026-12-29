@@ -34,6 +34,7 @@ public:
     {
         bool consumedClick = false;  // the gizmo must not see this click
         bool editActive = false;     // the scene changed this frame (undo step)
+        Engine::Core::Object* select = nullptr; // the click selects this object
     };
     virtual ~ISceneObjectTool() = default;
     virtual Result Update(IEditorUi& ui, Engine::Scene::Scene& scene, Engine::Core::Object* selected,

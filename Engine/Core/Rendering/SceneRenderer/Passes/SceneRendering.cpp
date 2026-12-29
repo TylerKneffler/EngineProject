@@ -3079,8 +3079,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         preparedDraw.mesh = mesh;
         // A sprite's material counts only for a shader of its own.
         const bool spriteShader = sprite && mat && record && !record->shader.empty() && !wireframeMode;
-        // Only a sprite's quad batches: a tilemap chunk has its own vertex buffer.
-        preparedDraw.sprite = renderItem->sprite != nullptr;
+        // Only a sprite's quad batches: a tilemap chunk and a bent sprite have their own vertices.
+        preparedDraw.sprite = renderItem->sprite != nullptr && renderItem->spriteVertexCount == 6;
         preparedDraw.sortingLayer = sortedItem.sortingLayer;
         preparedDraw.sortDepth = sortedItem.worldDepth;
         preparedDraw.material = sprite && !spriteShader ? nullptr : mat;

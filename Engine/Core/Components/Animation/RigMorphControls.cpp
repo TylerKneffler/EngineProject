@@ -35,11 +35,18 @@ RigMorphControls::RigMorphControls() {
 void RigMorphControls::Start() {
     m_lastPose.clear();
     m_animatedMorphWeights.clear();
+    m_drivenMorphWeights.clear();
+}
+float RigMorphControls::WeightOf(const std::string& name, float authored) const {
+    const auto animated = m_animatedMorphWeights.find(name);
+    const auto driven = m_drivenMorphWeights.find(name);
+    return std::clamp((animated == m_animatedMorphWeights.end() ? authored : animated->second) +
+        (driven == m_drivenMorphWeights.end() ? 0.f : driven->second), 0.f, 1.f);
 }
 void RigMorphControls::SetAnimatedMorphWeights(const std::unordered_map<std::string, float>& weights) {
     m_animatedMorphWeights = weights;
 }
-void RigMorphControls::ApplyBoneMorphs() {
+void RigMorphControls::RestoreBoneMorphs() {
     Model* model = Owner ? Owner->GetComponent<Model>() : nullptr;
     if (!model) return;
     for (const auto& [node, last] : m_lastPose)
@@ -49,6 +56,11 @@ void RigMorphControls::ApplyBoneMorphs() {
             bone->transform.position = last.inputPosition;
             bone->transform.rotation = last.inputRotation;
         }
+}
+void RigMorphControls::ApplyBoneMorphs() {
+    Model* model = Owner ? Owner->GetComponent<Model>() : nullptr;
+    if (!model) return;
+    RestoreBoneMorphs();
     std::unordered_map<unsigned, LastPose> nextPose;
     const auto capture = [&](unsigned nodeIndex, Object& bone) {
         auto [found, inserted] = nextPose.try_emplace(nodeIndex);
@@ -59,9 +71,7 @@ void RigMorphControls::ApplyBoneMorphs() {
     };
     for (const auto& morph : boneMorphs)
     {
-        const auto animated = m_animatedMorphWeights.find(morph.name);
-        const float weight = std::clamp(animated == m_animatedMorphWeights.end()
-            ? morph.weight : animated->second, 0.f, 1.f);
+        const float weight = WeightOf(morph.name, morph.weight);
         if (weight <= 0.f) continue;
         for (const auto& offset : morph.offsets)
         {
@@ -105,9 +115,7 @@ void RigMorphControls::ApplyImpulseMorphs() {
         std::unordered_map<std::string, Impulses> byBody;
         for (const auto& morph : impulseMorphs)
         {
-            const auto animated = m_animatedMorphWeights.find(morph.name);
-            const float weight = std::clamp(animated == m_animatedMorphWeights.end()
-                ? morph.weight : animated->second, 0.f, 1.f);
+            const float weight = WeightOf(morph.name, morph.weight);
             if (weight == 0.f) continue;
             for (const auto& offset : morph.offsets)
             {

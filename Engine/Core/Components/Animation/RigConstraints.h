@@ -21,6 +21,10 @@ public:
     void Apply();
     void PostPhysicsUpdate();
     void SetAnimatedIkSwitches(const std::unordered_map<std::string, bool>& switches);
+    // From a ControlRig, by controller bone name; they beat the animated ones.
+    // What a ControlRig switches; those at rest give way to a clip's.
+    void SetDrivenIkSwitches(std::unordered_map<std::string, bool> switches, std::unordered_map<std::string, bool> resting = {})
+    { m_drivenIkSwitches = std::move(switches); m_restingIkSwitches = std::move(resting); }
     JsonValue Serialize() const override;
     void Deserialize(const JsonValue& value) override;
     bool DrawProperties(Engine::Core::IInspectorUi& ui) override;
@@ -51,6 +55,8 @@ private:
     };
     std::unordered_map<unsigned, LastPose> m_lastPose;
     std::unordered_map<unsigned, ExternalRest> m_externalRests;
-    std::unordered_map<std::string, bool> m_animatedIkSwitches;
+    std::unordered_map<std::string, bool> m_animatedIkSwitches, m_drivenIkSwitches, m_restingIkSwitches;
+    // What overrides a chain's own switch, or null.
+    const bool* IkOverride(const std::string& controller) const;
 };
 }

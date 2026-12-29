@@ -107,7 +107,8 @@ CommandOutcome ImportFile(ProjectCommandContext& context, const CommandArguments
                 if (!ModelImporter::SupportsExtension(ExtensionOf(source))) return Imported(CopyInto(source, folder), {});
                 const auto result = ModelImporter::Import(source, folder, settings, asPrefab);
                 if (!result.success) return CommandResult::Failure(result.message);
-                return Imported(result.primaryAssetPath.empty() || asPrefab ? result.prefabPath : result.primaryAssetPath, result.message);
+                return Imported(result.primaryAssetPath.empty() || asPrefab ? result.prefabPath : result.primaryAssetPath,
+                    result.message + (result.message.empty() || result.note.empty() ? "" : "\n") + result.note);
             });
         });
 }
@@ -178,16 +179,19 @@ CommandOutcome BindMotion(ProjectCommandContext& context, const CommandArguments
     if (!format || !format->bindToPrefab)
         return CommandResult::Failure(ExtensionOf(motion) + " is no motion format. 'engine import formats' lists them;"
             " 'engine import retarget' makes an animation from an imported motion.");
+    MotionBindRequest request { prefab, motion };
+    std::string error;
+    if (!ReadSettings(format, arguments.String("options"), request.settings, error)) return CommandResult::Failure(error, UsageError);
     const auto bind = format->bindToPrefab;
     context.Log(LogLevel::Info, "[Import] Binding " + motion + " to " + prefab);
     auto outcome = context.jobs.Start("import.bind-motion", "Bind " + fs::path(motion).filename().string(),
-        [bind, prefab, motion](JobProgress& progress)
+        [bind, request](JobProgress& progress)
         {
             return RunImporter(progress, [&](AssetJobControl&) -> CommandResult
             {
-                std::string problem;
-                return bind(prefab, motion, problem, {}) ? CommandResult::Success("Bound " + motion + " to " + prefab)
-                    : CommandResult::Failure(problem);
+                std::string message;
+                if (!bind(request, message)) return CommandResult::Failure(message);
+                return CommandResult::Success("Bound " + request.motionPath + " to " + request.prefabPath + (message.empty() ? "" : "\n" + message));
             });
         });
     auto* editor = dynamic_cast<EditorCommandContext*>(&context);
@@ -203,14 +207,19 @@ CommandOutcome Retarget(ProjectCommandContext& context, const CommandArguments& 
     const std::string motion = context.ResolvePath(arguments.String("motion"), arguments.callerDirectory);
     const std::string prefab = context.ResolvePath(arguments.String("prefab"), arguments.callerDirectory);
     const std::string output = context.ResolvePath(arguments.String("output"), arguments.callerDirectory);
+    // A motion's own options also hold for the pack and the tracks an import made of it.
+    Engine::Model::AssetImportSettings settings;
+    std::string error;
+    if (!ReadSettings(ImportExtensions::FindFormat(".vmd"), arguments.String("options"), settings, error))
+        return CommandResult::Failure(error, UsageError);
     context.Log(LogLevel::Info, "[Import] Retargeting " + motion + " to " + prefab);
     auto outcome = context.jobs.Start("import.retarget", "Retarget " + fs::path(motion).filename().string(),
-        [motion, prefab, output](JobProgress& progress)
+        [motion, prefab, output, settings](JobProgress& progress)
         {
             return RunImporter(progress, [&](AssetJobControl&) -> CommandResult
             {
                 std::string problem;
-                return AnimationPrefabBinder::ExportTrackAnimation(motion, prefab, output, problem)
+                return AnimationPrefabBinder::ExportTrackAnimation(motion, prefab, output, problem, settings)
                     ? Imported(output, {}) : CommandResult::Failure(problem);
             });
         });
@@ -226,18 +235,19 @@ CommandOutcome Formats(ProjectCommandContext&, const CommandArguments&)
 {
     JsonValue list = JsonValue::MakeArray();
     std::string text;
-    const auto add = [&](const std::string& extension, const std::string& description, bool model, bool motion)
+    const auto add = [&](const std::string& extension, const std::string& description, bool model, bool motion, const std::string& options = {})
     {
         JsonValue item = JsonValue::MakeObject();
         item.Set("extension", JsonValue(extension));
         item.Set("description", JsonValue(description));
         item.Set("model", JsonValue(model));
         item.Set("motion", JsonValue(motion));
+        item.Set("options", JsonValue(options));
         list.Push(std::move(item));
-        text += extension + "  " + description + "\n";
+        text += extension + "  " + description + (options.empty() ? "" : "  (--options: " + options + ")") + "\n";
     };
-    for (const char* extension : { ".gltf", ".glb", ".fbx" }) add(extension, "3D model", true, false);
-    for (const auto& format : ImportExtensions::Formats()) add(format.extension, format.description, format.model, format.motion);
+    for (const char* extension : { ".gltf", ".glb" }) add(extension, "3D model", true, false);
+    for (const auto& format : ImportExtensions::Formats()) add(format.extension, format.description, format.model, format.motion, format.options);
     for (const char* extension : { ".obj", ".spriteanim" }) add(extension, "copied with the files it uses", false, false);
     JsonValue data = JsonValue::MakeObject();
     data.Set("formats", std::move(list));
@@ -268,7 +278,7 @@ void RegisterImportCommands()
         { "prefab", ArgumentType::Boolean, "also as a prefab, ready to place" },
         { "into-scene", ArgumentType::Boolean, "also place it in the open scene" },
         { "parent", ArgumentType::String, "place it below this object; for a motion the character that gets it" },
-        { "options", ArgumentType::String, "the format's own options, in quotes (\"--pmx-physics-high\")" } };
+        { "options", ArgumentType::String, "the format's own options, in quotes (\"--pmx-physics-high\", \"--keep-all-keys\"); 'import formats' lists them" } };
     command.examples = { "import asset C:/Downloads/chair.glb Assets/Models", "--headless import asset chair.fbx" };
     command.changesData = true;
     RegisterProjectCommand(command, Import);
@@ -276,7 +286,8 @@ void RegisterImportCommands()
     command = {};
     command.name = "import.bind-motion";
     command.help = "Retargets a motion file to a character prefab and adds it to the prefab.";
-    command.arguments = { { "prefab", ArgumentType::Path, "the character", true, true }, { "motion", ArgumentType::Path, "the motion file", true, true } };
+    command.arguments = { { "prefab", ArgumentType::Path, "the character", true, true }, { "motion", ArgumentType::Path, "the motion file", true, true },
+        { "options", ArgumentType::String, "the format's own options, in quotes (\"--keep-all-keys\", \"--rotation-error=0.1\")" } };
     command.changesData = true;
     RegisterProjectCommand(command, BindMotion);
 
@@ -286,7 +297,8 @@ void RegisterImportCommands()
     command.arguments = {
         { "motion", ArgumentType::Path, "the motion track", true, true },
         { "prefab", ArgumentType::Path, "the character", true, true },
-        { "output", ArgumentType::Path, "the .anim file to write; must not exist", true, true } };
+        { "output", ArgumentType::Path, "the .anim file to write; must not exist", true, true },
+        { "options", ArgumentType::String, "the motion format's own options, in quotes (\"--keep-all-keys\", \"--rotation-error=0.1\")" } };
     command.changesData = true;
     RegisterProjectCommand(command, Retarget);
 

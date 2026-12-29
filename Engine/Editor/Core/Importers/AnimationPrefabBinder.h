@@ -2,6 +2,7 @@
 
 #include "Core/Model/Animation/AnimationClipAsset.h"
 #include "Core/Model/Animation/AnimationPackAsset.h"
+#include "Core/Model/AssetData.h"
 #include <string>
 
 namespace Engine::Components { class AnimationManager; }
@@ -29,10 +30,10 @@ public:
     // Bake one motion track onto the prefab as a standalone .anim.
     static bool ExportTrackAnimation(const std::string& trackPath,
         const std::string& prefabPath, const std::string& outputPath,
-        std::string& error);
+        std::string& error, const Engine::Model::AssetImportSettings& settings = {});
     // Rebuild motion for the prefab through the registered retargeters.
     static bool BuildForPrefab(const std::string& prefabPath,
         const std::string& motionPath, Engine::Model::AnimationPackAsset& pack,
-        std::string& error);
+        std::string& error, const Engine::Model::AssetImportSettings& settings = {});
 };
 }

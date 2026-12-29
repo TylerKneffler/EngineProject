@@ -12,10 +12,14 @@ public:
     std::vector<Engine::Model::ImportedBoneMorph> boneMorphs;
     std::vector<Engine::Model::ImportedImpulseMorph> impulseMorphs;
     void Start() override;
+    // Puts the bones back to what ApplyBoneMorphs last found.
+    void RestoreBoneMorphs();
     void ApplyBoneMorphs();
     void RefreshPoseOutputs();
     void ApplyImpulseMorphs();
     void SetAnimatedMorphWeights(const std::unordered_map<std::string, float>& weights);
+    // What a ControlRig adds to the weights.
+    void SetDrivenMorphWeights(const std::unordered_map<std::string, float>& weights) { m_drivenMorphWeights = weights; }
     JsonValue Serialize() const override;
     void Deserialize(const JsonValue& value) override;
     bool DrawProperties(Engine::Core::IInspectorUi& ui) override;
@@ -25,6 +29,7 @@ private:
         glm::vec3 outputPosition {0.f}, outputRotation {0.f};
     };
     std::unordered_map<unsigned, LastPose> m_lastPose;
-    std::unordered_map<std::string, float> m_animatedMorphWeights;
+    float WeightOf(const std::string& name, float authored) const;
+    std::unordered_map<std::string, float> m_animatedMorphWeights, m_drivenMorphWeights;
 };
 }

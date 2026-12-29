@@ -31,6 +31,7 @@ constexpr Tool Tools[]{ { "hand", EditorTransformTool::Hand }, { "move", EditorT
 struct Visual { const char* name; const char* help; bool (*visible)(); void (*setVisible)(bool); };
 constexpr Visual Visuals[]{
     { "bones", "bones of every rig", EditorViewportSettings::AreBonesVisible, EditorViewportSettings::SetBonesVisible },
+    { "control-rigs", "controls of the selected character", EditorViewportSettings::AreControlRigsVisible, EditorViewportSettings::SetControlRigsVisible },
     { "colliders", "colliders", EditorViewportSettings::AreCollidersVisible, EditorViewportSettings::SetCollidersVisible },
     { "normals", "mesh normals", EditorViewportSettings::AreMeshNormalsVisible, EditorViewportSettings::SetMeshNormalsVisible },
     { "bounds", "bounds of every object", EditorViewportSettings::AreBoundsVisible, EditorViewportSettings::SetBoundsVisible },

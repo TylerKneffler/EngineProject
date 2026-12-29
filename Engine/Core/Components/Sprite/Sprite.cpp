@@ -1,4 +1,5 @@
 #include "Core/Components/Sprite/Sprite.h"
+#include "Core/Components/Sprite/SpriteWarp.h"
 #include "Core/Components/Sprite/SpriteAnimationManager.h"
 #include "Core/Components/Materials/Texture.h"
 #include "Core/Graphics/IGraphicsProvider.h"
@@ -286,6 +287,20 @@ bool Sprite::PrepareRenderData(IGraphicsProvider* graphicsProvider, RenderData& 
         return false;
 
     data.vertexBuffer = m_vertexBuffer.get();
+    if (auto* warp = Owner ? Owner->GetComponent<SpriteWarp>() : nullptr; warp && warp->Bends())
+    {
+        if (!m_warpedBuffers[m_warpedBuffer] || m_warp != warp || m_warpForm != warp->FormRevision())
+        {
+            const auto vertices = warp->BuildVertices();
+            m_warpedBuffer = (m_warpedBuffer + 1) % m_warpedBuffers.size();
+            m_warpedBuffers[m_warpedBuffer] = graphicsProvider->GetBufferFactory()->CreateBuffer(IGraphicsBuffer::Usage::VertexBuffer,
+                IGraphicsBuffer::AccessMode::Upload, vertices.size() * sizeof(Vertex), vertices.data());
+            m_warpedVertices = static_cast<uint32_t>(vertices.size());
+            m_warp = warp;
+            m_warpForm = warp->FormRevision();
+        }
+        if (m_warpedBuffers[m_warpedBuffer]) { data.vertexBuffer = m_warpedBuffers[m_warpedBuffer].get(); data.vertexCount = m_warpedVertices; }
+    }
     data.texture = source.texture;
     data.uvRect = GetUvRect();
     data.worldSize = WorldSize(source);

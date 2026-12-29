@@ -17,6 +17,7 @@
 #include "Core/Components/Animation/RigController.h"
 #include "Core/Components/Animation/RigConstraints.h"
 #include "Core/Components/Animation/RigMorphControls.h"
+#include "Core/Components/Animation/ControlRig.h"
 #include "Core/Components/Physics/RigPhysicsBinding.h"
 #include "Core/Components/Materials/MaterialPropertyMorph.h"
 #include "Core/Components/Constraints/TransformConstraint.h"
@@ -146,6 +147,7 @@ void Scene::RefreshUpdateRegistry()
                 dynamic_cast<Engine::Components::MaterialPropertyMorph*>(component) ||
                 dynamic_cast<Engine::Components::RigConstraints*>(component) ||
                 dynamic_cast<Engine::Components::RigMorphControls*>(component) ||
+                dynamic_cast<Engine::Components::ControlRig*>(component) ||
                 dynamic_cast<Engine::Components::RigPhysicsBinding*>(component) ||
                 dynamic_cast<Engine::Components::TwoBoneIK*>(component) ||
                 dynamic_cast<Engine::Components::ChainIK*>(component) ||
@@ -303,6 +305,17 @@ void Scene::ApplyPoseConstraints()
         if (object && object->IsEnabledInHierarchy())
             if (auto* legacy = object->GetComponent<Engine::Components::RigController>())
                 legacy->EnsureComponents();
+    // Control rigs drive morph weights and bones below every constraint. Uploads
+    // morph weights, so it stays on this thread.
+    for (auto* object : poseObjects)
+        if (object && object->IsEnabledInHierarchy())
+            if (auto* controls = object->GetComponent<Engine::Components::ControlRig>())
+            {
+                controls->RemoveCorrectives();
+                if (auto* constraints = object->GetComponent<Engine::Components::RigConstraints>()) constraints->RestorePose();
+                if (auto* morphs = object->GetComponent<Engine::Components::RigMorphControls>()) morphs->RestoreBoneMorphs();
+                controls->Apply();
+            }
     for (auto* object : poseObjects)
         if (object && object->IsEnabledInHierarchy())
             for (Engine::Core::Component* component : object->Components)
@@ -425,6 +438,10 @@ void Scene::ApplyPoseConstraints()
         return okay;
     };
     for (auto* constraint : constraints) evaluate(evaluate, constraint);
+    for (auto* object : poseObjects)
+        if (object && object->IsEnabledInHierarchy())
+            if (auto* controls = object->GetComponent<Engine::Components::ControlRig>())
+                controls->RefreshPoseOutputs();
 }
 
 Engine::Core::Object* Scene::AddObject()

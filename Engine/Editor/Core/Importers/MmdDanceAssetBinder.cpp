@@ -1,4 +1,5 @@
 #include "Editor/Core/Importers/MmdDanceAssetBinder.h"
+#include "Editor/Core/Importers/AnimationKeySettings.h"
 #include "Editor/Core/Importers/FbxModelDecoder.h"
 #include "Editor/Core/Importers/PmxModelDecoder.h"
 #include "Editor/Core/Importers/VmdMotionDecoder.h"
@@ -138,6 +139,7 @@ bool AddPmxSourceNames(const std::string& sourcePath,
 
 bool BindPmxDirect(const std::string& prefabPath, const std::string& sourcePath, const std::string& vmdPath,
     std::string& error, const std::string& sourcePackPath,
+    const Engine::Model::AnimationKeyReduction& reduction,
     Engine::Model::AnimationPackAsset* outputPack = nullptr, const VmdMotion* suppliedMotion = nullptr)
 {
     VmdMotion motion;
@@ -189,6 +191,8 @@ bool BindPmxDirect(const std::string& prefabPath, const std::string& sourcePath,
                     if (const int node=humanoid.bones[i]; node>=0 && model->ResolveNode(unsigned(node)))
                         boneByName.emplace(frame.name,unsigned(node));
         }
+    const auto positionError = reduction.Positions(Engine::Model::AnimationKeyReduction::RestNodes(*model));
+    Engine::Model::AnimationKeyReduction::Count keyCount;
     std::unordered_map<std::string, std::vector<const VmdBoneFrame*>> boneFrames;
     for (const auto& frame : motion.bones)
         if (boneByName.count(frame.name))
@@ -262,6 +266,10 @@ bool BindPmxDirect(const std::string& prefabPath, const std::string& sourcePath,
                     glm::mix(from.timeSeconds, to.timeSeconds, fraction));
             }
         }
+        std::vector<float> sourceTimes;
+        for (const auto* key : keys) sourceTimes.push_back(key->timeSeconds);
+        keyCount += reduction.Reduce(translation, positionError(nodeIndex), &sourceTimes);
+        keyCount += reduction.Reduce(rotation, 0.f, &sourceTimes);
         body.channels.push_back(std::move(translation));
         body.channels.push_back(std::move(rotation));
     }
@@ -357,6 +365,8 @@ bool BindPmxDirect(const std::string& prefabPath, const std::string& sourcePath,
         for (auto* child : object->Children) self(self, child);
     };
     collectMeshes(collectMeshes, root);
+    keyCount += reduction.Reduce(facial.clip, positionError);
+    const std::string keyNote = AnimationKeySettings::Describe(reduction, keyCount);
     facial.matchedExpressions = matchedNames.size();
     for (const auto& [name, frames] : morphFrames)
         if (!matchedNames.count(name))
@@ -371,7 +381,7 @@ bool BindPmxDirect(const std::string& prefabPath, const std::string& sourcePath,
         limitations.push_back("No VMD body bone names matched the selected PMX skeleton; only non-bone tracks were bound");
     if (!boneFrames.empty())
         limitations.push_back("VMD Bezier bone curves are sampled at up to 120 Hz "
-            "and interpolated linearly between samples");
+            "and interpolated linearly between keys. " + keyNote);
     if (unmatchedIkSwitches)
         limitations.push_back(std::to_string(unmatchedIkSwitches) +
             " VMD IK switch keys have no matching PMX IK controller");
@@ -403,8 +413,10 @@ bool BindPmxDirect(const std::string& prefabPath, const std::string& sourcePath,
         *outputPack = std::move(result);
         return true;
     }
-    return MmdDanceAssetBinder::BindBaked(prefabPath, vmdPath, {}, {},
-        body, facial, error, sourcePackPath, limitations);
+    if (!MmdDanceAssetBinder::BindBaked(prefabPath, vmdPath, {}, {},
+        body, facial, error, sourcePackPath, limitations)) return false;
+    error = keyNote;
+    return true;
 }
 }
 
@@ -513,7 +525,7 @@ bool MmdDanceAssetBinder::RebindLegacyClipForPrefab(const std::string& prefabPat
 
 bool MmdDanceAssetBinder::BuildForPrefab(const std::string& prefabPath,
     const std::string& motionPath, Engine::Model::AnimationPackAsset& pack,
-    std::string& error)
+    std::string& error, const Engine::Model::AnimationKeyReduction& reduction)
 {
     try
     {
@@ -539,7 +551,7 @@ bool MmdDanceAssetBinder::BuildForPrefab(const std::string& prefabPath,
         std::transform(extension.begin(), extension.end(), extension.begin(),
             [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         if (extension == ".vmd")
-            return BindPmxDirect(prefabPath, source.string(), motionPath, error, {}, &pack);
+            return BindPmxDirect(prefabPath, source.string(), motionPath, error, {}, reduction, &pack);
         std::optional<Engine::Model::AnimationPackAsset> input;
         if (extension == ".animpack") input = Engine::Model::AnimationPackAsset::Load(motionPath, error);
         else if (extension == ".vmdtrack")
@@ -577,7 +589,7 @@ bool MmdDanceAssetBinder::BuildForPrefab(const std::string& prefabPath,
                 }
             if (!fs::is_regular_file(vmd))
             { error = "Original VMD source is missing: " + vmd.string(); return false; }
-            return BindPmxDirect(prefabPath, source.string(), vmd.string(), error, {}, &pack);
+            return BindPmxDirect(prefabPath, source.string(), vmd.string(), error, {}, reduction, &pack);
         }
         VmdMotion motion;
         using Engine::Serialization::JsonValue;
@@ -652,7 +664,7 @@ bool MmdDanceAssetBinder::BuildForPrefab(const std::string& prefabPath,
         }
         motion.durationSeconds=static_cast<float>(motion.lastFrame/30.0);
         Engine::Model::AnimationPackAsset result;
-        if (!BindPmxDirect(prefabPath,source.string(),motionPath,error,{},&result,&motion)) return false;
+        if (!BindPmxDirect(prefabPath,source.string(),motionPath,error,{},reduction,&result,&motion)) return false;
         result.sourceTracks=std::move(input->sourceTracks);
         pack=std::move(result);
         return true;
@@ -663,7 +675,7 @@ bool MmdDanceAssetBinder::BuildForPrefab(const std::string& prefabPath,
 
 bool MmdDanceAssetBinder::BindFromPrefab(const std::string& prefabPath,
     const std::string& vmdPath, std::string& error,
-    const std::string& sourcePackPath)
+    const std::string& sourcePackPath, const Engine::Model::AnimationKeyReduction& reduction)
 {
     const auto record = Engine::Core::AssetRecord::Load(prefabPath);
     if (!record || record->sourcePath.empty())
@@ -683,7 +695,7 @@ bool MmdDanceAssetBinder::BindFromPrefab(const std::string& prefabPath,
                 if (parent == directory) break;
                 directory = parent;
             }
-        return BindPmxDirect(prefabPath, source.string(), vmdPath, error, sourcePackPath);
+        return BindPmxDirect(prefabPath, source.string(), vmdPath, error, sourcePackPath, reduction);
     }
     const fs::path fbxPath(record->sourcePath);
     if (fbxPath.extension() != ".fbx" || !fs::is_regular_file(fbxPath))
@@ -717,13 +729,14 @@ bool MmdDanceAssetBinder::BindFromPrefab(const std::string& prefabPath,
     if (selectedMap.empty())
     { error = "No matching .mmdmap.json and rig profile beside the selected FBX"; return false; }
     return Bind(prefabPath, fbxPath.string(), vmdPath,
-        selectedProfile.string(), selectedMap.string(), error, sourcePackPath);
+        selectedProfile.string(), selectedMap.string(), error, sourcePackPath, reduction);
 }
 
 bool MmdDanceAssetBinder::Bind(const std::string& prefabPath,
     const std::string& fbxPath, const std::string& vmdPath,
     const std::string& profilePath, const std::string& mapPath,
-    std::string& error, const std::string& sourcePackPath)
+    std::string& error, const std::string& sourcePackPath,
+    const Engine::Model::AnimationKeyReduction& reduction)
 {
     Engine::Model::ImportedModel model;
     VmdMotion motion;
@@ -746,8 +759,18 @@ bool MmdDanceAssetBinder::Bind(const std::string& prefabPath,
         if (!motion.morphs.empty())
             facial = retargeter.BakeFacial(motion.lastFrame,
                 fs::path(vmdPath).stem().string() + " facial");
-        return BindBaked(prefabPath, vmdPath, profilePath, mapPath,
-            body, facial, error, sourcePackPath);
+        // The bake solves IK, so a bone moves with keys of others too: any VMD key counts as its own.
+        std::vector<float> sourceTimes;
+        for (const auto& key : motion.bones) sourceTimes.push_back(key.timeSeconds);
+        std::sort(sourceTimes.begin(), sourceTimes.end());
+        const auto positionError = reduction.Positions(AnimationKeySettings::RestNodes(model));
+        auto count = reduction.Reduce(body, positionError, &sourceTimes);
+        count += reduction.Reduce(facial.clip, positionError);
+        const std::string note = AnimationKeySettings::Describe(reduction, count);
+        if (!BindBaked(prefabPath, vmdPath, profilePath, mapPath,
+            body, facial, error, sourcePackPath, { note })) return false;
+        error = note;
+        return true;
     }
     catch (const std::exception& e) { error = e.what(); return false; }
 }

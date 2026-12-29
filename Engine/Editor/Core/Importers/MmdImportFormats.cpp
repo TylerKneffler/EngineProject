@@ -1,6 +1,7 @@
 // MMD import formats: PMX models, VMD motion and its retargeting onto
 // character prefabs.
 #include "Editor/Core/Importers/MmdImportFormats.h"
+#include "Editor/Core/Importers/AnimationKeySettings.h"
 #include "Editor/Core/Importers/ImportExtensions.h"
 #include "Editor/Core/Importers/MmdDanceAssetBinder.h"
 #include "Editor/Core/Importers/PmxModelImporter.h"
@@ -89,6 +90,7 @@ void RegisterMmdImportFormats()
     ImportFormat pmx;
     pmx.extension = ".pmx";
     pmx.description = "PMX model";
+    pmx.options = "--pmx-physics-high|medium|low, --pmx-collider-hull|primitive|none";
     pmx.inspectorNote = "PMX import supports geometry, base materials, BDEF/SDEF/QDEF skinning, morphs, append/IK and fixed-axis controls, external-parent bindings, follow-bone colliders, and optional dynamic bodies. See imported prefab warnings for remaining MMD features.";
     pmx.import = [](const ImportRequest& request)
     { return PmxModelImporter::Import(request.sourcePath, request.assetsDirectory, request.settings); };
@@ -110,18 +112,26 @@ void RegisterMmdImportFormats()
     vmd.motion = true;
     vmd.import = [](const ImportRequest& request)
     { return VmdSceneImporter::Import(request.sourcePath, request.assetsDirectory, request.asPrefab); };
-    vmd.bindToPrefab = [](const std::string& prefabPath, const std::string& motionPath,
-        std::string& error, const std::string& sourcePack)
-    { return MmdDanceAssetBinder::BindFromPrefab(prefabPath, motionPath, error, sourcePack); };
+    vmd.options = AnimationKeySettings::OptionsHelp();
+    vmd.defaultSettings = [] { return AnimationKeySettings::Defaults(); };
+    vmd.drawSettings = AnimationKeySettings::Draw;
+    vmd.validateSettings = [](const Settings& settings) { return AnimationKeySettings::Problem(AnimationKeySettings::Read(settings)); };
+    vmd.parseArgument = AnimationKeySettings::ParseArgument;
+    vmd.bindToPrefab = [](const MotionBindRequest& request, std::string& message)
+    {
+        return MmdDanceAssetBinder::BindFromPrefab(request.prefabPath, request.motionPath, message, request.sourcePack,
+            AnimationKeySettings::Read(request.settings));
+    };
     ImportExtensions::RegisterFormat(std::move(vmd));
 
     MotionRetargeter retargeter;
     retargeter.name = "MMD";
     retargeter.buildForPrefab = [](const std::string& prefabPath, const std::string& motionPath,
-        Engine::Model::AnimationPackAsset& pack, std::string& error, bool& handled)
+        Engine::Model::AnimationPackAsset& pack, std::string& error, bool& handled, const Settings& settings)
     {
         handled = MmdDanceAssetBinder::HandlesMotion(prefabPath, motionPath);
-        return handled && MmdDanceAssetBinder::BuildForPrefab(prefabPath, motionPath, pack, error);
+        return handled && MmdDanceAssetBinder::BuildForPrefab(prefabPath, motionPath, pack, error,
+            AnimationKeySettings::Read(settings));
     };
     retargeter.rebindClip = MmdDanceAssetBinder::RebindClipForPrefab;
     ImportExtensions::RegisterRetargeter(std::move(retargeter));

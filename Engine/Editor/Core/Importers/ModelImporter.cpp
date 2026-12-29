@@ -1,9 +1,7 @@
 #include "Editor/Core/Importers/ModelImporter.h"
 #include "Editor/Core/Importers/AssetJobControl.h"
-#include "Editor/Core/Importers/FbxModelDecoder.h"
 #include "Editor/Core/Importers/GltfImporter.h"
 #include "Editor/Core/Importers/ImportExtensions.h"
-#include "Editor/Core/Importers/ModelAssetWriter.h"
 
 #include <algorithm>
 #include <cctype>
@@ -36,15 +34,6 @@ Engine::Model::ModelImportResult ModelImporter::Import(const std::string& source
     if (extension == ".gltf" || extension == ".glb")
     {
         return GltfImporter::Import(sourcePath, assetsDirectory);
-    }
-    if (extension == ".fbx")
-    {
-        Engine::Model::ImportedModel model;
-        std::string error;
-        if (!FbxModelDecoder::Decode(sourcePath, model, error))
-            return { false, {}, {}, {}, error.empty() ? "Could not decode FBX" : error };
-        AssetJobCheckpoint(0.5f);
-        return ModelAssetWriter::Write(model, sourcePath, assetsDirectory);
     }
     if (const auto* format = ImportExtensions::FindFormat(extension); format && format->import)
         return format->import({ sourcePath, assetsDirectory, settings, asPrefab });

@@ -260,6 +260,8 @@ void DrawViewOverlayOptions(Engine::Scene::Scene& scene, Engine::Core::Object* s
     {
         if (ImGui::MenuItem(label, nullptr, visible)) setVisible(!visible);
     };
+    visualOption("Character controls", EditorViewportSettings::AreControlRigsVisible(),
+        EditorViewportSettings::SetControlRigsVisible);
     visualOption("Colliders", EditorViewportSettings::AreCollidersVisible(),
         EditorViewportSettings::SetCollidersVisible);
     visualOption("Mesh normals", EditorViewportSettings::AreMeshNormalsVisible(),

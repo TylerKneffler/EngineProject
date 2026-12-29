@@ -58,7 +58,8 @@ struct Detection
 };
 
 // A/T-pose geometry and ancestry identify the major chains. Names only break
-// ties between coincident primary and explicitly suffixed helper copies.
+// ties between coincident primary and explicitly suffixed helper copies, and in
+// Rigify's rigs (DeformBones.h) tell the bones that move the mesh from helpers.
 Detection Detect(const std::vector<Node>& nodes, const Mapping& settings = {});
 std::vector<std::string> Validate(const Mapping& mapping, const std::vector<Node>& nodes);
 

@@ -114,6 +114,7 @@ public:
     EditorUiViewportInput Viewport(void*, float, EditorUiColor) override;
     void DrawViewportLine(EditorUiVec2, EditorUiVec2, EditorUiColor, float) override;
     void DrawViewportTriangle(EditorUiVec2, EditorUiVec2, EditorUiVec2, EditorUiColor) override;
+    void DrawViewportQuad(const EditorUiVec2 (&corners)[4], EditorUiColor color) override;
     void DrawViewportCircle(EditorUiVec2, float, EditorUiColor, bool, float) override;
     void DrawViewportText(EditorUiVec2, const char*, EditorUiColor) override;
     EditorUiUvMapResult UvMapEditor(const char*, float*, size_t,

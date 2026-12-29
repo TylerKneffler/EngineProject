@@ -3,12 +3,14 @@
 #include "Core/Component.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Rendering/Sprites/SpriteSheetAsset.h"
+#include <array>
 #include <memory>
 
 namespace Engine::Components
 {
 class Texture;
 class SpriteAnimationManager;
+class SpriteWarp;
 
 // Sprite is rendering-only. It shows its own image (or one frame of a sheet);
 // without one, the current frame of a SpriteAnimationManager, which owns
@@ -28,6 +30,7 @@ public:
     struct RenderData
     {
         IGraphicsBuffer* vertexBuffer = nullptr;
+        uint32_t vertexCount = 6;           // more when a SpriteWarp bends it
         const Texture* texture = nullptr;
         glm::vec4 uvRect{ 0.f, 0.f, 1.f, 1.f };
         glm::vec2 worldSize{ 1.f, 1.f };
@@ -160,6 +163,13 @@ private:
     // Shared, so a recorded frame that draws it keeps it (GraphicsCommandPacket::TrackBuffer): with the pipelined
     // frame the sprite can be removed before that frame is submitted.
     std::shared_ptr<IGraphicsBuffer> m_vertexBuffer;
+    // Bent by the SpriteWarp on the same object: its triangles, for this form of it.
+    // The last few stay, because recorded frames may still draw them.
+    std::array<std::shared_ptr<IGraphicsBuffer>, 8> m_warpedBuffers;
+    size_t m_warpedBuffer = 0;
+    const SpriteWarp* m_warp = nullptr;
+    uint64_t m_warpForm = 0;
+    uint32_t m_warpedVertices = 0;
     std::string m_loadedImage;        // the `image` that m_sheet or m_imageTexture holds
     std::string m_loadedTexturePath;  // m_imageTexture's file
     std::string m_resolvedImageFor, m_resolvedImage;  // image, and its resolved file path

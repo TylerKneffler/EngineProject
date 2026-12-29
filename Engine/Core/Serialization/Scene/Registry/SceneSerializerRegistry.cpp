@@ -65,6 +65,8 @@
 #include "Core/Components/Animation/RigController.h"
 #include "Core/Components/Animation/RigConstraints.h"
 #include "Core/Components/Animation/RigMorphControls.h"
+#include "Core/Components/Animation/ControlRig.h"
+#include "Core/Components/Sprite/SpriteWarp.h"
 #include "Core/Components/Physics/RigPhysicsBinding.h"
 #include "Core/Components/Materials/MaterialPropertyMorph.h"
 #include "Core/Components/Constraints/Subconstraints/AimConstraint.h"
@@ -274,6 +276,8 @@ void SceneSerializer::EnsureBuiltinsRegistered()
     RegisterComponentType<Engine::Components::RigController>();
     RegisterComponentType<Engine::Components::RigConstraints>();
     RegisterComponentType<Engine::Components::RigMorphControls>();
+    RegisterComponentType<Engine::Components::ControlRig>();
+    RegisterComponentType<Engine::Components::SpriteWarp>();
     RegisterComponentType<Engine::Components::RigPhysicsBinding>();
     RegisterComponentType<Engine::Components::MaterialPropertyMorph>();
     RegisterComponentType<Engine::Components::AimConstraint>();

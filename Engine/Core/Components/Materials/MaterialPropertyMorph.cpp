@@ -109,8 +109,10 @@ void MaterialPropertyMorph::Apply()
     for (const auto& morph : morphs)
     {
         const auto animated = m_animatedMorphWeights.find(morph.name);
-        const float weight = std::clamp(animated == m_animatedMorphWeights.end()
-            ? morph.weight : animated->second, 0.f, 1.f);
+        const auto driven = m_drivenMorphWeights.find(morph.name);
+        const float weight = std::clamp((animated == m_animatedMorphWeights.end()
+            ? morph.weight : animated->second) + (driven == m_drivenMorphWeights.end()
+            ? 0.f : driven->second), 0.f, 1.f);
         if (weight <= 0.f) continue;
         for (const auto& offset : morph.offsets)
         {

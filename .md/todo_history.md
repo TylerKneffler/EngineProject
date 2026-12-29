@@ -2192,6 +2192,22 @@ open items below were folded into it). Kept here as written.
     readers and writers, `after`, cycles, 5000 independent nodes 0.9 ms). Checked: the stress capture, the
     platformer player still animates, an animation file set during play starts updating.
 
+## Imported animation keys (2026-12-29)
+
+- [x] After sampling, remove every key that the straight line between its neighbours already gives; the source's own key
+  times first. `AnimationKeyReduction` (Core/Model/Animation); used by the FBX import and the VMD bind.
+- [x] Import settings (.fbx, .vmd): on or off, rotation, position and scale/morph error; in the dialog and as `--options`
+  of `import asset`, `import bind-motion` and `import retarget`. FBX is a registered import format now.
+- [x] **Reduce Keys** and **Count** in the Animation Editor's Key editing section, `animation reduce-keys [--preview]`; one undo step.
+- Measured with the defaults (0.05 degrees, 0.02% of the model's size, 0.1% of a morph):
+  dancing.vmd on the PMX Mococo 37,990 -> 7,845 keys, on the FBX Mococo (IK baked) 202,023 -> 11,618,
+  Walking.fbx 2,573 -> 1,413 (562 at 0.5 degrees). Largest rotation error 0.05 degrees.
+- Walking keeps some keys between the file's own (1,302): with those alone a joint is up to 2.1 degrees off, since the
+  file's curves bend between them.
+- The saved dancing_body.anim in EngineProject-MMD (2026-12-14, 203,858 keys) has more than an import writes today (37,864 body keys). Not changed.
+- Reducing a reduced clip again removes a few more keys, and the errors add up.
+- Test: `.local/tests/AnimationKeyReductionTests.cpp`.
+
 ## Relief (parallax) for terrain and triplanar materials (2026-12-29)
 
 - [x] One relief march for all of it, `Shaders/Object/ObjectRelief.hlsli`: a world-space height field that blends the two
@@ -2205,3 +2221,32 @@ open items below were folded into it). Kept here as written.
 - Cost, DX12, 1080p, RTX 4090, one run each, relief off -> on: gravel 3.28 -> 3.54 ms, rock slope 4.91 -> 5.11 ms.
 - Limits: silhouettes stay those of the mesh. Ground drawn through the DX12 terrain virtual texture has no relief
   (landscape_demo has it off).
+
+## Control rigs: easing to 2.5D characters (2026-12-29)
+
+- [x] Easing for parameter and bone keys (Linear, Smooth, Flat, Hold, Free) with a Curves view; `animation key-ease`.
+- [x] Expression library on the rig: save, blend, mirror and key named sets of parameters.
+- [x] Copy and paste of parameter keys, also mirrored; `animation key-copy --mirror`.
+- [x] Bake control rig parameters to morph, bone and IK switch keys; `animation control-bake`.
+- [x] Lip sync from an audio file, by the sound of the voice (`Core/Audio/SpeechVisemes`, `LipSync`); `animation lip-sync`.
+- [x] Pose-driven correctives: a bone's angle as a driver's input.
+- [x] Finger controls: a board for each hand that curls and spreads.
+- [x] Face capture into a clip: Live Link Face, iFacialMocap and VMC packets, and Live Link Face CSV files
+  (`FaceReceiver`, `FaceCapture`); `animation face-capture`.
+- [x] 2.5D characters made of drawn layers: `SpriteWarp` (a grid with named shapes on a Sprite), `SpriteRigBuilder` (bones,
+  warps and a board with a head pad, from the layers' names), points edited in the Scene View; `sprite rig`, `sprite warp`.
+  Rigging and clips only: no live tracking in Play and no idle motion (user decision).
+- [x] Control rigs show and can be dragged in the Scene View outside Play; `animation scene-controls`.
+- Limits: lip sync hears vowels, hisses and closed lips, not words. Face capture was tested with packets a script sent,
+  not with a phone.
+
+## Characters rigged in Blender (2026-12-29)
+
+- [x] Shape key names from glTF (`targetNames` in the mesh's extras); the JSON reader knows `\uXXXX`, which Blender writes for
+  Japanese names.
+- [x] Rigify's deform bones hang together after an import (`Core/Model/Animation/DeformBones`, FBX and glTF): 97 loose pieces of
+  its human get their parent, and their keys are worked out again. Before, turning the chest left arms and head behind.
+- [x] Humanoid detection and the control builder use the `DEF-` bones by name and pass over Rigify's controls and helpers.
+  All four exports (FBX and glTF, all bones or deform bones only) now give the same 42 controls.
+- Checked against Blender 5.2: six bones within 1.1 mm of the exported file while playing. Open: todo.md, "Control rigs from
+  Blender".

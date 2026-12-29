@@ -144,6 +144,8 @@ void RigConstraints::Start()
 {
     m_lastPose.clear();
     m_animatedIkSwitches.clear();
+    m_drivenIkSwitches.clear();
+    m_restingIkSwitches.clear();
     m_externalRests.clear();
     m_stepSource.clear();
     m_sortedSteps.clear();
@@ -154,6 +156,13 @@ void RigConstraints::SetAnimatedIkSwitches(
     const std::unordered_map<std::string, bool>& switches)
 {
     m_animatedIkSwitches = switches;
+}
+
+const bool* RigConstraints::IkOverride(const std::string& controller) const
+{
+    for (const auto* switches : { &m_drivenIkSwitches, &m_animatedIkSwitches, &m_restingIkSwitches })
+        if (const auto found = switches->find(controller); found != switches->end()) return &found->second;
+    return nullptr;
 }
 
 void RigConstraints::RestorePose()
@@ -284,16 +293,13 @@ void RigConstraints::ApplyConstraints(Model& modelValue, bool afterPhysics)
         {
             const auto& chain = ikChains[step.index];
             auto* controller = model->ResolveNode(chain.controllerNodeIndex);
-            const auto animated = controller
-                ? m_animatedIkSwitches.find(controller->name) :
-                    m_animatedIkSwitches.end();
-            if (animated != m_animatedIkSwitches.end() && !animated->second)
+            const bool* overridden = controller ? IkOverride(controller->name) : nullptr;
+            if (overridden && !*overridden)
                 continue;
             for (const auto& link : chain.links)
                 if (Object* bone = model->ResolveNode(link.nodeIndex))
                     capture(link.nodeIndex, *bone);
-            if (animated != m_animatedIkSwitches.end() && animated->second &&
-                !chain.enabled)
+            if (overridden && !chain.enabled)
             {
                 auto enabledChain = chain;
                 enabledChain.enabled = true;
@@ -412,9 +418,8 @@ bool RigConstraints::DrawProperties(Engine::Core::IInspectorUi& ui)
             ui.PushId(std::to_string(i).c_str());
             changed = ui.Checkbox(label.c_str(), &ikChains[i].enabled) || changed;
             if (controller)
-                if (const auto animated = m_animatedIkSwitches.find(controller->name);
-                    animated != m_animatedIkSwitches.end())
-                    ui.ValueLabel("Animation override", animated->second ? "On" : "Off");
+                if (const bool* overridden = IkOverride(controller->name))
+                    ui.ValueLabel("Animation override", *overridden ? "On" : "Off");
             ui.PopId();
         }
     }

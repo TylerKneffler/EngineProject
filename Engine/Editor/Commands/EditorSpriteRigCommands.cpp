@@ -1,0 +1,216 @@
+#include "pch.h"
+#include "Editor/Commands/EditorCommandScene.h"
+
+#include "Core/Components/Animation/ControlRig.h"
+#include "Core/Components/Animation/SpriteRigBuilder.h"
+#include "Core/Components/Sprite/Sprite.h"
+#include "Core/Components/Sprite/SpriteWarp.h"
+#include "Core/Scene/Object.h"
+#include "Core/Scene/Scene.h"
+#include "Editor/Commands/EditorCommandText.h"
+#include "Editor/Core/View/Views/ConsoleView.h"
+#include "Editor/Core/View/Views/PropertiesView.h"
+#include "Editor/Core/View/Views/Scene/SceneControlRigTool.h"
+#include "Editor/State/EditorState.h"
+#include "Editor/State/EditorViewState.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdlib>
+
+// Control rigs where they stand in the scene, and characters made of drawn layers:
+// what the Scene View's control and warp tools do with the mouse.
+namespace Engine::Editor
+{
+using namespace Engine::Commands;
+using Engine::Components::ControlRig;
+using Engine::Components::SpriteWarp;
+using Engine::Core::Object;
+
+namespace
+{
+Object* FindTarget(const EditorCommandContext& context, const CommandArguments& arguments, std::string& error)
+{
+    auto* scene = CommandScene(context, error);
+    if (!scene) return nullptr;
+    const std::string name = arguments.String("object");
+    auto* object = name.empty() ? EditorViewState::For(*scene).selectedObject : FindObject(*scene, name, error);
+    if (!object && error.empty()) error = "Name an object, or select one.";
+    return object;
+}
+
+CommandOutcome Finish(EditorCommandContext& context, Object& object, std::string text, JsonValue data = JsonValue::MakeObject())
+{
+    if (auto* properties = context.state.GetProperties()) properties->NotifyEdited(object);
+    if (auto* console = context.state.GetConsole()) console->AddLog(ConsoleView::Level::Info, "[Rig] " + ObjectPath(object) + ": " + text);
+    return FinishEdit(context, ObjectPath(object) + ": " + text, std::move(data));
+}
+
+CommandOutcome SceneControls(EditorCommandContext& context, const CommandArguments& arguments)
+{
+    std::string error;
+    auto* object = FindTarget(context, arguments, error);
+    if (!object) return CommandResult::Failure(error);
+    auto* rig = SceneControlRigTool::RigOf(object);
+    if (!rig) return CommandResult::Failure(ObjectPath(*object) + " and what it is part of have no ControlRig.");
+    ControlRigShapes::Values values;
+    if (arguments.Flag("rest")) for (const auto& parameter : rig->parameters) values.emplace_back(parameter.name, 0.f);
+    for (const auto& text : arguments.Strings("set"))
+    {
+        const size_t equals = text.rfind('=');
+        const std::string name = text.substr(0, equals), number = equals == std::string::npos ? std::string() : text.substr(equals + 1);
+        char* end = nullptr;
+        const float value = std::strtof(number.c_str(), &end);
+        if (number.empty() || *end || !std::isfinite(value)) return CommandResult::Failure("'" + text + "' is not a parameter and a number, like \"Smile=0.5\".", UsageError);
+        const auto found = std::find_if(rig->parameters.begin(), rig->parameters.end(), [&](const auto& parameter) { return Lower(parameter.name) == Lower(name); });
+        if (found == rig->parameters.end())
+        {
+            std::vector<std::string> names;
+            for (const auto& parameter : rig->parameters) names.push_back(parameter.name);
+            return CommandResult::Failure("No parameter '" + name + "'." + Similar(names, name));
+        }
+        values.emplace_back(found->name, value);
+    }
+    if (arguments.Flag("mirror")) ControlRigShapes::WithMirrors(*rig, values);
+    const bool changed = SceneControlRigTool::SetValues(*rig, values);
+    JsonValue data = JsonValue::MakeObject(), list = JsonValue::MakeObject();
+    std::string text;
+    for (const auto& parameter : rig->parameters)
+    {
+        list.Set(parameter.name, Tidy(JsonValue(parameter.value)));
+        if (values.empty() || std::any_of(values.begin(), values.end(), [&](const auto& item) { return item.first == parameter.name; }))
+            text += "\n" + parameter.name + " = " + ValueText(Tidy(JsonValue(parameter.value))) + "  (" + ValueText(Tidy(JsonValue(parameter.minimum))) + " to " + ValueText(Tidy(JsonValue(parameter.maximum))) + ")";
+    }
+    data.Set("object", JsonValue(ObjectPath(*rig->Owner))).Set("parameters", std::move(list));
+    if (!changed)
+        return CommandResult::Success(ObjectPath(*rig->Owner) + (values.empty() ? ": " + Counted(rig->parameters.size(), "parameter") : ": nothing changed") + text, std::move(data));
+    return Finish(context, *rig->Owner, "set " + Counted(values.size(), "parameter") + text, std::move(data));
+}
+
+CommandOutcome RigLayers(EditorCommandContext& context, const CommandArguments& arguments)
+{
+    std::string error;
+    auto* object = FindTarget(context, arguments, error);
+    if (!object) return CommandResult::Failure(error);
+    auto* rig = object->GetComponent<ControlRig>();
+    if (!rig && arguments.Flag("turn-only")) return CommandResult::Failure(ObjectPath(*object) + " has no ControlRig. Leave out --turn-only to make one.");
+    const bool made = !rig;
+    if (made) rig = object->AddComponent<ControlRig>();
+    if (arguments.Has("degrees")) rig->turnDegrees = std::clamp(static_cast<float>(arguments.Number("degrees")), 1.f, 80.f);
+    if (arguments.Has("roundness")) rig->turnRoundness = std::clamp(static_cast<float>(arguments.Number("roundness")), 0.f, 1.f);
+    const Engine::Components::SpriteRigBuilder::Settings settings { rig->turnDegrees, rig->turnRoundness };
+    const auto result = arguments.Flag("turn-only") ? Engine::Components::SpriteRigBuilder::RebuildTurn(*rig, settings) : Engine::Components::SpriteRigBuilder::Build(*rig, settings);
+    if (!result.found)
+    {
+        if (auto* properties = context.state.GetProperties(); made && properties) properties->RemoveComponent(*object, *rig);
+        return CommandResult::Failure(ObjectPath(*object) + ": " + result.message);
+    }
+    return Finish(context, *object, result.message);
+}
+
+CommandOutcome Warp(EditorCommandContext& context, const CommandArguments& arguments)
+{
+    std::string error;
+    auto* object = FindTarget(context, arguments, error);
+    if (!object) return CommandResult::Failure(error);
+    if (!object->GetComponent<Engine::Components::Sprite>()) return CommandResult::Failure(ObjectPath(*object) + " has no Sprite to bend.");
+    const std::string shapeName = arguments.String("shape");
+    const auto pair = [&](const char* argument, glm::vec2& value)
+    {
+        const std::string text = arguments.String(argument);
+        char* end = nullptr;
+        value.x = std::strtof(text.c_str(), &end);
+        if (end == text.c_str() || *end != ',') { error = "--" + std::string(argument) + " takes two numbers, like 2,3."; return false; }
+        const char* second = end + 1;
+        value.y = std::strtof(second, &end);
+        if (end == second || *end || !std::isfinite(value.x) || !std::isfinite(value.y)) { error = "--" + std::string(argument) + " takes two numbers, like 2,3."; return false; }
+        return true;
+    };
+    glm::vec2 grid {}, point {}, offset {};
+    if ((arguments.Has("grid") && !pair("grid", grid)) || (arguments.Has("point") && !pair("point", point)) || (arguments.Has("offset") && !pair("offset", offset)))
+        return CommandResult::Failure(error, UsageError);
+    if (arguments.Has("point") != arguments.Has("offset") || (shapeName.empty() && (arguments.Has("point") || arguments.Has("weight") || arguments.Flag("remove"))))
+        return CommandResult::Failure("Name a shape, and give --point and --offset together.", UsageError);
+    auto* warp = object->GetComponent<SpriteWarp>();
+    const bool edits = arguments.Has("grid") || !shapeName.empty();
+    if (!warp && !edits) return CommandResult::Failure(ObjectPath(*object) + " has no SpriteWarp. --grid 4,4 or a shape's name makes one.");
+    if (warp && arguments.Flag("remove") && !warp->FindShape(shapeName)) return CommandResult::Failure(ObjectPath(*object) + " has no shape '" + shapeName + "'.");
+    const glm::ivec2 cells = arguments.Has("grid") ? glm::ivec2(glm::clamp(grid, 1.f, static_cast<float>(SpriteWarp::MaximumCells)))
+        : warp ? glm::ivec2(warp->columns, warp->rows) : glm::ivec2(4);
+    if (arguments.Has("point") && (point.x < 0.f || point.y < 0.f || point.x > static_cast<float>(cells.x) || point.y > static_cast<float>(cells.y)))
+        return CommandResult::Failure("The grid has points 0,0 (bottom left) to " + std::to_string(cells.x) + "," + std::to_string(cells.y) + ".", UsageError);
+    std::string done;
+    if (!warp) { warp = object->AddComponent<SpriteWarp>(); done = "added a warp"; }
+    warp->SetGrid(cells.x, cells.y);
+    if (arguments.Flag("remove"))
+    {
+        warp->shapes.erase(std::remove_if(warp->shapes.begin(), warp->shapes.end(), [&](const auto& shape) { return shape.name == shapeName; }), warp->shapes.end());
+        warp->MarkConfigurationDirty();
+        done = "removed the shape " + shapeName;
+    }
+    else if (!shapeName.empty())
+    {
+        auto* shape = warp->FindShape(shapeName);
+        if (!shape) { shape = &warp->SetShape(shapeName, {}); done = "added the shape " + shapeName; }
+        if (arguments.Has("point"))
+        {
+            shape->offsets[static_cast<size_t>(static_cast<int>(point.y) * (warp->columns + 1) + static_cast<int>(point.x))] = offset;
+            done = "moved a point of " + shapeName;
+        }
+        if (arguments.Has("weight")) { shape->weight = static_cast<float>(arguments.Number("weight")); done = "set the weight of " + shapeName; }
+        warp->MarkConfigurationDirty();
+    }
+    else if (done.empty()) done = "set the grid";
+    std::string text = std::to_string(warp->columns) + " x " + std::to_string(warp->rows) + " cells";
+    JsonValue data = JsonValue::MakeObject(), shapes = JsonValue::MakeArray();
+    for (const auto& shape : warp->shapes)
+    {
+        float furthest = 0.f;
+        for (const auto& moved : shape.offsets) furthest = std::max(furthest, glm::length(moved));
+        text += "\n" + shape.name + "  weight " + ValueText(Tidy(JsonValue(shape.weight))) + ", moves up to " + std::to_string(static_cast<int>(std::round(furthest * 100.f))) + "% of the sprite";
+        JsonValue item = JsonValue::MakeObject(), offsets = JsonValue::MakeArray();
+        for (const auto& moved : shape.offsets) offsets.Push(JsonValue::MakeArray().Push(Tidy(JsonValue(moved.x))).Push(Tidy(JsonValue(moved.y))));
+        item.Set("name", JsonValue(shape.name)).Set("weight", Tidy(JsonValue(shape.weight))).Set("offsets", std::move(offsets));
+        shapes.Push(std::move(item));
+    }
+    data.Set("columns", JsonValue(warp->columns)).Set("rows", JsonValue(warp->rows)).Set("shapes", std::move(shapes));
+    if (!edits) return CommandResult::Success(ObjectPath(*object) + ": " + text, std::move(data));
+    return Finish(context, *object, done + "; " + text, std::move(data));
+}
+}
+
+void RegisterSpriteRigCommands()
+{
+    const CommandArgument object{ "object", ArgumentType::String, "the object (the selected one)", false, true };
+    Command command;
+    command.name = "animation.scene-controls";
+    command.help = "A control rig where it stands in the scene: lists its parameters' own values, or sets them. The scene saves them; clips play over them.";
+    command.arguments = { object, { "set", ArgumentType::String, "\"<parameter>=<value>\", once for each", false, true, true },
+        { "mirror", ArgumentType::Boolean, "the other side too" }, { "rest", ArgumentType::Boolean, "every parameter back to 0 first" } };
+    command.examples = { "animation scene-controls Hero", "animation scene-controls Hero \"Smile L=0.6\" --mirror", "animation scene-controls Hero --rest" };
+    command.changesData = true;
+    RegisterEditorCommand(command, SceneControls);
+
+    command = {};
+    command.name = "sprite.rig";
+    command.help = "Rigs a character made of Sprites below an object, named by what they show (Face, Eye L, Pupil L, Brow L, Mouth, Hair Front, Hair Back, Body): "
+        "bones, Sprite Warps and a board that turns the head. Keeps what is there.";
+    command.arguments = { object, { "degrees", ArgumentType::Number, "the head turns this far to each side (30)" },
+        { "roundness", ArgumentType::Number, "0: like a card, 1: like a ball (0.6)" },
+        { "turn-only", ArgumentType::Boolean, "only make the turning head's shapes again, after a part moved or its Turn Depth changed" } };
+    command.examples = { "sprite rig Hero", "sprite rig Hero --degrees 25 --turn-only" };
+    command.changesData = true;
+    RegisterEditorCommand(command, RigLayers);
+
+    command = {};
+    command.name = "sprite.warp";
+    command.help = "The Sprite Warp of a sprite: its grid and shapes. A shape's name adds or changes that shape.";
+    command.arguments = { object, { "shape", ArgumentType::String, "a shape", false, true },
+        { "grid", ArgumentType::String, "columns,rows; shapes keep their form" }, { "point", ArgumentType::String, "column,row of a point, from 0,0 at the bottom left" },
+        { "offset", ArgumentType::String, "x,y: how far the shape moves that point, in fractions of the sprite's size" },
+        { "weight", ArgumentType::Number, "the shape's own weight" }, { "remove", ArgumentType::Boolean, "remove the shape" } };
+    command.examples = { "sprite warp Cape", "sprite warp Cape Sway --point 4,0 --offset 0.2,0", "sprite warp Cape Sway --weight 1" };
+    command.changesData = true;
+    RegisterEditorCommand(command, Warp);
+}
+}

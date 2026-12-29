@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "Editor/Core/Importers/AnimationKeySettings.h"
 #include "Editor/State/EditorState.h"
 #include "Editor/Core/Animation/AnimationDocumentAccess.h"
 #include "Editor/Core/Animation/AnimationTimelineVisuals.h"
@@ -111,6 +112,7 @@ void EditorState::UpdateAnimationPlayback(float deltaTime)
         }
         SampleAnimationDocument(document);
     }
+    for (const auto& document : m_animationDocuments) UpdateFaceCapture(*document);
 }
 
 void EditorState::DrawAnimationKeyTools(IEditorUi& ui,
@@ -137,7 +139,7 @@ void EditorState::DrawAnimationKeyTools(IEditorUi& ui,
     ImGui::BeginDisabled(document.selectedKeys.empty());
     if (ui.Button("Copy Keys")) CopyAnimationKeys(document);
     ImGui::EndDisabled();
-    if (!document.copiedKeys.empty())
+    if (!document.copiedKeys.empty() || !document.copiedParameterKeys.empty())
     {
         const auto targetTrack = std::find_if(document.tracks.begin(),
             document.tracks.end(), [&](const auto& item)
@@ -167,8 +169,36 @@ void EditorState::DrawAnimationKeyTools(IEditorUi& ui,
                 ImGui::EndCombo();
             }
             if (ui.Button("Paste Keys")) PasteAnimationKeys(document);
+            if (!document.copiedParameterKeys.empty())
+            {
+                ui.SameLine();
+                if (ui.Button("Paste Mirrored")) PasteAnimationKeys(document, true);
+                ui.Tooltip("Keys of controls go to the control of the other side");
+            }
         }
     }
+    ui.Separator();
+    ui.DisabledLabel("Remove keys the motion does not need");
+    if (AnimationKeySettings::DrawErrors(document.keyReduction)) document.keyReductionNote.clear();
+    const bool counted = ui.Button("Count##ReduceKeys");
+    ui.Tooltip("Shows how many keys of the edited clip would stay");
+    ui.SameLine();
+    const bool reduce = ui.Button("Reduce Keys");
+    ui.Tooltip("Removes keys of the edited clip that lie between their neighbours, within these errors");
+    if (counted || reduce)
+    {
+        Engine::Model::AnimationKeyReduction::Count count;
+        if (ReduceAnimationKeys(document, document.keyReduction, reduce, count))
+        {
+            const std::string text = std::to_string(count.after) + " of " + std::to_string(count.before) + " keys";
+            document.keyReductionNote = (reduce ? "Kept " : "Would keep ") + text;
+            if (reduce && m_primaryConsole)
+                m_primaryConsole->AddLog(ConsoleView::Level::Info, "[Animation] " +
+                    document.sourceManager->clips[document.clipIndex].clipName + ": kept " + text);
+        }
+        else document.keyReductionNote.clear();
+    }
+    if (!document.keyReductionNote.empty()) ui.DisabledLabel(document.keyReductionNote.c_str());
 }
 
 void EditorState::AnimationPlaybackChanged(AnimationDocument& document, bool recordHistory)

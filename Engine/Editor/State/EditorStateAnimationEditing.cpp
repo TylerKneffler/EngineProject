@@ -7,6 +7,7 @@
 #include "Core/Components/Animation/AnimationManager.h"
 #include "Core/Components/Animation/Model.h"
 #include "Core/Components/Animation/RigConstraints.h"
+#include "Editor/Core/Animation/ControlRigOffsets.h"
 #include "Core/Components/Animation/Skeleton.h"
 #include "Core/Components/Transform.h"
 #include "Core/Model/Animation/AnimationControlSpace.h"
@@ -167,6 +168,7 @@ Engine::Model::RigAsset::Pose EditorState::CaptureAnimationPose(
 {
     Engine::Model::RigAsset::Pose pose;
     pose.name = name;
+    const ControlOffsetsRemoved offsets(document);
     const auto& palette = document.poseSkeleton->jointNodes;
     const auto& joints = document.poseSkeleton->ResolveJoints();
     for (size_t i = 0; i < palette.size() && i < joints.size(); ++i)
@@ -224,6 +226,7 @@ bool EditorState::ApplyAnimationPose(AnimationDocument& document,
     const auto mirrorRotation = [](glm::quat value)
     { return glm::normalize(glm::quat(value.w, value.x, -value.y, -value.z)); };
     std::vector<unsigned> affected;
+    const ControlOffsetsRemoved offsets(document);
     for (const auto& stored : pose.joints)
     {
         const int source = paletteIndex(stored.nodeIndex);

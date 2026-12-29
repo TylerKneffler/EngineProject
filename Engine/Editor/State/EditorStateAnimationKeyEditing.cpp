@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "Editor/Core/Importers/AnimationKeySettings.h"
 #include "Editor/State/EditorState.h"
 #include "Editor/Core/Animation/AnimationDocumentAccess.h"
 #include "Editor/Core/Animation/AnimationTimelineVisuals.h"
@@ -18,6 +19,8 @@
 #include "Editor/UI/EditorIcons.h"
 #include "Editor/Core/Animation/SkeletonBindPose.h"
 #include "Core/Components/Animation/AnimationBone.h"
+#include "Core/Components/Animation/ControlRig.h"
+#include "Editor/Core/Animation/ControlRigOffsets.h"
 #include "Core/Components/Animation/AnimationManager.h"
 #include "Core/Components/Animation/RigConstraints.h"
 #include "Core/Components/Animation/TwoBoneIK.h"
@@ -109,11 +112,15 @@ bool EditorState::CopyAnimationKeys(AnimationDocument& document)
                 startFor(key.clipIndex) + key.time);
     if (!std::isfinite(firstTime)) return false;
     std::vector<Engine::Model::AnimationChannel> copied;
+    std::vector<AnimationClipEditing::ParameterKey> parameters;
     for (const auto& key : document.selectedKeys)
     {
         if (key.rigIndex != rig || key.clipIndex < 0 ||
             key.clipIndex >= static_cast<int>(track->sourceManager->clips.size()))
             continue;
+        if (auto parameter = AnimationClipEditing::CopyParameterKey(track->sourceManager->clips[key.clipIndex], key.nodeIndex,
+                key.time, startFor(key.clipIndex) + key.time - firstTime))
+            parameters.push_back(std::move(*parameter));
         auto blocks = AnimationClipEditing::CopyKeyBlocks(
             track->sourceManager->clips[key.clipIndex], key.nodeIndex,
             key.time, startFor(key.clipIndex) + key.time - firstTime);
@@ -121,8 +128,9 @@ bool EditorState::CopyAnimationKeys(AnimationDocument& document)
             std::make_move_iterator(blocks.begin()),
             std::make_move_iterator(blocks.end()));
     }
-    if (copied.empty()) return false;
+    if (copied.empty() && parameters.empty()) return false;
     document.copiedKeys = std::move(copied);
+    document.copiedParameterKeys = std::move(parameters);
     document.copiedKeysRig = rig;
     if (document.rigIndex != rig || document.clipIndex < 0)
         document.pasteClipIndex = document.selectedKeys.front().clipIndex;
@@ -132,9 +140,11 @@ bool EditorState::CopyAnimationKeys(AnimationDocument& document)
     return true;
 }
 
-bool EditorState::PasteAnimationKeys(AnimationDocument& document)
+bool EditorState::PasteAnimationKeys(AnimationDocument& document, bool mirrored)
 {
-    if (document.copiedKeys.empty()) return false;
+    if (document.copiedKeys.empty() && document.copiedParameterKeys.empty()) return false;
+    if (mirrored && document.copiedParameterKeys.empty())
+    { document.error = "Only keys of controls can be pasted mirrored. For bones, use the pose library's mirror."; return false; }
     const size_t rig = document.copiedKeysRig;
     auto track = std::find_if(document.tracks.begin(),
         document.tracks.end(), [rig](const auto& item)
@@ -150,7 +160,7 @@ bool EditorState::PasteAnimationKeys(AnimationDocument& document)
     auto before = track->sourceManager->clips;
     const float localStart = AnimationLocalTime(document, rig,
         document.pasteClipIndex);
-    if (!AnimationClipEditing::PasteKeyBlocks(
+    if (!mirrored && !document.copiedKeys.empty() && !AnimationClipEditing::PasteKeyBlocks(
             track->sourceManager->clips[document.pasteClipIndex],
             document.copiedKeys, localStart))
     {
@@ -165,7 +175,23 @@ bool EditorState::PasteAnimationKeys(AnimationDocument& document)
     if (document.rigIndex != rig) FocusAnimationRig(document, rig);
     document.clipIndex = document.pasteClipIndex;
     document.selectedKeys.clear();
-    for (const auto& channel : document.copiedKeys)
+    const auto* controls = AnimationControls(document);
+    auto& destination = track->sourceManager->clips[document.pasteClipIndex];
+    for (auto key : document.copiedParameterKeys)
+    {
+        if (mirrored && controls)
+        {
+            const float value = key.value;
+            const bool flips = [&] { const auto* parameter = controls->FindParameter(key.name); return parameter && parameter->mirrorFlips; }();
+            std::tie(key.name, key.value) = controls->Mirrored(key.name, value);
+            if (flips) { key.ease.in = -key.ease.in; key.ease.out = -key.ease.out; }
+        }
+        if (!AnimationClipEditing::UpsertParameterKey(destination, key.name, localStart + key.time, key.value, key.ease)) continue;
+        const auto pasted = std::find_if(destination.rigParameters.begin(), destination.rigParameters.end(), [&](const auto& item) { return item.name == key.name; });
+        document.selectedKeys.push_back({ rig, document.pasteClipIndex,
+            AnimationClipEditing::ParameterNode(static_cast<size_t>(pasted - destination.rigParameters.begin())), localStart + key.time });
+    }
+    if (!mirrored) for (const auto& channel : document.copiedKeys)
     {
         const AnimationDocument::TimelineKey key{ rig,
             document.pasteClipIndex, channel.nodeIndex,
@@ -208,6 +234,7 @@ bool EditorState::AddAnimationKey(AnimationDocument& document, bool exactTime)
         document.error = "Repair unresolved bone mappings before keying this clip.";
         return false;
     }
+    const ControlOffsetsRemoved offsets(document);
     const auto& transform = joints[document.selectedBone]->transform;
     const float frameTime = AnimationLocalTime(document,
         document.rigIndex, document.clipIndex);
@@ -254,6 +281,7 @@ bool EditorState::AddAnimationPoseKeys(AnimationDocument& document,
     const float time = AnimationLocalTime(document,
         document.rigIndex, document.clipIndex);
     bool keyed = false;
+    const ControlOffsetsRemoved offsets(document);
     for (auto* joint : affected)
     {
         const auto found = std::find(joints.begin(), joints.end(), joint);
@@ -387,12 +415,21 @@ bool EditorState::AddAnimationRowKeys(AnimationDocument& document)
     }
     auto before = clips;
     bool keyed = false;
+    const ControlOffsetsRemoved offsets(document);
     const auto& palette = track->poseSkeleton->jointNodes;
     const auto& joints = track->poseSkeleton->ResolveJoints();
     for (const auto& row : document.selectedRows)
     {
         if (row.rigIndex != rig || row.clipIndex < 0 ||
             row.clipIndex >= static_cast<int>(clips.size())) continue;
+        if (const auto* parameter = AnimationClipEditing::ParameterTrack(clips[row.clipIndex], row.nodeIndex))
+        {
+            const auto* rig = model->Owner ? model->Owner->GetComponent<Engine::Components::ControlRig>() : nullptr;
+            if (rig && rig->FindParameter(parameter->name))
+                keyed = AnimationClipEditing::UpsertParameterKey(clips[row.clipIndex], std::string(parameter->name),
+                    AnimationLocalTime(document, row.rigIndex, row.clipIndex), rig->GetValue(parameter->name)) || keyed;
+            continue;
+        }
         const auto found = std::find(palette.begin(), palette.end(), row.nodeIndex);
         const size_t index = static_cast<size_t>(found - palette.begin());
         if (found == palette.end() || index >= joints.size() || !joints[index])
@@ -436,6 +473,7 @@ bool EditorState::AddAnimationIKKeys(AnimationDocument& document,
     }
     const auto& joints = document.poseSkeleton->ResolveJoints();
     auto before = document.sourceManager->clips;
+    const ControlOffsetsRemoved offsets(document);
     bool keyed = false;
     for (auto* joint : { &upper, &lower, &tip })
     {
@@ -514,6 +552,7 @@ bool EditorState::AddAnimationLimbKey(AnimationDocument& document,
     }
     if (matchIncoming && document.ikBlend <= 0.f)
     {
+        const ControlOffsetsRemoved offsets(document);
         for (auto* joint : {&upper, &lower, &tip})
         {
             const unsigned node = indexOf(*joint);
@@ -575,6 +614,29 @@ bool EditorState::AddAnimationLimbKey(AnimationDocument& document,
     return true;
 }
 
+bool EditorState::ReduceAnimationKeys(AnimationDocument& document, const Engine::Model::AnimationKeyReduction& reduction,
+    bool apply, Engine::Model::AnimationKeyReduction::Count& count)
+{
+    document.error = AnimationKeySettings::Problem(reduction);
+    if (!document.error.empty()) return false;
+    if (!document.sourceManager || document.clipIndex < 0 || document.clipIndex >= static_cast<int>(document.sourceManager->clips.size()))
+    { document.error = "Choose an animation clip to reduce."; return false; }
+    // Sizes come from the source's rest pose, not from the pose shown.
+    const auto* owner = document.sourceManager->Owner;
+    const auto* model = owner ? owner->GetComponent<Engine::Components::Model>() : nullptr;
+    if (!model && document.poseSkeleton) model = document.poseSkeleton->ResolveModel();
+    auto& clip = document.sourceManager->clips[document.clipIndex];
+    auto reduced = clip;
+    count = reduction.Reduce(reduced, model
+        ? reduction.Positions(Engine::Model::AnimationKeyReduction::RestNodes(*model)) : Engine::Model::AnimationKeyReduction::PositionError{});
+    if (!apply || count.after == count.before) return true;
+    auto before = document.sourceManager->clips;
+    clip = std::move(reduced);
+    document.selectedKeys.clear();
+    RecordAnimationEdit(document, std::move(before));
+    return true;
+}
+
 bool EditorState::BakeAnimationLimbs(AnimationDocument& document)
 {
     FrameActivity::Mark(FrameActivity::Bake);
@@ -594,6 +656,8 @@ bool EditorState::BakeAnimationLimbs(AnimationDocument& document)
     }
     const auto before = document.sourceManager->clips;
     auto baked = clip;
+    // The control rig goes on adding its offsets to the baked bones.
+    const ControlOffsetsIdle controlsIdle(document);
     const float originalTime = document.playheadSeconds;
     const auto originalTracks = document.tracks;
     const auto rootPosition = model->Owner->transform.position;

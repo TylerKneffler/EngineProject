@@ -99,6 +99,8 @@ void RegisterTerrainStrokeCommands();
 void RegisterPathCommands();
 void RegisterAnimationCommands();
 void RegisterAnimationKeyCommands();
+void RegisterAnimationControlCommands();
+void RegisterSpriteRigCommands();
 void RegisterMeshEditCommands();
 void RegisterSkeletonCommands();
 void RegisterUiCommands();

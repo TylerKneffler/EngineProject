@@ -17,6 +17,7 @@ namespace Engine::Components
 class Model;
 class Mesh;
 class MaterialPropertyMorph;
+class SpriteWarp;
 struct AnimationManagerScratch;
 class AnimationManager : public Engine::Core::Component
 {
@@ -93,6 +94,7 @@ private:
     std::vector<std::pair<std::string, Mesh*>> m_morphMeshes;
     std::vector<Mesh*> m_visibleMeshes;
     std::vector<MaterialPropertyMorph*> m_materialMorphs;
+    std::vector<SpriteWarp*> m_spriteWarps;
     std::unique_ptr<AnimationManagerScratch> m_scratch;
     std::unordered_set<std::string> m_externalClipNames;
     bool m_editorPreviewRunning = false;

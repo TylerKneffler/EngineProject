@@ -21,6 +21,7 @@
 #include "Core/Components/Animation/AnimationBone.h"
 #include "Core/Components/Animation/AnimationManager.h"
 #include "Core/Components/Animation/RigConstraints.h"
+#include "Core/Components/Animation/ControlRig.h"
 #include "Core/Components/Animation/TwoBoneIK.h"
 #include "Core/Components/Animation/ChainIK.h"
 #include "Core/Model/Animation/AnimationControlSpace.h"
@@ -67,10 +68,18 @@ bool EditorState::StepAnimationHistory(AnimationDocument& document, bool redo)
         document.clipIndex < static_cast<int>(stored.size())
         ? stored[document.clipIndex].clipName : std::string{};
     target.push_back({track->index, track->sourceManager->clips, *track});
+    const auto controls = std::move(snapshot.controlRig);
+    if (controls)
+        if (auto* model = track->sourceSkeleton ? track->sourceSkeleton->ResolveModel() : nullptr; model && model->Owner)
+            if (const auto* now = model->Owner->GetComponent<Engine::Components::ControlRig>())
+                target.back().controlRig = now->Serialize();
     track->sourceManager->InstallEmbeddedClips(std::move(snapshot.clips));
     static_cast<AnimationTimelineEditing::Playback&>(*track) = std::move(snapshot.playback);
     AnimationTimelineEditing::Write(*track, *track->sourceManager);
     FocusAnimationRig(document, track->index);
+    if (controls) RestoreAnimationControls(document, *controls);
+    // An undone key must not stay in sight as an unkeyed value.
+    if (auto* rig = AnimationControls(document)) rig->ClearValues();
     // The clip being edited stays, unless this step removed it.
     document.clipIndex = track->clipIndex;
     for (size_t index = 0; !edited.empty() && index < stored.size(); ++index)
@@ -103,7 +112,15 @@ bool EditorState::SaveAnimationDocument(AnimationDocument& document)
         auto* source = document.sourceManager ? ManagerModel(*document.sourceManager) : nullptr;
         auto* sourceConstraints = source && source->Owner
             ? source->Owner->GetComponent<Engine::Components::RigConstraints>() : nullptr;
-        if (!constraintsEdited || !sourceConstraints || !target || !target->Owner) return;
+        if (!constraintsEdited || !target || !target->Owner) return;
+        if (const auto* sourceControls = source && source->Owner
+                ? source->Owner->GetComponent<Engine::Components::ControlRig>() : nullptr)
+        {
+            auto* controls = target->Owner->GetComponent<Engine::Components::ControlRig>();
+            if (!controls) controls = target->Owner->AddComponent<Engine::Components::ControlRig>();
+            controls->Deserialize(sourceControls->Serialize());
+        }
+        if (!sourceConstraints) return;
         auto* destination = target->Owner->GetComponent<Engine::Components::RigConstraints>();
         if (!destination) destination = target->Owner->AddComponent<Engine::Components::RigConstraints>();
         destination->Deserialize(sourceConstraints->Serialize());

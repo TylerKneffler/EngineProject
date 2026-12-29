@@ -1844,6 +1844,14 @@ void ImGuiEditorUi::DrawViewportTriangle(EditorUiVec2 a,EditorUiVec2 b,EditorUiV
 {
     ImDrawList* draw=ImGui::GetWindowDrawList();draw->PushClipRect({m_viewportScreenMin.x,m_viewportScreenMin.y},{m_viewportScreenMax.x,m_viewportScreenMax.y},true);draw->AddTriangleFilled({m_viewportScreenMin.x+a.x,m_viewportScreenMin.y+a.y},{m_viewportScreenMin.x+b.x,m_viewportScreenMin.y+b.y},{m_viewportScreenMin.x+c.x,m_viewportScreenMin.y+c.y},ViewportColor(color));draw->PopClipRect();
 }
+void ImGuiEditorUi::DrawViewportQuad(const EditorUiVec2 (&corners)[4], EditorUiColor color)
+{
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const auto at = [&](const EditorUiVec2& corner) { return ImVec2(m_viewportScreenMin.x + corner.x, m_viewportScreenMin.y + corner.y); };
+    draw->PushClipRect({ m_viewportScreenMin.x, m_viewportScreenMin.y }, { m_viewportScreenMax.x, m_viewportScreenMax.y }, true);
+    draw->AddQuadFilled(at(corners[0]), at(corners[1]), at(corners[2]), at(corners[3]), ViewportColor(color));
+    draw->PopClipRect();
+}
 void ImGuiEditorUi::DrawViewportCircle(EditorUiVec2 center,float radius,EditorUiColor color,bool filled,float thickness)
 {
     ImDrawList* draw=ImGui::GetWindowDrawList();draw->PushClipRect({m_viewportScreenMin.x,m_viewportScreenMin.y},{m_viewportScreenMax.x,m_viewportScreenMax.y},true);const ImVec2 point{m_viewportScreenMin.x+center.x,m_viewportScreenMin.y+center.y};if(filled)draw->AddCircleFilled(point,radius,ViewportColor(color));else draw->AddCircle(point,radius,ViewportColor(color),0,thickness);draw->PopClipRect();

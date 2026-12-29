@@ -21,7 +21,7 @@ size_t ComponentCategory(const std::string& type,
         type == "MaterialPropertyMorph" || type == "Camera" ||
         type == "Light" || type == "LightProbe" || type == "LightProbeGroup" ||
         type == "ReflectionProbe" ||
-        type == "Sprite" || type == "ParticleEmitter" || type == "Decal" ||
+        type == "Sprite" || type == "SpriteWarp" || type == "ParticleEmitter" || type == "Decal" ||
         type == "BakedLightingData") return 0;
     if (type == "RigidBody" || type == "PrimitiveObjectCollider" ||
         type == "MeshObjectCollider" || type == "Cloth" ||
@@ -29,6 +29,7 @@ size_t ComponentCategory(const std::string& type,
     if (type == "Model" || type == "AnimationManager" ||
         type == "RigController" || type == "RigConstraints" ||
         type == "RigMorphControls" ||
+        type == "ControlRig" ||
         type == "SceneCameraLightTrack" ||
         type == "Skeleton" ||
         type == "AnimationBone" || type == "SkinnedMesh" ||

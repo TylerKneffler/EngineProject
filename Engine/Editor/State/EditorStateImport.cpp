@@ -56,7 +56,7 @@ void EditorState::ImportAsset()
     // Registered formats (ImportExtensions) join the built-in ones.
     const std::wstring extraModels = ImportExtensions::DialogPatterns(true);
     const std::wstring extraAll = ImportExtensions::DialogPatterns(false);
-    const std::wstring models = L"*.obj;*.gltf;*.glb;*.fbx" + (extraModels.empty() ? L"" : L";" + extraModels);
+    const std::wstring models = L"*.obj;*.gltf;*.glb" + (extraModels.empty() ? L"" : L";" + extraModels);
     const std::wstring supported = models + (extraAll.empty() ? L"" : L";" + extraAll) +
         L";*.prefab;*.animpack;*.spriteanim;*.spritesheet;*.png;*.jpg;*.jpeg;*.bmp;*.dds;*.tga;*.hdr;*.exr;*.ktx2;*.wav;*.ogg;*.mp3;*.ttf;*.otf";
     std::wstring filter;
@@ -281,16 +281,18 @@ void EditorState::ConfirmPendingImportAsset()
                         ? imported.prefabPath : imported.primaryAssetPath;
                     result.outputDirectory = imported.outputDirectory;
                     result.message = imported.message;
+                    result.note = imported.note;
                     AssetJobCheckpoint(0.9f);
                     if (!bindPrefab.empty())
                     {
                         AssetJobCheckpoint();
                         control->committing.store(true, std::memory_order_release);
                         result.boundPrefab = bindPrefab;
-                        result.boundCharacter = bindToPrefab(
-                            bindPrefab, source, result.bindingError,
+                        std::string message;
+                        result.boundCharacter = bindToPrefab({ bindPrefab, source,
                             (fs::path(imported.outputDirectory) /
-                                (input.stem().string() + ".animpack")).string());
+                                (input.stem().string() + ".animpack")).string(), settings }, message);
+                        (result.boundCharacter ? result.note : result.bindingError) = message;
                     }
                 }
                 else
@@ -463,7 +465,10 @@ bool EditorState::PollImportJob()
     {
         m_primaryConsole->AddLog(ConsoleView::Level::Info,
             "Asset imported: " + result.primary);
-        if (!result.message.empty() &&
+        if (!result.note.empty())
+            m_primaryConsole->AddLog(ConsoleView::Level::Info, "[Import] " + result.note);
+        const bool plain = result.message == "Imported " + std::filesystem::path(m_pendingImportAssetPath).filename().string();
+        if (!result.message.empty() && !plain &&
             (GetPendingImportFormat() != nullptr ||
                 result.message.find("missing source texture files:") != std::string::npos))
             m_primaryConsole->AddLog(ConsoleView::Level::Warning, result.message);
@@ -489,8 +494,8 @@ bool EditorState::PollImportJob()
     const bool intoScene = m_pendingImportIntoScene && scene &&
         scene == GetActiveDocumentScene() &&
         m_importSceneGeneration == m_sceneDocumentGeneration;
-    FinishSceneFile(m_lastImport, true, result.primary, result.bindingError.empty() ? result.message
-        : "The motion was not bound to the character: " + result.bindingError);
+    FinishSceneFile(m_lastImport, true, result.primary, result.bindingError.empty()
+        ? result.message + (result.message.empty() || result.note.empty() ? "" : "\n") + result.note : "The motion was not bound to the character: " + result.bindingError);
     PublishImportJob(result.primary, source, intoScene, scene, reference);
     return true;
 }

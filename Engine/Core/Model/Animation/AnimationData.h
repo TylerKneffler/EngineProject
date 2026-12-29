@@ -7,6 +7,10 @@
 // AnimationManager, not in this model type.
 namespace Engine::Model
 {
+// How a key meets its neighbours: a straight line, a curve through it, level, the
+// value kept until the next key, or slopes of its own.
+enum class KeyEase { Linear, Smooth, Flat, Hold, Free };
+
 struct AnimationChannel
 {
     enum class Path { Translation, Rotation, Scale, Weights };
@@ -23,6 +27,9 @@ struct AnimationChannel
     unsigned valueWidth = 3;
     std::vector<float> times;
     std::vector<float> values;
+    // Cubic splines edited here: how each key's tangents are made (AnimationCurve.h).
+    // Empty for others, such as splines from a file.
+    std::vector<KeyEase> eases;
 };
 
 struct AnimationLayer

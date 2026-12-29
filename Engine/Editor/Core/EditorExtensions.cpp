@@ -2,6 +2,8 @@
 
 #include "Editor/Core/CreateObjectPresets.h"
 #include "Editor/Core/Importers/ImportExtensions.h"
+#include "Editor/Core/View/Views/Scene/SceneControlRigTool.h"
+#include "Editor/Core/View/Views/Scene/SceneWarpTool.h"
 
 #include <utility>
 
@@ -43,6 +45,8 @@ std::vector<std::unique_ptr<ISceneObjectTool>> EditorExtensions::CreateSceneTool
     std::vector<std::unique_ptr<ISceneObjectTool>> tools;
     for (const auto& factory : GetRegistry().tools)
         if (auto tool = factory()) tools.push_back(std::move(tool));
+    tools.push_back(std::make_unique<SceneWarpTool>());
+    tools.push_back(std::make_unique<SceneControlRigTool>());
     return tools;
 }
 

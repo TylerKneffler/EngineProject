@@ -4,6 +4,27 @@ A C++17 game engine and editor for Windows x64. It includes scene editing and se
 
 Skeletal animations are saved as individual `.anim` assets. A `.rig` records the skeleton and paths to the animations it can use; prefabs choose the active clip through `AnimationManager`. Double-click an animation asset, or select it and choose **Open Animation Editor**, to edit it with its preview rig. In the Animation Editor, use **Add to rig** to reference a compatible animation asset from another rig. Animation assets include a lightweight base skeleton without mesh weights for standalone asset previews.
 
+A `ControlRig` component gives a character animator controls, saved with its prefab. In the Animation Editor, **Control rig > Build face controls** makes a floating board beside the head (brows, lids, gaze, mouth, visemes) from the model's morphs and eye and jaw bones, and **Build body controls** puts a shape on each main bone. Drag the shapes in the view, on the flat board in the panel, or use the sliders; auto key or the diamonds key them into the clip. Every parameter, panel, shape and driver can be changed under **Set up control rig**: a driver turns a parameter into a morph weight, a bone offset or an IK switch through a curve, and *Only with* limits it to a second parameter for combination shapes. Scripts set the same parameters with `ControlRig::SetValue`. `engine help animation controls` lists the commands.
+
+What else a control rig does in the Animation Editor:
+
+- **Build hand controls** adds a board beside each hand: one slider curls each finger, one all of them, one spreads them.
+- **Key easing:** keys are Linear, Smooth, Flat, Hold or Free (slopes of their own). **Curves** shows a parameter's or bone's keys with handles to drag. `engine animation key-ease Smooth --controls Jaw`.
+- **Copy and paste** of control keys, also to the other side (`engine animation key-copy --mirror`).
+- **Expressions** are named sets of parameters (smile, angry) saved on the rig: blend one in, mirror it, key it.
+- **A bone's angle can be a driver's input**, for elbow and shoulder shapes that come in with the pose.
+- **Bake controls** turns the clip's control keys into bone, morph and IK switch keys, which play without the control rig.
+- **Lip sync** keys the mouth from a sound file by the sound of the voice; it does not read words. `engine animation lip-sync hello.wav`.
+- **Face capture** listens to a phone (Live Link Face, iFacialMocap or an app that sends VMC), shows the face on the rig and records it into the clip, or reads a Live Link Face `.csv`. `engine animation face-capture`.
+
+In the Scene View, a selected character shows its controls where it stands, outside Play too. Dragging one sets the parameters' own values, which the scene saves; clips play over them. **Character controls** in the view's overlay menu (`engine view display --no-control-rigs`) hides them. `engine animation scene-controls Hero "Smile=0.5"` sets them from the terminal.
+
+**Characters made of drawn layers** (2.5D, as VTuber models are) take the same controls, clips and Animation Editor. Put a `Sprite` for each layer below one object, named by what it shows (Face, Eye White L, Pupil L, Brow L, Nose, Mouth, Hair Front, Hair Back, Body; the head's parts below an object named Head), and press **Build Layered Character** on its `ControlRig`, or run `engine sprite rig Hero`. L is the side that is on the right in the picture. Each layer gets a `SpriteWarp`, a grid that bends the picture, and the board gets a pad that turns the head (Angle X and Y), its tilt, gaze, lids, brows, mouth, hair and breath. A layer's *Turn Depth* says how far it stands off the face; **Rebuild Head Turn** makes the turn again after a change. To correct a shape by hand, select the layer and tick **Edit warp** in the Scene View. Save the character as a prefab to animate it in the Animation Editor.
+
+Characters rigged in Blender: `.fbx` and `.gltf`/`.glb` files hold bones, skin, shape keys (with their names) and baked motion, but no control shapes, constraints or drivers, so the rig's own controls do not come along; build new ones as above. Rigify keeps its deform bones (`DEF-`) in pieces that only constraints hold together. The importers connect them: shoulders to the chest, arms to the shoulders, legs to the hips, the face to the head and the lower lip to the jaw, with keys worked out again so that clips look the same. Then turning the chest takes the arms along, and the control builder uses these bones and passes over Rigify's helpers. Export with **Only Deform Bones** and, for FBX, without **Add Leaf Bones**. A character imported earlier has to be imported again for this.
+
+Imported motion keeps only the keys it needs. VMD curves are sampled up to 120 times a second and FBX files without a mesh 60 times; a key on the line between its neighbours is then removed, and the file's own key times are kept first. The import dialog of `.fbx` and `.vmd` files sets the errors or keeps every key (`engine import asset walk.fbx --options "--keep-all-keys"`, `--rotation-error=0.1`). For a clip that is already imported, use **Key editing > Reduce Keys** in the Animation Editor or `engine animation reduce-keys`; undo brings the keys back.
+
 
 ## Start with a packaged build
 
@@ -69,7 +90,7 @@ Extension points, so that a project rarely has to replace an engine file:
 - Ground drawn and carved into the terrain (trails, roads) implements `TerrainGroundOverlay` (`Core/Components/Terrain/TerrainGroundOverlay.h`); its shading replaces `Core/Shaders/Object/ObjectGroundOverlay.hlsli`.
 - Instances generated by a compute shader (grass blades) implement `GpuInstanceGenerator` (`Core/Rendering/Instancing/GpuInstanceGenerator.h`) and are set on a `Mesh`.
 - Scene View tools, Create menu entries and paths that join each other register through `Editor/Core/EditorExtensions.h`, from the project's `Editor/ProjectEditorExtensions.cpp`.
-- Import formats and motion retargeters register through `Editor/Core/Importers/ImportExtensions.h`, from the same file. The engine registers PMX and VMD itself (`MmdImportFormats.cpp`).
+- Import formats and motion retargeters register through `Editor/Core/Importers/ImportExtensions.h`, from the same file. The engine registers FBX (`AnimationKeySettings.cpp`), PMX and VMD (`MmdImportFormats.cpp`) itself.
 - Terminal commands register with `RegisterEditorCommand` (`Editor/Commands/EditorCommandContext.h`), from the same file; one with an engine command's name replaces it.
 - Extra Vulkan compute shaders go in the CMake list `ENGINE_PROJECT_VULKAN_COMPUTE_SHADERS`.
 

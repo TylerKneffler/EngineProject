@@ -11,6 +11,9 @@ public:
     static void RegisterSettingsHandler();
     static bool AreBonesVisible();
     static void SetBonesVisible(bool visible);
+    // The boards and shapes of the selected character's ControlRig, where it stands.
+    static bool AreControlRigsVisible();
+    static void SetControlRigsVisible(bool visible);
     static bool AreCollidersVisible();
     static void SetCollidersVisible(bool visible);
     static bool AreMeshNormalsVisible();

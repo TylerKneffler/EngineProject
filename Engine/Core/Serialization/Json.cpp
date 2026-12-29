@@ -361,6 +361,23 @@ struct Parser
         ++cur;
     }
 
+    // The four hex digits after "\\u". False, and nothing read, for anything else.
+    bool parseCodeUnit(unsigned& code)
+    {
+        if (end - cur < 4) return false;
+        unsigned value = 0;
+        for (int i = 0; i < 4; ++i)
+        {
+            const char c = cur[i];
+            const int digit = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+            if (digit < 0) return false;
+            value = value * 16 + static_cast<unsigned>(digit);
+        }
+        cur += 4;
+        code = value;
+        return true;
+    }
+
     std::string parseStringBody()
     {
         std::string s;
@@ -380,6 +397,28 @@ struct Parser
                 case 'n':  s += '\n'; break;
                 case 'r':  s += '\r'; break;
                 case 't':  s += '\t'; break;
+                case 'u':
+                {
+                    // Other programs write every letter outside ASCII like this; beyond
+                    // U+FFFF as two halves. Kept as UTF-8.
+                    unsigned code = 0;
+                    if (!parseCodeUnit(code)) { s += e; break; }
+                    if (code >= 0xD800 && code < 0xDC00 && end - cur >= 6 && cur[0] == '\\' && cur[1] == 'u')
+                    {
+                        const char* const start = cur;
+                        unsigned low = 0;
+                        cur += 2;
+                        if (parseCodeUnit(low) && low >= 0xDC00 && low < 0xE000) code = 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00);
+                        else cur = start;
+                    }
+                    if (code >= 0xD800 && code < 0xE000) code = 0xFFFD; // half a letter
+                    const auto add = [&](unsigned byte) { s += static_cast<char>(byte); };
+                    if (code < 0x80) add(code);
+                    else if (code < 0x800) { add(0xC0 | (code >> 6)); add(0x80 | (code & 0x3F)); }
+                    else if (code < 0x10000) { add(0xE0 | (code >> 12)); add(0x80 | ((code >> 6) & 0x3F)); add(0x80 | (code & 0x3F)); }
+                    else { add(0xF0 | (code >> 18)); add(0x80 | ((code >> 12) & 0x3F)); add(0x80 | ((code >> 6) & 0x3F)); add(0x80 | (code & 0x3F)); }
+                    break;
+                }
                 default:   s += e;    break;
                 }
             }

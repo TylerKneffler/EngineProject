@@ -21,6 +21,8 @@
 #include "Core/Components/Animation/AnimationBone.h"
 #include "Core/Components/Animation/AnimationManager.h"
 #include "Core/Components/Animation/RigConstraints.h"
+#include "Core/Components/Animation/ControlShape.h"
+#include "Editor/Core/Animation/ControlRigOffsets.h"
 #include "Core/Components/Animation/TwoBoneIK.h"
 #include "Core/Components/Animation/ChainIK.h"
 #include "Core/Model/Animation/AnimationControlSpace.h"
@@ -783,6 +785,7 @@ void EditorState::DrawAnimationChainIK(IEditorUi& ui,
             auto before = document.sourceManager->clips;
             auto& clip = document.sourceManager->clips[document.clipIndex];
             bool keyed = false;
+            const ControlOffsetsRemoved offsets(document);
             for (unsigned node : affected)
             {
                 auto* joint = jointFor(node);
@@ -813,10 +816,11 @@ void EditorState::DrawAnimationChainIK(IEditorUi& ui,
     ui.DisabledLabel("Add several effectors with the same root to solve shared body joints together.");
 }
 
-bool EditorState::DrawAnimationRigViewport(IEditorUi& ui,
+bool EditorState::DrawAnimationRigHandles(IEditorUi& ui,
     const EditorUiViewportInput& input, AnimationDocument& document)
 {
     if (!document.poseScene || !document.poseSkeleton ||
+        !Engine::Editor::EditorViewState::For(*document.poseScene).bonesVisible ||
         input.available.x <= 1.f || input.available.y <= 1.f) return false;
     auto track = std::find_if(document.tracks.begin(), document.tracks.end(),
         [&](const auto& item) { return item.index == document.rigIndex; });
@@ -847,15 +851,16 @@ bool EditorState::DrawAnimationRigViewport(IEditorUi& ui,
             (.5f - ndc.y * .5f) * input.available.y};
         return true;
     };
-    struct Handle { int id; glm::vec3 world; const char* label; EditorUiColor color; };
+    using Shape = Engine::Components::ControlShape;
+    struct Handle { int id; glm::vec3 world; const char* label; EditorUiColor color; Shape shape; };
     std::vector<Handle> handles;
-    const auto addBone = [&](int id, int node, const char* label, EditorUiColor color)
+    const auto addBone = [&](int id, int node, const char* label, EditorUiColor color, Shape shape)
     {
         if (auto* object = jointAt(node))
-            handles.push_back({id, object->transform.GetWorldPosition(), label, color});
+            handles.push_back({id, object->transform.GetWorldPosition(), label, color, shape});
     };
-    addBone(0, track->controls.root, "Root", {.98f, .81f, .29f, 1.f});
-    addBone(1, track->controls.pelvis, "Pelvis", {.93f, .51f, .89f, 1.f});
+    addBone(0, track->controls.root, "Root", {.98f, .81f, .29f, 1.f}, Shape::Arrows);
+    addBone(1, track->controls.pelvis, "Pelvis", {.93f, .51f, .89f, 1.f}, Shape::Circle);
     const glm::mat4 modelWorld = model->Owner
         ? model->Owner->transform.GetWorldMatrix() : glm::mat4(1.f);
     static const char* targetNames[] = {"L hand", "R hand", "L foot", "R foot"};
@@ -898,9 +903,9 @@ bool EditorState::DrawAnimationRigViewport(IEditorUi& ui,
             pole = document.ikPole;
         }
         handles.push_back({static_cast<int>(2 + 2 * i), target,
-            targetNames[i], {.22f, .91f, .78f, 1.f}});
+            targetNames[i], {.22f, .91f, .78f, 1.f}, Shape::Square});
         handles.push_back({static_cast<int>(3 + 2 * i), pole,
-            poleNames[i], {.99f, .53f, .27f, 1.f}});
+            poleNames[i], {.99f, .53f, .27f, 1.f}, Shape::Diamond});
     }
     int hovered = -1;
     float closest = 14.f * 14.f;
@@ -914,15 +919,22 @@ bool EditorState::DrawAnimationRigViewport(IEditorUi& ui,
         if (distance < closest)
         { closest = distance; hovered = handle.id; }
         const bool selected = document.rigHandleKind == handle.id;
-        ui.DrawViewportCircle(screen, selected ? 10.f : 8.f,
-            selected ? EditorUiColor{1.f, 1.f, .65f, 1.f} : handle.color);
-        ui.DrawViewportCircle(screen, selected ? 10.f : 8.f,
-            {.04f, .05f, .07f, .9f}, false, 2.f);
+        const EditorUiColor shown = selected ? EditorUiColor{1.f, 1.f, .65f, 1.f} : handle.color;
+        const float size = selected ? 12.f : 10.f;
+        // A dark edge first, so that the shape reads on any background.
+        for (const bool edge : {true, false})
+            for (const auto& stroke : Engine::Components::ControlShapeStrokes(handle.shape))
+                for (size_t i = 1; i < stroke.size(); ++i)
+                    ui.DrawViewportLine({screen.x + stroke[i - 1].x * size, screen.y - stroke[i - 1].y * size},
+                        {screen.x + stroke[i].x * size, screen.y - stroke[i].y * size},
+                        edge ? EditorUiColor{.04f, .05f, .07f, .9f} : shown, edge ? 5.f : 2.f);
+        ui.DrawViewportCircle(screen, 2.5f, shown);
         ui.DrawViewportText({screen.x + 12.f, screen.y - 8.f},
             handle.label, handle.color);
     }
     const bool canDragHandles = document.view &&
-        document.view->GetTransformTool() == EditorTransformTool::Translate;
+        document.view->GetTransformTool() == EditorTransformTool::Translate &&
+        document.controlDrag.control < 0;
     if (!canDragHandles && document.rigHandleDrag < 0) return false;
     if (input.leftClicked && hovered >= 0)
     {

@@ -1,4 +1,5 @@
 #include "Core/Components/Animation/AnimationManager.h"
+#include "Core/Model/Animation/AnimationCurve.h"
 #include "Core/Rendering/RenderSystem.h"
 #include "Core/Rendering/SceneRenderer.h"
 #include "Core/Components/Animation/Model.h"
@@ -8,7 +9,9 @@
 #include "Core/Components/Animation/RigController.h"
 #include "Core/Components/Animation/RigConstraints.h"
 #include "Core/Components/Animation/RigMorphControls.h"
+#include "Core/Components/Animation/ControlRig.h"
 #include "Core/Components/Materials/MaterialPropertyMorph.h"
+#include "Core/Components/Sprite/SpriteWarp.h"
 #include "Core/Model/Animation/AnimationClipAsset.h"
 #include "Core/Model/Animation/AnimationRigMapping.h"
 #include "Core/Model/Animation/AnimationPackAsset.h"
@@ -67,59 +70,7 @@ glm::quat EulerQuaternion(const glm::vec3& euler)
         glm::angleAxis(euler.x, glm::vec3(1.f, 0.f, 0.f)));
 }
 
-void Sample(const Engine::Model::AnimationChannel& channel, float time,
-    std::vector<float>& result)
-{
-    result.assign(channel.valueWidth, 0.f);
-    if (channel.times.empty() || channel.valueWidth == 0) return;
-    const auto upper = std::upper_bound(channel.times.begin(), channel.times.end(), time);
-    const size_t next = std::min<size_t>(upper - channel.times.begin(), channel.times.size() - 1);
-    const size_t previous = next == 0 ? 0 : next - 1;
-    const float span = channel.times[next] - channel.times[previous];
-    float amount = span > 0.f ? (time - channel.times[previous]) / span : 0.f;
-    amount = std::clamp(amount, 0.f, 1.f);
-    if (channel.interpolation == Engine::Model::AnimationChannel::Interpolation::Step) amount = 0.f;
-    const size_t stride = channel.valueWidth *
-        (channel.interpolation == Engine::Model::AnimationChannel::Interpolation::CubicSpline ? 3u : 1u);
-    const size_t valueOffset = channel.interpolation == Engine::Model::AnimationChannel::Interpolation::CubicSpline
-        ? channel.valueWidth : 0u;
-    if ((next + 1) * stride > channel.values.size()) return;
-    if (channel.path == Engine::Model::AnimationChannel::Path::Rotation && channel.valueWidth == 4 &&
-        channel.interpolation == Engine::Model::AnimationChannel::Interpolation::Linear)
-    {
-        const glm::quat first(channel.values[previous * stride + 3],
-            channel.values[previous * stride], channel.values[previous * stride + 1],
-            channel.values[previous * stride + 2]);
-        const glm::quat second(channel.values[next * stride + 3],
-            channel.values[next * stride], channel.values[next * stride + 1],
-            channel.values[next * stride + 2]);
-        const glm::quat resultRotation = glm::normalize(glm::slerp(first, second, amount));
-        result[0] = resultRotation.x;
-        result[1] = resultRotation.y;
-        result[2] = resultRotation.z;
-        result[3] = resultRotation.w;
-        return;
-    }
-    for (size_t component = 0; component < channel.valueWidth; ++component)
-    {
-        const float first = channel.values[previous * stride + valueOffset + component];
-        const float second = channel.values[next * stride + valueOffset + component];
-        if (channel.interpolation != Engine::Model::AnimationChannel::Interpolation::CubicSpline || previous == next)
-            result[component] = first + (second - first) * amount;
-        else
-        {
-            const float squared = amount * amount;
-            const float cubed = squared * amount;
-            const float outTangent = channel.values[
-                previous * stride + valueOffset * 2 + component] * span;
-            const float inTangent = channel.values[next * stride + component] * span;
-            result[component] = (2 * cubed - 3 * squared + 1) * first +
-                (cubed - 2 * squared + amount) * outTangent +
-                (-2 * cubed + 3 * squared) * second +
-                (cubed - squared) * inTangent;
-        }
-    }
-}
+using Engine::Model::AnimationCurve::Sample;
 
 struct NodePose
 {
@@ -244,19 +195,6 @@ bool SampleVisibility(const Engine::Model::AnimationClip& clip, float time)
     return next == keys.begin() ? true : (next - 1)->visible;
 }
 
-float SampleComponentMorph(const Engine::Model::AnimationClip::ComponentMorphTrack& track,
-    float time)
-{
-    const auto later = std::upper_bound(track.times.begin(), track.times.end(), time);
-    if (later == track.times.begin()) return track.weights.front();
-    if (later == track.times.end()) return track.weights.back();
-    const size_t right = static_cast<size_t>(later - track.times.begin());
-    const size_t left = right - 1;
-    const float span = track.times[right] - track.times[left];
-    const float blend = span > 0.f
-        ? (time - track.times[left]) / span : 0.f;
-    return glm::mix(track.weights[left], track.weights[right], blend);
-}
 }
 
 struct AnimationManagerScratch
@@ -447,7 +385,7 @@ bool AnimationManager::AddAnimationAsset(const std::string& path, std::string& e
     const auto mapped = Engine::Model::AnimationRigMapping::Map(*asset, *model, target,
         SameBindHierarchy(*asset, target));
     if (mapped.clip.channels.empty() && mapped.clip.visibility.empty() &&
-        mapped.clip.ikSwitches.empty() && mapped.clip.componentMorphs.empty() &&
+        mapped.clip.ikSwitches.empty() && mapped.clip.componentMorphs.empty() && mapped.clip.rigParameters.empty() &&
         mapped.clip.limbs.empty() && mapped.clip.controllers.empty())
     { error = "Animation has no compatible channels for the selected model."; return false; }
     if (std::find(animationPaths.begin(), animationPaths.end(), path) == animationPaths.end())
@@ -500,6 +438,7 @@ void AnimationManager::RefreshSceneBindings(Model* model)
     m_morphMeshes.clear();
     m_visibleMeshes.clear();
     m_materialMorphs.clear();
+    m_spriteWarps.clear();
     const auto collect = [&](auto&& self, Engine::Core::Object* object,
         const std::string& path) -> void
     {
@@ -513,6 +452,7 @@ void AnimationManager::RefreshSceneBindings(Model* model)
         }
         if (auto* material = object->GetComponent<MaterialPropertyMorph>())
             m_materialMorphs.push_back(material);
+        if (auto* warp = object->GetComponent<SpriteWarp>()) m_spriteWarps.push_back(warp);
         for (auto* child : object->Children)
             self(self, child, path.empty() ? child->name :
                 path + "/" + child->name);
@@ -528,11 +468,15 @@ void AnimationManager::Start()
     m_morphMeshes.clear();
     m_visibleMeshes.clear();
     m_materialMorphs.clear();
+    m_spriteWarps.clear();
     m_restPose.clear();
     m_restMorphs.clear();
     m_restMorphsByMesh.clear();
     Model* model = ResolveModel();
     if (!model) return;
+    // The rest pose must not contain what a control rig adds.
+    if (auto* controls = model->Owner ? model->Owner->GetComponent<ControlRig>() : nullptr)
+        controls->RemoveOffsets();
     RefreshSceneBindings(model);
     const std::vector<Engine::Core::Object*>& nodes = model->ResolveNodes();
     for (ReusablePose* pose : { &m_scratch->basePose,
@@ -652,8 +596,11 @@ void AnimationManager::Tick(float frameDelta)
                     constraints->SetAnimatedIkSwitches({});
                 if (auto* morphs = currentModel->Owner->GetComponent<RigMorphControls>())
                     morphs->SetAnimatedMorphWeights({});
+                if (auto* controls = currentModel->Owner->GetComponent<ControlRig>())
+                    controls->SetAnimatedValues({});
                 const auto clearMorphs = [&](auto&& self, Engine::Core::Object* object) -> void
                 {
+                    if (auto* warp = object->GetComponent<SpriteWarp>()) warp->SetAnimatedMorphWeights({});
                     if (auto* material = object->GetComponent<MaterialPropertyMorph>())
                         material->SetAnimatedMorphWeights({});
                     for (auto* child : object->Children) self(self, child);
@@ -953,8 +900,42 @@ void AnimationManager::Tick(float frameDelta)
                 std::clamp(layer.weight, 0.f, 1.f));
     // Publish the final blend once. Resetting GPU weights to rest and then
     // uploading each layer caused redundant uploads and collider revisions.
-    for (const auto& [mesh, weights] : m_scratch->morphWeights)
+    auto* controls = model->Owner ? model->Owner->GetComponent<ControlRig>() : nullptr;
+    if (controls)
+    {
+        std::unordered_map<std::string, float> values;
+        const auto sampleParameters = [&](const Engine::Model::AnimationClip* source,
+            float sampleTime, float layerWeight)
+        {
+            if (!source) return;
+            for (const auto& track : source->rigParameters)
+            {
+                const auto* parameter = controls->FindParameter(track.name);
+                if (!parameter || track.times.empty() || track.times.size() != track.weights.size()) continue;
+                // A toggle or choice switches at its key.
+                const float sampled = ControlRig::Sample(*parameter, track, sampleTime);
+                float weight = layerWeight;
+                if (parameter->kind != ControlRig::ParameterKind::Slider)
+                {
+                    if (weight < .5f) continue;
+                    weight = 1.f;
+                }
+                const auto below = values.find(track.name);
+                values[track.name] = weight >= 1.f ? sampled : glm::mix(
+                    below == values.end() ? parameter->value : below->second, sampled, weight);
+            }
+        };
+        sampleParameters(animation, time, 1.f);
+        for (const Layer& layer : layers)
+            if (layerActive(layer) && layer.weight > 0.f)
+                sampleParameters(resolveAnimation(layer.clip), layer.time, std::clamp(layer.weight, 0.f, 1.f));
+        controls->SetAnimatedValues(std::move(values));
+    }
+    for (auto& [mesh, weights] : m_scratch->morphWeights)
+    {
+        if (controls) controls->DriveMorphs(*mesh, weights);
         mesh->SetMorphWeights(weights);
+    }
     bool visible = SampleVisibility(*animation, time);
     for (const Layer& layer : layers)
         if (layerActive(layer) && layer.weight >= 0.5f)
@@ -970,7 +951,7 @@ void AnimationManager::Tick(float frameDelta)
         if (!source) return;
         for (const auto& track : source->componentMorphs)
         {
-            const float sampled = SampleComponentMorph(track, sampleTime);
+            const float sampled = Engine::Model::AnimationCurve::Sample(track, sampleTime);
             const auto existing = componentWeights.find(track.name);
             componentWeights[track.name] = layerWeight >= 1.f ? sampled :
                 glm::mix(existing == componentWeights.end() ? 0.f : existing->second,
@@ -984,6 +965,7 @@ void AnimationManager::Tick(float frameDelta)
                 std::clamp(layer.weight, 0.f, 1.f));
     for (auto* material : m_materialMorphs)
         material->SetAnimatedMorphWeights(componentWeights);
+    for (auto* warp : m_spriteWarps) warp->SetAnimatedMorphWeights(componentWeights);
     if (auto* morphs = model->Owner->GetComponent<RigMorphControls>())
         morphs->SetAnimatedMorphWeights(componentWeights);
     std::unordered_map<std::string, bool> switches;

@@ -23,6 +23,12 @@ std::vector<float> ReadFloats(const JsonValue& value)
         result.push_back(value.ArrayAt(i).AsFloat());
     return result;
 }
+
+KeyEase ReadEase(const JsonValue& value)
+{
+    const int ease = value.AsInt();
+    return ease >= 0 && ease <= static_cast<int>(KeyEase::Free) ? static_cast<KeyEase>(ease) : KeyEase::Linear;
+}
 }
 
 Engine::Serialization::JsonValue AnimationClip::Serialize() const
@@ -34,7 +40,8 @@ Engine::Serialization::JsonValue AnimationClip::Serialize() const
         .Set("rigIkOverride", JsonValue(static_cast<int>(rigIkOverride)));
     JsonValue serializedChannels = JsonValue::MakeArray();
     for (const auto& channel : channels)
-        serializedChannels.Push(JsonValue::MakeObject()
+    {
+        JsonValue entry = JsonValue::MakeObject()
             .Set("node", JsonValue(static_cast<int>(channel.nodeIndex)))
             .Set("targetPath", JsonValue(channel.targetPath))
             .Set("targetMesh", JsonValue(channel.targetMesh))
@@ -42,7 +49,15 @@ Engine::Serialization::JsonValue AnimationClip::Serialize() const
             .Set("interpolation", JsonValue(static_cast<int>(channel.interpolation)))
             .Set("width", JsonValue(static_cast<int>(channel.valueWidth)))
             .Set("times", FloatArray(channel.times))
-            .Set("values", FloatArray(channel.values)));
+            .Set("values", FloatArray(channel.values));
+        if (!channel.eases.empty())
+        {
+            JsonValue eases = JsonValue::MakeArray();
+            for (const KeyEase ease : channel.eases) eases.Push(JsonValue(static_cast<int>(ease)));
+            entry.Set("eases", std::move(eases));
+        }
+        serializedChannels.Push(std::move(entry));
+    }
     value.Set("channels", std::move(serializedChannels));
     JsonValue visibilityKeys = JsonValue::MakeArray();
     for (const auto& key : visibility)
@@ -57,13 +72,30 @@ Engine::Serialization::JsonValue AnimationClip::Serialize() const
             .Set("name", JsonValue(key.name))
             .Set("enabled", JsonValue(key.enabled)));
     value.Set("ikSwitches", std::move(ikKeys));
-    JsonValue morphTracks = JsonValue::MakeArray();
-    for (const auto& track : componentMorphs)
-        morphTracks.Push(JsonValue::MakeObject()
-            .Set("name", JsonValue(track.name))
-            .Set("times", FloatArray(track.times))
-            .Set("weights", FloatArray(track.weights)));
-    value.Set("componentMorphs", std::move(morphTracks));
+    const auto morphTracks = [](const std::vector<ComponentMorphTrack>& tracks)
+    {
+        JsonValue list = JsonValue::MakeArray();
+        for (const auto& track : tracks)
+            if (!track.times.empty())
+            {
+                JsonValue entry = JsonValue::MakeObject()
+                    .Set("name", JsonValue(track.name))
+                    .Set("times", FloatArray(track.times))
+                    .Set("weights", FloatArray(track.weights));
+                if (!track.eases.empty())
+                {
+                    // Ease, slope before and slope after, for each key.
+                    JsonValue eases = JsonValue::MakeArray();
+                    for (const auto& ease : track.eases)
+                        eases.Push(JsonValue(static_cast<int>(ease.ease))).Push(JsonValue(ease.in)).Push(JsonValue(ease.out));
+                    entry.Set("eases", std::move(eases));
+                }
+                list.Push(std::move(entry));
+            }
+        return list;
+    };
+    value.Set("componentMorphs", morphTracks(componentMorphs));
+    if (!rigParameters.empty()) value.Set("rigParameters", morphTracks(rigParameters));
     JsonValue serializedLimbs = JsonValue::MakeArray();
     for (const auto& limb : limbs)
     {
@@ -129,6 +161,7 @@ void AnimationClip::Deserialize(const JsonValue& value)
     visibility.clear();
     ikSwitches.clear();
     componentMorphs.clear();
+    rigParameters.clear();
     limbs.clear();
     controllers.clear();
     const JsonValue& visibilityKeys = value["visibility"];
@@ -154,23 +187,33 @@ void AnimationClip::Deserialize(const JsonValue& value)
     std::stable_sort(ikSwitches.begin(), ikSwitches.end(),
         [](const IkSwitchKey& a, const IkSwitchKey& b)
         { return a.time < b.time; });
-    const JsonValue& morphTracks = value["componentMorphs"];
-    for (size_t i = 0; i < morphTracks.ArraySize(); ++i)
+    const auto readTracks = [](const JsonValue& morphTracks, std::vector<ComponentMorphTrack>& result)
     {
-        const auto& source = morphTracks.ArrayAt(i);
-        ComponentMorphTrack track;
-        track.name = source["name"].AsString();
-        track.times = ReadFloats(source["times"]);
-        track.weights = ReadFloats(source["weights"]);
-        if (track.name.empty() || track.times.empty() ||
-            track.times.size() != track.weights.size()) continue;
-        bool valid = true;
-        for (size_t j = 0; j < track.times.size(); ++j)
-            valid &= std::isfinite(track.times[j]) && track.times[j] >= 0.f &&
-                std::isfinite(track.weights[j]) &&
-                (j == 0 || track.times[j] >= track.times[j - 1]);
-        if (valid) componentMorphs.push_back(std::move(track));
-    }
+        for (size_t i = 0; i < morphTracks.ArraySize(); ++i)
+        {
+            const auto& source = morphTracks.ArrayAt(i);
+            ComponentMorphTrack track;
+            track.name = source["name"].AsString();
+            track.times = ReadFloats(source["times"]);
+            track.weights = ReadFloats(source["weights"]);
+            if (track.name.empty() || track.times.empty() ||
+                track.times.size() != track.weights.size()) continue;
+            bool valid = true;
+            for (size_t j = 0; j < track.times.size(); ++j)
+                valid &= std::isfinite(track.times[j]) && track.times[j] >= 0.f &&
+                    std::isfinite(track.weights[j]) &&
+                    (j == 0 || track.times[j] >= track.times[j - 1]);
+            if (const auto& eases = source["eases"]; eases.ArraySize() == track.times.size() * 3)
+                for (size_t j = 0; j < track.times.size(); ++j)
+                {
+                    const TrackEase ease { ReadEase(eases.ArrayAt(j * 3)), eases.ArrayAt(j * 3 + 1).AsFloat(), eases.ArrayAt(j * 3 + 2).AsFloat() };
+                    track.eases.push_back(std::isfinite(ease.in) && std::isfinite(ease.out) ? ease : TrackEase{});
+                }
+            if (valid) result.push_back(std::move(track));
+        }
+    };
+    readTracks(value["componentMorphs"], componentMorphs);
+    readTracks(value["rigParameters"], rigParameters);
     const JsonValue& list = value["channels"];
     channels.reserve(list.ArraySize());
     for (size_t i = 0; i < list.ArraySize(); ++i)
@@ -188,6 +231,8 @@ void AnimationClip::Deserialize(const JsonValue& value)
         channel.valueWidth = static_cast<unsigned>(item["width"].AsInt());
         channel.times = ReadFloats(item["times"]);
         channel.values = ReadFloats(item["values"]);
+        if (const auto& eases = item["eases"]; eases.ArraySize() == channel.times.size())
+            for (size_t j = 0; j < eases.ArraySize(); ++j) channel.eases.push_back(ReadEase(eases.ArrayAt(j)));
         channels.push_back(std::move(channel));
     }
     const JsonValue& limbList = value["limbs"];

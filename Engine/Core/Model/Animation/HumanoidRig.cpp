@@ -1,4 +1,5 @@
 #include "Core/Model/Animation/HumanoidRig.h"
+#include "Core/Model/Animation/DeformBones.h"
 #include <algorithm>
 #include <cmath>
 #include <cctype>
@@ -130,9 +131,10 @@ bool HelperCopy(const std::vector<Node>& nodes, const std::vector<glm::vec3>& po
     }
     return true;
 }
-}
 
-Detection Detect(const std::vector<Node>& nodes, const Mapping& settings)
+// With `named`, the limbs in the settings came from the bones' names and hold even
+// where the pose looks like something else.
+Detection DetectJoints(const std::vector<Node>& nodes, const Mapping& settings, bool named)
 {
     Detection result;
     result.mapping = settings;
@@ -275,6 +277,13 @@ Detection Detect(const std::vector<Node>& nodes, const Mapping& settings)
     };
     assignChain(false,true); assignChain(false,false);
     assignChain(true,true); assignChain(true,false);
+    if (named)
+    {
+        for (size_t role = LeftShoulder; role < Count; ++role)
+            if (const int bone = settings.bones[role]; bone >= 0) set(Role(role), bone, .9f);
+        result.issues.erase(std::remove_if(result.issues.begin(), result.issues.end(),
+            [](const std::string& issue) { return issue.find("chain needs assignment") != std::string::npos; }), result.issues.end());
+    }
     const auto& bones=result.mapping.bones;
     if (bones[LeftThigh]>=0 && bones[RightThigh]>=0)
     {
@@ -331,6 +340,43 @@ Detection Detect(const std::vector<Node>& nodes, const Mapping& settings)
     auto issues=Validate(result.mapping,nodes);
     result.issues.insert(result.issues.end(),issues.begin(),issues.end());
     return result;
+}
+}
+
+Detection Detect(const std::vector<Node>& nodes, const Mapping& settings)
+{
+    if (std::none_of(nodes.begin(), nodes.end(), [](const Node& node) { return node.joint && DeformBones::IsDeformBone(node.name); }))
+        return DetectJoints(nodes, settings, false);
+    // Rigify: controls and helpers lie where the bones are, so only names tell them apart.
+    auto own = nodes;
+    std::unordered_map<std::string, int> bones;
+    for (size_t index = 0; index < own.size(); ++index)
+    {
+        const bool deform = DeformBones::IsDeformBone(own[index].name);
+        own[index].joint = own[index].joint && (deform || own[index].name == "root");
+        if (own[index].joint && deform) bones.emplace(DeformBones::PlainName(own[index].name), static_cast<int>(index));
+    }
+    static const std::pair<size_t, std::vector<const char*>> limbs[]
+    {
+        { LeftShoulder, { "shoulder", "clavicle" } }, { LeftUpperArm, { "upper_arm", "upperarm" } }, { LeftLowerArm, { "forearm", "lower_arm" } }, { LeftHand, { "hand" } },
+        { LeftThigh, { "thigh", "upper_leg" } }, { LeftCalf, { "shin", "calf", "lower_leg" } }, { LeftFoot, { "foot" } }, { LeftToe, { "toe", "toes" } },
+    };
+    Mapping named = settings;
+    bool limbsNamed = false;
+    for (const auto& [left, names] : limbs)
+        for (const bool right : { false, true })
+        {
+            const size_t role = !right ? left : left < LeftThigh ? left + (RightShoulder - LeftShoulder) : left + (RightThigh - LeftThigh);
+            for (const char* name : names)
+                if (const auto found = bones.find(std::string(name) + (right ? ".R" : ".L")); found != bones.end() && named.bones[role] < 0)
+                { named.bones[role] = found->second; limbsNamed = true; }
+        }
+    if (const int left = named.bones[LeftHand], right = named.bones[RightHand]; !settings.HasAssignments() && left >= 0 && right >= 0 && AxesValid(settings))
+    {
+        const int sideAxis = 3 - settings.upAxis - settings.forwardAxis;
+        named.leftPositive = own[static_cast<size_t>(left)].position[sideAxis] >= own[static_cast<size_t>(right)].position[sideAxis];
+    }
+    return DetectJoints(own, named, limbsNamed);
 }
 
 std::vector<std::string> Validate(const Mapping& map, const std::vector<Node>& nodes)

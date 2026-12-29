@@ -1,3 +1,4 @@
+#include "Editor/Core/Animation/ControlRigPreview.h"
 #include "Editor/EditorApplication.h"
 #include "Core/Rendering/RenderSystem.h"
 #include "Core/Rendering/SceneRenderer.h"
@@ -952,6 +953,12 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
             // draw state.
             const auto scenePrepareStart = Clock::now();
             std::unordered_set<Engine::Scene::Scene*> preparedScenes;
+            // Control rigs outside Play: posed for this frame's drawing only.
+            Engine::Editor::ControlRigPreview controlRigs;
+            const auto showControlRigs = [&](Engine::Scene::Scene& shown)
+            {
+                if (&shown != scene || gameBuildManager->GetPlayState() == Engine::Editor::PlayState::Stopped) controlRigs.Add(shown);
+            };
             for (auto& panel : editorState->GetPanels())
             {
                 if (!panel || !panel->NeedsRender() || !panel->IsOpen())
@@ -965,7 +972,10 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
                             [renderer] { renderer->WaitIdle(); });
                         panelScene->SetDeferredGraphicsRetirement(true);
                         if (preparedScenes.insert(panelScene).second)
+                        {
+                            showControlRigs(*panelScene);
                             Engine::Rendering::RenderSystem::For(*panelScene).PrepareRenderFrame(!usePlayPipeline);
+                        }
                     }
                     continue;
                 }
@@ -978,7 +988,10 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
                             [renderer] { renderer->WaitIdle(); });
                         panelScene->SetDeferredGraphicsRetirement(true);
                         if (preparedScenes.insert(panelScene).second)
+                        {
+                            showControlRigs(*panelScene);
                             Engine::Rendering::RenderSystem::For(*panelScene).PrepareRenderFrame(!usePlayPipeline);
+                        }
                     }
                 }
             }
@@ -1195,6 +1208,7 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
                             .submittedCasterDrawCount;
                 }
                 }
+                controlRigs.Release();
             });
 
             // No live scene reads are allowed once simulation starts.

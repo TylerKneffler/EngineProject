@@ -1,9 +1,13 @@
 #pragma once
 
+#include "Core/Components/Animation/FaceReceiver.h"
+#include "Core/Model/Animation/AnimationKeyReduction.h"
 #include "Core/Model/Animation/AnimationClip.h"
 #include "Core/Model/Animation/RigAsset.h"
 #include "Core/Scene/Scene.h"
+#include "Editor/Core/Animation/AnimationClipEditing.h"
 #include "Editor/Core/Animation/AnimationTimelineEditing.h"
+#include "Editor/Core/Animation/ControlRigShapes.h"
 #include "Editor/Core/Gizmos/EditorGizmoSystem.h"
 #include "Editor/Core/Mesh/MeshEditGeometry.h"
 #include "Editor/Core/Paint/BrushPreset.h"
@@ -286,7 +290,7 @@ struct EditorState::AnimationRigTrack : AnimationTimelineEditing::Playback
     std::vector<Engine::Model::RigAsset::Pose> poses;
     std::vector<Engine::Model::RigAsset::SymmetryPair> symmetryPairs;
     bool controlsDirty = false;
-    bool rigConstraintsDirty = false;
+    bool rigConstraintsDirty = false; // or its ControlRig
     Engine::Components::Skeleton* sourceSkeleton = nullptr;
     Engine::Components::Skeleton* poseSkeleton = nullptr;
     Engine::Components::AnimationManager* sourceManager = nullptr;
@@ -390,6 +394,7 @@ struct EditorState::AnimationDocument
     float clipDragStart = 0.f;
     std::vector<TimelineKey> selectedKeys;
     std::vector<Engine::Model::AnimationChannel> copiedKeys;
+    std::vector<AnimationClipEditing::ParameterKey> copiedParameterKeys;
     size_t copiedKeysRig = 0;
     int pasteClipIndex = -1;
     std::vector<TimelineRow> selectedRows;
@@ -403,6 +408,8 @@ struct EditorState::AnimationDocument
     float marqueeStartY = 0.f;
     bool marqueeAdditive = false;
     bool autoKey = false;
+    Engine::Model::AnimationKeyReduction keyReduction;
+    std::string keyReductionNote;       // what Count or Reduce Keys found last
     Engine::Model::AnimationClip::ControllerKey::Space controllerSpace =
         Engine::Model::AnimationClip::ControllerKey::Space::Body;
     char poseName[128]{};
@@ -432,6 +439,55 @@ struct EditorState::AnimationDocument
     int rigHandleKind = -1; // 0 root, 1 pelvis, then target/pole pairs.
     int rigHandleDrag = -1;
     glm::vec3 rigHandleDragStart { 0.f };
+    bool controlsVisible = true;
+    bool controlsMirrored = false;      // a dragged control takes its mirror along
+    ControlRigDrag controlDrag;         // in the view
+    ControlRigDrag controlPickerDrag;   // on the panel's flat board
+    std::string controlSelected;        // name
+    int controlPanelTab = 0;
+    char controlSearch[128]{};
+    char expressionName[128]{};
+    // The curve view: one parameter's curve or a part of the selected bone's.
+    struct CurveView
+    {
+        std::string target;             // "=" and a parameter's name, or a bone part's number
+        std::string followed;           // the selection it was chosen for
+        float from = 0.f, to = 1.f, low = 0.f, high = 1.f;
+        bool fit = true;
+        // A key or one of its handles being dragged, until it is let go.
+        std::optional<Engine::Model::AnimationClip::ComponentMorphTrack> edited;
+        enum class Part { Key, In, Out } part = Part::Key;
+        size_t key = 0;
+        glm::vec2 grab { 0.f };         // from the mouse to what it took hold of
+        glm::vec2 pressed { 0.f };
+        bool moved = false;
+    } curve;
+    float controlBakeRate = 30.f;       // samples per second, before key reduction
+    struct LipSyncInput
+    {
+        char file[512]{};
+        float strength = 1.f;
+        float smoothing = .05f;         // seconds
+        float keyErrorPercent = 2.f;    // of a control's 1
+    } lipSync;
+    struct FaceCaptureInput
+    {
+        int port = 11111;
+        char phone[64]{}, address[64]{};
+        Engine::Components::FaceCapture::Settings settings;
+        float smoothing = .03f;         // seconds
+        float keyErrorPercent = 1.f;    // of a control's 1
+        char file[512]{};
+        Engine::Components::FaceCapture::Receiver receiver;
+        Engine::Components::FaceCapture::Frame frame; // the last one, smoothed
+        bool recording = false;
+        std::vector<Engine::Components::FaceCapture::Frame> recorded;
+        int clip = -1;                  // recorded into
+        float start = 0.f, playhead = 0.f; // where it began: the clip's own time and the timeline's
+    } faceCapture;
+    bool controlSetupEditing = false;   // one undo step until the widget is let go
+    // Where the unkeyed control values belong; they go when the playhead moves.
+    std::tuple<float, int, size_t> controlValuesAt { 0.f, -1, 0 };
     Engine::Core::Object* gizmoDragBone = nullptr;
     glm::vec3 gizmoDragStartPosition{};
     glm::vec3 gizmoDragStartRotation{};
@@ -457,6 +513,8 @@ struct EditorState::AnimationDocument
         size_t rigIndex = 0;
         std::vector<Engine::Model::AnimationClip> clips;
         AnimationTimelineEditing::Playback playback;
+        // The rig's ControlRig, when the step changed it.
+        std::optional<Engine::Serialization::JsonValue> controlRig;
     };
     std::deque<EditSnapshot> undo;
     std::deque<EditSnapshot> redo;

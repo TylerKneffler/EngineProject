@@ -24,11 +24,17 @@ struct AnimationClip
         std::string name;
         bool enabled = true;
     };
+    struct TrackEase
+    {
+        KeyEase ease = KeyEase::Linear;
+        float in = 0.f, out = 0.f;  // Free: value per second, before and after the key
+    };
     struct ComponentMorphTrack
     {
         std::string name;
         std::vector<float> times;
         std::vector<float> weights;
+        std::vector<TrackEase> eases;   // one for each key, or empty: straight lines
     };
     struct LimbKey
     {
@@ -75,6 +81,8 @@ struct AnimationClip
     std::vector<VisibilityKey> visibility;
     std::vector<IkSwitchKey> ikSwitches;
     std::vector<ComponentMorphTrack> componentMorphs;
+    // ControlRig parameters: the parameter's name, its keys and values.
+    std::vector<ComponentMorphTrack> rigParameters;
     std::vector<LimbTrack> limbs;
     std::vector<ControllerTrack> controllers;
 

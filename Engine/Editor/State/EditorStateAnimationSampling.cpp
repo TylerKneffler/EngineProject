@@ -20,6 +20,7 @@
 #include "Core/Components/Animation/AnimationBone.h"
 #include "Core/Components/Animation/AnimationManager.h"
 #include "Core/Components/Animation/RigConstraints.h"
+#include "Core/Components/Animation/ControlRig.h"
 #include "Core/Components/Animation/TwoBoneIK.h"
 #include "Core/Components/Animation/ChainIK.h"
 #include "Core/Model/Animation/AnimationControlSpace.h"
@@ -96,6 +97,9 @@ EditorState::AnimationDocument::CachedClip& EditorState::CachedAnimationClip(
         auto& times = cached.keyTimes[channel.nodeIndex];
         times.insert(times.end(), channel.times.begin(), channel.times.end());
     }
+    for (size_t index = 0; index < cached.compatible.rigParameters.size(); ++index)
+        if (const auto& times = cached.compatible.rigParameters[index].times; !times.empty())
+            cached.keyTimes[AnimationClipEditing::ParameterNode(index)] = times;
     for (const auto& controller : cached.compatible.controllers)
     {
         auto& times = cached.keyTimes[controller.node];
@@ -129,6 +133,7 @@ void EditorState::SampleAnimationDocument(AnimationDocument& document)
 {
     if (!document.poseManager || !document.poseSkeleton ||
         !document.sourceManager) return;
+    PrepareAnimationControls(document);
     for (auto& track : document.tracks)
         if (track.index == document.rigIndex)
         {
@@ -253,6 +258,9 @@ void EditorState::SampleAnimationDocument(AnimationDocument& document)
             if (!sourceModel || !poseModel) continue;
             const auto& sourceNodes = sourceModel->ResolveNodes();
             const auto& poseNodes = poseModel->ResolveNodes();
+            // The bones are written anew: the control rig adds to them again.
+            auto* controls = poseModel->Owner ? poseModel->Owner->GetComponent<Engine::Components::ControlRig>() : nullptr;
+            if (controls) controls->SetAnimatedValues({});
             for (size_t index = 0; index < std::min(sourceNodes.size(),
                     poseNodes.size()); ++index)
                 if (sourceNodes[index] && poseNodes[index])
@@ -282,6 +290,9 @@ void EditorState::SampleAnimationDocument(AnimationDocument& document)
         {
             const auto& sourceNodes = sourceModel->ResolveNodes();
             const auto& poseNodes = poseModel->ResolveNodes();
+            // The bones are written anew: the control rig adds to them again.
+            auto* controls = poseModel->Owner ? poseModel->Owner->GetComponent<Engine::Components::ControlRig>() : nullptr;
+            if (controls) controls->SetAnimatedValues({});
             for (size_t index = 0; index < std::min(sourceNodes.size(),
                     poseNodes.size()); ++index)
                 if (sourceNodes[index] && poseNodes[index])
@@ -295,6 +306,7 @@ void EditorState::SampleAnimationDocument(AnimationDocument& document)
                         sourceNodes[index]->transform.scale;
                 }
         }
+        if (AnimationControls(document)) document.poseScene->ApplyPoseConstraints();
         if (m_renderer) m_renderer->MarkDirty();
         return;
     }

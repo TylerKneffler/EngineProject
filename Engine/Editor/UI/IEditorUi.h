@@ -307,6 +307,8 @@ public:
         EditorUiColor color, float thickness = 1.f) = 0;
     virtual void DrawViewportTriangle(EditorUiVec2 first, EditorUiVec2 second,
         EditorUiVec2 third, EditorUiColor color) = 0;
+    // One fill: two triangles show a seam where they meet when see-through.
+    virtual void DrawViewportQuad(const EditorUiVec2 (&corners)[4], EditorUiColor color) = 0;
     virtual void DrawViewportCircle(EditorUiVec2 center, float radius,
         EditorUiColor color, bool filled = true, float thickness = 1.f) = 0;
     virtual void DrawViewportText(EditorUiVec2 position, const char* text,

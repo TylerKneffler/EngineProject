@@ -17,14 +17,14 @@ namespace fs = std::filesystem;
 
 bool AnimationPrefabBinder::BuildForPrefab(const std::string& prefabPath,
     const std::string& motionPath, Engine::Model::AnimationPackAsset& pack,
-    std::string& error)
+    std::string& error, const Engine::Model::AssetImportSettings& settings)
 {
     error.clear();
     for (const auto& retargeter : ImportExtensions::Retargeters())
     {
         if (!retargeter.buildForPrefab) continue;
         bool handled = false;
-        const bool built = retargeter.buildForPrefab(prefabPath, motionPath, pack, error, handled);
+        const bool built = retargeter.buildForPrefab(prefabPath, motionPath, pack, error, handled, settings);
         if (handled) return built;
         error.clear();
     }
@@ -117,7 +117,8 @@ bool AnimationPrefabBinder::ApplyForPrefab(const std::string& prefabPath,
 }
 
 bool AnimationPrefabBinder::ExportTrackAnimation(const std::string& trackPath,
-    const std::string& prefabPath, const std::string& outputPath, std::string& error)
+    const std::string& prefabPath, const std::string& outputPath, std::string& error,
+    const Engine::Model::AssetImportSettings& settings)
 {
     error.clear();
     try
@@ -127,7 +128,7 @@ bool AnimationPrefabBinder::ExportTrackAnimation(const std::string& trackPath,
         if (fs::exists(outputPath))
         { error = "That file already exists. Choose another animation filename."; return false; }
         Engine::Model::AnimationPackAsset pack;
-        if (!BuildForPrefab(prefabPath, trackPath, pack, error)) return false;
+        if (!BuildForPrefab(prefabPath, trackPath, pack, error, settings)) return false;
         if (pack.clips.size() != 1)
         { error = "The motion track did not produce one character animation."; return false; }
         Engine::Model::AnimationClipAsset asset;

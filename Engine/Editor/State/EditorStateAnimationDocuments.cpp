@@ -18,6 +18,7 @@
 #include "Editor/Core/View/Views/ConsoleView.h"
 #include "Editor/UI/EditorIcons.h"
 #include "Editor/Core/Animation/SkeletonBindPose.h"
+#include "Core/Components/Sprite/Sprite.h"
 #include "Core/Components/Animation/AnimationBone.h"
 #include "Core/Components/Animation/AnimationManager.h"
 #include "Core/Components/Animation/RigConstraints.h"
@@ -47,6 +48,28 @@
 
 namespace Engine::Editor
 {
+namespace
+{
+// The whole drawing, with room beside it for its control board.
+void FrameSprites(Engine::Scene::Scene& scene)
+{
+    glm::vec2 low(1e9f), high(-1e9f);
+    for (const auto* sprite : scene.GetComponents<Engine::Components::Sprite>())
+        for (const glm::vec2 corner : { glm::vec2(-.5f), glm::vec2(.5f, -.5f), glm::vec2(-.5f, .5f), glm::vec2(.5f) })
+        {
+            const glm::vec2 at(sprite->Owner->transform.GetWorldMatrix() * glm::vec4(sprite->GetPivotOffset() + corner * sprite->GetWorldSize(), 0.f, 1.f));
+            low = glm::min(low, at);
+            high = glm::max(high, at);
+        }
+    auto* camera = scene.editorCamera.GetComponent<Engine::Components::Camera>();
+    if (!camera || high.y <= low.y) return;
+    const glm::vec2 middle = (low + high) * .5f;
+    scene.editorCamera.transform.position = { middle.x, middle.y, -10.f };
+    camera->target = { middle.x, middle.y, 0.f };
+    camera->orthographicSize = std::max((high.y - low.y) * .6f, .01f);
+}
+}
+
 using namespace AnimationDocumentAccess;
 using namespace AnimationTimelineVisuals;
 using namespace AnimationPropertySearch;
@@ -285,8 +308,13 @@ void EditorState::ProcessPendingAnimationDocumentOpens()
         }
         Engine::Core::Object* poseRoot = document->poseSkeleton->Owner;
         while (poseRoot && poseRoot->Parent) poseRoot = poseRoot->Parent;
+        // A character made of drawn layers is seen from the front, flat, without its bones over it.
+        const bool layered = document->poseScene->GetComponents<Engine::Components::Mesh>().empty() &&
+            !document->poseScene->GetComponents<Engine::Components::Sprite>().empty();
+        if (layered) document->poseScene->SetMode2D(true);
         Engine::Editor::EditorViewState::For(*document->poseScene).FocusCamera(poseRoot);
         Engine::Editor::EditorViewState::For(*document->poseScene).StopCameraFollow();
+        if (layered) FrameSprites(*document->poseScene);
         const std::string filename = std::filesystem::path(path).filename().string();
         auto view = m_viewFactory->CreateAnimationView(
             document->poseScene.get(), "Animation: " + filename);
@@ -299,7 +327,7 @@ void EditorState::ProcessPendingAnimationDocumentOpens()
         }
         // Animation authoring starts with its rig visible, independently of
         // the Scene View's saved overlay preferences.
-        Engine::Editor::EditorViewState::For(*document->poseScene).bonesVisible = true;
+        Engine::Editor::EditorViewState::For(*document->poseScene).bonesVisible = !layered;
         for (const auto& object : document->poseScene->GetObjects())
             for (auto* component : object->Components)
                 if (auto* skeleton = dynamic_cast<Engine::Components::Skeleton*>(component))

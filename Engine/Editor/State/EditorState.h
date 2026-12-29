@@ -1,6 +1,7 @@
 #pragma once
 // Included by most of the editor: the sessions and documents that only the
 // editor state's own sources use are in Editor/State/EditorStateDocuments.h.
+#include "Core/Model/Animation/AnimationKeyReduction.h"
 #include "Core/Model/Settings/ProjectSettings.h"
 #include "Core/Model/ImportedModel.h"
 #include "Core/Model/Animation/RigAsset.h"
@@ -38,6 +39,8 @@ namespace Engine::Components { class Sprite; }
 namespace Engine::Components { class Material; }
 namespace Engine::Components { class Skeleton; }
 namespace Engine::Components { class AnimationManager; }
+namespace Engine::Components { class ControlRig; }
+namespace Engine::Components::FaceCapture { struct Frame; }
 
 namespace Engine::Editor::AnimationTimelineEditing { struct Playback; }
 
@@ -563,6 +566,64 @@ private:
         AnimationDocument& document);
     bool DrawAnimationRigViewport(IEditorUi& ui,
         const EditorUiViewportInput& input, AnimationDocument& document);
+    bool DrawAnimationRigHandles(IEditorUi& ui,
+        const EditorUiViewportInput& input, AnimationDocument& document);
+    // The control rig (EditorStateAnimationControls.cpp): its panel, its shapes
+    // in the view, and the edits they share with the terminal's commands.
+    void DrawAnimationControls(IEditorUi& ui, AnimationDocument& document);
+    void DrawAnimationControlPicker(AnimationDocument& document, Engine::Components::ControlRig& rig);
+    void DrawAnimationControlParameters(IEditorUi& ui, AnimationDocument& document, Engine::Components::ControlRig& rig);
+    bool DrawAnimationControlShapes(IEditorUi& ui,
+        const EditorUiViewportInput& input, AnimationDocument& document);
+    // The preview model's; null without one.
+    static Engine::Components::ControlRig* AnimationControls(const AnimationDocument& document);
+    // Poses parameters without keys, their mirrors too when the document says so.
+    void SetAnimationControls(AnimationDocument& document,
+        const std::vector<std::pair<std::string, float>>& values);
+    // Keys the values shown now at the playhead: one undo step.
+    bool KeyAnimationControls(AnimationDocument& document, const std::vector<std::string>& names);
+    bool DeleteAnimationControlKeys(AnimationDocument& document, const std::vector<std::string>& names);
+    // Turns the view to a panel of the control rig, from the front. False without one.
+    bool FocusAnimationControls(AnimationDocument& document, const std::string& panel);
+    // Adds the usual controls to the model. False with document.error.
+    bool BuildAnimationControls(AnimationDocument& document, bool face, bool body, bool hands, std::string& message);
+    // Turns the edited clip's control keys into bone, morph and switch keys: one undo step.
+    bool BakeAnimationControls(AnimationDocument& document, std::string& message);
+    // Keys from elsewhere (EditorStateAnimationCapture.cpp), one undo step each: a mouth
+    // from speech and a face from its recording, at the playhead.
+    void DrawAnimationCapture(IEditorUi& ui, AnimationDocument& document);
+    bool LipSyncAnimation(AnimationDocument& document, const std::string& path, std::string& message);
+    bool ImportFaceCapture(AnimationDocument& document, const std::string& path, std::string& message);
+    bool KeyFaceFrames(AnimationDocument& document, const std::vector<Engine::Components::FaceCapture::Frame>& frames, float start, std::string& message);
+    // A phone's face, live. Stop ends a recording and keys it, else the listening.
+    bool StartFaceCapture(AnimationDocument& document, std::string& message);
+    bool RecordFaceCapture(AnimationDocument& document, std::string& message);
+    bool StopFaceCapture(AnimationDocument& document, std::string& message);
+    void UpdateFaceCapture(AnimationDocument& document);
+    // A driver that brings a morph in as the bone turns to an angle: the pose of now,
+    // unless one is given. Without a morph the driver waits for one.
+    bool AddAnimationCorrective(AnimationDocument& document, const std::string& bone, const std::string& morph,
+        std::optional<int> axis, std::optional<float> degrees, std::string& message);
+    // After a change of the preview model's ControlRig.
+    void AnimationControlsChanged(AnimationDocument& document);
+    void RestoreAnimationControls(AnimationDocument& document, const Engine::Serialization::JsonValue& controls);
+    // Before a sample: unkeyed values leave with the frame they were set on.
+    void PrepareAnimationControls(AnimationDocument& document);
+    // Expressions of the control rig (EditorStateAnimationExpressions.cpp). Each edit
+    // of them is an undo step; blending poses the parameters without keys.
+    void DrawAnimationExpressions(IEditorUi& ui, AnimationDocument& document, Engine::Components::ControlRig& rig);
+    bool SaveAnimationExpression(AnimationDocument& document, const std::string& name);
+    bool MirrorAnimationExpression(AnimationDocument& document, const std::string& name, const std::string& mirrored);
+    bool RenameAnimationExpression(AnimationDocument& document, const std::string& name, const std::string& renamed);
+    bool RemoveAnimationExpression(AnimationDocument& document, const std::string& name);
+    bool SetAnimationExpression(AnimationDocument& document, const std::string& name, float amount);
+    bool KeyAnimationExpression(AnimationDocument& document, const std::string& name);
+    // How the selected keys meet their neighbours (EditorStateAnimationCurves.cpp).
+    // Slopes in value per second make parameter keys Free.
+    bool EaseAnimationKeys(AnimationDocument& document, Engine::Model::KeyEase ease, std::optional<glm::vec2> slopes = std::nullopt);
+    bool ReplaceAnimationParameterTrack(AnimationDocument& document, const Engine::Model::AnimationClip::ComponentMorphTrack& track);
+    void DrawAnimationCurves(IEditorUi& ui, AnimationDocument& document);
+    void SelectAnimationBone(AnimationDocument& document, const Engine::Core::Object* joint);
     void DrawAnimationMappingRepair(IEditorUi& ui,
         AnimationDocument& document);
     bool AssignAnimationChannels(AnimationDocument& document,
@@ -572,7 +633,8 @@ private:
         float duration);
     void SampleAnimationDocument(AnimationDocument& document);
     bool CopyAnimationKeys(AnimationDocument& document);
-    bool PasteAnimationKeys(AnimationDocument& document);
+    // Mirrored: parameter keys go to the control of the other side.
+    bool PasteAnimationKeys(AnimationDocument& document, bool mirrored = false);
     AnimationCachedClip& CachedAnimationClip(
         AnimationDocument& document, AnimationRigTrack& track,
         int clipIndex);
@@ -589,6 +651,10 @@ private:
         Engine::Core::Object& upper, Engine::Core::Object& lower,
         Engine::Core::Object& tip, bool matchIncoming);
     bool BakeAnimationLimbs(AnimationDocument& document);
+    // Takes the keys playback does not need out of the clip being edited, as one
+    // undo step; without apply it only counts them.
+    bool ReduceAnimationKeys(AnimationDocument& document, const Engine::Model::AnimationKeyReduction& reduction,
+        bool apply, Engine::Model::AnimationKeyReduction::Count& count);
     void RecordAnimationEdit(AnimationDocument& document,
         std::vector<Engine::Model::AnimationClip> before);
     void RecordAnimationEdit(AnimationDocument& document,
@@ -767,6 +833,7 @@ private:
         std::string outputDirectory;
         std::vector<std::filesystem::path> createdPaths;
         std::string message;
+        std::string note;
         std::string bindingError;
         std::string boundPrefab;
         bool boundCharacter = false;

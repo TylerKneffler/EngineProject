@@ -106,6 +106,8 @@ void RegisterEngineCommands()
     RegisterPathCommands();
     RegisterAnimationCommands();
     RegisterAnimationKeyCommands();
+    RegisterAnimationControlCommands();
+    RegisterSpriteRigCommands();
     RegisterMeshEditCommands();
     RegisterSkeletonCommands();
     RegisterUiCommands();

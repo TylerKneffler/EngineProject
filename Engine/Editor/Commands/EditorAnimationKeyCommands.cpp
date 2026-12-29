@@ -50,11 +50,39 @@ std::optional<glm::vec4> KeyValue(const Clip& clip, unsigned node, Channel::Path
     return std::nullopt;
 }
 
+// A bone, or the control whose keys these are.
+std::string KeyedName(const AnimationEditing& target, const Clip& clip, unsigned node)
+{
+    const auto* track = AnimationClipEditing::ParameterTrack(clip, node);
+    return track ? track->name : target.BoneName(node);
+}
+
 JsonValue DescribeKey(const AnimationEditing& target, const Clip& clip, unsigned node, float time)
 {
+    namespace Curve = Engine::Model::AnimationCurve;
     JsonValue key = JsonValue::MakeObject();
-    key.Set("bone", JsonValue(target.BoneName(node)));
+    const auto* track = AnimationClipEditing::ParameterTrack(clip, node);
+    key.Set(track ? "control" : "bone", JsonValue(KeyedName(target, clip, node)));
     key.Set("time", JsonValue(RoundTime(time)));
+    const auto ease = [&](const std::vector<float>& times, const auto& of)
+    {
+        for (size_t i = 0; i < times.size(); ++i)
+            if (std::abs(times[i] - time) <= 1e-4f && of(i) != Engine::Model::KeyEase::Linear) key.Set("ease", JsonValue(Curve::EaseName(of(i))));
+    };
+    if (track)
+    {
+        for (size_t i = 0; i < std::min(track->times.size(), track->weights.size()); ++i)
+            if (std::abs(track->times[i] - time) <= 1e-4f)
+            {
+                key.Set("value", Tidy(JsonValue(track->weights[i])));
+                if (Curve::EaseOf(*track, i) == Engine::Model::KeyEase::Free)
+                    key.Set("in", Tidy(JsonValue(track->eases[i].in))).Set("out", Tidy(JsonValue(track->eases[i].out)));
+            }
+        ease(track->times, [&](size_t i) { return Curve::EaseOf(*track, i); });
+        return key;
+    }
+    for (const auto& channel : clip.channels)
+        if (channel.nodeIndex == node && channel.path != Channel::Path::Weights) ease(channel.times, [&](size_t i) { return Curve::EaseOf(channel, i); });
     if (const auto value = KeyValue(clip, node, Channel::Path::Translation, time)) key.Set("position", Rounded(glm::dvec3(*value)));
     if (const auto value = KeyValue(clip, node, Channel::Path::Rotation, time))
         key.Set("rotation", Degrees(glm::eulerAngles(glm::normalize(glm::quat(value->w, value->x, value->y, value->z)))));
@@ -66,7 +94,8 @@ JsonValue DescribeKey(const AnimationEditing& target, const Clip& clip, unsigned
 
 std::vector<CommandArgument> RangeArguments()
 {
-    return { { "bones", ArgumentType::String, "only these bones", false, true, true }, ClipArgument(), RigArgument(),
+    return { { "bones", ArgumentType::String, "only these bones", false, true, true },
+        { "controls", ArgumentType::String, "only these parameters of the control rig", false, false, true }, ClipArgument(), RigArgument(),
         { "time", ArgumentType::Number, "the keys at this time of the clip, in seconds" },
         { "from", ArgumentType::Number, "the keys from this time" }, { "to", ArgumentType::Number, "the keys up to this time" } };
 }
@@ -77,9 +106,9 @@ bool SelectKeys(AnimationEditing& target, const CommandArguments& arguments, int
 {
     clip = target.Ok() ? target.FindClip(arguments.String("clip")) : -1;
     if (clip < 0) return false;
-    if (needRange && !arguments.Has("time") && !arguments.Has("from") && !arguments.Has("to") && !arguments.Has("bones"))
+    if (needRange && !arguments.Has("time") && !arguments.Has("from") && !arguments.Has("to") && !arguments.Has("bones") && !arguments.Has("controls"))
     {
-        target.error = "Say which keys: bones, --time, or --from and --to.";
+        target.error = "Say which keys: bones, --controls, --time, or --from and --to.";
         return false;
     }
     const Clip& stored = target.Clips()[static_cast<size_t>(clip)];
@@ -90,8 +119,22 @@ bool SelectKeys(AnimationEditing& target, const CommandArguments& arguments, int
         if (!bone.joint) return false;
         nodes.push_back(bone.node);
     }
+    for (const auto& name : arguments.Strings("controls"))
+    {
+        std::vector<std::string> names;
+        const size_t before = nodes.size();
+        for (size_t index = 0; index < stored.rigParameters.size(); ++index)
+        {
+            if (Lower(stored.rigParameters[index].name) == Lower(name)) nodes.push_back(AnimationClipEditing::ParameterNode(index));
+            if (!stored.rigParameters[index].times.empty()) names.push_back(stored.rigParameters[index].name);
+        }
+        if (nodes.size() > before) continue;
+        target.error = stored.clipName + " has no keys of a control '" + name + "'." + (names.empty() ? " No control is keyed in it." : Similar(names, name));
+        return false;
+    }
     if (nodes.empty())
     {
+        for (size_t index = 0; index < stored.rigParameters.size(); ++index) nodes.push_back(AnimationClipEditing::ParameterNode(index));
         for (const auto& channel : stored.channels) if (channel.path != Channel::Path::Weights) nodes.push_back(channel.nodeIndex);
         for (const auto& controller : stored.controllers) nodes.push_back(controller.node);
     }
@@ -119,19 +162,19 @@ CommandOutcome List(EditorCommandContext& context, const CommandArguments& argum
     const bool found = SelectKeys(target, arguments, clip, false);
     const auto keys = target.document->selectedKeys;
     target.document->selectedKeys = selection;
-    if (!found) return clip < 0 || arguments.Has("bones") ? CommandResult::Failure(target.error) : CommandResult::Success(target.error);
+    if (!found) return clip < 0 || arguments.Has("bones") || arguments.Has("controls") ? CommandResult::Failure(target.error) : CommandResult::Success(target.error);
     const Clip& stored = target.Clips()[static_cast<size_t>(clip)];
     JsonValue data = JsonValue::MakeObject();
     data.Set("clip", JsonValue(stored.clipName));
     std::string text = stored.clipName + ", " + Seconds(stored.duration);
     JsonValue list = JsonValue::MakeArray();
-    if (arguments.Has("bones") || arguments.Has("time"))
+    if (arguments.Has("bones") || arguments.Has("controls") || arguments.Has("time"))
     {
         for (const auto& key : keys)
         {
             JsonValue item = DescribeKey(target, stored, key.nodeIndex, key.time);
-            text += "\n" + item["bone"].AsString() + "  " + Seconds(key.time);
-            for (const char* part : { "position", "rotation", "scale" })
+            text += "\n" + KeyedName(target, stored, key.nodeIndex) + "  " + Seconds(key.time);
+            for (const char* part : { "position", "rotation", "scale", "value", "ease", "in", "out" })
                 if (item.Has(part)) text += "  " + std::string(part) + " " + ValueText(item[part]);
             list.Push(std::move(item));
         }
@@ -144,11 +187,11 @@ CommandOutcome List(EditorCommandContext& context, const CommandArguments& argum
     for (const auto& [node, times] : byNode)
     {
         JsonValue item = JsonValue::MakeObject();
-        item.Set("bone", JsonValue(target.BoneName(node)));
+        item.Set(AnimationClipEditing::ParameterTrack(stored, node) ? "control" : "bone", JsonValue(KeyedName(target, stored, node)));
         item.Set("keys", JsonValue(static_cast<int>(times.size())));
         item.Set("first", JsonValue(RoundTime(times.front())));
         item.Set("last", JsonValue(RoundTime(times.back())));
-        text += "\n" + target.BoneName(node) + "  " + Counted(times.size(), "key") + ", " + Seconds(times.front()) + " to " + Seconds(times.back());
+        text += "\n" + KeyedName(target, stored, node) + "  " + Counted(times.size(), "key") + ", " + Seconds(times.front()) + " to " + Seconds(times.back());
         list.Push(std::move(item));
     }
     data.Set("bones", std::move(list));
@@ -300,12 +343,35 @@ CommandOutcome CopyKeys(EditorCommandContext& context, const CommandArguments& a
     if (!(at >= 0.) || at > 3600.) return CommandResult::Failure("--at is from 0 to 3600 seconds.", UsageError);
     const size_t count = target.document->selectedKeys.size();
     target.Begin(clip);
-    if (!target.CopyKeys()) return CommandResult::Failure("Only bone keys can be copied, not controller keys.");
+    if (!target.CopyKeys()) return CommandResult::Failure("Only keys of bones and controls can be copied, not controller keys.");
     target.document->pasteClipIndex = to;
     if (!target.SetTime(to, static_cast<float>(at))) return CommandResult::Failure(target.error);
-    if (!target.PasteKeys()) return CommandResult::Failure(target.Reason("The keys could not be pasted."));
+    if (!target.PasteKeys(arguments.Flag("mirror"))) return CommandResult::Failure(target.Reason("The keys could not be pasted."));
     return target.Finish("Copied " + Counted(count, "key") + " to " + target.Clips()[static_cast<size_t>(to)].clipName + " from " +
         Seconds(static_cast<float>(at)) + ".");
+}
+
+CommandOutcome EaseKeys(EditorCommandContext& context, const CommandArguments& arguments)
+{
+    const auto ease = Engine::Model::AnimationCurve::EaseFromName(arguments.String("ease"));
+    if (!ease) return CommandResult::Failure("The ease is Linear, Smooth, Flat, Hold or Free.", UsageError);
+    std::optional<glm::vec2> slopes;
+    if (arguments.Has("in") || arguments.Has("out"))
+    {
+        if (*ease != Engine::Model::KeyEase::Free) return CommandResult::Failure("--in and --out are the slopes of Free keys.", UsageError);
+        // One slope alone goes straight through the key.
+        const double in = arguments.Number(arguments.Has("in") ? "in" : "out"), out = arguments.Number(arguments.Has("out") ? "out" : "in");
+        slopes = glm::vec2(static_cast<float>(in), static_cast<float>(out));
+        if (!std::isfinite(slopes->x) || !std::isfinite(slopes->y)) return CommandResult::Failure("--in and --out are numbers, in value per second.", UsageError);
+    }
+    AnimationEditing target(context, arguments);
+    int clip = -1;
+    if (!SelectKeys(target, arguments, clip, true)) return CommandResult::Failure(target.error);
+    const size_t count = target.document->selectedKeys.size();
+    target.Begin(clip);
+    const std::string name = Engine::Model::AnimationCurve::EaseName(*ease);
+    if (!target.EaseKeys(*ease, slopes)) return CommandResult::Success("The " + std::string(count == 1 ? "key is " : "keys are ") + name + " already.");
+    return target.Finish("Made " + Counted(count, "key") + " " + name + ".");
 }
 
 // ---- Poses --------------------------------------------------------------------------
@@ -527,6 +593,28 @@ CommandOutcome Bake(EditorCommandContext& context, const CommandArguments& argum
     return target.Finish("Baked the targets of " + name + " into bone keys, 30 per second.");
 }
 
+CommandOutcome ReduceKeys(EditorCommandContext& context, const CommandArguments& arguments)
+{
+    AnimationEditing target(context, arguments);
+    const int clip = target.Ok() ? target.FindClip(arguments.String("clip")) : -1;
+    if (clip < 0) return CommandResult::Failure(target.error);
+    // The errors shown in the editor, unless given here.
+    auto reduction = target.document->keyReduction;
+    reduction.rotationDegrees = static_cast<float>(arguments.Number("rotation-error", reduction.rotationDegrees));
+    reduction.positionPercent = static_cast<float>(arguments.Number("position-error", reduction.positionPercent));
+    reduction.valuePercent = static_cast<float>(arguments.Number("value-error", reduction.valuePercent));
+    const bool preview = arguments.Flag("preview");
+    target.Begin(clip);
+    Engine::Model::AnimationKeyReduction::Count count;
+    if (!target.ReduceKeys(reduction, !preview, count)) return CommandResult::Failure(target.Reason("The keys could not be reduced."));
+    JsonValue data = JsonValue::MakeObject();
+    data.Set("before", JsonValue(static_cast<double>(count.before)));
+    data.Set("after", JsonValue(static_cast<double>(count.after)));
+    const std::string text = target.Clips()[static_cast<size_t>(clip)].clipName + (preview ? ": would keep " : ": kept ") +
+        std::to_string(count.after) + " of " + std::to_string(count.before) + " keys.";
+    return preview || count.before == count.after ? CommandResult::Success(text, std::move(data)) : target.Finish(text, std::move(data));
+}
+
 // ---- Bone mappings --------------------------------------------------------------------
 
 CommandOutcome Mapping(EditorCommandContext& context, const CommandArguments& arguments)
@@ -620,8 +708,16 @@ void RegisterAnimationKeyCommands()
     auto copy = RangeArguments();
     copy.push_back({ "at", ArgumentType::Number, "where the first one goes, in seconds of that clip", true });
     copy.push_back({ "to-clip", ArgumentType::String, "the clip that gets them (the same)" });
+    copy.push_back({ "mirror", ArgumentType::Boolean, "keys of controls only, onto the control of the other side" });
     Add("animation.key-copy", "Copies keys to another time or clip.", std::move(copy), CopyKeys,
-        { "animation key-copy --from 0 --to 1 --at 1", "animation key-copy Head Neck --at 0 --to-clip Idle" });
+        { "animation key-copy --from 0 --to 1 --at 1", "animation key-copy Head Neck --at 0 --to-clip Idle",
+            "animation key-copy --controls \"Smile L\" --at 0 --mirror" });
+    auto ease = RangeArguments();
+    ease.insert(ease.begin(), { "ease", ArgumentType::String, "Linear, Smooth, Flat, Hold or Free", true, true });
+    ease.push_back({ "in", ArgumentType::Number, "Free keys of controls: value per second before the key" });
+    ease.push_back({ "out", ArgumentType::Number, "Free keys of controls: value per second after the key" });
+    Add("animation.key-ease", "Sets how keys meet their neighbours: straight, a smooth curve, level, held until the next key, or slopes of their own.",
+        std::move(ease), EaseKeys, { "animation key-ease Smooth Head --from 0 --to 2", "animation key-ease Free --controls Jaw --time 1 --in 0 --out 2" });
 
     Add("animation.pose", "Shows the bones' transforms at the playhead, or at a clip's time.", { bones, clip, time, rig }, ShowPose,
         { "animation pose Head LeftHand --time 0.5" }, false);
@@ -646,6 +742,12 @@ void RegisterAnimationKeyCommands()
     CommandArgument baked = clip;
     baked.positional = true;
     Add("animation.bake", "Turns a clip's limb and controller targets into bone keys.", { baked, rig }, Bake);
+    Add("animation.reduce-keys", "Removes the keys of a clip that lie between their neighbours, such as the samples of an import.",
+        { baked, { "rotation-error", ArgumentType::Number, "how far a bone may turn from the motion, in degrees" },
+            { "position-error", ArgumentType::Number, "how far it may move, in percent of the model's size" },
+            { "value-error", ArgumentType::Number, "how far a scale or a morph may be off, in percent" },
+            { "preview", ArgumentType::Boolean, "only count" }, rig }, ReduceKeys,
+        { "animation reduce-keys --preview", "animation reduce-keys Walk --rotation-error 0.1" });
     Add("animation.mapping", "Shows the channels of a clip that miss their bone, and repairs them.",
         { clip, { "confirm", ArgumentType::Boolean, "accept the bone indices of channels without a path" },
             { "channel", ArgumentType::Integer, "a channel by its number here" }, { "bone", ArgumentType::String, "the bone it gets" }, rig }, Mapping);

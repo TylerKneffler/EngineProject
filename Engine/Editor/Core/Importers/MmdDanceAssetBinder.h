@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Core/Model/Animation/AnimationKeyReduction.h"
 #include "Core/Model/ImportedModel.h"
 #include "Editor/Core/Importers/MmdPoseRetargeter.h"
 #include "Core/Model/Animation/AnimationClipAsset.h"
@@ -28,16 +29,19 @@ public:
     // source assets. Used when dropping motion onto a scene instance.
     static bool BuildForPrefab(const std::string& prefabPath,
         const std::string& motionPath, Engine::Model::AnimationPackAsset& pack,
-        std::string& error);
+        std::string& error, const Engine::Model::AnimationKeyReduction& reduction = {});
     // Resolve an imported FBX through its retarget map or bind a PMX directly.
+    // The message is why it failed, or how many keys it kept.
     static bool BindFromPrefab(const std::string& prefabPath,
-        const std::string& vmdPath, std::string& error,
-        const std::string& sourcePackPath = {});
+        const std::string& vmdPath, std::string& message,
+        const std::string& sourcePackPath = {},
+        const Engine::Model::AnimationKeyReduction& reduction = {});
 
     static bool Bind(const std::string& prefabPath,
         const std::string& fbxPath, const std::string& vmdPath,
         const std::string& profilePath, const std::string& mapPath,
-        std::string& error, const std::string& sourcePackPath = {});
+        std::string& message, const std::string& sourcePackPath = {},
+        const Engine::Model::AnimationKeyReduction& reduction = {});
 
     static bool BindBaked(const std::string& prefabPath,
         const std::string& vmdPath, const std::string& profilePath,

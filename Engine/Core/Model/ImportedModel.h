@@ -324,6 +324,9 @@ struct ImportedAnimation
     std::string name;
     float duration = 0.f;
     std::vector<AnimationChannel> channels;
+    // The file's own key times of each channel (sorted), where a reader sampled
+    // its curves; empty where the channels hold the file's keys.
+    std::vector<std::vector<float>> sourceKeyTimes;
 };
 
 struct ImportedModel
@@ -354,6 +357,7 @@ struct ImportedModel
     std::vector<ImportedMaterialMorph> materialMorphs;
     std::vector<ImportedImpulseMorph> impulseMorphs;
     std::vector<ImportedAnimation> animations;
+    size_t connectedBones = 0; // loose pieces of the rig that got a parent (DeformBones.h)
 };
 
 struct ModelImportResult
@@ -363,5 +367,6 @@ struct ModelImportResult
     std::string primaryAssetPath;
     std::string outputDirectory;
     std::string message;
+    std::string note;   // what the import did, when there is more to say than that it worked
 };
 }

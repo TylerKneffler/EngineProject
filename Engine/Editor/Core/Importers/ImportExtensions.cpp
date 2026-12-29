@@ -1,4 +1,5 @@
 #include "Editor/Core/Importers/ImportExtensions.h"
+#include "Editor/Core/Importers/AnimationKeySettings.h"
 #include "Editor/Core/Importers/MmdImportFormats.h"
 #include <algorithm>
 #include <cctype>
@@ -21,7 +22,7 @@ std::vector<MotionRetargeter>& RetargeterStore()
 
 bool IsBuiltInModel(const std::string& extension)
 {
-    return extension == ".gltf" || extension == ".glb" || extension == ".fbx";
+    return extension == ".gltf" || extension == ".glb";
 }
 }
 
@@ -101,6 +102,7 @@ void ImportExtensions::EnsureRegistered()
     // The project registers last: a format with the same extension replaces the engine's.
     static const bool registered = []
     {
+        RegisterFbxImportFormat();
         RegisterMmdImportFormats();
         RegisterProjectEditorExtensions();
         return true;

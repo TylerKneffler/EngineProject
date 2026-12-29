@@ -72,7 +72,7 @@ void EditorState::DrawAnimationProperties(IEditorUi& ui,
             ImGui::PopID();
         }
     } finishProperties{document};
-    const char* sections[]{"Rig details", "Key editing", "Model rig constraints",
+    const char* sections[]{"Rig details", "Key editing", "Curves", "Control rig", "Model rig constraints",
         "Humanoid animation mapping", "Viewport rig controls", "Pose controller keys",
         "Pose library and symmetry", "Chain and full-body IK", "Model animations",
         "Repair bone mappings", "Selected bone", "Two-bone IK"};
@@ -137,6 +137,8 @@ void EditorState::DrawAnimationProperties(IEditorUi& ui,
         ImGui::SliderFloat("Timeline zoom", &document.timelinePixelsPerSecond,
             35.f, 3200.f, "%.0f px/s", ImGuiSliderFlags_Logarithmic);
     }
+    DrawAnimationCurves(ui, document);
+    DrawAnimationControls(ui, document);
     DrawAnimationRigConstraints(ui, document);
     DrawAnimationRigControls(ui, document);
     if (AnimationPropertiesHeader(document, "Pose controller keys"))

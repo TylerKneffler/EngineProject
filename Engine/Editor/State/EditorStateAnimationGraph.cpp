@@ -17,6 +17,7 @@
 #include "Editor/UI/EditorIcons.h"
 #include "Editor/Core/Animation/SkeletonBindPose.h"
 #include "Core/Components/Animation/AnimationBone.h"
+#include "Editor/Core/Animation/ControlRigOffsets.h"
 #include "Core/Components/Animation/AnimationManager.h"
 #include "Core/Components/Animation/RigConstraints.h"
 #include "Core/Components/Animation/TwoBoneIK.h"
@@ -66,7 +67,7 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
 
     struct Row
     {
-        enum class Kind { Header, Settings, Bone, Unresolved } kind = Kind::Header;
+        enum class Kind { Header, Settings, Parameter, Bone, Unresolved } kind = Kind::Header;
         AnimationDocument::RigTrack* track = nullptr;
         Engine::Core::Object* joint = nullptr;
         Engine::Model::AnimationClip* clip = nullptr;
@@ -128,6 +129,15 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
                         nullptr, clipIndex });
                     rows.back().startSeconds = startSeconds;
                     rows.back().unresolved = &unresolved;
+                }
+            if (clip)
+                for (size_t index = 0; index < clip->rigParameters.size(); ++index)
+                {
+                    if (clip->rigParameters[index].times.empty()) continue;
+                    rows.push_back({ Row::Kind::Parameter, &track, nullptr, clip,
+                        keyTimes, mappingReady, 0, AnimationClipEditing::ParameterNode(index),
+                        nullptr, clipIndex });
+                    rows.back().startSeconds = startSeconds;
                 }
             const auto& joints = track.poseSkeleton->ResolveJoints();
             for (size_t boneIndex = 0; boneIndex < joints.size(); ++boneIndex)
@@ -515,7 +525,7 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
             const auto locate = [&](const TimelineRow& target)
             {
                 for (size_t i = 0; i < rows.size(); ++i)
-                    if (rows[i].kind == Row::Kind::Bone &&
+                    if ((rows[i].kind == Row::Kind::Bone || rows[i].kind == Row::Kind::Parameter) &&
                         sameRow(rowIdentity(rows[i]), target)) return i;
                 return rows.size();
             };
@@ -838,8 +848,13 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
             draw->AddRectFilled({ origin.x, top },
                 { origin.x + canvasWidth, bottom },
                 IM_COL32(130, 140, 160, 13));
+        // A control rig's parameter, or a bone.
+        const auto* parameter = row.kind == Row::Kind::Parameter && row.clip
+            ? AnimationClipEditing::ParameterTrack(*row.clip, row.nodeIndex) : nullptr;
+        const std::string rowName = parameter ? parameter->name : row.joint ? row.joint->name : std::string();
         const bool activeBone = document.rigIndex == row.track->index &&
-            document.selectedBone == static_cast<int>(row.boneIndex);
+            (parameter ? document.controlSelected == parameter->name :
+            document.selectedBone == static_cast<int>(row.boneIndex));
         const bool rowIsSelected = selectedRow(row);
         if (rowIsSelected || activeBone)
             draw->AddRectFilled({ origin.x, top },
@@ -882,17 +897,19 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
         const bool canReassign = row.clip &&
             assignedChannel < row.clip->channels.size();
         if (canReassign)
-            drawAssignmentPicker(row, assignedChannel, row.joint->name,
+            drawAssignmentPicker(row, assignedChannel, rowName,
                 activeBone || rowIsSelected ? color :
                     ImGui::GetColorU32(ImGuiCol_Text), top);
         else
         {
             draw->PushClipRect({ pinnedX + 12.f, top },
                 { labelRight, bottom }, true);
-            draw->AddText({ pinnedX + 12.f, top + 4.f },
+            if (parameter)
+                draw->AddCircle({ pinnedX + 17.f, center }, 4.f, color, 0, 1.5f);
+            draw->AddText({ pinnedX + (parameter ? 26.f : 12.f), top + 4.f },
                 activeBone || rowIsSelected ? color :
                     ImGui::GetColorU32(ImGuiCol_Text),
-                row.joint->name.c_str());
+                rowName.c_str());
             draw->PopClipRect();
         }
         if (mouseInRow && mouse.x < labelRight && leftClicked &&
@@ -901,6 +918,7 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
             activateClip(row);
             selectRow(row, ImGui::GetIO().KeyCtrl,
                 ImGui::GetIO().KeyShift);
+            if (parameter) { document.controlSelected = rowName; continue; }
             document.selectedBone = static_cast<int>(row.boneIndex);
             Engine::Editor::EditorViewState::For(*document.poseScene).SelectObject(row.joint);
             if (m_primaryHierarchy) m_primaryHierarchy->SetSelectedObject(row.joint);
@@ -985,6 +1003,7 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
                 hit->row->kind == Row::Kind::Header))
         {
             activateClip(*hit->row);
+            if (hit->row->kind == Row::Kind::Parameter && !additive) selectRow(*hit->row, false, false);
             if (hit->row->kind == Row::Kind::Bone)
             {
                 if (!additive) selectRow(*hit->row, false, false);
@@ -1030,7 +1049,12 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
                 ? hit->row->startSeconds + hit->time : timeAt(mouse.x);
             document.playing = false;
             SampleAnimationDocument(document);
-            if (row->kind == Row::Kind::Bone && selectedRow(*row) &&
+            if (row->kind == Row::Kind::Parameter)
+            {
+                if (!selectedRow(*row)) selectRow(*row, false, false);
+                AddAnimationRowKeys(document);
+            }
+            else if (row->kind == Row::Kind::Bone && selectedRow(*row) &&
                 document.selectedRows.size() > 1)
                 AddAnimationRowKeys(document);
             else if (auto* model = row->track->poseSkeleton->ResolveModel())
@@ -1038,6 +1062,7 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
                 auto before = row->track->sourceManager->clips;
                 auto& clip = row->track->sourceManager->clips[row->clipIndex];
                 const auto& joints = row->track->poseSkeleton->ResolveJoints();
+                const ControlOffsetsRemoved offsets(document);
                 bool keyed = false;
                 for (size_t boneIndex = 0; boneIndex < joints.size(); ++boneIndex)
                 {
@@ -1067,6 +1092,14 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
                 }
                 if (keyed) RecordAnimationEdit(document, std::move(before));
             }
+        }
+        else if (row && row->kind == Row::Kind::Parameter)
+        {
+            activateClip(*row);
+            selectRow(*row, ImGui::GetIO().KeyCtrl, ImGui::GetIO().KeyShift);
+            if (const auto* track = row->clip ? AnimationClipEditing::ParameterTrack(*row->clip, row->nodeIndex) : nullptr)
+                document.controlSelected = track->name;
+            if (!additive) document.selectedKeys.clear();
         }
         else if (row && row->kind == Row::Kind::Bone)
         {
@@ -1117,8 +1150,8 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
             !document.selectedKeys.empty())
             CopyAnimationKeys(document);
         if (ImGui::IsKeyPressed(ImGuiKey_V) &&
-            !document.copiedKeys.empty())
-            PasteAnimationKeys(document);
+            (!document.copiedKeys.empty() || !document.copiedParameterKeys.empty()))
+            PasteAnimationKeys(document, ImGui::GetIO().KeyShift);
     }
     if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
         !ImGui::GetIO().WantTextInput &&

@@ -79,18 +79,42 @@ struct AnimationEditing
     bool MoveKeys(float delta) { return state.MoveAnimationKeys(*document, delta); }
     bool DeleteKeys() { return state.DeleteAnimationKeys(*document); }
     bool CopyKeys() { return state.CopyAnimationKeys(*document); }
-    bool PasteKeys() { return state.PasteAnimationKeys(*document); }
+    bool PasteKeys(bool mirrored = false) { return state.PasteAnimationKeys(*document, mirrored); }
+    bool EaseKeys(Engine::Model::KeyEase ease, std::optional<glm::vec2> slopes) { return state.EaseAnimationKeys(*document, ease, slopes); }
     bool KeyPose(const std::vector<Engine::Core::Object*>& joints) { return state.AddAnimationPoseKeys(*document, joints); }
     Pose CapturePose(const std::string& name, const std::unordered_set<unsigned>* nodes) const
     { return state.CaptureAnimationPose(*document, name, nodes); }
     bool ApplyPose(const Pose& pose) { return state.ApplyAnimationPose(*document, pose); }
     void RigChanged() { state.AnimationRigChanged(*document); }
+    Engine::Components::ControlRig* Controls() const { return EditorState::AnimationControls(*document); }
+    void SetControls(const std::vector<std::pair<std::string, float>>& values) { state.SetAnimationControls(*document, values); }
+    bool KeyControls(const std::vector<std::string>& names) { return state.KeyAnimationControls(*document, names); }
+    bool DeleteControlKeys(const std::vector<std::string>& names) { return state.DeleteAnimationControlKeys(*document, names); }
+    bool BuildControls(bool face, bool body, bool hands, std::string& message) { return state.BuildAnimationControls(*document, face, body, hands, message); }
+    bool BakeControls(std::string& message) { return state.BakeAnimationControls(*document, message); }
+    bool LipSync(const std::string& path, std::string& message) { return state.LipSyncAnimation(*document, path, message); }
+    bool ImportFace(const std::string& path, std::string& message) { return state.ImportFaceCapture(*document, path, message); }
+    bool StartFace(std::string& message) { return state.StartFaceCapture(*document, message); }
+    bool RecordFace(std::string& message) { return state.RecordFaceCapture(*document, message); }
+    bool StopFace(std::string& message) { return state.StopFaceCapture(*document, message); }
+    bool AddCorrective(const std::string& bone, const std::string& morph, std::optional<int> axis, std::optional<float> degrees, std::string& message)
+    { return state.AddAnimationCorrective(*document, bone, morph, axis, degrees, message); }
+    bool FocusControls(const std::string& panel) { return state.FocusAnimationControls(*document, panel); }
+    bool SaveExpression(const std::string& name) { return state.SaveAnimationExpression(*document, name); }
+    bool MirrorExpression(const std::string& name, const std::string& mirrored) { return state.MirrorAnimationExpression(*document, name, mirrored); }
+    bool RenameExpression(const std::string& name, const std::string& renamed) { return state.RenameAnimationExpression(*document, name, renamed); }
+    bool RemoveExpression(const std::string& name) { return state.RemoveAnimationExpression(*document, name); }
+    bool SetExpression(const std::string& name, float amount) { return state.SetAnimationExpression(*document, name, amount); }
+    bool KeyExpression(const std::string& name) { return state.KeyAnimationExpression(*document, name); }
+    void ControlsChanged() { state.AnimationControlsChanged(*document); }
     void ConstraintsChanged() { state.AnimationRigConstraintsChanged(*document); }
     void ReadLimb(Engine::Core::Object& upper, Engine::Core::Object& lower, Engine::Core::Object& tip, unsigned node)
     { state.ReadAnimationLimbControls(*document, upper, lower, tip, node); }
     bool KeyLimb(Engine::Core::Object& upper, Engine::Core::Object& lower, Engine::Core::Object& tip, bool match)
     { return state.AddAnimationLimbKey(*document, upper, lower, tip, match); }
     bool Bake() { return state.BakeAnimationLimbs(*document); }
+    bool ReduceKeys(const Engine::Model::AnimationKeyReduction& reduction, bool apply, Engine::Model::AnimationKeyReduction::Count& count)
+    { return state.ReduceAnimationKeys(*document, reduction, apply, count); }
     bool AssignChannel(int clip, size_t channel, size_t rigNode)
     { return state.AssignAnimationChannels(*document, track->index, clip, channel, rigNode); }
     bool ConfirmMappings() { return state.ConfirmAnimationMappings(*document); }

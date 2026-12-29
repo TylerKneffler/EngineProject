@@ -27,6 +27,15 @@ struct ImportRequest
     bool asPrefab = false;
 };
 
+// A motion file to put on a character prefab.
+struct MotionBindRequest
+{
+    std::string prefabPath;
+    std::string motionPath;
+    std::string sourcePack;     // the animation pack the import wrote, when there is one
+    Engine::Model::AssetImportSettings settings;
+};
+
 struct ImportFormat
 {
     std::string extension;    // lower case with the dot: ".pmx"
@@ -36,6 +45,7 @@ struct ImportFormat
     // imported motion is bound to that character's prefab (bindToPrefab).
     bool motion = false;
     std::string inspectorNote;   // shown in the asset inspector for this file type
+    std::string options;         // what parseArgument reads, for 'engine import formats'
 
     std::function<Engine::Model::ModelImportResult(const ImportRequest&)> import;
     std::function<Engine::Model::AssetImportSettings()> defaultSettings;
@@ -45,10 +55,9 @@ struct ImportFormat
     std::function<std::string(const Engine::Model::AssetImportSettings&)> validateSettings;
     // Command-line import: parse one format argument ("--pmx-physics-high").
     std::function<bool(const std::wstring&, Engine::Model::AssetImportSettings&)> parseArgument;
-    // Motion formats: bind a motion file to a character prefab; sourcePack is
-    // the animation pack the import wrote, when there is one.
-    std::function<bool(const std::string& prefabPath, const std::string& motionPath,
-        std::string& error, const std::string& sourcePack)> bindToPrefab;
+    // Motion formats: bind a motion file to a character prefab. The message is
+    // why it failed, or what it did.
+    std::function<bool(const MotionBindRequest&, std::string& message)> bindToPrefab;
 };
 
 // Rebuilds motion for one character prefab: a motion file or a pack whose
@@ -58,7 +67,8 @@ struct MotionRetargeter
 {
     std::string name;
     std::function<bool(const std::string& prefabPath, const std::string& motionPath,
-        Engine::Model::AnimationPackAsset& pack, std::string& error, bool& handled)> buildForPrefab;
+        Engine::Model::AnimationPackAsset& pack, std::string& error, bool& handled,
+        const Engine::Model::AssetImportSettings& settings)> buildForPrefab;
     // An .anim that no longer loads on its own (older imports that kept their
     // tracks in a pack or the source motion): rebuild it for the prefab.
     std::function<bool(const std::string& prefabPath, const std::string& animationPath,
