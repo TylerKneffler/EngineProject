@@ -672,6 +672,11 @@ void SceneRendererDrawPreparation::PrepareTerrainMaterial(
         (reliefManager ? reliefManager->reliefMapping : v.terrainReliefMapping))
     {
         objectData.materialParams.w += 1048576.f;
+        // Terrain has no parallax material of its own: strength, distance (m),
+        // most steps and the rock slice's height scale (ObjectSurface.hlsli).
+        objectData.parallaxParams = reliefManager
+            ? glm::vec4(reliefManager->reliefStrength, reliefManager->reliefDistance, reliefManager->reliefSteps, v.rockRelief)
+            : glm::vec4(v.terrainRelief, v.rockRelief);
         if (reliefManager ? reliefManager->reliefShadows : v.terrainReliefShadows)
             objectData.materialParams.w += 2097152.f;
     }

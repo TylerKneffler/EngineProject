@@ -1,6 +1,6 @@
 // Part of Object.hlsl: included in order from there, not standalone.
-// Material UV selection and terrain layer sampling (hex tiling, parallax,
-// relief shadow, biplanar projection).
+// Material UV selection and terrain layer sampling (hex tiling, relief march
+// and its shadow, biplanar projection).
 
 // UV selector: 0-4 choose XY from primary/additional UV1-4;
 // 5-9 choose ZW from the same sets.
@@ -230,97 +230,29 @@ float3 TerrainHexWeights(float3 barycentric, float3 heights)
 }
 
 // Height (white = raised) exactly as the hex-tiled or plain albedo sample
-// shows it, for the relief march.
+// shows it, for the relief march. Copies that hardly show are not fetched.
 float SampleTerrainHeight(float2 uv, float2 uvDx, float2 uvDy, float slice, bool hex)
 {
-    if (!hex)
+    [branch] if (!hex)
         return terrainAlbedoHeight.SampleGrad(materialSampler, float3(uv, slice), uvDx, uvDy).a;
     float3 barycentric;
     float2 vertices[3];
     TerrainHexGrid(uv, barycentric, vertices);
-    float3 heights;
+    float3 shares = pow(barycentric, 7.0);
+    shares *= step(0.03 * (shares.x + shares.y + shares.z), shares);
+    float3 heights = 0.0;
     [unroll] for (uint i = 0u; i < 3u; ++i)
     {
-        float2x2 rotation;
-        const float2 copyUv = TerrainHexCopyUv(uv, vertices[i], rotation);
-        heights[i] = terrainAlbedoHeight.SampleGrad(materialSampler, float3(copyUv, slice),
-            mul(uvDx, rotation), mul(uvDy, rotation)).a;
+        [branch] if (shares[i] > 0.0)
+        {
+            float2x2 rotation;
+            const float2 copyUv = TerrainHexCopyUv(uv, vertices[i], rotation);
+            heights[i] = terrainAlbedoHeight.SampleGrad(materialSampler, float3(copyUv, slice),
+                mul(uvDx, rotation), mul(uvDy, rotation)).a;
+        }
     }
-    return dot(TerrainHexWeights(barycentric, heights), heights);
-}
-
-// Relief march on one layer's height. shift is the UV offset, in the
-// caller's (unscaled) UV units, at full relief depth along the view ray.
-// Returns the UV where the ray meets the surface.
-float2 TerrainParallax(float2 uv, float2 uvDx, float2 uvDy, float uvScale, float slice,
-    bool hex, float2 shift, out float hitDepth)
-{
-    hitDepth = 0.0;
-    const float2 layerDx = uvDx * uvScale, layerDy = uvDy * uvScale;
-    const float uvPerPixel = sqrt(max(abs(layerDx.x * layerDy.y - layerDx.y * layerDy.x), 1e-14));
-    const float pixels = length(shift * uvScale) / uvPerPixel;
-    [branch] if (pixels < 0.5) return uv;
-    // One step per two pixels of travel; hex heights cost three fetches.
-    const float steps = clamp(ceil(pixels * 0.5), 4.0, hex ? 8.0 : 16.0);
-    const float stepDepth = 1.0 / steps;
-    float rayDepth = 0.0;
-    float surfaceDepth = 1.0 - SampleTerrainHeight(uv * uvScale, layerDx, layerDy, slice, hex);
-    float previousRay = 0.0, previousSurface = surfaceDepth;
-    [loop] for (int i = 0; i < 16; ++i)
-    {
-        if (rayDepth >= surfaceDepth || i >= (int)steps) break;
-        previousRay = rayDepth;
-        previousSurface = surfaceDepth;
-        rayDepth += stepDepth;
-        surfaceDepth = 1.0 - SampleTerrainHeight((uv - shift * rayDepth) * uvScale,
-            layerDx, layerDy, slice, hex);
-    }
-    // Secant step between the last point above and the first below.
-    const float above = previousSurface - previousRay;
-    const float below = rayDepth - surfaceDepth;
-    const float t = saturate(above / max(above + below, 1e-5));
-    hitDepth = lerp(previousRay, rayDepth, t);
-    return uv - shift * hitDepth;
-}
-
-// Relief state the lighting needs after the march (top projection).
-struct TerrainRelief
-{
-    float weight;        // 0 = no relief shadow
-    float2 uv;           // hit, in terrain UV units
-    float depth;         // hit depth, 0..1 of the relief
-    float depthToUv;     // terrain UV travelled per unit of depth at 45 degrees
-    float layerScale;
-    float slice;
-    float2 uvDx, uvDy;
-    bool hex;
-    float3 tangent, bitangent, normal;
-};
-
-// Soft self-shadow of the relief toward a light (Tatarchuk): march from the
-// hit toward the light and keep the strongest occluder, weighted down with
-// distance along the ray. Same falloff and gain as the mesh version.
-float TerrainReliefShadow(TerrainRelief relief, float3 lightDirection)
-{
-    const float3 lightTangent = float3(dot(lightDirection, relief.tangent),
-        dot(lightDirection, relief.bitangent), dot(lightDirection, relief.normal));
-    [branch] if (relief.weight <= 0.0 || relief.depth <= 0.001 || lightTangent.z <= 0.0)
-        return 1.0;
-    const float2 ray = lightTangent.xy / max(lightTangent.z, 0.08) * relief.depthToUv;
-    const float steps = round(lerp(3.0, relief.hex ? 6.0 : 10.0, relief.depth));
-    const float stepDepth = relief.depth / steps;
-    const float2 layerDx = relief.uvDx * relief.layerScale;
-    const float2 layerDy = relief.uvDy * relief.layerScale;
-    float occlusion = 0.0;
-    [loop] for (float i = 1.0; i <= steps; i += 1.0)
-    {
-        const float rayDepth = relief.depth - stepDepth * i;
-        const float surfaceDepth = 1.0 - SampleTerrainHeight(
-            (relief.uv + ray * (stepDepth * i)) * relief.layerScale,
-            layerDx, layerDy, relief.slice, relief.hex);
-        occlusion = max(occlusion, (rayDepth - surfaceDepth) * (1.0 - (i - 1.0) / steps));
-    }
-    return lerp(1.0, 1.0 - saturate(occlusion * 8.0), relief.weight);
+    const float3 weights = shares * lerp(1.0, heights, TerrainHexContrast);
+    return dot(weights, heights) / max(dot(weights, 1.0), 1e-6);
 }
 
 void SampleTerrainHex(float2 uv, float2 uvDx, float2 uvDy, float slice,

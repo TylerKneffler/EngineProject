@@ -15,6 +15,10 @@
     "normalTexture": "Assets/Textures/Terrain/PBR/Rock030/Rock030_NormalGL.jpg",
     "metallicRoughnessTexture": "Assets/Textures/Terrain/PBR/Rock030/Rock030_Roughness.jpg",
     "occlusionTexture": "Assets/Textures/Terrain/PBR/Rock030/Rock030_AmbientOcclusion.jpg",
+    "heightTexture": "Assets/Textures/Terrain/PBR/Rock030/Rock030_Displacement.jpg",
+    "heightScale": 0.03,
+    "heightMaxSteps": 24,
+    "parallaxSelfShadow": true,
     "occlusionStrength": 1.0,
     "useVertexColors": true,
     "triplanarScale": 2.4

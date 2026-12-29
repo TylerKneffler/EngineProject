@@ -30,6 +30,8 @@ struct TerrainDrawRecord
         bool textured = false, arrays = false;
         bool coverSet = false, paint = false, steepSet = false;
         bool terrainReliefMapping = false, terrainReliefShadows = false;   // standalone terrain
+        glm::vec3 terrainRelief{ 1.f, 0.f, 0.f };   // standalone terrain: strength, distance, steps
+        float rockRelief = 0.f;           // the rock slice's height scale (0: none or no height map)
         int debugLevel = -1;
         uint32_t layerCount = 0;          // min(materials, MaxLayers)
         uint32_t materialCount = 0;       // materials.size() (far rock slice check)

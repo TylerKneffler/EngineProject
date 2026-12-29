@@ -16,5 +16,7 @@
     ],
     "baseColorTexture": "Assets/TerrainData/Sculpts/cliff_rock_albedo.jpg",
     "normalTexture": "Assets/TerrainData/Sculpts/cliff_rock_normal.jpg",
-    "metallicRoughnessTexture": "Assets/TerrainData/Sculpts/cliff_rock_rough.jpg"
+    "metallicRoughnessTexture": "Assets/TerrainData/Sculpts/cliff_rock_rough.jpg",
+    "heightTexture": "Assets/TerrainData/Sculpts/cliff_rock_height.png",
+    "heightScale": 0.0352
 }

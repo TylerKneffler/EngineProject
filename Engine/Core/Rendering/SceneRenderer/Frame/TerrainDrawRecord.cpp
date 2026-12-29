@@ -130,6 +130,7 @@ bool SceneRenderer::BuildTerrainDrawRecord(const FrameRenderItem& item,
         v.standaloneExtent = batch->worldExtent;
     v.terrainReliefMapping = terrain && terrain->reliefMapping;
     v.terrainReliefShadows = terrain && terrain->reliefShadows;
+    if (terrain) v.terrainRelief = { terrain->reliefStrength, terrain->reliefDistance, terrain->reliefSteps };
     // Compact terrain vertices carry no layer weights: only a cell with a
     // paint map (Terrain::compactMesh) can be shaded with its layers.
     // Distant terrain tiles carry no layers at all (vertex colour only), so
@@ -200,6 +201,10 @@ bool SceneRenderer::BuildTerrainDrawRecord(const FrameRenderItem& item,
             if (const auto* material = materials[layer].get();
                 material && (arrays->heightMask & (1u << layer)))
                 v.macroColors[layer].w = std::max(material->heightScale, 0.f);
+        // The triplanar rock (VolumeTerrain::rockMaterial), a slice of its own.
+        if (const int slice = parentVolume ? parentVolume->GetRock().slice : -1;
+            slice >= 0 && size_t(slice) < materials.size() && materials[slice] && (arrays->heightMask & (1u << slice)))
+            v.rockRelief = std::clamp(materials[slice]->heightScale, 0.f, .5f);
     }
 
     // Ground cover colours tint the ground under and beyond the cover. A

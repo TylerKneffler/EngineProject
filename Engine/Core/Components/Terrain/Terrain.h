@@ -140,12 +140,19 @@ public:
     // Serialized as 8-bit weights, deflated and base64 encoded.
     int paintResolution = 0;
     std::vector<float> paintWeights;
-    // Parallax relief within 15 m of the camera, from each layer material's
-    // height map and heightScale (in that layer's texture repeats).
+    // Parallax relief near the camera, from each layer material's height map and
+    // heightScale (in that layer's texture repeats): on flat ground, on cliffs and
+    // on the triplanar rock. The mesh is the relief's mean height.
     bool reliefMapping = true;
-    // Relief self-shadowing from directional lights within 12 m. Costs about
-    // as much again as the relief itself, so it is opt-in.
+    // Relief self-shadowing from the sun, within the nearer part of the relief
+    // distance. Costs about as much again as the relief itself, so it is opt-in.
     bool reliefShadows = false;
+    // Multiplies every layer's relief depth.
+    float reliefStrength = 1.f;
+    // Metres from the camera where the relief ends; it flattens over the last 40 %.
+    float reliefDistance = 15.f;
+    // Most height steps along a view ray (fewer where a pixel needs fewer).
+    float reliefSteps = 16.f;
     // A terrain of its own (not a Terrain Manager's cell): how many pixels, on a
     // 1080-line screen, its drawn ground may depart from the heights where it is
     // drawn coarser (VolumeTerrain::screenError). What stands on the heights,

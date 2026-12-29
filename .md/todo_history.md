@@ -2191,3 +2191,17 @@ open items below were folded into it). Kept here as written.
     ~1.6 ms remain, ~0.5 us a sprite each). Test: `.local/tests/ComponentUpdateSchedulerTests.cpp` (ordering of
     readers and writers, `after`, cycles, 5000 independent nodes 0.9 ms). Checked: the stress capture, the
     platformer player still animates, an animation file set during play starts updating.
+
+## Relief (parallax) for terrain and triplanar materials (2026-12-29)
+
+- [x] One relief march for all of it, `Shaders/Object/ObjectRelief.hlsli`: a world-space height field that blends the two
+  strongest layers as the shading does, on flat ground, cliff sides and the triplanar rock slice. Before, only the
+  strongest layer on flat ground had relief, within a fixed 15 m, and triplanar meshes had none.
+- [x] Settings on the TerrainManager (inspector, scene file): `reliefStrength`, `reliefDistance`, `reliefSteps`, beside
+  `reliefMapping` and `reliefShadows`. Defaults 1, 15 m, 16; landscape_demo uses 30 m, 24 steps and shadows.
+- [x] `tools/generate_height_from_normal.py` makes a tiling height map from a normal map, for materials that came without one
+  (cliff_rock). Against scanned heights it correlates 0.97 (Rock030) and 0.80 (Gravel022).
+- [x] Height scales of the PBR terrain layers raised to the size of the real thing; height maps on cliff_rock and Boulder_Rock.
+- Cost, DX12, 1080p, RTX 4090, one run each, relief off -> on: gravel 3.28 -> 3.54 ms, rock slope 4.91 -> 5.11 ms.
+- Limits: silhouettes stay those of the mesh. Ground drawn through the DX12 terrain virtual texture has no relief
+  (landscape_demo has it off).

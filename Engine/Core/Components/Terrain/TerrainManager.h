@@ -418,9 +418,11 @@ public:
     // Cells adopt it when a paint stroke first touches them; procedural cells
     // keep vertex paint because their edit archives store vertex weights.
     int paintResolution = 0;
-    // Parallax relief within 15 m of the camera (see Terrain::reliefMapping).
+    // Parallax relief near the camera (see Terrain::reliefMapping and below).
+    // Ground the virtual texture serves (DX12) shows none.
     bool reliefMapping = true;
-    bool reliefShadows = false; // see Terrain::reliefShadows
+    bool reliefShadows = false;
+    float reliefStrength = 1.f, reliefDistance = 15.f, reliefSteps = 16.f;
     // Show a world-space metric ruler and cell boundaries on every terrain mesh.
     bool measurementGrid = false;
     // Adds static mesh colliders to streamed terrain cells for physics actors.

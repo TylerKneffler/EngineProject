@@ -7,7 +7,7 @@
     ],
     "metallic": 0,
     "roughness": 1.0,
-    "heightScale": 0.008,
+    "heightScale": 0.012,
     "normalScale": 1,
     "terrainHeightBlendStrength": 0.5,
     "terrainUvScale": 0.5,

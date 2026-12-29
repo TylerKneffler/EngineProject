@@ -492,6 +492,8 @@ float4 ObjectSurfacePS(
     uint terrainReliefLight = 0xffffffffu;
     // How much of the pixel is triplanar rock (below).
     float terrainRockShare = 0.0;
+    // Where the view ray meets the relief, in metres along the surface.
+    float3 reliefOffset = 0.0;
     // Authored terrain stores six painted weights in the spare UV channels.
     // Vertex color carries the contribution of layers without a texture.
     if (!g_noTerrain && (flags & 2048u))
@@ -522,6 +524,9 @@ float4 ObjectSurfacePS(
         // showed its repeats), fully at 1.5 km.
         const float macroBlend = (flags & 131072u)
             ? smoothstep(300.0, 1500.0, nearDistance) : 0.0;
+        // Share of triplanar rock (VolumeTerrain's steep faces, shaded below).
+        const float rockBlend = (flags & 262144u) && macroBlend < 0.999 && uvChannels4.z < -0.5
+            ? saturate(uvChannels4.w) : 0.0;
         // Terrain virtual texture: flat-enough ground (not the biplanar side
         // projections, not triplanar rock) takes the material blended once
         // into the clipmap instead of blending the layers here.
@@ -699,57 +704,88 @@ float4 ObjectSurfacePS(
             // color takes over.
             projection.dualScale = smoothstep(28.0, 60.0, nearDistance) * (1.0 - macroBlend);
 
-            // Relief near the camera: march the dominant layer's height and
-            // shift the top projection of every layer to the hit. Height
-            // scale is in the layer's texture repeats (terrainMacroColors.w).
-            [branch] if ((flags & 1048576u) && materialDetail > 0.0 &&
-                projection.weights.x > 0.5 && selectedWeight[0] > 0.0 &&
-                nearDistance < 15.0)
+            // Relief near the camera (TerrainManager::reliefMapping): the height
+            // maps marched as depth, on the ground, on cliffs and on the
+            // triplanar rock. parallaxParams, unused by terrain otherwise: x
+            // strength, y distance (m), z most steps, w the rock's height
+            // scale (below 1: it reads as no parallax flags). View-dependent,
+            // so never baked into the virtual texture.
+            const float reliefDistance = objectData.parallaxParams.y;
+            [branch] if ((flags & 1048576u) && !g_terrainVirtualTextureFill && worldMapped &&
+                materialDetail > 0.0 && nearDistance < reliefDistance)
             {
-                const uint layer = selected[0];
-                const float layerScale = objectData.terrainLayerParams[layer].w > 0.0
-                    ? objectData.terrainLayerParams[layer].w : 1.0;
-                const float relief = objectData.terrainMacroColors[layer].w *
-                    (1.0 - smoothstep(10.0, 15.0, nearDistance)) * materialDetail;
-                [branch] if (relief > 0.0)
+                const float strength = objectData.parallaxParams.x * materialDetail *
+                    (1.0 - smoothstep(reliefDistance * 0.6, reliefDistance, nearDistance));
+                // Where ground turns into rock the relief flattens, so the
+                // change from one height map to the other does not show.
+                const bool onRock = rockBlend > 0.5;
+                const float share = abs(rockBlend * 2.0 - 1.0);
+                ReliefField relief = (ReliefField)0;
+                relief.position = worldPos;
+                relief.positionDx = worldDx;
+                relief.positionDy = worldDy;
+                relief.normal = projection.normal;
+                if (onRock)
                 {
-                    const float3 viewDir = normalize(
-                        objectData.viewPositionAlphaCutoff.xyz - worldPos);
-                    const float3 viewTangent = float3(dot(viewDir, projection.tangent),
-                        dot(viewDir, projection.bitangent), dot(viewDir, projection.normal));
-                    const float2 shift = viewTangent.xy / max(viewTangent.z, 0.15) *
-                        (relief / layerScale);
-                    float hitDepth;
-                    TerrainRelief terrainRelief = (TerrainRelief)0;
-                    projection.topUv = TerrainParallax(projection.topUv, projection.topDx,
-                        projection.topDy, layerScale, (float)layer,
-                        projection.hexAmount >= 0.5, shift, hitDepth);
-                    // Relief shadows are their own, costlier quality tier.
-                    terrainRelief.weight = (flags & 2097152u)
-                        ? (1.0 - smoothstep(8.0, 12.0, nearDistance)) *
-                            materialDetail * projection.weights.x : 0.0;
-                    terrainRelief.uv = projection.topUv;
-                    terrainRelief.depth = hitDepth;
-                    terrainRelief.depthToUv = relief / layerScale;
-                    terrainRelief.layerScale = layerScale;
-                    terrainRelief.slice = (float)layer;
-                    terrainRelief.uvDx = projection.topDx;
-                    terrainRelief.uvDy = projection.topDy;
-                    terrainRelief.hex = projection.hexAmount >= 0.5;
-                    terrainRelief.tangent = projection.tangent;
-                    terrainRelief.bitangent = projection.bitangent;
-                    terrainRelief.normal = projection.normal;
-                    [branch] if (terrainRelief.weight > 0.0)
+                    // Projections as the rock's own sampling below.
+                    const float scale = max(uvChannels4.x, 1e-4);
+                    relief.weights = pow(abs(projection.normal), 4.0).yxz;
+                    relief.sideSigns = 1.0;
+                    relief.layers[0].slice = -uvChannels4.z - 1.0;
+                    relief.layers[0].repeats = scale;
+                    relief.layers[0].depth = objectData.parallaxParams.w / scale * strength * share;
+                }
+                else
+                {
+                    relief.weights = projection.weights;
+                    relief.sideSigns = float2(signX, -signZ);
+                    [unroll] for (uint k = 0u; k < 2u; ++k)
                     {
+                        const uint layer = selected[k];
+                        const float4 params = objectData.terrainLayerParams[layer];
+                        relief.layers[k].slice = (float)layer;
+                        relief.layers[k].repeats = (params.w > 0.0 ? params.w : 1.0) * repeatsPerMetre;
+                        relief.layers[k].depth = objectData.terrainMacroColors[layer].w /
+                            relief.layers[k].repeats * strength * share;
+                        relief.layers[k].weight = selectedWeight[k] /
+                            max(selectedWeight[0] + selectedWeight[1], 1e-6);
+                        relief.layers[k].blend = (masks.z & (1u << layer)) ? params.z : 0.0;
+                        relief.layers[k].hex = projection.hexAmount >= 0.5 &&
+                            !TerrainLayerRegular(objectData, layer);
+                    }
+                    relief.second = relief.layers[1].weight > 0.05;
+                }
+                relief.weights *= step(0.05, relief.weights / max(dot(relief.weights, 1.0), 1e-6));
+                relief.weights /= max(dot(relief.weights, 1.0), 1e-6);
+                ReliefMeasure(relief);
+                [branch] if (relief.top + relief.bottom > 1e-4)
+                {
+                    float hitHeight, lookups;
+                    reliefOffset = ReliefMarch(relief,
+                        normalize(objectData.viewPositionAlphaCutoff.xyz - worldPos),
+                        objectData.parallaxParams.z, hitHeight, lookups);
+                    projection.topUv += reliefOffset.xz * repeatsPerMetre;
+                    projection.sideXUv += ReliefSideX(relief, reliefOffset) *
+                        (onRock ? float2(signX, 1.0) : 1.0) * repeatsPerMetre;
+                    projection.sideZUv += ReliefSideZ(relief, reliefOffset) *
+                        (onRock ? float2(-signZ, 1.0) : 1.0) * repeatsPerMetre;
+                    // Relief shadows are their own, costlier quality tier.
+                    const float shadowShare = (flags & 2097152u)
+                        ? 1.0 - smoothstep(reliefDistance * 0.5, reliefDistance * 0.8, nearDistance) : 0.0;
+                    [branch] if (shadowShare > 0.0)
+                    {
+                        float3 reliefLight = 0.0;
                         [loop] for (uint lightIndex = 0u; lightIndex < draw.lightCount; ++lightIndex)
                         {
                             const SceneLightData light = sceneLights[lightIndex];
                             if (abs(light.params.y - 1.0) >= 0.25) continue;
                             terrainReliefLight = lightIndex;
-                            terrainReliefShadow = TerrainReliefShadow(terrainRelief,
-                                normalize(light.positionRange.xyz));
+                            reliefLight = normalize(light.positionRange.xyz);
                             break;
                         }
+                        [branch] if (terrainReliefLight != 0xffffffffu)
+                            terrainReliefShadow = lerp(1.0, ReliefShadow(relief, reliefOffset,
+                                hitHeight, reliefLight, objectData.parallaxParams.z), shadowShare);
                     }
                 }
             }
@@ -979,8 +1015,6 @@ float4 ObjectSurfacePS(
         // a layer-array slice after the painted layers, projected from three
         // sides, its normals combined with the surface's on each side, tinted
         // at the vertex (uvChannels0.zw, uvChannels1.z).
-        const float rockBlend = (flags & 262144u) && macroBlend < 0.999 && uvChannels4.z < -0.5
-            ? saturate(uvChannels4.w) : 0.0;
         terrainRockShare = rockBlend;
         [branch] if (rockBlend > 0.001)
         {
@@ -989,7 +1023,8 @@ float4 ObjectSurfacePS(
             const float3 surface = normalize(terrainNormalForLighting);
             float3 sideWeights = pow(abs(surface), 4.0);
             sideWeights /= max(sideWeights.x + sideWeights.y + sideWeights.z, 1.0e-4);
-            const float2 uvX = worldPos.zy * scale, uvY = worldPos.xz * scale, uvZ = worldPos.xy * scale;
+            const float3 rockPos = worldPos + reliefOffset;
+            const float2 uvX = rockPos.zy * scale, uvY = rockPos.xz * scale, uvZ = rockPos.xy * scale;
             const float2 dX0 = worldDx.zy * scale, dX1 = worldDy.zy * scale;
             const float2 dY0 = worldDx.xz * scale, dY1 = worldDy.xz * scale;
             const float2 dZ0 = worldDx.xy * scale, dZ1 = worldDy.xy * scale;
@@ -1204,6 +1239,30 @@ float4 ObjectSurfacePS(
         baseUv += parallaxOffset; metallicRoughnessUv += parallaxOffset;
         normalUv += parallaxOffset; occlusionUv += parallaxOffset;
         emissiveUv += parallaxOffset;
+    }
+
+    // Triplanar meshes: the same relief as the terrain's, over all three
+    // projections, its strength (heightScale) in texture repeats too.
+    ReliefField meshRelief = (ReliefField)0;
+    float3 meshReliefOffset = 0.0;
+    float meshReliefHeight = 0.0, meshReliefShadow = 0.0;
+    [branch] if (materialDetail > 0.0 && (flags & 64u) && triplanar && parallaxHeightScale > 0.0)
+    {
+        meshRelief.mesh = true;
+        meshRelief.heightIsDepth = heightIsDepth;
+        meshRelief.position = triplanarPos;
+        meshRelief.positionDx = triplanarDx;
+        meshRelief.positionDy = triplanarDy;
+        meshRelief.normal = geometryNormal;
+        meshRelief.weights = triplanarWeights.yxz;
+        meshRelief.layers[0].depth = parallaxHeightScale;
+        ReliefMeasure(meshRelief);
+        meshReliefOffset = ReliefMarch(meshRelief, viewDirection, objectData.parallaxParams.z,
+            meshReliefHeight, parallaxHit.fetches);
+        triplanarPos += meshReliefOffset;
+        if ((parallaxFlags & ParallaxFlagSelfShadow) && parallaxHit.fetches > 0.0)
+            meshReliefShadow = saturate(frac(objectData.parallaxParams.w) * 2.0) *
+                (1.0 - smoothstep(10.0, 15.0, distance(worldPos, objectData.viewPositionAlphaCutoff.xyz)));
     }
 
     [branch] if ((flags & 1u) && triplanar)
@@ -1489,6 +1548,9 @@ float4 ObjectSurfacePS(
             if (parallaxHit.depth > 0.001 && lightDirectionTangent.z > 0.0)
                 parallaxHit.fetches += shadowSteps;
         }
+        [branch] if (directional && nDotL > 0.0 && meshReliefShadow > 0.0)
+            centerShadow *= lerp(1.0, ReliefShadow(meshRelief, meshReliefOffset, meshReliefHeight,
+                lightDirection, objectData.parallaxParams.z), meshReliefShadow);
         if (index == terrainReliefLight) centerShadow *= terrainReliefShadow;
         if (impostorSun)
             centerShadow *= saturate(impostorLight.w + dot(impostorLight.xyz, lightDirection));

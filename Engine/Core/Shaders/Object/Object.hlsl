@@ -15,6 +15,7 @@
 #include "ObjectWeatheringFoliage.hlsli"
 #include "ObjectVisibility.hlsli"
 #include "ObjectTerrainLayers.hlsli"
+#include "ObjectRelief.hlsli"
 #include "ObjectFades.hlsli"
 #include "ObjectPrepass.hlsli"
 #include "ObjectDebugViews.hlsli"

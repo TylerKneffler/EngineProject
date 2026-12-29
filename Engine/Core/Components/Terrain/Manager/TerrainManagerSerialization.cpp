@@ -83,6 +83,9 @@ TerrainManager::JsonValue TerrainManager::Serialize() const
         .Set("paintResolution", JsonValue(paintResolution))
         .Set("reliefMapping", JsonValue(reliefMapping))
         .Set("reliefShadows", JsonValue(reliefShadows))
+        .Set("reliefStrength", JsonValue(reliefStrength))
+        .Set("reliefDistance", JsonValue(reliefDistance))
+        .Set("reliefSteps", JsonValue(reliefSteps))
         .Set("measurementGrid", JsonValue(measurementGrid))
         .Set("generateColliders", JsonValue(generateColliders))
         .Set("streamCollidersByDistance",
@@ -415,6 +418,9 @@ void TerrainManager::Deserialize(const JsonValue& value)
         ? std::clamp(value["paintResolution"].AsInt(), 0, 16) : 0;
     reliefMapping = !value.Has("reliefMapping") || value["reliefMapping"].AsBool();
     reliefShadows = value.Has("reliefShadows") && value["reliefShadows"].AsBool();
+    reliefStrength = value.Has("reliefStrength") ? std::clamp(value["reliefStrength"].AsFloat(), 0.f, 4.f) : 1.f;
+    reliefDistance = value.Has("reliefDistance") ? std::clamp(value["reliefDistance"].AsFloat(), 1.f, 100.f) : 15.f;
+    reliefSteps = value.Has("reliefSteps") ? std::clamp(value["reliefSteps"].AsFloat(), 4.f, 64.f) : 16.f;
     measurementGrid = value.Has("measurementGrid") &&
         value["measurementGrid"].AsBool();
     generateColliders = value.Has("generateColliders") &&
@@ -844,7 +850,19 @@ bool TerrainManager::DrawProperties(Engine::Core::IInspectorUi& ui)
         changed |= ui.Checkbox("Measurement grid (metres and cell borders)",
             &measurementGrid);
         changed |= ui.Checkbox("Near-camera relief (parallax)", &reliefMapping);
-        changed |= ui.Checkbox("Relief shadows (costly)", &reliefShadows);
+        ui.Tooltip("The ground's height maps shown as real depth near the camera. Each layer material's Height Scale "
+            "sets its depth, as a share of its texture repeat; a layer without a height map stays flat.");
+        if (reliefMapping)
+        {
+            changed |= ui.SliderFloat("Relief strength", &reliefStrength, 0.f, 4.f);
+            ui.Tooltip("Multiplies the depth of every layer.");
+            changed |= ui.DragFloat("Relief distance (m)", &reliefDistance, .5f, 1.f, 100.f);
+            ui.Tooltip("Where the relief ends; it flattens over the last 40 %. Farther costs more.");
+            changed |= ui.DragFloat("Relief steps", &reliefSteps, 1.f, 4.f, 64.f);
+            ui.Tooltip("Most height lookups along a view ray. More keeps small stones whole at low angles; costs more.");
+            changed |= ui.Checkbox("Relief shadows (costly)", &reliefShadows);
+            ui.Tooltip("Stones and cracks shade each other from the sun, within the nearer part of the relief distance.");
+        }
         static constexpr int paintSteps[] = {0, 2, 4, 8, 16};
         int paintStep = 0;
         while (paintStep < 4 && paintSteps[paintStep] < paintResolution) ++paintStep;

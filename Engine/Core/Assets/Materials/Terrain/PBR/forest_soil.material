@@ -8,7 +8,7 @@
     "baseColorTextureTint": [0.85, 1.15, 1.3],
     "metallic": 0,
     "roughness": 1.0,
-    "heightScale": 0.012,
+    "heightScale": 0.02,
     "normalScale": 1,
     "terrainHeightBlendStrength": 0.6,
     "terrainUvScale": 1.0,

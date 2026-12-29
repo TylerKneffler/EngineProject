@@ -24,6 +24,7 @@ struct TerrainManagerFrame
     int volumeSteepLayer = 0;
     Manager::DistantCover distantCover;
     bool distantGrass = false, reliefMapping = false, reliefShadows = false;
+    float reliefStrength = 1.f, reliefDistance = 0.f, reliefSteps = 0.f;
     bool fastRuntimeLighting = false, stochasticTerrainVariation = false;
     bool terrainMacroColorEnabled = false, measurementGrid = false;
     bool distantPaintActive = false, longRangeShadows = false;
@@ -51,6 +52,9 @@ struct TerrainManagerFrame
         frame.distantGrass = manager.distantGrass;
         frame.reliefMapping = manager.reliefMapping;
         frame.reliefShadows = manager.reliefShadows;
+        frame.reliefStrength = manager.reliefStrength;
+        frame.reliefDistance = manager.reliefDistance;
+        frame.reliefSteps = manager.reliefSteps;
         frame.fastRuntimeLighting = manager.fastRuntimeLighting;
         frame.stochasticTerrainVariation = manager.stochasticTerrainVariation;
         frame.terrainMacroColorEnabled = manager.terrainMacroColorEnabled;

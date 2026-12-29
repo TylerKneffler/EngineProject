@@ -3,7 +3,7 @@
     "baseColor": [0.11, 0.145, 0.065],
     "metallic": 0,
     "roughness": 0.9,
-    "heightScale": 0.008,
+    "heightScale": 0.012,
     "normalScale": 1,
     "terrainHeightBlendStrength": 0.4,
     "terrainUvScale": 1.0,
