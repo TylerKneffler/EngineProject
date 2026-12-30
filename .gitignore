@@ -69,3 +69,8 @@ __pycache__/
 !.local/tests/UiLayerTests.cpp
 !.local/tests/UiWindowTests.cpp
 
+
+# Written by MaterialMergeTests and MeshBooleanTests.
+Engine/Core/Assets/Buildings/CityKitTest/
+# Crash reports of Git Bash.
+*.stackdump
