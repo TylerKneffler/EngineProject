@@ -12,7 +12,7 @@ Usage:
     --overlay  a project's Engine/ folder, searched before the engine when resolving includes
     --check    report the includes that would change and exit 1 if any, without writing
 
-Includes that resolve to nothing under the engine or the overlay (third-party headers such as "imgui.h")
+Includes that resolve to nothing under the engine or the overlay (third-party headers such as "box2d/box2d.h")
 are left alone. Shaders are not touched: they build from a merged tree in which relative includes work.
 """
 import argparse

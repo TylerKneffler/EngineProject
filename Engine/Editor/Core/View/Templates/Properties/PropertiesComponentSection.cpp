@@ -38,7 +38,8 @@ size_t ComponentCategory(const std::string& type,
         type == "AimConstraint" || type == "ParentConstraint" ||
         type == "PositionConstraint" || type == "RotationConstraint" ||
         type == "SpriteAnimationManager" || type == "CameraTrack") return 2;
-    if (type == "Canvas" || type == "UIButton" || type == "UIImage" ||
+    if (type == "Canvas" || type == "UIButton" || type == "UIImage" || type == "UIShape" ||
+        type == "UIList" || type == "UIDropdown" || type == "UITabs" ||
         type == "UIObject" || type == "UIText" || type == "UILineGraph") return 3;
     if (type == "AudioSource") return 4;
     if (type == "SplinePath" ||

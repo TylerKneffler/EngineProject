@@ -1,5 +1,5 @@
 #include "Editor/Core/Importers/PsdImporter.h"
-#include "imgui.h"
+#include "Core/UI/Gui/Gui.h"
 #include "Editor/Core/Importers/ImportExtensions.h"
 #include <cmath>
 #include <cwchar>
@@ -15,14 +15,14 @@ const char* OptionsHelp()
 void DrawSettings(PsdImporter::Settings& settings)
 {
     auto options = PsdImporter::Options::From(settings);
-    ImGui::Separator();
-    ImGui::TextUnformatted("Layers");
-    ImGui::SetNextItemWidth(130.f);
-    bool changed = ImGui::InputFloat("Pixels per unit", &options.pixelsPerUnit, 0.f, 0.f, "%.1f");
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", "How many pixels of the drawing are as long as one unit of the scene.");
-    changed = ImGui::Checkbox("Hidden layers as switched-off objects", &options.hidden) || changed;
-    changed = ImGui::Checkbox("Rig as a character", &options.rig) || changed;
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", "Bones, warps and a board that turns the head, for layers named by what they show:\nFace, Eye White L, Iris L, Brow L, Mouth, Hair Front, Hair Back, Body.\nThe same as Build Layered Character on the control rig later.");
+    Gui::Separator();
+    Gui::TextUnformatted("Layers");
+    Gui::SetNextItemWidth(130.f);
+    bool changed = Gui::InputFloat("Pixels per unit", &options.pixelsPerUnit, 0.f, 0.f, "%.1f");
+    if (Gui::IsItemHovered()) Gui::SetTooltip("%s", "How many pixels of the drawing are as long as one unit of the scene.");
+    changed = Gui::Checkbox("Hidden layers as switched-off objects", &options.hidden) || changed;
+    changed = Gui::Checkbox("Rig as a character", &options.rig) || changed;
+    if (Gui::IsItemHovered()) Gui::SetTooltip("%s", "Bones, warps and a board that turns the head, for layers named by what they show:\nFace, Eye White L, Iris L, Brow L, Mouth, Hair Front, Hair Back, Body.\nThe same as Build Layered Character on the control rig later.");
     if (changed) settings = options.Save();
 }
 }

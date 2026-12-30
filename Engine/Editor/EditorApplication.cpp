@@ -41,6 +41,7 @@
 #include "Editor/Core/View/Views/GameView.h"
 #include "Editor/Core/View/Views/PerformanceView.h"
 #include "Editor/Core/View/Views/PreferencesView.h"
+#include "Editor/UI/EditorUiPackages.h"
 #include "Editor/UI/IEditorUiBackend.h"
 #ifdef ENGINE_BUILTIN_ASSET_SCRIPTS
 #include "Core/Assets/Scripts/Physics/FoxRagdollBlend.h"
@@ -204,6 +205,12 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
         L"Editor");
     splash.SetProgress(0.10f, L"Creating editor window...");
 
+    const std::string uiPackage = !commandLine.UiOverride().empty() ? commandLine.UiOverride() : projectSettings.editorUi;
+    // Before the window exists, which keeps what its thread asked for.
+    const auto* knownPackage = Engine::Editor::FindEditorUiPackage(uiPackage);
+    if ((knownPackage ? knownPackage : &Engine::Editor::EditorUiPackages().front())->scales)
+        SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+
     // Create editor state and UI
     OutputDebugStringA("[Main] Creating EditorState...\n");
     auto editorState = std::make_unique<Engine::Editor::EditorState>(
@@ -250,7 +257,10 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
     scene->SetDeferredGraphicsRetirement(true);
     scene->SetGameplayInputEnabled(false);
 
-    auto uiBackend = Engine::Editor::CreateEditorUiBackend();
+    if (!knownPackage)
+        WriteStartupLog("There is no editor UI '" + uiPackage + "'; using " + Engine::Editor::EditorUiPackages().front().name + ".");
+    auto uiBackend = Engine::Editor::CreateEditorUiBackend(uiPackage);
+    WriteStartupLog(std::string("Editor UI: ") + uiBackend->Name());
     if (!uiBackend->Initialize(window->GetHWND(), *renderer))
     {
         WriteStartupLog("UI backend initialization failed");
@@ -259,7 +269,8 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
     renderer->SetUiRenderHooks({
         [&]() { uiBackend->BeginFrame(); },
         [&](void* commands) { uiBackend->Render(commands); },
-        [&]() { uiBackend->EndFrame(); }
+        [&]() { uiBackend->EndFrame(); },
+        [&]() { uiBackend->FramePresented(); }
     });
     editorState->InitializeUiState();
     if (standardBenchmark)
@@ -342,6 +353,8 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
     commandContext.rendererName = projectSettings.editorRenderingAPI;
     commandContext.deviceOption = commandLine.DeviceOverride();
     commandContext.game = [&playGame] { return playGame.get(); };
+    commandContext.uiName = uiBackend->Name();
+    commandContext.uiOption = commandLine.UiOverride();
     commandContext.ui = uiBackend->GetAutomation();
     Engine::Editor::WatchLightingJobs(commandContext);
     Engine::Editor::WatchImportJobs(commandContext);
@@ -913,7 +926,7 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
                 }
         };
         // Render frame
-        // A viewport resize can replace the texture referenced by ImGui. Apply
+        // A viewport resize can replace the texture that the UI refers to. Apply
         // last frame's size before building UI draw data, never afterwards.
         const auto applyViewSize = [&](Engine::Editor::View* view) {
             const auto width=view->GetWidth(), height=view->GetHeight();
@@ -1547,7 +1560,7 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
     retiredSceneFrames.clear();
     editorState->DiscardTerrainFiles();
     editorState->ReleaseUiPanels();
-    // ImGui's Vulkan backend destroys device resources. It must shut down
+    // The UI package destroys device resources. It must shut down
     // after view registrations, while EditorState still owns a live device.
     uiBackend->Shutdown();
     renderer->SetUiRenderHooks({});

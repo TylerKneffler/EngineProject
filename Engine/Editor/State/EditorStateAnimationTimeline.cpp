@@ -40,7 +40,7 @@
 #include "Core/Model/Animation/AnimationRigMapping.h"
 #include "Core/Scene/Object.h"
 #include "Core/Prefab/PrefabAsset.h"
-#include "imgui.h"
+#include "Core/UI/Gui/Gui.h"
 #include "Editor/State/EditorStateDocuments.h"
 #include <cstdio>
 #include <glm/gtc/matrix_transform.hpp>
@@ -66,10 +66,12 @@ void EditorState::DrawAnimationTimelinePanel(IEditorUi& ui)
     }
     if (ui.IsWindowFocused())
         SetActiveAnimationDocument(m_timelineAnimationDocument);
-    ui.ValueLabel("Animation", m_timelineAnimationDocument->view->GetTitle().c_str());
-    ImGui::PushID(m_timelineAnimationDocument);
+    // Without the part of the title that only tells windows apart.
+    const std::string& title = m_timelineAnimationDocument->view->GetTitle();
+    ui.ValueLabel("Animation", title.substr(0, title.find("###")).c_str());
+    Gui::PushID(m_timelineAnimationDocument);
     DrawAnimationTimeline(ui, *m_timelineAnimationDocument);
-    ImGui::PopID();
+    Gui::PopID();
 }
 
 void EditorState::UpdateAnimationPlayback(float deltaTime)
@@ -136,9 +138,9 @@ void EditorState::DrawAnimationKeyTools(IEditorUi& ui,
                     row.clipIndex, row.nodeIndex, time});
         }
     }
-    ImGui::BeginDisabled(document.selectedKeys.empty());
+    Gui::BeginDisabled(document.selectedKeys.empty());
     if (ui.Button("Copy Keys")) CopyAnimationKeys(document);
-    ImGui::EndDisabled();
+    Gui::EndDisabled();
     if (!document.copiedKeys.empty() || !document.copiedParameterKeys.empty())
     {
         const auto targetTrack = std::find_if(document.tracks.begin(),
@@ -151,22 +153,22 @@ void EditorState::DrawAnimationKeyTools(IEditorUi& ui,
                 document.pasteClipIndex < static_cast<int>(available.size())
                     ? available[document.pasteClipIndex].clipName.c_str()
                     : "Choose animation";
-            ImGui::SetNextItemWidth(180.f);
-            ImGui::SetNextWindowSizeConstraints({ 180.f, 0.f },
-                { 420.f, FLT_MAX });
-            if (ImGui::BeginCombo("Paste into animation",
+            Gui::SetNextItemWidth(Gui::Px(180.f));
+            Gui::SetNextWindowSizeConstraints({ Gui::Px(180.f), 0.f },
+                { Gui::Px(420.f), FLT_MAX });
+            if (Gui::BeginCombo("Paste into animation",
                     AnimationDropdownLabel(destination).c_str()))
             {
                 for (int index = 0; index < static_cast<int>(available.size());
                     ++index)
                 {
-                    ImGui::PushID(index);
+                    Gui::PushID(index);
                     if (AnimationDropdownItem(available[index].clipName,
                             index == document.pasteClipIndex))
                         document.pasteClipIndex = index;
-                    ImGui::PopID();
+                    Gui::PopID();
                 }
-                ImGui::EndCombo();
+                Gui::EndCombo();
             }
             if (ui.Button("Paste Keys")) PasteAnimationKeys(document);
             if (!document.copiedParameterKeys.empty())
@@ -333,12 +335,12 @@ void EditorState::DrawAnimationLayerTools(IEditorUi& ui,
     AnimationDocument& document)
 {
     if (!document.sourceManager) return;
-    if (!document.drawingProperties) ImGui::TextUnformatted("Model animations");
-    ImGui::TextWrapped("Primary and additional tracks come from this model's Animation Manager. "
+    if (!document.drawingProperties) Gui::TextUnformatted("Model animations");
+    Gui::TextWrapped("Primary and additional tracks come from this model's Animation Manager. "
         "Remove from timeline keeps the clip available; Remove from model detaches it when you save.");
     Engine::Core::Component::DrawAssetPathPicker(ui, &document,
         "animationAssetToAdd", "Animation / pack", "animation", document.animationAssetToAdd);
-    if (ImGui::Button("Add file to model and timeline"))
+    if (Gui::Button("Add file to model and timeline"))
         AddAnimationToDocument(document, document.animationAssetToAdd);
     int removeClip = -1;
     size_t removeRig = 0;
@@ -346,50 +348,50 @@ void EditorState::DrawAnimationLayerTools(IEditorUi& ui,
     {
         if (!track.selected || !track.sourceManager) continue;
         auto& available = track.sourceManager->clips;
-        ImGui::PushID(&track);
-        ImGui::Separator();
-        ImGui::TextUnformatted(track.name.c_str());
+        Gui::PushID(&track);
+        Gui::Separator();
+        Gui::TextUnformatted(track.name.c_str());
         const char* primary = track.clipIndex >= 0 && track.clipIndex < static_cast<int>(available.size())
             ? available[track.clipIndex].clipName.c_str() : "None (rest pose)";
-        ImGui::SetNextItemWidth(220.f);
-        if (ImGui::BeginCombo("Primary animation", AnimationDropdownLabel(primary).c_str()))
+        Gui::SetNextItemWidth(Gui::Px(220.f));
+        if (Gui::BeginCombo("Primary animation", AnimationDropdownLabel(primary).c_str()))
         {
-            if (ImGui::Selectable("None (rest pose)", track.clipIndex < 0))
+            if (Gui::Selectable("None (rest pose)", track.clipIndex < 0))
                 SetPrimaryAnimation(document, track.index, -1);
             for (int index = 0; index < static_cast<int>(available.size()); ++index)
             {
-                ImGui::PushID(index);
+                Gui::PushID(index);
                 if (AnimationDropdownItem(available[index].clipName, track.clipIndex == index))
                     SetPrimaryAnimation(document, track.index, index);
-                ImGui::PopID();
+                Gui::PopID();
             }
-            ImGui::EndCombo();
+            Gui::EndCombo();
         }
         for (int index = 0; index < static_cast<int>(available.size()); ++index)
         {
-            ImGui::PushID(index);
-            ImGui::TextUnformatted(available[index].clipName.c_str());
+            Gui::PushID(index);
+            Gui::TextUnformatted(available[index].clipName.c_str());
             const bool onTimeline = AnimationTimelineEditing::Contains(track, index);
-            if (ImGui::SmallButton(onTimeline ? "Remove from timeline" : "Add to timeline"))
+            if (Gui::SmallButton(onTimeline ? "Remove from timeline" : "Add to timeline"))
                 SetAnimationOnTimeline(document, track.index, index, !onTimeline);
-            ImGui::SameLine();
-            if (ImGui::SmallButton("Remove from model"))
+            Gui::SameLine();
+            if (Gui::SmallButton("Remove from model"))
             { removeClip = index; removeRig = track.index; }
-            ImGui::PopID();
+            Gui::PopID();
         }
-        if (available.empty()) ImGui::TextDisabled("No clips. Add an animation or pack above.");
-        ImGui::PopID();
+        if (available.empty()) Gui::TextDisabled("No clips. Add an animation or pack above.");
+        Gui::PopID();
     }
     if (removeClip >= 0) RemoveAnimationFromDocument(document, removeRig, removeClip);
-    ImGui::Separator();
+    Gui::Separator();
     auto& packPath = document.sourceManager->packExportPath;
     char path[1024]{};
     std::snprintf(path, sizeof(path), "%s", packPath.c_str());
-    if (ImGui::InputTextWithHint("Pack file", "path/to/animations.animpack", path, sizeof(path)))
+    if (Gui::InputTextWithHint("Pack file", "path/to/animations.animpack", path, sizeof(path)))
         packPath = path;
-    if (ImGui::Button("Save animation pack"))
+    if (Gui::Button("Save animation pack"))
         SaveAnimationPack(document, packPath);
-    if (!document.error.empty()) ImGui::TextWrapped("%s", document.error.c_str());
+    if (!document.error.empty()) Gui::TextWrapped("%s", document.error.c_str());
 }
 
 void EditorState::DrawAnimationTimeline(IEditorUi& ui,
@@ -400,9 +402,9 @@ void EditorState::DrawAnimationTimeline(IEditorUi& ui,
         ui.DisabledLabel("Drop a prefab, scene object, or .anim onto the Animation Editor.");
         return;
     }
-    ImGui::Text("%.3f s", document.playheadSeconds);
-    ImGui::SameLine();
-    ImGui::TextDisabled("Rows: click / Ctrl toggle / Shift range | Keys: Ctrl click / right-drag select");
+    Gui::Text("%.3f s", document.playheadSeconds);
+    Gui::SameLine();
+    Gui::TextDisabled("Rows: click / Ctrl toggle / Shift range | Keys: Ctrl click / right-drag select");
     const bool hasVisibleAnimation = std::any_of(document.tracks.begin(),
         document.tracks.end(), [](const auto& track)
         { return track.selected && track.sourceManager &&

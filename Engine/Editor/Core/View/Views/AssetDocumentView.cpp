@@ -8,7 +8,7 @@
 #include "Editor/Core/Paint/PaintInput.h"
 #include "Editor/Core/Paint/PngPaintWriter.h"
 #include "Editor/Core/Paint/AbrImporter.h"
-#include <imgui.h>
+#include "Core/UI/Gui/Gui.h"
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -85,7 +85,7 @@ void AssetDocumentView::HandleExternalRename(const std::string& newPath)
 void AssetDocumentView::RefreshTitle()
 {
     const std::string filename = std::filesystem::path(m_path).filename().string();
-    // ImGui's ### keeps a path-specific ID while displaying only the filename.
+    // ### keeps a path-specific ID while displaying only the filename.
     SetTitle(filename + (m_dirty ? " *" : "") + "###AssetDocument:" + m_identity);
 }
 
@@ -275,26 +275,26 @@ void AssetDocumentView::DrawImageCanvas(IEditorUi& ui)
     }
     if (!m_imageTexture)
     { ui.DisabledLabel("Image canvas requires an active graphics provider."); return; }
-    const float availableWidth = std::max(1.f, ImGui::GetContentRegionAvail().x);
-    const float availableHeight = std::max(100.f, ImGui::GetContentRegionAvail().y - 120.f);
+    const float availableWidth = std::max(1.f, Gui::GetContentRegionAvail().x);
+    const float availableHeight = std::max(100.f, Gui::GetContentRegionAvail().y - 120.f);
     const float scale = std::min({ availableWidth / m_imageWidth,
         availableHeight / m_imageHeight, 4.f });
-    const ImVec2 size(m_imageWidth * scale, m_imageHeight * scale);
-    ImGui::Image(static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(
+    const GuiVec2 size(m_imageWidth * scale, m_imageHeight * scale);
+    Gui::Image(static_cast<GuiTextureID>(reinterpret_cast<uintptr_t>(
         m_imageTexture->GetUiHandle())), size);
-    const ImVec2 minimum = ImGui::GetItemRectMin();
-    const bool hovered = ImGui::IsItemHovered();
-    const ImVec2 cursor = ImGui::GetIO().MousePos;
+    const GuiVec2 minimum = Gui::GetItemRectMin();
+    const bool hovered = Gui::IsItemHovered();
+    const GuiVec2 cursor = Gui::GetIO().MousePos;
     const float x = (cursor.x - minimum.x) / scale;
     const float y = (cursor.y - minimum.y) / scale;
     if (hovered && m_imageTool != 0)
-        ImGui::GetWindowDrawList()->AddCircle(cursor,
+        Gui::GetWindowDrawList()->AddCircle(cursor,
             m_imageTool == 3 ? 4.f : m_imageBrush.size * .5f * scale *
                 Paint::PressureScale(m_imageBrush.pressureSize),
-            IM_COL32(255, 220, 60, 230), 0, 1.5f);
-    if (m_imageStrokeActive && !ImGui::IsMouseDown(ImGuiMouseButton_Left))
+            GUI_COL32(255, 220, 60, 230), 0, 1.5f);
+    if (m_imageStrokeActive && !Gui::IsMouseDown(GuiMouseButton_Left))
         CommitImageStroke();
-    if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) &&
+    if (hovered && Gui::IsMouseClicked(GuiMouseButton_Left) &&
         m_imageTool != 0)
     {
         m_imageStrokeActive = true;
@@ -313,7 +313,7 @@ void AssetDocumentView::DrawImageCanvas(IEditorUi& ui)
         }
     }
     if (m_imageStrokeActive && hovered &&
-        ImGui::IsMouseDown(ImGuiMouseButton_Left))
+        Gui::IsMouseDown(GuiMouseButton_Left))
     {
         const uint8_t color[4]{
             static_cast<uint8_t>(std::lround(std::clamp(m_imageColor[0], 0.f, 1.f) * 255.f)),
@@ -448,20 +448,20 @@ void AssetDocumentView::DrawPaintToolbar(IEditorUi& ui,
     const std::string& assetsDirectory, bool singleRow, bool* overflow)
 {
     if (!CanPaintImage()) return;
-    const float start = ImGui::GetCursorScreenPos().x;
-    const float right = start + ImGui::GetContentRegionAvail().x;
+    const float start = Gui::GetCursorScreenPos().x;
+    const float right = start + Gui::GetContentRegionAvail().x;
     const char* tools[]{ "Cursor", "Brush", "Eraser", "Bucket", "Blur",
         "Smear", "Average" };
-    ui.SetNextItemWidth(83.f);
+    ui.SetNextItemWidth(Gui::Px(83.f));
     ui.Combo("##ImagePaintTool", &m_imageTool, tools, 7);
-    ImGui::SameLine();
-    if (ImGui::Button("Paint...", {0.f, 20.f}))
-        ImGui::OpenPopup("##ImagePaintOptions");
-    const float remaining = right - ImGui::GetCursorScreenPos().x;
+    Gui::SameLine();
+    if (Gui::Button("Paint...", {0.f, 20.f}))
+        Gui::OpenPopup("##ImagePaintOptions");
+    const float remaining = right - Gui::GetCursorScreenPos().x;
     if (remaining >= 85.f || !singleRow)
     {
-        ImGui::SameLine();
-        ui.SetNextItemWidth(70.f);
+        Gui::SameLine();
+        ui.SetNextItemWidth(Gui::Px(70.f));
         if (m_imageTool == 3)
             ui.SliderFloat("##ImageBucketTolerance",
                 &m_imageBucketTolerance, 0.f, 1.f);
@@ -470,11 +470,11 @@ void AssetDocumentView::DrawPaintToolbar(IEditorUi& ui,
                 2.f, 250.f);
     }
     else if (overflow) *overflow = true;
-    if (ImGui::IsPopupOpen("##ImagePaintOptions"))
-        ImGui::SetNextWindowSizeConstraints({290.f, 0.f}, {460.f, 650.f});
-    if (!ImGui::BeginPopup("##ImagePaintOptions")) return;
-    ImGui::TextUnformatted("Image Paint Options");
-    ImGui::Separator();
+    if (Gui::IsPopupOpen("##ImagePaintOptions"))
+        Gui::SetNextWindowSizeConstraints({290.f, 0.f}, {460.f, 650.f});
+    if (!Gui::BeginPopup("##ImagePaintOptions")) return;
+    Gui::TextUnformatted("Image Paint Options");
+    Gui::Separator();
     Paint::DrawBrushPreview(m_imageBrush);
     namespace fs = std::filesystem;
     std::vector<fs::path> paths;
@@ -558,7 +558,7 @@ void AssetDocumentView::DrawPaintToolbar(IEditorUi& ui,
         wchar_t selected[MAX_PATH]{};
         OPENFILENAMEW dialog{};
         dialog.lStructSize = sizeof(dialog);
-        dialog.hwndOwner = static_cast<HWND>(ImGui::GetMainViewport()->PlatformHandleRaw);
+        dialog.hwndOwner = static_cast<HWND>(Gui::GetMainViewport()->PlatformHandleRaw);
         dialog.lpstrFile = selected;
         dialog.nMaxFile = MAX_PATH;
         dialog.lpstrFilter = L"Image tips (*.png;*.jpg;*.bmp;*.tga)\0*.png;*.jpg;*.jpeg;*.bmp;*.tga\0All files (*.*)\0*.*\0";
@@ -593,7 +593,7 @@ void AssetDocumentView::DrawPaintToolbar(IEditorUi& ui,
         wchar_t selected[MAX_PATH]{};
         OPENFILENAMEW dialog{};
         dialog.lStructSize = sizeof(dialog);
-        dialog.hwndOwner = static_cast<HWND>(ImGui::GetMainViewport()->PlatformHandleRaw);
+        dialog.hwndOwner = static_cast<HWND>(Gui::GetMainViewport()->PlatformHandleRaw);
         dialog.lpstrFile = selected;
         dialog.nMaxFile = MAX_PATH;
         dialog.lpstrFilter = L"Photoshop brushes (*.abr)\0*.abr\0";
@@ -613,9 +613,9 @@ void AssetDocumentView::DrawPaintToolbar(IEditorUi& ui,
         else ui.DisabledLabel("Image tip preview unavailable.");
     }
     ui.ColorEdit4("Paint color", m_imageColor);
-    ImGui::Checkbox("Mirror X", &m_imageMirrorX);
-    ImGui::Checkbox("Mirror Y", &m_imageMirrorY);
-    ImGui::Checkbox("Alpha Lock", &m_imageAlphaLock);
+    Gui::Checkbox("Mirror X", &m_imageMirrorX);
+    Gui::Checkbox("Mirror Y", &m_imageMirrorY);
+    Gui::Checkbox("Alpha Lock", &m_imageAlphaLock);
     if (m_imageTool == 3)
         ui.SliderFloat("Color tolerance", &m_imageBucketTolerance, 0.f, 1.f);
     else
@@ -637,6 +637,6 @@ void AssetDocumentView::DrawPaintToolbar(IEditorUi& ui,
             {1.f, .6f, .3f, 1.f});
     if (!m_imageError.empty())
         ui.ColoredLabel(m_imageError.c_str(), {1.f, .4f, .3f, 1.f});
-    ImGui::EndPopup();
+    Gui::EndPopup();
 }
 }

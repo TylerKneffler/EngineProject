@@ -3,6 +3,7 @@
 #include "Editor/Core/View/Views/HierarchyView.h"
 #include "Editor/Core/CreateObjectPresets.h"
 #include "Editor/Core/PrefabInstanceEdits.h"
+#include "Core/UI/Gui/Gui.h"
 #include "Editor/UI/IEditorUi.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Scene/Object.h"
@@ -281,8 +282,8 @@ void HierarchyView::DrawPanel(IEditorUi& ui)
     ui.DisabledLabel("SCENE HIERARCHY");
     if (!m_objectFilter)
     {
-        ui.SameLineRight(28.f);
-        if (ui.Button("+", 28.f))
+        ui.SameLineRight(Gui::Px(28.f));
+        if (ui.Button("+", Gui::Px(28.f)))
         {
             m_pendingAddParent = nullptr;
             m_pendingAddPreset = "Empty";
@@ -737,6 +738,9 @@ void HierarchyView::DrawObjectNode(
     bool enabled = obj->enabled;
     const bool readOnlySkeletonRow = m_objectFilter &&
         m_allowSkeletonContextActions;
+    // An entry is made only for a changed flag: the gizmos pass over every object once there is one.
+    const uint8_t shownOverlays = Engine::Editor::EditorViewState::OverlaysOf(obj);
+    uint8_t overlays = shownOverlays;
     const EditorUiObjectRowResult row = ui.ObjectTreeRow(
         obj, EditorUiObjectIcon::Object, name, sizeof(name),
         readOnlySkeletonRow ? nullptr : &enabled,
@@ -744,7 +748,7 @@ void HierarchyView::DrawObjectNode(
         !hasChildren, readOnlySkeletonRow,
         obj->IsEnabledInHierarchy(),
         depth, lastSibling, ancestorGuideMask, m_search[0] != '\0',
-        Engine::Editor::EditorViewState::MutableOverlays(obj),
+        &overlays,
         static_cast<uint8_t>(
             (obj->GetComponent<Engine::Components::Skeleton>()
                 ? Engine::Editor::EditorViewState::BoneOverlay |
@@ -758,6 +762,7 @@ void HierarchyView::DrawObjectNode(
                 ? Engine::Editor::EditorViewState::LightVolumeOverlay : 0) |
             (obj->GetComponent<Engine::Components::Camera>()
                 ? Engine::Editor::EditorViewState::CameraFrustumOverlay : 0)));
+    if (overlays != shownOverlays) *Engine::Editor::EditorViewState::MutableOverlays(obj) = overlays;
     const bool editableHierarchy = prefabRoot == nullptr;
     const bool deletable = editableHierarchy || prefabRoot == obj;
     EditorUiContextMenuResult menu;

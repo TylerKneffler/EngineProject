@@ -6,7 +6,7 @@
 #include "Editor/Core/Importers/MmdDanceAssetBinder.h"
 #include "Editor/Core/Importers/PmxModelImporter.h"
 #include "Editor/Core/Importers/VmdSceneImporter.h"
-#include <imgui.h>
+#include "Core/UI/Gui/Gui.h"
 #include <cmath>
 #include <string>
 
@@ -18,43 +18,43 @@ using Settings = Engine::Model::AssetImportSettings;
 
 void DrawPmxSettings(Settings& settings)
 {
-    ImGui::Separator();
-    ImGui::TextUnformatted("PMX parameters");
+    Gui::Separator();
+    Gui::TextUnformatted("PMX parameters");
     float scale = PmxModelImporter::UnitScale(settings);
-    if (ImGui::InputFloat("Meters per PMX unit", &scale, 0.01f, 0.1f, "%.6g"))
+    if (Gui::InputFloat("Meters per PMX unit", &scale, 0.01f, 0.1f, "%.6g"))
         settings[PmxModelImporter::UnitScaleKey] = static_cast<double>(scale);
-    ImGui::TextWrapped("PMX does not specify a physical unit. This scales the generated prefab root; the source geometry and skeleton retain their original coordinates.");
+    Gui::TextWrapped("PMX does not specify a physical unit. This scales the generated prefab root; the source geometry and skeleton retain their original coordinates.");
 
     auto checkbox = [&](const char* label, const char* key)
     {
         bool value = PmxModelImporter::Flag(settings, key);
-        if (ImGui::Checkbox(label, &value)) settings[key] = value;
+        if (Gui::Checkbox(label, &value)) settings[key] = value;
         return value;
     };
     checkbox("Morphs", PmxModelImporter::MorphsKey);
-    ImGui::TextDisabled("Vertex/UV targets and bone/material controls.");
+    Gui::TextDisabled("Vertex/UV targets and bone/material controls.");
     checkbox("Append and IK constraints", PmxModelImporter::RigConstraintsKey);
     checkbox("Follow-bone colliders", PmxModelImporter::FollowBoneCollidersKey);
     const bool dynamicPhysics = checkbox("Dynamic rigid bodies (experimental)",
         PmxModelImporter::DynamicPhysicsKey);
-    ImGui::TextDisabled("Dynamic bodies and supported PMX joints drive bones.");
+    Gui::TextDisabled("Dynamic bodies and supported PMX joints drive bones.");
     if (dynamicPhysics)
     {
         int quality = PmxModelImporter::Choice(settings, PmxModelImporter::PhysicsQualityKey);
         const char* qualities[] = { "High - full PMX physics",
             "Medium - spring hair and ears", "Low - spring secondary bones" };
-        if (ImGui::Combo("Physics quality", &quality, qualities, 3))
+        if (Gui::Combo("Physics quality", &quality, qualities, 3))
             settings[PmxModelImporter::PhysicsQualityKey] = static_cast<double>(quality);
-        ImGui::TextWrapped("With colliders enabled, High keeps all PMX bodies and joints for export. Medium replaces hair and ear dynamics with springs. Low replaces eligible secondary dynamics with springs. Springs follow animation but do not collide.");
+        Gui::TextWrapped("With colliders enabled, High keeps all PMX bodies and joints for export. Medium replaces hair and ear dynamics with springs. Low replaces eligible secondary dynamics with springs. Springs follow animation but do not collide.");
     }
     int colliderMode = PmxModelImporter::Choice(settings, PmxModelImporter::ColliderModeKey);
     const char* colliderModes[] = { "Hull", "Primitive", "None" };
-    if (ImGui::Combo("PMX colliders", &colliderMode, colliderModes, 3))
+    if (Gui::Combo("PMX colliders", &colliderMode, colliderModes, 3))
     {
         settings[PmxModelImporter::ColliderModeKey] = static_cast<double>(colliderMode);
         settings[PmxModelImporter::WeightFittedCollidersKey] = colliderMode == 0;
     }
-    ImGui::TextWrapped(colliderMode == 0
+    Gui::TextWrapped(colliderMode == 0
         ? "Fit convex hulls to weighted mesh vertices. Bodies without enough vertices use their PMX primitive."
         : colliderMode == 1
         ? "Use the PMX sphere, box, or capsule shapes."

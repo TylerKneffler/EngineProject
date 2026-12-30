@@ -3,10 +3,16 @@
 
 #include "Core/Components/UI/Canvas.h"
 #include "Core/Components/UI/UIButton.h"
+#include "Core/Components/UI/UIDropdown.h"
 #include "Core/Components/UI/UIImage.h"
+#include "Core/Components/UI/UILineGraph.h"
+#include "Core/Components/UI/UIList.h"
 #include "Core/Components/UI/UIObject.h"
 #include "Core/Components/UI/UIScrollView.h"
+#include "Core/Components/UI/UIShape.h"
 #include "Core/Components/UI/UISlider.h"
+#include "Core/Components/UI/UITabs.h"
+#include "Core/Components/UI/UIText.h"
 #include "Core/Components/UI/UITextField.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
@@ -54,6 +60,8 @@ CommandOutcome Status(EditorCommandContext& context, const CommandArguments&)
         std::string kind = "button";
         if (auto* slider = object.GetComponent<Engine::Components::UISlider>()) kind = slider->Describe();
         else if (auto* field = object.GetComponent<Engine::Components::UITextField>()) kind = field->Describe();
+        else if (auto* list = object.GetComponent<Engine::Components::UIList>()) kind = list->Describe();
+        else if (auto* dropdown = object.GetComponent<Engine::Components::UIDropdown>()) kind = dropdown->Describe();
         text += "\n  " + ObjectPath(object) + ": " + kind + ", " + RectText(object) +
             (button->IsHovered() ? ", hovered" : "") + (button->IsPressed() ? ", pressed" : "") +
             (button->interactable ? "" : ", not interactable");
@@ -66,6 +74,17 @@ CommandOutcome Status(EditorCommandContext& context, const CommandArguments&)
     for (auto* field : scene->GetComponents<Engine::Components::UITextField>())
         if (field && field->Owner && !field->Owner->GetComponent<Engine::Components::UIButton>())
             text += "\n  problem: " + ObjectPath(*field->Owner) + " has a UITextField but no UIButton (its box)";
+    for (auto* tabs : scene->GetComponents<Engine::Components::UITabs>())
+        if (tabs && tabs->Owner) text += "\n  " + ObjectPath(*tabs->Owner) + ": " + tabs->Describe();
+    const auto optionProblem = [&](const auto* options, const char* type)
+    {
+        if (!options || !options->Owner) return;
+        const char* missing = !options->Owner->template GetComponent<Engine::Components::UIButton>() ? "UIButton (its box)"
+            : !options->Owner->template GetComponent<Engine::Components::UIText>() ? "UIText (its rows' font and colour)" : nullptr;
+        if (missing) text += "\n  problem: " + ObjectPath(*options->Owner) + " has a " + type + " but no " + missing;
+    };
+    for (auto* list : scene->GetComponents<Engine::Components::UIList>()) optionProblem(list, "UIList");
+    for (auto* dropdown : scene->GetComponents<Engine::Components::UIDropdown>()) optionProblem(dropdown, "UIDropdown");
     for (auto* image : scene->GetComponents<Engine::Components::UIImage>())
         if (image && image->Owner && (image->Sliced() || image->sourceWidth > 0.f))
         {
@@ -74,6 +93,21 @@ CommandOutcome Status(EditorCommandContext& context, const CommandArguments&)
                 image->sourceWidth > 0.f ? " (atlas part)" : "", image->Sliced() ? " (9-slice)" : "");
             text += line;
         }
+    for (auto* shape : scene->GetComponents<Engine::Components::UIShape>())
+    {
+        if (!shape || !shape->Owner) continue;
+        const Object& object = *shape->Owner;
+        const std::string path = ObjectPath(object);
+        if (object.GetComponent<Engine::Components::UIImage>() || object.GetComponent<Engine::Components::UIButton>() ||
+            object.GetComponent<Engine::Components::UILineGraph>())
+        {
+            char line[128];
+            std::snprintf(line, sizeof(line), ": shape, radius %.0f, border %.0f, shadow %.0f", shape->cornerRadius,
+                shape->borderWidth, shape->shadowAlpha > 0.f ? shape->shadowSize : 0.f);
+            text += "\n  " + path + line;
+        }
+        else text += "\n  problem: " + path + " has a UIShape but no UIImage, UIButton or UILineGraph to shape";
+    }
     return CommandResult::Success(text);
 }
 
@@ -132,16 +166,16 @@ void RegisterGameUiCommands()
     RegisterEditorCommand(command, PointerStatus);
     command = {};
     command.name = "gameui.status";
-    command.help = "The game's UI: the focus, each canvas (Screen or World), each button, slider and text field with its "
-        "value, place and state, the scroll views and what is missing (a slider or text field without its UIButton).";
+    command.help = "The game's UI: the focus, each canvas (Screen or World), each button, slider, text field, list "
+        "and drop-down with its value, place and state, the scroll views and tabs, the shapes and what is missing (a slider, text field, list or drop-down without its UIButton).";
     command.examples = { "gameui status" };
     RegisterEditorCommand(command, Status);
 
     command = {};
     command.name = "gameui.focus";
-    command.help = "Gives the keyboard/gamepad focus to a button, slider or text field (as arrow keys or the d-pad do), "
+    command.help = "Gives the keyboard/gamepad focus to a button, slider, text field, list or drop-down (as arrow keys or the d-pad do), "
         "with its outline; 'none' drops it.";
-    command.arguments = { { "object", ArgumentType::String, "the widget's object, or none", true } };
+    command.arguments = { { "object", ArgumentType::String, "the widget's object, or none", true, true } };
     command.examples = { "gameui focus Menu/Play", "gameui focus none" };
     RegisterEditorCommand(command, Focus);
 }

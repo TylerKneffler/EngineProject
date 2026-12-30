@@ -24,6 +24,7 @@ VulkanRenderCore::~VulkanRenderCore()
         if (m_inFlight[i]) vkDestroyFence(m_device, m_inFlight[i], nullptr);
     }
     if (m_commandPool) vkDestroyCommandPool(m_device, m_commandPool, nullptr);
+    if (m_device) m_picture.Destroy(m_device);
     if (m_device) vkDestroyDevice(m_device, nullptr);
     if (m_surface) vkDestroySurfaceKHR(m_instance, m_surface, nullptr);
     vkDestroyInstance(m_instance, nullptr);

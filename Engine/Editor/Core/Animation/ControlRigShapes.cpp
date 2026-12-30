@@ -3,7 +3,7 @@
 #include "Core/Components/Animation/ControlRigBones.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Scene/Object.h"
-#include "imgui.h"
+#include "Core/UI/Gui/Gui.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -396,7 +396,7 @@ ControlRigShapes::Result ControlRigShapes::Update(IEditorUi& ui, const EditorUiV
         return result;
     }
     result.selection.control = control.name;
-    if (control.kind == Kind::Toggle || ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+    if (control.kind == Kind::Toggle || Gui::IsMouseDoubleClicked(GuiMouseButton_Left))
     {
         result.rest = control.kind != Kind::Toggle;
         result.values = result.rest ? AtRest(rig, control) : Switched(rig, control);

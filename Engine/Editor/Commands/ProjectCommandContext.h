@@ -22,6 +22,8 @@ struct ProjectCommandContext : Engine::Commands::CommandContext
     std::string projectFile;        // empty: Engine Sandbox
     std::string deviceOption;       // the graphics device named for this run (--editor-device)
     std::string rendererName;       // the graphics API in use; empty without one
+    std::string uiName;             // the running UI package (UI/EditorUiPackages.h); empty without one
+    std::string uiOption;           // the UI package named for this run (--editor-ui)
     Engine::Commands::JobList jobs;
 
     uint64_t frame = 0;             // host updates since startup

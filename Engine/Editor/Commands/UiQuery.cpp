@@ -24,6 +24,21 @@ std::string IdText(uint32_t id)
 
 // Whether the labels lead to the item's ID. One that shows no text itself
 // ("##value" in an inspector row) also goes by the label right above it.
+// Without the icon font's characters (U+E000 to U+F8FF: three bytes, 0xEE or 0xEF first) and spaces at the start.
+std::string WithoutIcon(const std::string& text)
+{
+    size_t start = 0;
+    while (start < text.size())
+    {
+        const auto lead = static_cast<unsigned char>(text[start]);
+        if (lead == ' ') ++start;
+        else if (start + 2 < text.size() && (lead == 0xEE || (lead == 0xEF && static_cast<unsigned char>(text[start + 1]) < 0xA4)))
+            start += 3;
+        else break;
+    }
+    return text.substr(start);
+}
+
 bool MatchesPath(const UiItem& item, const std::vector<std::string>& labels, const UiHash& hash)
 {
     if (!item.id || !hash || item.path.empty()) return false;
@@ -62,6 +77,8 @@ int Closeness(const UiItem& item, const std::string& typed, const UiHash& hash)
     const std::string wanted = Lower(typed);
     if (!shown.empty() && Lower(shown) == wanted) return 4;
     if (!shown.empty() && !wanted.empty() && WithoutDots(Lower(shown)) == WithoutDots(wanted)) return 4;
+    // An icon in front of the text cannot be typed.
+    if (const std::string plain = WithoutIcon(shown); plain.size() != shown.size() && !plain.empty() && Lower(plain) == wanted) return 4;
     if (!item.tooltip.empty() && Lower(item.tooltip) == wanted) return 3;
     if (item.id && wanted == IdText(item.id)) return 2;
     if (MatchesPath(item, { typed }, hash)) return 2;

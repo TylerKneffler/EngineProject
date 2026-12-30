@@ -4,12 +4,14 @@
 #include "Editor/CodeEditorLink.h"
 #include "Editor/UI/IEditorUi.h"
 #include "Editor/Input/EditorKeyBindings.h"
-#include "Editor/UI/ImGui/Themes/ImGuiThemeManager.h"
+#include "Editor/UI/EditorUiPackages.h"
+#include "Core/UI/Gui/Gui.h"
 #include "Core/Renderers/RendererFactory.h"
 #include <pugixml.hpp>
 #include <algorithm>
 #include <chrono>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -406,8 +408,8 @@ void PreferencesView::Init(const Engine::Model::ProjectSettings& settings, const
     EditorKeyBindings::Get().Initialize(projFilePath);
 
     std::string discoveryMessage;
-    ImGuiThemeManager::Refresh(&discoveryMessage);
-    const auto& themes = ImGuiThemeManager::AvailableThemes();
+    Gui::RefreshThemes(&discoveryMessage);
+    const auto& themes = Gui::Themes();
     if (!themes.empty())
     {
         if (std::find(themes.begin(), themes.end(), m_settings.editorTheme) == themes.end())
@@ -419,13 +421,13 @@ void PreferencesView::Init(const Engine::Model::ProjectSettings& settings, const
                 (discoveryMessage.empty() ? "" : " " + discoveryMessage);
         }
         std::string applyError;
-        m_themeStatusSucceeded = ImGuiThemeManager::Apply(m_settings.editorTheme, &applyError);
+        m_themeStatusSucceeded = Gui::ApplyTheme(m_settings.editorTheme, &applyError);
         m_themeStatus = m_themeStatusSucceeded ? discoveryMessage : applyError;
     }
     else
     {
         m_themeStatusSucceeded = false;
-        m_themeStatus = discoveryMessage.empty() ? "No valid ImGui themes were found." : discoveryMessage;
+        m_themeStatus = discoveryMessage.empty() ? "No valid themes were found." : discoveryMessage;
     }
 
     // Initialize string buffers
@@ -444,13 +446,13 @@ bool PreferencesView::ApplySettings(Engine::Model::ProjectSettings settings, std
 {
     if (settings.editorTheme != m_settings.editorTheme)
     {
-        const auto& themes = ImGuiThemeManager::AvailableThemes();
+        const auto& themes = Gui::Themes();
         if (std::find(themes.begin(), themes.end(), settings.editorTheme) == themes.end())
         {
             error = "There is no editor theme '" + settings.editorTheme + "'.";
             return false;
         }
-        if (!ImGuiThemeManager::Apply(settings.editorTheme, &error)) return false;
+        if (!Gui::ApplyTheme(settings.editorTheme, &error)) return false;
     }
     m_settings = std::move(settings);
     strncpy_s(m_projectNameBuf, m_settings.name.c_str(), _TRUNCATE);
@@ -791,7 +793,39 @@ void PreferencesView::DrawEditorSection(IEditorUi& ui)
     ui.Spacing();
     ui.Label("Appearance");
     ui.Separator();
-    const auto& themes = ImGuiThemeManager::AvailableThemes();
+    {
+        std::vector<const char*> packages;
+        int selectedPackage = 0;
+        const EditorUiPackage* current = FindEditorUiPackage(m_settings.editorUi);
+        for (const EditorUiPackage& package : EditorUiPackages())
+        {
+            if (&package == current) selectedPackage = static_cast<int>(packages.size());
+            packages.push_back(package.label);
+        }
+        if (packages.size() > 1)        // nothing to choose otherwise
+        {
+            if (ui.Combo("Editor UI", &selectedPackage, packages.data(), static_cast<int>(packages.size())))
+            {
+                m_settings.editorUi = EditorUiPackages()[selectedPackage].name;
+                NotifyChanged();
+            }
+            ui.Tooltip("What draws the editor's windows. Takes effect after saving and restarting the editor.");
+        }
+        const EditorUiPackage* running = RunningEditorUiPackage();
+        if (running && !packages.empty() && running != &EditorUiPackages()[selectedPackage])
+            ui.DisabledLabel((std::string("Running now: ") + running->label).c_str());
+        static constexpr const char* Sizes[] = { "75 %", "100 %", "125 %", "150 %", "175 %", "200 %" };
+        int selectedSize = std::clamp(static_cast<int>(std::lround(m_settings.editorUiScale * 4.f)) - 3, 0, 5);
+        ui.BeginDisabled(running && !running->scales);
+        if (ui.Combo("Editor UI Size", &selectedSize, Sizes, 6))
+        {
+            m_settings.editorUiScale = static_cast<float>(selectedSize + 3) * .25f;
+            NotifyChanged();
+        }
+        ui.EndDisabled();
+        ui.Tooltip("On top of the display scaling set in Windows.");
+    }
+    const auto& themes = Gui::Themes();
     std::vector<const char*> themeItems;
     themeItems.reserve(themes.size());
     int selectedTheme = 0;
@@ -806,7 +840,7 @@ void PreferencesView::DrawEditorSection(IEditorUi& ui)
         themeItems.data(), static_cast<int>(themeItems.size())))
     {
         std::string applyError;
-        m_themeStatusSucceeded = ImGuiThemeManager::Apply(themes[selectedTheme], &applyError);
+        m_themeStatusSucceeded = Gui::ApplyTheme(themes[selectedTheme], &applyError);
         if (m_themeStatusSucceeded)
         {
             m_settings.editorTheme = themes[selectedTheme];
@@ -817,18 +851,19 @@ void PreferencesView::DrawEditorSection(IEditorUi& ui)
             m_themeStatus = applyError;
     }
     ui.EndDisabled();
-    ui.SameLine();
-    if (ui.Button("Rescan Themes"))
+    const std::string themeDirectory = Gui::ThemeDirectory();
+    if (!themeDirectory.empty()) ui.SameLine();
+    if (!themeDirectory.empty() && ui.Button("Rescan Themes"))
     {
         std::string scanMessage;
-        const bool foundThemes = ImGuiThemeManager::Refresh(&scanMessage);
-        const auto& refreshed = ImGuiThemeManager::AvailableThemes();
+        const bool foundThemes = Gui::RefreshThemes(&scanMessage);
+        const auto& refreshed = Gui::Themes();
         if (foundThemes && !refreshed.empty())
         {
             if (std::find(refreshed.begin(), refreshed.end(), m_settings.editorTheme) == refreshed.end())
                 m_settings.editorTheme = refreshed.front();
             std::string applyError;
-            m_themeStatusSucceeded = ImGuiThemeManager::Apply(m_settings.editorTheme, &applyError);
+            m_themeStatusSucceeded = Gui::ApplyTheme(m_settings.editorTheme, &applyError);
             m_themeStatus = m_themeStatusSucceeded
                 ? (scanMessage.empty() ? "Theme list refreshed." : scanMessage)
                 : applyError;
@@ -837,15 +872,19 @@ void PreferencesView::DrawEditorSection(IEditorUi& ui)
         else
         {
             m_themeStatusSucceeded = false;
-            m_themeStatus = scanMessage.empty() ? "No valid ImGui themes were found." : scanMessage;
+            m_themeStatus = scanMessage.empty() ? "No valid themes were found." : scanMessage;
         }
     }
-    ui.Tooltip("Reloads validated .imguitheme files from the editor Themes directory.");
-    ui.DisabledLabel(("Directory: " + ImGuiThemeManager::ThemeDirectory()).c_str());
+    if (!themeDirectory.empty())
+    {
+        ui.Tooltip("Reads the theme files in the directory below again.");
+        ui.DisabledLabel(("Directory: " + themeDirectory).c_str());
+    }
     if (!m_themeStatus.empty())
         ui.ColoredLabel(m_themeStatus.c_str(), m_themeStatusSucceeded
             ? EditorUiColor{.35f,.85f,.45f,1.f}
             : EditorUiColor{1.f,.55f,.30f,1.f});
+    DrawThemeEditor(ui);
     ui.Spacing();
 
     ui.Label("Undo History");
@@ -2317,6 +2356,13 @@ void PreferencesView::WriteSettings(pugi::xml_node projectNode) const
             editorTheme.text().set(m_settings.editorTheme.c_str());
         else if (defaultSceneNode)
             prop.append_child("EditorTheme").text().set(m_settings.editorTheme.c_str());
+
+        auto editorUi = prop.child("EditorUi");
+        if (!editorUi && defaultSceneNode) editorUi = prop.append_child("EditorUi");
+        if (editorUi) editorUi.text().set(m_settings.editorUi.c_str());
+        auto editorUiScale = prop.child("EditorUiScale");
+        if (!editorUiScale && defaultSceneNode) editorUiScale = prop.append_child("EditorUiScale");
+        if (editorUiScale) editorUiScale.text().set(m_settings.editorUiScale);
 
         auto clearColorR = prop.child("ClearColorR");
         if (clearColorR)

@@ -67,6 +67,7 @@ public:
     bool clipChildren = false;
     PROPERTY(Inspector, EditAnywhere, Category = "UI")
     bool visible = true;
+    // With all its children over (below 0: under) the widgets beside it, their texts included.
     PROPERTY(Inspector, EditAnywhere, Category = "UI")
     int zOrder = 0;
     // The pointer over this rect goes no further: buttons drawn under it are not hovered or pressed, and
@@ -80,6 +81,10 @@ public:
     { m_computedRect = rect; m_computedClipRect = clip; }
     // Where the last layout put it in the draw order (canvas sorting order, Z Order, hierarchy): higher is on top.
     int GetComputedOrder() const { return m_computedOrder; }
+    // The widgets of one layer are drawn together: images, graphs, buttons, then texts. A widget with a Z Order starts a
+    // layer over its parent's (under it below 0), which its children are in too.
+    static constexpr int OrdersPerLayer = 100000;
+    int GetComputedLayer() const { return m_computedOrder / OrdersPerLayer; }
     void SetComputedOrder(int order) { m_computedOrder = order; }
 
 private:

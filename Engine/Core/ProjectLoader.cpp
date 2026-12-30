@@ -278,6 +278,11 @@ void ProjectLoader::ParseEditor(const pugi::xml_node& projectNode, ProjectSettin
         if (editorTheme && *editorTheme.child_value())
             settings.editorTheme = editorTheme.child_value();
 
+        if (auto editorUi = prop.child("EditorUi"); editorUi && *editorUi.child_value())
+            settings.editorUi = editorUi.child_value();
+        if (auto scale = prop.child("EditorUiScale"); scale && *scale.child_value())
+            settings.editorUiScale = std::clamp(std::stof(scale.child_value()), 0.5f, 4.f);
+
         if (auto codeEditor = prop.child("CodeEditor"))
             settings.codeEditor = codeEditor.child_value();
         if (auto commandAccess = prop.child("CommandAccess"))

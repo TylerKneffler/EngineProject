@@ -39,7 +39,7 @@
 #include "Core/Model/Animation/AnimationRigMapping.h"
 #include "Core/Scene/Object.h"
 #include "Core/Prefab/PrefabAsset.h"
-#include "imgui.h"
+#include "Core/UI/Gui/Gui.h"
 #include "Editor/State/EditorStateDocuments.h"
 #include <cstdio>
 #include <glm/gtc/matrix_transform.hpp>
@@ -60,7 +60,7 @@ void EditorState::DrawAnimationProperties(IEditorUi& ui,
             document.error.c_str(), { 1.f, .5f, .35f, 1.f });
         return;
     }
-    ImGui::PushID(&document);
+    Gui::PushID(&document);
     document.drawingProperties = true;
     struct FinishProperties
     {
@@ -69,7 +69,7 @@ void EditorState::DrawAnimationProperties(IEditorUi& ui,
         {
             document.drawingProperties = false;
             document.propertiesHeaderOverride = -1;
-            ImGui::PopID();
+            Gui::PopID();
         }
     } finishProperties{document};
     const char* sections[]{"Rig details", "Key editing", "Curves", "Control rig", "Model rig constraints",
@@ -84,19 +84,19 @@ void EditorState::DrawAnimationProperties(IEditorUi& ui,
         // Set hidden descendants too, so reopening Selected bone after
         // Collapse all does not reveal an IK section left expanded earlier.
         for (const char* section : sections)
-            ImGui::GetStateStorage()->SetInt(ImGui::GetID(section), open ? 1 : 0);
+            Gui::SetItemOpen(section, open);
         if (m_primaryProperties) m_primaryProperties->SetComponentHeadersOpen(open);
     };
     if (ui.Button(document.propertiesOutlineOpen
-            ? "List <##animationOutline" : "List >##animationOutline", 48.f))
+            ? "List <##animationOutline" : "List >##animationOutline", Gui::Px(48.f)))
         document.propertiesOutlineOpen = !document.propertiesOutlineOpen;
     ui.Tooltip("Show or hide the animation section outline");
     ui.SameLine();
-    if (ui.Button("-##collapseAnimationProperties", 24.f))
+    if (ui.Button("-##collapseAnimationProperties", Gui::Px(24.f)))
         setExpanded(false);
     ui.Tooltip("Collapse all animation sections and selected bone components");
     ui.SameLine();
-    if (ui.Button("+##expandAnimationProperties", 24.f))
+    if (ui.Button("+##expandAnimationProperties", Gui::Px(24.f)))
         setExpanded(true);
     ui.Tooltip("Expand all animation sections and selected bone components");
     ui.SameLine();
@@ -104,7 +104,7 @@ void EditorState::DrawAnimationProperties(IEditorUi& ui,
         sizeof(document.propertiesSearch), "Find animation section...");
     if (document.propertiesOutlineOpen)
     {
-        if (ui.BeginChildRegion("animationSectionOutline", 112.f))
+        if (ui.BeginChildRegion("animationSectionOutline", Gui::Px(112.f)))
         {
             for (const char* section : sections)
                 if (ui.Selectable(section))
@@ -133,9 +133,9 @@ void EditorState::DrawAnimationProperties(IEditorUi& ui,
     if (AnimationPropertiesHeader(document, "Key editing"))
     {
         DrawAnimationKeyTools(ui, document);
-        ImGui::SetNextItemWidth(160.f);
-        ImGui::SliderFloat("Timeline zoom", &document.timelinePixelsPerSecond,
-            35.f, 3200.f, "%.0f px/s", ImGuiSliderFlags_Logarithmic);
+        Gui::SetNextItemWidth(Gui::Px(160.f));
+        Gui::SliderFloat("Timeline zoom", &document.timelinePixelsPerSecond,
+            35.f, 3200.f, "%.0f px/s", GuiSliderFlags_Logarithmic);
     }
     DrawAnimationCurves(ui, document);
     DrawAnimationControls(ui, document);
@@ -158,7 +158,7 @@ void EditorState::DrawAnimationProperties(IEditorUi& ui,
     DrawAnimationPoseLibrary(ui, document);
     DrawAnimationChainIK(ui, document);
     ui.Separator();
-    if (AnimationPropertiesHeader(document, "Model animations", ImGuiTreeNodeFlags_DefaultOpen))
+    if (AnimationPropertiesHeader(document, "Model animations", GuiTreeNodeFlags_DefaultOpen))
         DrawAnimationLayerTools(ui, document);
     DrawAnimationMappingRepair(ui, document);
     const std::string saveLabel = std::string(Icons::Save) +
@@ -169,7 +169,7 @@ void EditorState::DrawAnimationProperties(IEditorUi& ui,
     if (!document.error.empty()) ui.ColoredLabel(document.error.c_str(),
         { 1.f, .5f, .35f, 1.f });
 
-    if (!AnimationPropertiesHeader(document, "Selected bone", ImGuiTreeNodeFlags_DefaultOpen)) return;
+    if (!AnimationPropertiesHeader(document, "Selected bone", GuiTreeNodeFlags_DefaultOpen)) return;
     const auto& joints = document.poseSkeleton->ResolveJoints();
     if (document.selectedBone < 0 ||
         document.selectedBone >= static_cast<int>(joints.size()) ||
@@ -261,18 +261,18 @@ void EditorState::DrawAnimationProperties(IEditorUi& ui,
             ? "Local" : document.ikSpace == ControlSpace::World ? "World"
             : document.ikSpace == ControlSpace::Prop ? "Prop" : "Body");
         if (ui.Button("Local##IKSpace")) switchSpace(ControlSpace::Local);
-        ImGui::SameLine();
+        Gui::SameLine();
         if (ui.Button("World##IKSpace")) switchSpace(ControlSpace::World);
-        ImGui::SameLine();
+        Gui::SameLine();
         if (ui.Button("Body##IKSpace")) switchSpace(ControlSpace::Body);
-        ImGui::SameLine();
+        Gui::SameLine();
         if (ui.Button("Prop##IKSpace") && document.ikPropReference.IsAssigned())
             switchSpace(ControlSpace::Prop);
         if (document.poseScene)
         {
             const char* propName = document.ikPropReference.IsAssigned()
                 ? document.ikPropReference.objectName.c_str() : "Choose prop";
-            if (ImGui::BeginCombo("Prop reference", propName))
+            if (Gui::BeginCombo("Prop reference", propName))
             {
                 size_t index = 0;
                 for (const auto& object : document.poseScene->GetObjects())
@@ -285,14 +285,14 @@ void EditorState::DrawAnimationProperties(IEditorUi& ui,
                     if (inChain) continue;
                     const auto reference = Engine::Core::CaptureComponentReference(
                         &candidate->transform, "Transform");
-                    ImGui::PushID(static_cast<int>(index++));
-                    if (ImGui::Selectable(candidate->name.c_str(),
+                    Gui::PushID(static_cast<int>(index++));
+                    if (Gui::Selectable(candidate->name.c_str(),
                             document.ikSpace == ControlSpace::Prop &&
                             document.ikPropReference.objectPath == reference.objectPath))
                         switchSpace(ControlSpace::Prop, &reference);
-                    ImGui::PopID();
+                    Gui::PopID();
                 }
-                ImGui::EndCombo();
+                Gui::EndCombo();
             }
         }
         bool changed = ui.DragFloat3("IK target (world)",

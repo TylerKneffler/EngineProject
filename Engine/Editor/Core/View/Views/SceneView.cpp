@@ -46,7 +46,7 @@
 #include "Core/Graphics/IGraphicsContext.h"
 #include "Core/Graphics/IGraphicsProvider.h"
 #include "Editor/Core/View/Focus/WindowFocusHandler.h"
-#include "imgui.h"
+#include "Core/UI/Gui/Gui.h"
 #include <algorithm>
 #include <cmath>
 #include <glm/gtc/matrix_inverse.hpp>
@@ -181,20 +181,20 @@ void SceneView::DrawPoseToolbar(const std::function<bool(float)>& next,
     bool animationEditor, bool inlineOptions)
 {
     if (m_scene && m_scene->IsMode2D()) return;
-    ImGui::PushID(this);
+    Gui::PushID(this);
     auto* selected = m_scene ? Engine::Editor::EditorViewState::For(*m_scene).selectedObject : nullptr;
     auto* controller = selected
         ? selected->GetComponent<Engine::Components::AnimationBone>() : nullptr;
-    if (!animationEditor && next(ImGui::CalcTextSize("Pose").x +
-            ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x))
-        ImGui::Checkbox("Pose", &m_modelManipulation);
+    if (!animationEditor && next(Gui::CalcTextSize("Pose").x +
+            Gui::GetFrameHeight() + Gui::GetStyle().ItemInnerSpacing.x))
+        Gui::Checkbox("Pose", &m_modelManipulation);
     if (next(130.f))
     {
-        ImGui::SetNextItemWidth(130.f);
+        Gui::SetNextItemWidth(Gui::Px(130.f));
         const char* scopes[]{"Scope: Selected", "Scope: Body Part", "Scope: Full Body"};
         int scope = controller && controller->poseControllerScope >= 0
             ? controller->poseControllerScope : m_modelScope;
-        if (ImGui::Combo("##PoseScope", &scope, scopes, 3))
+        if (Gui::Combo("##PoseScope", &scope, scopes, 3))
         {
             m_modelScope = scope;
             if (controller && controller->poseControllerScope >= 0)
@@ -204,91 +204,91 @@ void SceneView::DrawPoseToolbar(const std::function<bool(float)>& next,
                 if (OnModelControllerEdited) OnModelControllerEdited();
             }
         }
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Selected moves one joint; Body Part solves a limb; Full Body respects active controllers and pins.");
+        if (Gui::IsItemHovered())
+            Gui::SetTooltip("Selected moves one joint; Body Part solves a limb; Full Body respects active controllers and pins.");
     }
     if (next(105.f))
     {
-        ImGui::BeginDisabled(!controller);
-        ImGui::SetNextItemWidth(105.f);
+        Gui::BeginDisabled(!controller);
+        Gui::SetNextItemWidth(Gui::Px(105.f));
         const char* modes[]{"Solve: Auto", "Solve: IK", "Solve: FK"};
         int mode = controller ? controller->poseControllerMode : 0;
-        if (ImGui::Combo("##PoseSolve", &mode, modes, 3) && controller)
+        if (Gui::Combo("##PoseSolve", &mode, modes, 3) && controller)
         {
             controller->poseControllerMode = mode;
             controller->MarkConfigurationDirty();
             if (OnModelControllerEdited) OnModelControllerEdited();
         }
-        ImGui::EndDisabled();
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-            ImGui::SetTooltip(controller ? "Solve mode for the selected bone. Auto follows the viewport scope."
+        Gui::EndDisabled();
+        if (Gui::IsItemHovered(GuiHoveredFlags_AllowWhenDisabled))
+            Gui::SetTooltip(controller ? "Solve mode for the selected bone. Auto follows the viewport scope."
                 : "Select a bone to choose IK or FK.");
     }
     if (next(100.f))
     {
-        ImGui::SetNextItemWidth(100.f);
+        Gui::SetNextItemWidth(Gui::Px(100.f));
         const char* selections[]{"Select: Mesh", "Select: Bones", "Select: Hybrid", "Select: Points"};
-        ImGui::Combo("##PoseSelection", &m_modelSelectionMode, selections, 4);
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Choose what can be picked in the viewport.");
+        Gui::Combo("##PoseSelection", &m_modelSelectionMode, selections, 4);
+        if (Gui::IsItemHovered())
+            Gui::SetTooltip("Choose what can be picked in the viewport.");
     }
     if (next(80.f))
     {
-        ImGui::SetNextItemWidth(80.f);
+        Gui::SetNextItemWidth(Gui::Px(80.f));
         const char* actions[]{"Move", "Rotate"};
-        ImGui::Combo("##PoseAction", &m_modelAction, actions, 2);
+        Gui::Combo("##PoseAction", &m_modelAction, actions, 2);
     }
-    if (!inlineOptions && next(100.f) && ImGui::Button("Pose options"))
-        ImGui::OpenPopup("##PoseSettings");
-    const bool optionsPopup = !inlineOptions && ImGui::BeginPopup("##PoseSettings");
+    if (!inlineOptions && next(100.f) && Gui::Button("Pose options"))
+        Gui::OpenPopup("##PoseSettings");
+    const bool optionsPopup = !inlineOptions && Gui::BeginPopup("##PoseSettings");
     if (inlineOptions || optionsPopup)
     {
-        if (animationEditor) ImGui::Checkbox("Enable posing", &m_modelManipulation);
-        ImGui::Checkbox("Scroll adjusts depth", &m_modelScrollDepth);
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("While dragging, scroll to pull toward the camera or push away.");
+        if (animationEditor) Gui::Checkbox("Enable posing", &m_modelManipulation);
+        Gui::Checkbox("Scroll adjusts depth", &m_modelScrollDepth);
+        if (Gui::IsItemHovered())
+            Gui::SetTooltip("While dragging, scroll to pull toward the camera or push away.");
         if (selected && selected->GetComponent<Engine::Components::AnimationBone>())
         {
             bool controllerActive = m_gizmos.IsModelControllerActive(selected);
-            if (ImGui::Checkbox("Active", &controllerActive))
+            if (Gui::Checkbox("Active", &controllerActive))
             {
                 m_gizmos.SetModelControllerActive(selected, controllerActive);
                 if (OnModelControllerEdited) OnModelControllerEdited();
             }
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Active controllers retain a soft target during Full Body posing. Fixed pins remain hard targets.");
+            if (Gui::IsItemHovered())
+                Gui::SetTooltip("Active controllers retain a soft target during Full Body posing. Fixed pins remain hard targets.");
             bool pinPosition = m_gizmos.IsModelPinned(selected, false);
             bool pinRotation = m_gizmos.IsModelPinned(selected, true);
-            ImGui::BeginDisabled(!selected->Parent ||
+            Gui::BeginDisabled(!selected->Parent ||
                 !selected->Parent->Parent ||
                 !selected->Parent->GetComponent<Engine::Components::AnimationBone>() ||
                 !selected->Parent->Parent->GetComponent<Engine::Components::AnimationBone>());
-            if (ImGui::Checkbox("Pin position", &pinPosition))
+            if (Gui::Checkbox("Pin position", &pinPosition))
             {
                 m_gizmos.SetModelPin(selected, false, pinPosition);
                 if (OnModelControllerEdited) OnModelControllerEdited();
             }
-            ImGui::EndDisabled();
-            if (ImGui::Checkbox("Pin rotation", &pinRotation))
+            Gui::EndDisabled();
+            if (Gui::Checkbox("Pin rotation", &pinRotation))
             {
                 m_gizmos.SetModelPin(selected, true, pinRotation);
                 if (OnModelControllerEdited) OnModelControllerEdited();
             }
-            if (ImGui::CollapsingHeader("Controller details"))
+            if (Gui::CollapsingHeader("Controller details"))
             {
                 bool changed = false;
                 int scopeChoice = controller->poseControllerScope + 1;
                 const char* controllerScopes[] = {"Follow viewport", "Selected",
                     "Body Part", "Full Body"};
-                if (ImGui::Combo("Hierarchy scope", &scopeChoice,
+                if (Gui::Combo("Hierarchy scope", &scopeChoice,
                         controllerScopes, 4))
                 {
                     controller->poseControllerScope = scopeChoice - 1;
                     changed = true;
                 }
-                changed |= ImGui::SliderInt("Chain ancestors",
+                changed |= Gui::SliderInt("Chain ancestors",
                     &controller->poseControllerChainDepth, 1, 32);
-                if (ImGui::Checkbox("Face target",
+                if (Gui::Checkbox("Face target",
                         &controller->poseFacingEnabled))
                 {
                     if (controller->poseFacingEnabled)
@@ -305,30 +305,30 @@ void SceneView::DrawPoseToolbar(const std::function<bool(float)>& next,
                     }
                     changed = true;
                 }
-                changed |= ImGui::DragFloat3("Facing target (world)",
+                changed |= Gui::DragFloat3("Facing target (world)",
                     &controller->poseFacingTarget.x, .01f);
-                changed |= ImGui::DragFloat3("Local forward axis",
+                changed |= Gui::DragFloat3("Local forward axis",
                     &controller->poseFacingAxis.x, .01f);
-                changed |= ImGui::SliderFloat("Facing weight",
+                changed |= Gui::SliderFloat("Facing weight",
                     &controller->poseFacingWeight, 0.f, 1.f);
-                ImGui::Text("Connection length: %.1f%% of rest",
+                Gui::Text("Connection length: %.1f%% of rest",
                     controller->PoseLengthRatio() * 100.f);
-                if (ImGui::Button("Capture current length"))
+                if (Gui::Button("Capture current length"))
                 {
                     controller->CapturePoseRestOffset();
                     changed = true;
                 }
-                if (ImGui::Button("Restore rest length") &&
+                if (Gui::Button("Restore rest length") &&
                     controller->RestorePoseLength())
                 {
                     selected->transform.NotifyEditorTransformChanged(
                         Engine::Components::Transform::EditorPosition);
                     changed = true;
                 }
-                if (ImGui::Button("Aim now") &&
+                if (Gui::Button("Aim now") &&
                     m_gizmos.ApplyModelFacing(selected))
                     changed = true;
-                ImGui::TextWrapped("FK moves this point directly. IK solves "
+                Gui::TextWrapped("FK moves this point directly. IK solves "
                     "its ancestor chain. Body Part uses Chain ancestors; "
                     "Full Body also respects other active points and pins.");
                 if (changed)
@@ -347,9 +347,9 @@ void SceneView::DrawPoseToolbar(const std::function<bool(float)>& next,
                 if ((model = ancestor->GetComponent<
                         Engine::Components::Model>())) break;
             const std::string problem = LinkedInstanceProblem(selected);
-            ImGui::BeginDisabled(!problem.empty());
-            const bool add = ImGui::Button("Add control point");
-            ImGui::EndDisabled();
+            Gui::BeginDisabled(!problem.empty());
+            const bool add = Gui::Button("Add control point");
+            Gui::EndDisabled();
             if (add)
             {
                 auto* point = m_scene->AddObject("Control Point");
@@ -378,28 +378,28 @@ void SceneView::DrawPoseToolbar(const std::function<bool(float)>& next,
                 }
                 else m_scene->RemoveObject(point);
             }
-            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                ImGui::SetTooltip("%s", !problem.empty() ? problem.c_str() : model
+            if (Gui::IsItemHovered(GuiHoveredFlags_AllowWhenDisabled))
+                Gui::SetTooltip("%s", !problem.empty() ? problem.c_str() : model
                     ? "Add a model-bound point without skinning weights. "
                       "Attach it to a hand, finger, prop, or another node."
                     : "Add a scene-only point under this object. "
                       "Model-bound points can also be keyed in animations.");
         }
-        if (ImGui::Button("Clear pins") && m_scene)
+        if (Gui::Button("Clear pins") && m_scene)
         {
             m_gizmos.ClearModelPins(*m_scene);
             if (OnModelControllerEdited) OnModelControllerEdited();
         }
         if (OnKeyModelControllersRequested)
         {
-            if (ImGui::Button("Key controllers"))
+            if (Gui::Button("Key controllers"))
                 OnKeyModelControllersRequested();
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Key active controllers and fixed pins at the animation playhead.");
+            if (Gui::IsItemHovered())
+                Gui::SetTooltip("Key active controllers and fixed pins at the animation playhead.");
         }
-        if (optionsPopup) ImGui::EndPopup();
+        if (optionsPopup) Gui::EndPopup();
     }
-    ImGui::PopID();
+    Gui::PopID();
 }
 
 namespace
@@ -415,89 +415,89 @@ Engine::Components::TerrainRegionOperation::Kind SceneView::RegionOperationKind(
     using Kind = Engine::Components::TerrainRegionOperation::Kind;
     static constexpr Kind kinds[] = {Kind::Hydraulic, Kind::Thermal, Kind::Smooth, Kind::Noise,
         Kind::Terrace, Kind::Flatten, Kind::Raise, Kind::Raise};
-    return kinds[std::clamp(operation, 0, int(IM_ARRAYSIZE(kinds)) - 1)];
+    return kinds[std::clamp(operation, 0, int(GUI_ARRAYSIZE(kinds)) - 1)];
 }
 
 void SceneView::DrawRegionOperationSettings(Engine::Components::TerrainRegionOperation& op,
     int operation, bool brush)
 {
-    ImGui::PushItemWidth(170.f);
+    Gui::PushItemWidth(170.f);
     if (!brush && operation != kRegionPaint)
     {
-        ImGui::SliderFloat("Blend", &op.strength, 0.f, 1.f, "%.2f");
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("How much of the result replaces the terrain.");
+        Gui::SliderFloat("Blend", &op.strength, 0.f, 1.f, "%.2f");
+        if (Gui::IsItemHovered()) Gui::SetTooltip("How much of the result replaces the terrain.");
     }
     switch (operation)
     {
     case 0:
         if (!brush)
         {
-            ImGui::DragFloat("Droplets / m2", &op.dropletDensity, .01f, .01f, 20.f, "%.2f");
-            ImGui::DragInt("Max droplets", &op.maxDroplets, 1000.f, 1000, 4000000);
+            Gui::DragFloat("Droplets / m2", &op.dropletDensity, .01f, .01f, 20.f, "%.2f");
+            Gui::DragInt("Max droplets", &op.maxDroplets, 1000.f, 1000, 4000000);
         }
-        ImGui::DragInt("Droplet lifetime", &op.maxSteps, .2f, 4, 400);
-        ImGui::SliderFloat("Erosion rate", &op.erodeSpeed, .01f, 1.f, "%.2f");
-        ImGui::SliderFloat("Deposition rate", &op.depositSpeed, .01f, 1.f, "%.2f");
-        ImGui::DragFloat("Capacity", &op.capacity, .05f, .1f, 32.f, "%.2f");
-        ImGui::SliderFloat("Inertia", &op.inertia, 0.f, .95f, "%.2f");
-        ImGui::SliderFloat("Evaporation", &op.evaporation, .001f, .2f, "%.3f");
-        ImGui::SliderInt("Erosion brush (samples)", &op.erosionRadius, 1, 8);
-        ImGui::DragFloat("Gentleness", &op.erosionUnit, .5f, 1.f, 1000.f, "%.0f");
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Height unit of the droplet rules, in grid spacings.\n"
+        Gui::DragInt("Droplet lifetime", &op.maxSteps, .2f, 4, 400);
+        Gui::SliderFloat("Erosion rate", &op.erodeSpeed, .01f, 1.f, "%.2f");
+        Gui::SliderFloat("Deposition rate", &op.depositSpeed, .01f, 1.f, "%.2f");
+        Gui::DragFloat("Capacity", &op.capacity, .05f, .1f, 32.f, "%.2f");
+        Gui::SliderFloat("Inertia", &op.inertia, 0.f, .95f, "%.2f");
+        Gui::SliderFloat("Evaporation", &op.evaporation, .001f, .2f, "%.3f");
+        Gui::SliderInt("Erosion brush (samples)", &op.erosionRadius, 1, 8);
+        Gui::DragFloat("Gentleness", &op.erosionUnit, .5f, 1.f, 1000.f, "%.0f");
+        if (Gui::IsItemHovered())
+            Gui::SetTooltip("Height unit of the droplet rules, in grid spacings.\n"
                 "Lower carves deeper channels per droplet; 60 suits mountain-scale relief,\n"
                 "5-20 suits small hand-made hills.");
         break;
     case 1:
-        ImGui::SliderFloat("Talus angle", &op.talusDegrees, 5.f, 80.f, "%.0f deg");
-        if (!brush) ImGui::SliderInt("Iterations", &op.iterations, 1, 200);
+        Gui::SliderFloat("Talus angle", &op.talusDegrees, 5.f, 80.f, "%.0f deg");
+        if (!brush) Gui::SliderInt("Iterations", &op.iterations, 1, 200);
         break;
     case 2:
-        ImGui::SliderInt("Iterations", &op.iterations, 1, 200);
+        Gui::SliderInt("Iterations", &op.iterations, 1, 200);
         break;
     case 3:
-        ImGui::DragFloat("Scale (m)", &op.noiseScale, .1f, .5f, 4000.f, "%.1f");
-        ImGui::DragFloat("Amplitude (m)", &op.noiseAmplitude, .05f, 0.f, 500.f, "%.2f");
+        Gui::DragFloat("Scale (m)", &op.noiseScale, .1f, .5f, 4000.f, "%.1f");
+        Gui::DragFloat("Amplitude (m)", &op.noiseAmplitude, .05f, 0.f, 500.f, "%.2f");
         {
             int seed = int(op.seed);
-            if (ImGui::DragInt("Seed", &seed, 1.f, 0, 1 << 20)) op.seed = uint32_t(std::max(0, seed));
+            if (Gui::DragInt("Seed", &seed, 1.f, 0, 1 << 20)) op.seed = uint32_t(std::max(0, seed));
         }
         break;
     case 4:
-        ImGui::DragFloat("Step height (m)", &op.terraceStep, .05f, .05f, 500.f, "%.2f");
-        ImGui::SliderFloat("Flatness", &op.terraceSharpness, 0.f, .95f, "%.2f");
+        Gui::DragFloat("Step height (m)", &op.terraceStep, .05f, .05f, 500.f, "%.2f");
+        Gui::SliderFloat("Flatness", &op.terraceSharpness, 0.f, .95f, "%.2f");
         break;
     case 5:
-        ImGui::DragFloat("Height", &op.height, .05f, -10000.f, 10000.f, "%.2f");
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Ctrl+click the terrain to pick a height.");
+        Gui::DragFloat("Height", &op.height, .05f, -10000.f, 10000.f, "%.2f");
+        if (Gui::IsItemHovered()) Gui::SetTooltip("Ctrl+click the terrain to pick a height.");
         break;
     case 6:
-        ImGui::DragFloat("Amount (m)", &op.amount, .05f, -10000.f, 10000.f, "%.2f");
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Negative lowers.");
+        Gui::DragFloat("Amount (m)", &op.amount, .05f, -10000.f, 10000.f, "%.2f");
+        if (Gui::IsItemHovered()) Gui::SetTooltip("Negative lowers.");
         break;
     case kRegionPaint:
-        ImGui::SliderFloat("Opacity", &op.strength, 0.f, 1.f, "%.2f");
-        ImGui::TextDisabled("Layer (or Lushness): toolbar combo. Shift+Apply erases it.");
+        Gui::SliderFloat("Opacity", &op.strength, 0.f, 1.f, "%.2f");
+        Gui::TextDisabled("Layer (or Lushness): toolbar combo. Shift+Apply erases it.");
         break;
     case kRegionPlace:
-        ImGui::SliderFloat("Density share", &op.strength, 0.f, 1.f, "%.2f");
-        ImGui::TextDisabled("The brush (a Place brush) and the Objects tool's layer.\n"
+        Gui::SliderFloat("Density share", &op.strength, 0.f, 1.f, "%.2f");
+        Gui::TextDisabled("The brush (a Place brush) and the Objects tool's layer.\n"
             "Shift+Apply thins its assets instead.");
         break;
     default: break;
     }
-    ImGui::PopItemWidth();
+    Gui::PopItemWidth();
 }
 
 void SceneView::DrawTerrainRegionToolbar(const std::function<bool(float)>& next)
 {
     if (next(105.f))
     {
-        ImGui::SetNextItemWidth(105.f);
-        if (ImGui::Combo("##RegionShape", &m_regionShape, kRegionShapes, IM_ARRAYSIZE(kRegionShapes)))
+        Gui::SetNextItemWidth(Gui::Px(105.f));
+        if (Gui::Combo("##RegionShape", &m_regionShape, kRegionShapes, GUI_ARRAYSIZE(kRegionShapes)))
             m_regionDrawing = false;
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Selection shape.\n"
+        if (Gui::IsItemHovered())
+            Gui::SetTooltip("Selection shape.\n"
                 "Rectangle / Ellipse: drag corner to corner.\n"
                 "Lasso: drag to draw the outline.\n"
                 "Polygon: click points; click the first point, double-click or Enter closes.\n"
@@ -505,44 +505,44 @@ void SceneView::DrawTerrainRegionToolbar(const std::function<bool(float)>& next)
     }
     if (next(120.f))
     {
-        ImGui::SetNextItemWidth(120.f);
-        if (ImGui::DragFloat("##RegionFeather", &m_regionFeather, .1f, 0.f, 1000.f, "Feather %.1f"))
+        Gui::SetNextItemWidth(Gui::Px(120.f));
+        if (Gui::DragFloat("##RegionFeather", &m_regionFeather, .1f, 0.f, 1000.f, "Feather %.1f"))
             m_regionMask.feather = std::max(0.f, m_regionFeather);
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Soft edge inside the selection, in metres.");
+        if (Gui::IsItemHovered()) Gui::SetTooltip("Soft edge inside the selection, in metres.");
     }
     if (next(150.f))
     {
-        ImGui::SetNextItemWidth(150.f);
-        ImGui::Combo("##RegionOperation", &m_regionOperation, kRegionOperations,
-            IM_ARRAYSIZE(kRegionOperations));
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Operation applied to the selection by Apply.");
+        Gui::SetNextItemWidth(Gui::Px(150.f));
+        Gui::Combo("##RegionOperation", &m_regionOperation, kRegionOperations,
+            GUI_ARRAYSIZE(kRegionOperations));
+        if (Gui::IsItemHovered()) Gui::SetTooltip("Operation applied to the selection by Apply.");
     }
     if (next(80.f))
     {
-        if (ImGui::Button("Settings##RegionOperation")) ImGui::OpenPopup("RegionOperationSettings");
-        if (ImGui::BeginPopup("RegionOperationSettings"))
+        if (Gui::Button("Settings##RegionOperation")) Gui::OpenPopup("RegionOperationSettings");
+        if (Gui::BeginPopup("RegionOperationSettings"))
         {
             DrawRegionOperationSettings(m_regionSettings, m_regionOperation, false);
-            ImGui::EndPopup();
+            Gui::EndPopup();
         }
     }
     const bool hasSelection = !m_regionMask.Empty();
     if (next(70.f))
     {
-        ImGui::BeginDisabled(!hasSelection);
-        if (ImGui::Button("Apply##Region")) m_regionApplyRequested = true;
-        ImGui::EndDisabled();
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-            ImGui::SetTooltip(hasSelection ? "Run the operation on the selection (one undo step).\n"
+        Gui::BeginDisabled(!hasSelection);
+        if (Gui::Button("Apply##Region")) m_regionApplyRequested = true;
+        Gui::EndDisabled();
+        if (Gui::IsItemHovered(GuiHoveredFlags_AllowWhenDisabled))
+            Gui::SetTooltip(hasSelection ? "Run the operation on the selection (one undo step).\n"
                 "Enter over the viewport does the same." : "Draw a selection on the terrain first.");
     }
     if (next(60.f))
     {
-        ImGui::BeginDisabled(!hasSelection && !m_regionDrawing);
-        if (ImGui::Button("Clear##Region")) ClearRegionSelection();
-        ImGui::EndDisabled();
+        Gui::BeginDisabled(!hasSelection && !m_regionDrawing);
+        if (Gui::Button("Clear##Region")) ClearRegionSelection();
+        Gui::EndDisabled();
     }
-    if (!m_regionStatus.empty() && next(170.f)) ImGui::TextDisabled("%s", m_regionStatus.c_str());
+    if (!m_regionStatus.empty() && next(170.f)) Gui::TextDisabled("%s", m_regionStatus.c_str());
 }
 
 namespace
@@ -697,24 +697,24 @@ void SceneView::DrawTerrainShapeToolbar(const std::function<bool(float)>& next)
     { return path.empty() ? std::string("Round") : std::filesystem::path(path).stem().string(); };
     if (next(170.f))
     {
-        ImGui::SetNextItemWidth(170.f);
-        if (ImGui::BeginCombo("##TerrainShape", ("Brush " + brushName(m_terrainBrushPath)).c_str()))
+        Gui::SetNextItemWidth(Gui::Px(170.f));
+        if (Gui::BeginCombo("##TerrainShape", ("Brush " + brushName(m_terrainBrushPath)).c_str()))
         {
-            if (ImGui::IsWindowAppearing()) scanBrushes();
-            if (!stampTool && ImGui::Selectable("Round", m_terrainBrushPath.empty()))
+            if (Gui::IsWindowAppearing()) scanBrushes();
+            if (!stampTool && Gui::Selectable("Round", m_terrainBrushPath.empty()))
                 SelectTerrainBrush({}, false);
             for (const auto& path : m_terrainBrushAssets)
             {
                 if (stampTool && !hasRelief(path)) continue;
-                if (ImGui::Selectable(brushName(path).c_str(), path == m_terrainBrushPath))
+                if (Gui::Selectable(brushName(path).c_str(), path == m_terrainBrushPath))
                     SelectTerrainBrush(path, true);
-                if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", path.c_str());
+                if (Gui::IsItemHovered()) Gui::SetTooltip("%s", path.c_str());
             }
-            ImGui::EndCombo();
+            Gui::EndCombo();
         }
-        if (ImGui::BeginDragDropTarget())
+        if (Gui::BeginDragDropTarget())
         {
-            if (const auto* payload = ImGui::AcceptDragDropPayload("ENGINE_ASSET_PATH"))
+            if (const auto* payload = Gui::AcceptDragDropPayload("ENGINE_ASSET_PATH"))
             {
                 const auto* data = static_cast<const char*>(payload->Data);
                 size_t length = 0;
@@ -722,10 +722,10 @@ void SceneView::DrawTerrainShapeToolbar(const std::function<bool(float)>& next)
                 const std::string path(data, length);
                 if (LowerAssetExtension(path) == ".brush") SelectTerrainBrush(path, true);
             }
-            ImGui::EndDragDropTarget();
+            Gui::EndDragDropTarget();
         }
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Terrain brush (.brush asset; drop one here). Its tip is the brush's\n"
+        if (Gui::IsItemHovered())
+            Gui::SetTooltip("Terrain brush (.brush asset; drop one here). Its tip is the brush's\n"
                 "outline, a relief is what Raise, Lower and Stamp build up, its rules limit\n"
                 "where it acts (height, slope, paint layers), pen pressure and scatter vary\n"
                 "each dab, and a Place brush puts down its assets with the Objects tool.\n"
@@ -733,11 +733,11 @@ void SceneView::DrawTerrainShapeToolbar(const std::function<bool(float)>& next)
                 "Edit brushes in the Inspector; Photoshop .abr packs import as brushes.");
     }
     if (!m_terrainBrushError.empty() && next(200.f))
-        ImGui::TextColored({1.f, .4f, .35f, 1.f}, "%s", m_terrainBrushError.c_str());
+        Gui::TextColored({1.f, .4f, .35f, 1.f}, "%s", m_terrainBrushError.c_str());
     if (const auto* rules = TerrainBrushRules(); rules && next(60.f))
     {
-        ImGui::TextDisabled("Rules");
-        if (ImGui::IsItemHovered())
+        Gui::TextDisabled("Rules");
+        if (Gui::IsItemHovered())
         {
             std::string text = "This brush acts only where its rules allow:";
             if (rules->minHeight > -1e30f || rules->maxHeight < 1e30f)
@@ -754,7 +754,7 @@ void SceneView::DrawTerrainShapeToolbar(const std::function<bool(float)>& next)
             };
             if (!rules->onLayers.empty()) text += "\non " + names(rules->onLayers);
             if (!rules->avoidLayers.empty()) text += "\noff " + names(rules->avoidLayers);
-            ImGui::SetTooltip("%s", text.c_str());
+            Gui::SetTooltip("%s", text.c_str());
         }
     }
     const auto shape = m_terrainBrushPath.empty() ? nullptr
@@ -765,33 +765,33 @@ void SceneView::DrawTerrainShapeToolbar(const std::function<bool(float)>& next)
         if (next(90.f))
         {
             static constexpr const char* falloffs[] = {"Hard", "Linear", "Smooth"};
-            ImGui::SetNextItemWidth(90.f);
-            ImGui::Combo("##TerrainFalloff", &m_terrainFalloff, falloffs, IM_ARRAYSIZE(falloffs));
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Falloff past the hardness.");
+            Gui::SetNextItemWidth(Gui::Px(90.f));
+            Gui::Combo("##TerrainFalloff", &m_terrainFalloff, falloffs, GUI_ARRAYSIZE(falloffs));
+            if (Gui::IsItemHovered()) Gui::SetTooltip("Falloff past the hardness.");
         }
         return;
     }
     if (next(110.f))
     {
-        ImGui::SetNextItemWidth(110.f);
-        ImGui::DragFloat("##TerrainShapeYaw", &m_terrainShapeYawDegrees, 1.f, -360.f, 360.f,
+        Gui::SetNextItemWidth(Gui::Px(110.f));
+        Gui::DragFloat("##TerrainShapeYaw", &m_terrainShapeYawDegrees, 1.f, -360.f, 360.f,
             "Turn %.0f deg");
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Turns the brush shape about the vertical.");
+        if (Gui::IsItemHovered()) Gui::SetTooltip("Turns the brush shape about the vertical.");
     }
     if (stampTool && next(120.f))
     {
-        ImGui::SetNextItemWidth(120.f);
-        ImGui::DragFloat("##StampHeight", &m_terrainStampHeightScale, .01f, .05f, 10.f, "Height x%.2f");
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("A stroke grows the brush's relief up to its own surface, standing on the\n"
+        Gui::SetNextItemWidth(Gui::Px(120.f));
+        Gui::DragFloat("##StampHeight", &m_terrainStampHeightScale, .01f, .05f, 10.f, "Height x%.2f");
+        if (Gui::IsItemHovered())
+            Gui::SetTooltip("A stroke grows the brush's relief up to its own surface, standing on the\n"
                 "ground where the stroke began, and stops there. Its heights scale with the\n"
                 "radius (the shape keeps its proportions); this multiplies them.");
     }
     if (stampTool && next(140.f))
     {
-        ImGui::Checkbox("Against terrain", &m_terrainStampBacked);
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("The relief builds only against terrain behind it (back from its face):\n"
+        Gui::Checkbox("Against terrain", &m_terrainStampBacked);
+        if (Gui::IsItemHovered())
+            Gui::SetTooltip("The relief builds only against terrain behind it (back from its face):\n"
                 "each point rises at most to the ground behind it, so the part hanging past\n"
                 "a wall's top or end, or lying on open ground, changes nothing.");
     }
@@ -812,12 +812,12 @@ void SceneView::DrawTerrainToolbar(const std::function<bool(float)>& next)
          object = object->Parent)
         manager = object->GetComponent<Engine::Components::TerrainManager>();
 
-    ImGui::PushID(this);
+    Gui::PushID(this);
     if (!terrain && !manager)
     {
         if (next(225.f))
-            ImGui::TextDisabled("Select Terrain or Terrain Manager");
-        ImGui::PopID();
+            Gui::TextDisabled("Select Terrain or Terrain Manager");
+        Gui::PopID();
         return;
     }
     const char* modes[] = {"Raise", "Lower", "Smooth", "Flatten", "Paint", "Objects",
@@ -825,11 +825,11 @@ void SceneView::DrawTerrainToolbar(const std::function<bool(float)>& next)
         "Mesh stamp"};
     if (next(112.f))
     {
-        ImGui::SetNextItemWidth(112.f);
-        if (ImGui::Combo("##TerrainBrush", &m_terrainBrush, modes, IM_ARRAYSIZE(modes)))
+        Gui::SetNextItemWidth(Gui::Px(112.f));
+        if (Gui::Combo("##TerrainBrush", &m_terrainBrush, modes, GUI_ARRAYSIZE(modes)))
             m_regionDrawing = false;
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Terrain tool. Hold Shift to invert it while painting:\n"
+        if (Gui::IsItemHovered())
+            Gui::SetTooltip("Terrain tool. Hold Shift to invert it while painting:\n"
                 "Raise <-> Lower, Paint -> erase the layer, Objects -> erase objects,\n"
                 "Noise -> negative noise.\n"
                 "Flatten levels to the height where the stroke starts.\n"
@@ -855,18 +855,18 @@ void SceneView::DrawTerrainToolbar(const std::function<bool(float)>& next)
     if (selectTool) DrawTerrainRegionToolbar(next);
     if (!selectTool && m_terrainBrush != kMeshStampTool && next(120.f))
     {
-        ImGui::SetNextItemWidth(120.f);
-        ImGui::DragFloat("##TerrainRadius", &m_terrainRadius,
+        Gui::SetNextItemWidth(Gui::Px(120.f));
+        Gui::DragFloat("##TerrainRadius", &m_terrainRadius,
             .05f, .05f, 100.f, "Radius %.1f");
     }
     if (VolumeTerrainTool() && next(96.f))
     {
         const char* details[] = {"Detail 1x", "Detail 2x", "Detail 4x"};
         int detail = m_volumeDetail >= 4 ? 2 : m_volumeDetail >= 2 ? 1 : 0;
-        ImGui::SetNextItemWidth(96.f);
-        if (ImGui::Combo("##VolumeDetail", &detail, details, IM_ARRAYSIZE(details))) m_volumeDetail = 1 << detail;
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Near the camera, terrain these edits reach is sampled this much finer (the\n"
+        Gui::SetNextItemWidth(Gui::Px(96.f));
+        if (Gui::Combo("##VolumeDetail", &detail, details, GUI_ARRAYSIZE(details))) m_volumeDetail = 1 << detail;
+        if (Gui::IsItemHovered())
+            Gui::SetTooltip("Near the camera, terrain these edits reach is sampled this much finer (the\n"
                 "Terrain Manager's volume detail distance), so small, sharp shapes keep their form.");
         if (m_terrainBrush == kDetailTool && m_volumeDetail < 2) m_volumeDetail = 2;
     }
@@ -876,80 +876,80 @@ void SceneView::DrawTerrainToolbar(const std::function<bool(float)>& next)
         {
             char mesh[512]{};
             std::copy_n(m_volumeStampMesh.data(), std::min(m_volumeStampMesh.size(), sizeof(mesh) - 1), mesh);
-            ImGui::SetNextItemWidth(200.f);
-            if (ImGui::InputTextWithHint("##StampMesh", "Drop a mesh", mesh, sizeof(mesh)))
+            Gui::SetNextItemWidth(Gui::Px(200.f));
+            if (Gui::InputTextWithHint("##StampMesh", "Drop a mesh", mesh, sizeof(mesh)))
                 m_volumeStampMesh = mesh;
-            if (ImGui::BeginDragDropTarget())
+            if (Gui::BeginDragDropTarget())
             {
-                if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload("ENGINE_ASSET_PATH"))
+                if (const GuiPayload* payload = Gui::AcceptDragDropPayload("ENGINE_ASSET_PATH"))
                 {
                     const auto* data = static_cast<const char*>(payload->Data);
                     size_t length = 0;
                     while (length < size_t(payload->DataSize) && data[length]) ++length;
                     m_volumeStampMesh.assign(data, length);
                 }
-                ImGui::EndDragDropTarget();
+                Gui::EndDragDropTarget();
             }
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("The mesh the click places (Assets/...). Merged: any mesh without overhangs\n"
+            if (Gui::IsItemHovered())
+                Gui::SetTooltip("The mesh the click places (Assets/...). Merged: any mesh without overhangs\n"
                     "(a road piece joins along its open edges). Pressed in as rock or carved: a closed mesh.");
         }
         if (next(110.f))
         {
-            ImGui::SetNextItemWidth(110.f);
-            ImGui::DragFloat("##StampScale", &m_volumeStampScale, .01f, .01f, 1000.f, "Scale %.2f");
+            Gui::SetNextItemWidth(Gui::Px(110.f));
+            Gui::DragFloat("##StampScale", &m_volumeStampScale, .01f, .01f, 1000.f, "Scale %.2f");
         }
         if (next(110.f))
         {
-            ImGui::SetNextItemWidth(110.f);
-            ImGui::DragFloat("##StampSink", &m_volumeStampSink, .01f, -100.f, 100.f, "Sink %.2f m");
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("How far the mesh's origin sits below the clicked ground.");
+            Gui::SetNextItemWidth(Gui::Px(110.f));
+            Gui::DragFloat("##StampSink", &m_volumeStampSink, .01f, -100.f, 100.f, "Sink %.2f m");
+            if (Gui::IsItemHovered())
+                Gui::SetTooltip("How far the mesh's origin sits below the clicked ground.");
         }
-        if (next(70.f)) ImGui::Checkbox("Carve##StampCarve", &m_volumeStampCarve);
+        if (next(70.f)) Gui::Checkbox("Carve##StampCarve", &m_volumeStampCarve);
         if (next(70.f))
         {
-            ImGui::Checkbox("Merge##StampMerge", &m_volumeStampMerge);
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Merge the mesh into the terrain: the mesh itself is drawn (its material, UVs,\n"
+            Gui::Checkbox("Merge##StampMerge", &m_volumeStampMerge);
+            if (Gui::IsItemHovered())
+                Gui::SetTooltip("Merge the mesh into the terrain: the mesh itself is drawn (its material, UVs,\n"
                     "exact edges) and the terrain is cut along its footprint and joined to its border.\n"
                     "Off: only its shape is pressed into the terrain as rock or carved.");
         }
         if (m_volumeStampMerge && next(110.f))
         {
-            ImGui::SetNextItemWidth(110.f);
-            ImGui::DragFloat("##StampBand", &m_volumeStampBand, .01f, 0.f, 50.f, "Band %.2f m");
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Width of the strip that ramps from the terrain to the mesh's edge.");
+            Gui::SetNextItemWidth(Gui::Px(110.f));
+            Gui::DragFloat("##StampBand", &m_volumeStampBand, .01f, 0.f, 50.f, "Band %.2f m");
+            if (Gui::IsItemHovered())
+                Gui::SetTooltip("Width of the strip that ramps from the terrain to the mesh's edge.");
         }
     }
     const bool placing = m_terrainBrush == kObjectBrush && TerrainBrushPlaces();
     if ((m_terrainBrush != kObjectBrush || placing) && !selectTool && !VolumeTerrainTool() && next(135.f))
     {
-        ImGui::SetNextItemWidth(135.f);
-        ImGui::DragFloat("##TerrainStrength", &m_terrainStrength,
+        Gui::SetNextItemWidth(Gui::Px(135.f));
+        Gui::DragFloat("##TerrainStrength", &m_terrainStrength,
             .01f, .001f, placing ? 1.f : 2.f, "Strength %.2f");
-        if (placing && ImGui::IsItemHovered())
-            ImGui::SetTooltip("Share of the brush's density placed by each dab (and of the placements\n"
+        if (placing && Gui::IsItemHovered())
+            Gui::SetTooltip("Share of the brush's density placed by each dab (and of the placements\n"
                 "thinned when erasing with Shift).");
     }
     if ((m_terrainBrush != kObjectBrush || placing) && !selectTool &&
         !(ShapedTerrainTool() && !m_terrainBrushPath.empty() &&
           Engine::Components::TerrainBrushShape::Load(m_terrainBrushPath)) && next(130.f))
     {
-        ImGui::SetNextItemWidth(130.f);
-        ImGui::SliderFloat("##TerrainHardness", &m_terrainHardness, 0.f, 1.f, "Hardness %.2f");
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Share of the radius at full strength; the rest fades out.");
+        Gui::SetNextItemWidth(Gui::Px(130.f));
+        Gui::SliderFloat("##TerrainHardness", &m_terrainHardness, 0.f, 1.f, "Hardness %.2f");
+        if (Gui::IsItemHovered())
+            Gui::SetTooltip("Share of the radius at full strength; the rest fades out.");
     }
     if (m_terrainBrush >= kErodeBrush && m_terrainBrush <= kTerraceBrush && next(80.f))
     {
-        if (ImGui::Button("Settings##BrushOperation")) ImGui::OpenPopup("BrushOperationSettings");
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Settings of this brush");
-        if (ImGui::BeginPopup("BrushOperationSettings"))
+        if (Gui::Button("Settings##BrushOperation")) Gui::OpenPopup("BrushOperationSettings");
+        if (Gui::IsItemHovered()) Gui::SetTooltip("Settings of this brush");
+        if (Gui::BeginPopup("BrushOperationSettings"))
         {
             DrawRegionOperationSettings(m_brushOperation, BrushOperationKind(m_terrainBrush), true);
-            ImGui::EndPopup();
+            Gui::EndPopup();
         }
     }
     if (m_terrainBrush == kPaintBrush || (selectTool && m_regionOperation == kRegionPaint))
@@ -970,9 +970,9 @@ void SceneView::DrawTerrainToolbar(const std::function<bool(float)>& next)
                 layers += (layers.empty() ? "" : ", ") + layer.layer;
             if (next(220.f))
             {
-                ImGui::TextUnformatted(("Foliage: " + layers).c_str());
-                if (ImGui::IsItemHovered())
-                    ImGui::SetTooltip("This brush paints where ground cover grows (any surface: ground, "
+                Gui::TextUnformatted(("Foliage: " + layers).c_str());
+                if (Gui::IsItemHovered())
+                    Gui::SetTooltip("This brush paints where ground cover grows (any surface: ground, "
                         "cliff faces, ceilings). Shift erases. Edit its layers and amounts in "
                         "the brush's Foliage section.");
             }
@@ -985,17 +985,17 @@ void SceneView::DrawTerrainToolbar(const std::function<bool(float)>& next)
                 return std::to_string(index) + "  " + (material.empty() ? std::string("(no material)")
                     : std::filesystem::path(material).stem().string());
             };
-            ImGui::SetNextItemWidth(170.f);
-            if (ImGui::BeginCombo("##TerrainLayer",
+            Gui::SetNextItemWidth(Gui::Px(170.f));
+            if (Gui::BeginCombo("##TerrainLayer",
                     m_terrainPaintLushness ? "Lushness" : layerName(m_terrainLayer).c_str()))
             {
                 for (int index = 0; index < layerCount; ++index)
                 {
                     const auto& color = layerSource->layers[static_cast<size_t>(index)].previewColor;
-                    ImGui::ColorButton(("##LayerColor" + std::to_string(index)).c_str(),
-                        {color.r, color.g, color.b, 1.f}, ImGuiColorEditFlags_NoTooltip, {14.f, 14.f});
-                    ImGui::SameLine();
-                    if (ImGui::Selectable(layerName(index).c_str(), !m_terrainPaintLushness && index == m_terrainLayer))
+                    Gui::ColorButton(("##LayerColor" + std::to_string(index)).c_str(),
+                        {color.r, color.g, color.b, 1.f}, GuiColorEditFlags_NoTooltip, {14.f, 14.f});
+                    Gui::SameLine();
+                    if (Gui::Selectable(layerName(index).c_str(), !m_terrainPaintLushness && index == m_terrainLayer))
                     {
                         m_terrainLayer = index;
                         m_terrainPaintLushness = false;
@@ -1003,13 +1003,13 @@ void SceneView::DrawTerrainToolbar(const std::function<bool(float)>& next)
                 }
                 // Not a layer: how lush (darker, greener by each layer's lush
                 // tint) the ground grows, on top of whatever layers it has.
-                ImGui::ColorButton("##LushColor", {.72f, .92f, .55f, 1.f}, ImGuiColorEditFlags_NoTooltip, {14.f, 14.f});
-                ImGui::SameLine();
-                if (ImGui::Selectable("Lushness", m_terrainPaintLushness)) m_terrainPaintLushness = true;
-                ImGui::EndCombo();
+                Gui::ColorButton("##LushColor", {.72f, .92f, .55f, 1.f}, GuiColorEditFlags_NoTooltip, {14.f, 14.f});
+                Gui::SameLine();
+                if (Gui::Selectable("Lushness", m_terrainPaintLushness)) m_terrainPaintLushness = true;
+                Gui::EndCombo();
             }
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip(m_terrainPaintLushness
+            if (Gui::IsItemHovered())
+                Gui::SetTooltip(m_terrainPaintLushness
                     ? "Paint lushness: the ground grows darker and greener by each layer's lush tint\n"
                       "(its material's Lush tint and Lush strength). Shift lowers it."
                     : "Paint layer (Shift erases it)");
@@ -1025,16 +1025,16 @@ void SceneView::DrawTerrainToolbar(const std::function<bool(float)>& next)
                 : (terrain ? terrain->paintResolution : 0);
             int index = 0;
             while (index < 4 && steps[index] < current) ++index;
-            ImGui::SetNextItemWidth(130.f);
-            if (ImGui::Combo("##PaintDetail", &index, names, IM_ARRAYSIZE(names)) &&
+            Gui::SetNextItemWidth(Gui::Px(130.f));
+            if (Gui::Combo("##PaintDetail", &index, names, GUI_ARRAYSIZE(names)) &&
                 steps[index] != current)
             {
                 if (manager) { manager->paintResolution = steps[index]; manager->MarkConfigurationDirty(); }
                 else if (terrain) { terrain->SetPaintResolution(steps[index]); terrain->MarkConfigurationDirty(); }
                 m_terrainSettingChanged = true;
             }
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Paint resolution, independent of the mesh: weight samples per cell edge.\n"
+            if (Gui::IsItemHovered())
+                Gui::SetTooltip("Paint resolution, independent of the mesh: weight samples per cell edge.\n"
                     "Manager cells adopt it the next time a stroke touches them\n"
                     "(procedural cells keep vertex paint).");
         }
@@ -1056,38 +1056,38 @@ void SceneView::DrawTerrainToolbar(const std::function<bool(float)>& next)
         }
         const std::string label = "Layer " + (m_terrainObjectLayer.empty()
             ? std::string(placing ? "Objects" : "(prefab's)") : m_terrainObjectLayer);
-        ImGui::SetNextItemWidth(170.f);
-        if (ImGui::BeginCombo("##ObjectLayer", label.c_str()))
+        Gui::SetNextItemWidth(Gui::Px(170.f));
+        if (Gui::BeginCombo("##ObjectLayer", label.c_str()))
         {
-            if (ImGui::Selectable(placing ? "Objects (default)" : "(the prefab's layer)", m_terrainObjectLayer.empty()))
+            if (Gui::Selectable(placing ? "Objects (default)" : "(the prefab's layer)", m_terrainObjectLayer.empty()))
                 m_terrainObjectLayer.clear();
             for (const auto& name : names)
-                if (ImGui::Selectable(name.c_str(), name == m_terrainObjectLayer)) m_terrainObjectLayer = name;
-            ImGui::Separator();
+                if (Gui::Selectable(name.c_str(), name == m_terrainObjectLayer)) m_terrainObjectLayer = name;
+            Gui::Separator();
             static char newLayer[96] = "";
-            ImGui::SetNextItemWidth(140.f);
-            if (ImGui::InputTextWithHint("##NewObjectLayer", "New layer", newLayer, sizeof(newLayer),
-                    ImGuiInputTextFlags_EnterReturnsTrue) && newLayer[0])
+            Gui::SetNextItemWidth(Gui::Px(140.f));
+            if (Gui::InputTextWithHint("##NewObjectLayer", "New layer", newLayer, sizeof(newLayer),
+                    GuiInputTextFlags_EnterReturnsTrue) && newLayer[0])
             {
                 m_terrainObjectLayer = newLayer;
                 newLayer[0] = 0;
-                ImGui::CloseCurrentPopup();
+                Gui::CloseCurrentPopup();
             }
-            ImGui::EndCombo();
+            Gui::EndCombo();
         }
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Object layer the brush places into and erases from (made in each cell\n"
+        if (Gui::IsItemHovered())
+            Gui::SetTooltip("Object layer the brush places into and erases from (made in each cell\n"
                 "when missing). Type a name and press Enter for a new one.");
     }
     if (placesObjects && next(70.f))
     {
         // How the chosen layer draws, for every cell's layer of that name.
         const std::string name = m_terrainObjectLayer.empty() ? std::string("Objects") : m_terrainObjectLayer;
-        if (ImGui::Button("Layer...##ObjectLayerSettings")) ImGui::OpenPopup("ObjectLayerSettings");
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Settings of the \"%s\" layer: view, detail and shadow distances.\n"
+        if (Gui::Button("Layer...##ObjectLayerSettings")) Gui::OpenPopup("ObjectLayerSettings");
+        if (Gui::IsItemHovered())
+            Gui::SetTooltip("Settings of the \"%s\" layer: view, detail and shadow distances.\n"
                 "They apply to that layer in every cell, painted ones included.", name.c_str());
-        if (ImGui::BeginPopup("ObjectLayerSettings"))
+        if (Gui::BeginPopup("ObjectLayerSettings"))
         {
             // Current: the manager's settings for the name, else a loaded
             // layer of that name, else the defaults.
@@ -1112,30 +1112,30 @@ void SceneView::DrawTerrainToolbar(const std::function<bool(float)>& next)
                     for (auto* child : object->Children) pending.push_back(child);
                 }
             }
-            ImGui::TextDisabled("%s", name.c_str());
+            Gui::TextDisabled("%s", name.c_str());
             bool changed = false;
-            ImGui::PushItemWidth(170.f);
-            changed |= ImGui::DragFloat("View distance (m)", &settings.viewDistance, 1.f, 1.f, 100000.f, "%.0f");
-            changed |= ImGui::DragFloat("Detail 1 from (m)", &settings.lod1Distance, .5f, 0.f, settings.viewDistance, "%.0f");
-            changed |= ImGui::DragFloat("Detail 2 from (m)", &settings.lod2Distance, .5f, settings.lod1Distance,
+            Gui::PushItemWidth(170.f);
+            changed |= Gui::DragFloat("View distance (m)", &settings.viewDistance, 1.f, 1.f, 100000.f, "%.0f");
+            changed |= Gui::DragFloat("Detail 1 from (m)", &settings.lod1Distance, .5f, 0.f, settings.viewDistance, "%.0f");
+            changed |= Gui::DragFloat("Detail 2 from (m)", &settings.lod2Distance, .5f, settings.lod1Distance,
                 settings.viewDistance, "%.0f");
-            changed |= ImGui::DragFloat("Shadows to (m)", &settings.shadowDistance, .5f, 0.f, settings.viewDistance, "%.0f");
-            changed |= ImGui::DragFloat("Far shadows to (m)", &settings.farShadowDistance, 1.f, 0.f,
+            changed |= Gui::DragFloat("Shadows to (m)", &settings.shadowDistance, .5f, 0.f, settings.viewDistance, "%.0f");
+            changed |= Gui::DragFloat("Far shadows to (m)", &settings.farShadowDistance, 1.f, 0.f,
                 settings.viewDistance, "%.0f");
-            ImGui::PopItemWidth();
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Beyond the shadow distance, the last detail level (a tree's card crown)\n"
+            Gui::PopItemWidth();
+            if (Gui::IsItemHovered())
+                Gui::SetTooltip("Beyond the shadow distance, the last detail level (a tree's card crown)\n"
                     "keeps casting out to this distance. 0: off.");
-            if (manager && ImGui::Button("All settings and components..."))
+            if (manager && Gui::Button("All settings and components..."))
             {
                 // The full editor: the TerrainManager inspector's "Object
                 // layer settings" section, on this layer.
                 manager->inspectedObjectLayer = name;
                 if (OnObjectSelected && manager->Owner) OnObjectSelected(manager->Owner);
-                ImGui::CloseCurrentPopup();
+                Gui::CloseCurrentPopup();
             }
-            if (manager && ImGui::IsItemHovered())
-                ImGui::SetTooltip("Selects the TerrainManager: its inspector's \"Object layer settings\"\n"
+            if (manager && Gui::IsItemHovered())
+                Gui::SetTooltip("Selects the TerrainManager: its inspector's \"Object layer settings\"\n"
                     "section has every setting of this layer and the components its object carries\n"
                     "(e.g. the GrassField of a ground-cover layer).");
             if (changed)
@@ -1147,16 +1147,16 @@ void SceneView::DrawTerrainToolbar(const std::function<bool(float)>& next)
                             if (layer->layerName == name) settings.ApplyTo(*layer);
                 m_terrainSettingChanged = true;
             }
-            ImGui::EndPopup();
+            Gui::EndPopup();
         }
     }
     if (placing && next(220.f))
     {
         const auto& place = m_terrainBrushPreset.terrain.placement;
-        ImGui::TextDisabled("%zu asset%s, %.2f / m2, %.1f m apart", place.assets.size(),
+        Gui::TextDisabled("%zu asset%s, %.2f / m2, %.1f m apart", place.assets.size(),
             place.assets.size() == 1 ? "" : "s", place.density, place.minSpacing);
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("The Place brush's placement (edit it in the brush's Inspector).\n"
+        if (Gui::IsItemHovered())
+            Gui::SetTooltip("The Place brush's placement (edit it in the brush's Inspector).\n"
                 "Drag to place; Shift-drag thins its assets. Choose the Round brush\n"
                 "to drop a single prefab instead.");
     }
@@ -1167,15 +1167,15 @@ void SceneView::DrawTerrainToolbar(const std::function<bool(float)>& next)
             const std::string label = m_terrainObjectPrefab.empty()
                 ? "Drop prefab here##ObjectBrush" :
                 std::filesystem::path(m_terrainObjectPrefab).filename().string() + "##ObjectBrush";
-            ImGui::Button(label.c_str(), {210.f, 0.f});
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Drag a prefab from Assets here, then drag on terrain to paint objects.\n"
+            Gui::Button(label.c_str(), {210.f, 0.f});
+            if (Gui::IsItemHovered())
+                Gui::SetTooltip("Drag a prefab from Assets here, then drag on terrain to paint objects.\n"
                     "Shift-drag erases this prefab (or, with no prefab, any painted object).\n"
                     "Right-click to clear.");
-            if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) m_terrainObjectPrefab.clear();
-            if (ImGui::BeginDragDropTarget())
+            if (Gui::IsItemClicked(GuiMouseButton_Right)) m_terrainObjectPrefab.clear();
+            if (Gui::BeginDragDropTarget())
             {
-                if (const auto* payload = ImGui::AcceptDragDropPayload("ENGINE_ASSET_PATH"))
+                if (const auto* payload = Gui::AcceptDragDropPayload("ENGINE_ASSET_PATH"))
                 {
                     const auto* data = static_cast<const char*>(payload->Data);
                     size_t length = 0;
@@ -1183,48 +1183,48 @@ void SceneView::DrawTerrainToolbar(const std::function<bool(float)>& next)
                     const std::string path(data, length);
                     if (LowerAssetExtension(path) == ".prefab") m_terrainObjectPrefab = path;
                 }
-                ImGui::EndDragDropTarget();
+                Gui::EndDragDropTarget();
             }
         }
         if (next(90.f))
         {
-            ImGui::SetNextItemWidth(90.f);
-            ImGui::DragInt("##ObjectCount", &m_terrainObjectCount, .1f, 1, 64, "Count %d");
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Objects per dab, scattered inside the radius (1 = at the cursor).");
+            Gui::SetNextItemWidth(Gui::Px(90.f));
+            Gui::DragInt("##ObjectCount", &m_terrainObjectCount, .1f, 1, 64, "Count %d");
+            if (Gui::IsItemHovered())
+                Gui::SetTooltip("Objects per dab, scattered inside the radius (1 = at the cursor).");
         }
         if (next(135.f))
         {
-            ImGui::SetNextItemWidth(135.f);
-            ImGui::DragFloat("##ObjectSpacing", &m_terrainObjectSpacing,
+            Gui::SetNextItemWidth(Gui::Px(135.f));
+            Gui::DragFloat("##ObjectSpacing", &m_terrainObjectSpacing,
                 .05f, .1f, 100.f, "Spacing %.1f");
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Distance the cursor travels between dabs.");
+            if (Gui::IsItemHovered()) Gui::SetTooltip("Distance the cursor travels between dabs.");
         }
         if (next(150.f))
         {
-            ImGui::SetNextItemWidth(150.f);
-            ImGui::DragFloatRange2("##ObjectScale", &m_terrainObjectScaleMin, &m_terrainObjectScaleMax,
+            Gui::SetNextItemWidth(Gui::Px(150.f));
+            Gui::DragFloatRange2("##ObjectScale", &m_terrainObjectScaleMin, &m_terrainObjectScaleMax,
                 .01f, .05f, 10.f, "Scale %.2f", "%.2f");
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Random scale range for painted objects.");
+            if (Gui::IsItemHovered()) Gui::SetTooltip("Random scale range for painted objects.");
         }
-        if (next(110.f)) ImGui::Checkbox("Random yaw", &m_terrainObjectRandomYaw);
-        if (next(145.f)) ImGui::Checkbox("Align to surface", &m_terrainAlignObjects);
+        if (next(110.f)) Gui::Checkbox("Random yaw", &m_terrainObjectRandomYaw);
+        if (next(145.f)) Gui::Checkbox("Align to surface", &m_terrainAlignObjects);
     }
     if (m_terrainBrush != kObjectBrush && m_terrainBrush != kPaintBrush && next(135.f))
     {
-        ImGui::Checkbox("Realign objects", &m_terrainRealignObjects);
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Objects resting on the terrain always follow its height.\n"
+        Gui::Checkbox("Realign objects", &m_terrainRealignObjects);
+        if (Gui::IsItemHovered())
+            Gui::SetTooltip("Objects resting on the terrain always follow its height.\n"
                 "When on, objects painted aligned to the surface also tilt to the new slope;\n"
                 "when off, they keep the orientation they were painted with.");
     }
     if (m_terrainBrush != kObjectBrush && !selectTool && manager && next(125.f))
-        ImGui::Checkbox("Edit cells", &m_editTerrainCells);
+        Gui::Checkbox("Edit cells", &m_editTerrainCells);
     if (next(110.f))
     {
-        ImGui::Checkbox("Hide objects", &m_hideAllTerrainLayers);
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Hide every object layer (trees, grass, rocks...) for a clean sculpting view.\nShortcut: H over the viewport.");
+        Gui::Checkbox("Hide objects", &m_hideAllTerrainLayers);
+        if (Gui::IsItemHovered())
+            Gui::SetTooltip("Hide every object layer (trees, grass, rocks...) for a clean sculpting view.\nShortcut: H over the viewport.");
     }
     if (next(70.f))
     {
@@ -1232,10 +1232,10 @@ void SceneView::DrawTerrainToolbar(const std::function<bool(float)>& next)
             ? std::string("Layers##TerrainLayerVisibility")
             : "Layers (" + std::to_string(m_hiddenTerrainLayers.size()) +
                 ")##TerrainLayerVisibility";
-        if (ImGui::Button(label.c_str()))
-            ImGui::OpenPopup("TerrainLayerVisibility");
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Show or hide individual object layers");
-        if (ImGui::BeginPopup("TerrainLayerVisibility"))
+        if (Gui::Button(label.c_str()))
+            Gui::OpenPopup("TerrainLayerVisibility");
+        if (Gui::IsItemHovered()) Gui::SetTooltip("Show or hide individual object layers");
+        if (Gui::BeginPopup("TerrainLayerVisibility"))
         {
             // Names come from the loaded cells, so streamed and procedural
             // layers are listed alongside the manager's authored ones.
@@ -1252,12 +1252,12 @@ void SceneView::DrawTerrainToolbar(const std::function<bool(float)>& next)
                 { names.insert(layer->layerName.empty() ? object->name : layer->layerName); continue; }
                 for (auto* child : object->Children) pending.push_back(child);
             }
-            if (names.empty()) ImGui::TextDisabled("No object layers");
-            if (m_hideAllTerrainLayers) ImGui::TextDisabled("All layers hidden by \"Hide objects\"");
+            if (names.empty()) Gui::TextDisabled("No object layers");
+            if (m_hideAllTerrainLayers) Gui::TextDisabled("All layers hidden by \"Hide objects\"");
             for (const auto& name : names)
             {
                 bool visible = !m_hiddenTerrainLayers.count(name);
-                if (ImGui::Checkbox(name.c_str(), &visible))
+                if (Gui::Checkbox(name.c_str(), &visible))
                 {
                     if (visible) m_hiddenTerrainLayers.erase(name);
                     else m_hiddenTerrainLayers.insert(name);
@@ -1265,15 +1265,15 @@ void SceneView::DrawTerrainToolbar(const std::function<bool(float)>& next)
             }
             if (!names.empty())
             {
-                ImGui::Separator();
-                if (ImGui::Button("Show all")) { m_hiddenTerrainLayers.clear(); m_hideAllTerrainLayers = false; }
-                ImGui::SameLine();
-                if (ImGui::Button("Hide all")) m_hiddenTerrainLayers = names;
+                Gui::Separator();
+                if (Gui::Button("Show all")) { m_hiddenTerrainLayers.clear(); m_hideAllTerrainLayers = false; }
+                Gui::SameLine();
+                if (Gui::Button("Hide all")) m_hiddenTerrainLayers = names;
             }
-            ImGui::EndPopup();
+            Gui::EndPopup();
         }
     }
-    ImGui::PopID();
+    Gui::PopID();
 }
 
 void SceneView::ApplyTerrainLayerVisibility(Engine::Core::Object* terrainRoot)
@@ -1398,13 +1398,13 @@ void SceneView::DrawPanel(IEditorUi& ui)
 
     if (OnDrawBottomPanel)
     {
-        const float available = ImGui::GetContentRegionAvail().y;
+        const float available = Gui::GetContentRegionAvail().y;
         BottomPanelHeight = std::clamp(BottomPanelHeight, 130.f,
             std::max(130.f, available - 120.f));
-        ImGui::BeginChild("##SceneViewportArea",
+        Gui::BeginChild("##SceneViewportArea",
             { 0.f, std::max(100.f, available - BottomPanelHeight - 8.f) },
-            false, ImGuiWindowFlags_NoScrollbar |
-                ImGuiWindowFlags_NoScrollWithMouse);
+            false, GuiWindowFlags_NoScrollbar |
+                GuiWindowFlags_NoScrollWithMouse);
     }
 
     const float targetAspect = m_aspectRatioMode == Engine::Model::ProjectSettings::AspectRatioMode::Free ? 0.f :
@@ -1440,13 +1440,13 @@ void SceneView::DrawPanel(IEditorUi& ui)
         m_previousSelectedObject = selected;
     }
     const bool terrainTools = (terrain || manager) && m_editMode == SceneEditMode::Terrain;
-    if (terrainTools && input.hovered && !ImGui::GetIO().WantTextInput &&
-        ImGui::IsKeyPressed(ImGuiKey_H, false))
+    if (terrainTools && input.hovered && !Gui::GetIO().WantTextInput &&
+        Gui::IsKeyPressed(GuiKey_H, false))
         m_hideAllTerrainLayers = !m_hideAllTerrainLayers;
     ApplyTerrainLayerVisibility(terrainTools
         ? (manager ? manager->Owner : selected) : nullptr);
     const bool objectBrush = terrainTools && m_terrainBrush == kObjectBrush;
-    const bool invert = ImGui::GetIO().KeyShift;
+    const bool invert = Gui::GetIO().KeyShift;
     SceneTerrainTools::Target terrainTarget;
     terrainTarget.manager = manager;
     terrainTarget.terrain = manager ? nullptr : terrain;
@@ -1477,7 +1477,7 @@ void SceneView::DrawPanel(IEditorUi& ui)
     // A dab of the tool in hand, at a point of the target's space.
     const auto dab = [&](const glm::dvec3& local) {
         return m_terrainStroke.Dab(*m_scene, manager, manager ? nullptr : terrain, TerrainStroke(invert), local,
-            ImGui::GetIO().DeltaTime * 30.f, m_terrainRandom);
+            Gui::GetIO().DeltaTime * 30.f, m_terrainRandom);
     };
     if (m_terrainSettingChanged) { m_terrainEditActive = true; m_terrainSettingChanged = false; }
     if (!objectBrush || !input.leftDown || !input.hovered ||
@@ -1496,7 +1496,7 @@ void SceneView::DrawPanel(IEditorUi& ui)
                 input.mousePosInViewport, input.available, position, normal))
         {
             const glm::dvec3 local = SceneTerrainTools::ToLocal(terrainTarget, glm::dvec3(position));
-            const uint32_t ringColor = invert ? IM_COL32(255, 80, 60, 230) : IM_COL32(255, 205, 40, 230);
+            const uint32_t ringColor = invert ? GUI_COL32(255, 80, 60, 230) : GUI_COL32(255, 205, 40, 230);
             const auto placeShape = TerrainBrushPlaces() && !m_terrainBrushPath.empty()
                 ? Engine::Components::TerrainBrushShape::Load(m_terrainBrushPath) : nullptr;
             const float shapeYaw = glm::radians(m_terrainShapeYawDegrees);
@@ -1564,7 +1564,7 @@ void SceneView::DrawPanel(IEditorUi& ui)
                 input.mousePosInViewport, input.available, hit, normal))
         {
             const glm::dvec3 local = SceneTerrainTools::ToLocal(terrainTarget, hit);
-            drawRing(local, m_terrainHardness, invert ? IM_COL32(255, 80, 60, 230) : IM_COL32(90, 220, 90, 230));
+            drawRing(local, m_terrainHardness, invert ? GUI_COL32(255, 80, 60, 230) : GUI_COL32(90, 220, 90, 230));
             if (input.leftDown)
             {
                 terrainConsumedClick = true;
@@ -1599,11 +1599,11 @@ void SceneView::DrawPanel(IEditorUi& ui)
             else if (invert && brush == Engine::Components::Terrain::Brush::Lower)
                 brush = Engine::Components::Terrain::Brush::Raise;
             const bool erase = invert && brush == Engine::Components::Terrain::Brush::Paint;
-            uint32_t color = IM_COL32(110, 230, 120, 230);
-            if (brush == Engine::Components::Terrain::Brush::Lower) color = IM_COL32(255, 140, 70, 230);
-            if (brush == Engine::Components::Terrain::Brush::Blend) color = IM_COL32(110, 210, 255, 230);
-            if (brush == Engine::Components::Terrain::Brush::Flatten) color = IM_COL32(150, 150, 255, 230);
-            if (erase) color = IM_COL32(255, 80, 60, 230);
+            uint32_t color = GUI_COL32(110, 230, 120, 230);
+            if (brush == Engine::Components::Terrain::Brush::Lower) color = GUI_COL32(255, 140, 70, 230);
+            if (brush == Engine::Components::Terrain::Brush::Blend) color = GUI_COL32(110, 210, 255, 230);
+            if (brush == Engine::Components::Terrain::Brush::Flatten) color = GUI_COL32(150, 150, 255, 230);
+            if (erase) color = GUI_COL32(255, 80, 60, 230);
             const float shapeYaw = glm::radians(m_terrainShapeYawDegrees);
             if (shape && terrainRingVisible)
             {
@@ -1646,8 +1646,8 @@ void SceneView::DrawPanel(IEditorUi& ui)
             const bool stamp = m_terrainBrush == kMeshStampTool;
             const bool carve = !ledge && (stamp ? m_volumeStampCarve != invert
                 : (m_terrainBrush == kCarveTool) != invert);
-            drawRing(local, m_terrainHardness, ledge ? IM_COL32(150, 150, 255, 230)
-                : carve ? IM_COL32(255, 120, 70, 230) : IM_COL32(200, 160, 110, 230));
+            drawRing(local, m_terrainHardness, ledge ? GUI_COL32(150, 150, 255, 230)
+                : carve ? GUI_COL32(255, 120, 70, 230) : GUI_COL32(200, 160, 110, 230));
             if (input.leftDown)
             {
                 terrainConsumedClick = true;
@@ -1668,9 +1668,9 @@ void SceneView::DrawPanel(IEditorUi& ui)
                 input.mousePosInViewport, input.available, hit))
         {
             const glm::dvec3 local = SceneTerrainTools::ToLocal(terrainTarget, hit);
-            static constexpr uint32_t colors[] = {IM_COL32(90, 170, 255, 230),
-                IM_COL32(210, 175, 120, 230), IM_COL32(220, 120, 255, 230),
-                IM_COL32(255, 220, 110, 230)};
+            static constexpr uint32_t colors[] = {GUI_COL32(90, 170, 255, 230),
+                GUI_COL32(210, 175, 120, 230), GUI_COL32(220, 120, 255, 230),
+                GUI_COL32(255, 220, 110, 230)};
             drawRing(local, m_terrainHardness, colors[m_terrainBrush - kErodeBrush]);
             if (input.leftDown)
             {
@@ -1685,7 +1685,7 @@ void SceneView::DrawPanel(IEditorUi& ui)
     if (!regionTool) m_regionDrawing = false;
     if (regionTool)
     {
-        const auto& io = ImGui::GetIO();
+        const auto& io = Gui::GetIO();
         glm::dvec3 hit{};
         glm::dvec3 local{};
         const bool overTerrain = input.hovered && !input.rightDown && !input.middleDown &&
@@ -1705,15 +1705,15 @@ void SceneView::DrawPanel(IEditorUi& ui)
         };
         if (input.hovered && !io.WantTextInput)
         {
-            if (ImGui::IsKeyPressed(ImGuiKey_Escape, false)) ClearRegionSelection();
+            if (Gui::IsKeyPressed(GuiKey_Escape, false)) ClearRegionSelection();
             if (m_regionShape == 3 && m_regionDrawing && !m_regionPoints.empty() &&
-                ImGui::IsKeyPressed(ImGuiKey_Backspace, false))
+                Gui::IsKeyPressed(GuiKey_Backspace, false))
             {
                 m_regionPoints.pop_back();
                 m_regionDrawing = !m_regionPoints.empty();
             }
-            if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) ||
-                ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))
+            if (Gui::IsKeyPressed(GuiKey_Enter, false) ||
+                Gui::IsKeyPressed(GuiKey_KeypadEnter, false))
             {
                 if (m_regionShape == 3 && m_regionDrawing) commitPolygon();
                 else if (!m_regionMask.Empty()) m_regionApplyRequested = true;
@@ -1765,7 +1765,7 @@ void SceneView::DrawPanel(IEditorUi& ui)
             {
                 glm::vec2 first;
                 const bool closes = m_regionDrawing && m_regionPoints.size() >= 3 &&
-                    (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) ||
+                    (Gui::IsMouseDoubleClicked(GuiMouseButton_Left) ||
                         (SceneTerrainTools::ProjectSurface(terrainTarget, m_regionPoints.front(),
                             terrainViewProjection, screenMin, screenSize, first) &&
                             glm::distance(first, mouse) <= 10.f));
@@ -1781,8 +1781,8 @@ void SceneView::DrawPanel(IEditorUi& ui)
             (input.hovered && (input.leftDown || input.leftClicked));
         if (terrainRingVisible)
         {
-            const uint32_t selectionColor = IM_COL32(80, 200, 255, 230);
-            const uint32_t draftColor = IM_COL32(255, 230, 120, 230);
+            const uint32_t selectionColor = GUI_COL32(80, 200, 255, 230);
+            const uint32_t draftColor = GUI_COL32(255, 230, 120, 230);
             if (!m_regionMask.Empty())
                 SceneTerrainTools::DrawRegionHighlight(terrainTarget, m_regionMask,
                     terrainViewProjection, screenMin, screenSize, selectionColor);
@@ -1803,7 +1803,7 @@ void SceneView::DrawPanel(IEditorUi& ui)
                 glm::vec2 first;
                 if (m_regionShape == 3 && SceneTerrainTools::ProjectSurface(terrainTarget,
                         m_regionPoints.front(), terrainViewProjection, screenMin, screenSize, first))
-                    ImGui::GetForegroundDrawList()->AddCircle({first.x, first.y}, 6.f,
+                    Gui::GetForegroundDrawList()->AddCircle({first.x, first.y}, 6.f,
                         draftColor, 0, 2.f);
             }
         }
@@ -1880,7 +1880,7 @@ void SceneView::DrawPanel(IEditorUi& ui)
                     const double z = static_cast<double>(cell.second) * manager->cellsY * manager->cellDepth;
                     const double w = static_cast<double>(manager->cellsX) * manager->cellWidth;
                     const double h = static_cast<double>(manager->cellsY) * manager->cellDepth;
-                    ImVec2 corners[4];
+                    GuiVec2 corners[4];
                     bool visible = true;
                     for (int i = 0; i < 4; ++i)
                     {
@@ -1895,12 +1895,12 @@ void SceneView::DrawPanel(IEditorUi& ui)
                     }
                     if (!visible) continue;
                     const bool exists = manager->HasCell(cell.first, cell.second);
-                    ImGui::GetForegroundDrawList()->AddQuad(corners[0], corners[1], corners[2], corners[3],
-                        exists ? IM_COL32(255, 95, 70, 220) : IM_COL32(70, 220, 120, 220), 3.f);
-                    const ImVec2 minimum{std::min(corners[0].x, corners[2].x), std::min(corners[0].y, corners[2].y)};
-                    const ImVec2 maximum{std::max(corners[0].x, corners[2].x), std::max(corners[0].y, corners[2].y)};
-                    if (input.hovered && ImGui::IsMouseClicked(0) &&
-                        ImGui::IsMouseHoveringRect(minimum, maximum))
+                    Gui::GetForegroundDrawList()->AddQuad(corners[0], corners[1], corners[2], corners[3],
+                        exists ? GUI_COL32(255, 95, 70, 220) : GUI_COL32(70, 220, 120, 220), 3.f);
+                    const GuiVec2 minimum{std::min(corners[0].x, corners[2].x), std::min(corners[0].y, corners[2].y)};
+                    const GuiVec2 maximum{std::max(corners[0].x, corners[2].x), std::max(corners[0].y, corners[2].y)};
+                    if (input.hovered && Gui::IsMouseClicked(0) &&
+                        Gui::IsMouseHoveringRect(minimum, maximum))
                     {
                         if (exists) manager->RemoveCell(cell.first, cell.second);
                         else manager->AddCell(cell.first, cell.second);
@@ -2006,8 +2006,8 @@ void SceneView::DrawPanel(IEditorUi& ui)
     if (overlayConsumedClick || terrainConsumedClick ||
         (transformTool == EditorTransformTool::Hand && !m_modelManipulation))
         gizmoInput.leftClicked = false;
-    gizmoInput.modelDepthDown = ImGui::GetIO().KeyShift;
-    gizmoInput.modelGroupSelectDown = ImGui::GetIO().KeyCtrl;
+    gizmoInput.modelDepthDown = Gui::GetIO().KeyShift;
+    gizmoInput.modelGroupSelectDown = Gui::GetIO().KeyCtrl;
     m_gizmos.SetModelManipulation(m_modelManipulation,
         m_modelSelectionMode, m_modelAction == 1);
     m_gizmos.SetModelScrollDepth(m_modelScrollDepth);
@@ -2037,7 +2037,7 @@ void SceneView::DrawPanel(IEditorUi& ui)
     if (OnGizmoInteraction)
         OnGizmoInteraction(gizmoResult.transformDragging || m_controlDragging || m_terrainEditActive ||
             m_splineEditActive || m_toolbar.IsTransformDragging() || generatorGizmos.editing);
-    if (m_prefabDropPending && ImGui::IsKeyPressed(ImGuiKey_Escape)) CancelPrefabPreview();
+    if (m_prefabDropPending && Gui::IsKeyPressed(GuiKey_Escape)) CancelPrefabPreview();
     if (m_prefabDropPending) PollPrefabPreparation();
     if (m_prefabDropPending)
         ui.DrawViewportText({14.f, 18.f}, "Loading placed prefab...", {1.f, .85f, .3f, 1.f});
@@ -2217,23 +2217,21 @@ void SceneView::DrawPanel(IEditorUi& ui)
     }
     SynchronizePlacementProxy();
     // The viewport tools (road kit, building, interior, decal, spline) draw their buttons at set
-    // places and put the cursor back after the viewport with SetCursorScreenPos; ImGui wants an
-    // item after that before the window ends, else it reports an error each frame (the red
-    // outline and box at the mouse with the city scene open). An empty one grows the window to
-    // the cursor exactly as ImGui's own fallback did.
-    ImGui::Dummy({ 0.f, 0.f });
+    // places and put the cursor back after the viewport with SetCursorScreenPos. An empty
+    // item after that makes the window reach to the cursor.
+    Gui::Dummy({ 0.f, 0.f });
     if (OnDrawBottomPanel)
     {
         if (OnDocumentDrop) OnDocumentDrop(ui);
-        ImGui::EndChild();
-        ImGui::InvisibleButton("##AnimationPanelSplitter", { -1.f, 7.f });
-        if (ImGui::IsItemHovered() || ImGui::IsItemActive())
-            ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeNS);
-        if (ImGui::IsItemActive())
-            BottomPanelHeight -= ImGui::GetIO().MouseDelta.y;
-        ImGui::BeginChild("##SceneBottomPanel", { 0.f, 0.f }, false);
+        Gui::EndChild();
+        Gui::InvisibleButton("##AnimationPanelSplitter", { -1.f, 7.f });
+        if (Gui::IsItemHovered() || Gui::IsItemActive())
+            Gui::SetMouseCursor(GuiMouseCursor_ResizeNS);
+        if (Gui::IsItemActive())
+            BottomPanelHeight -= Gui::GetIO().MouseDelta.y;
+        Gui::BeginChild("##SceneBottomPanel", { 0.f, 0.f }, false);
         OnDrawBottomPanel(ui);
-        ImGui::EndChild();
+        Gui::EndChild();
     }
     if (OnDocumentDrop) OnDocumentDrop(ui);
     ui.EndWindow();

@@ -5,13 +5,14 @@
 #include "Editor/Core/Animation/AnimationDocumentAccess.h"
 #include "Editor/Core/Animation/AnimationPropertySearch.h"
 #include "Editor/Core/Animation/AnimationTimelineVisuals.h"
+#include "Editor/Core/View/Templates/SwitchedOnButton.h"
 #include "Core/Components/Animation/AnimationBone.h"
 #include "Core/Components/Animation/AnimationManager.h"
 #include "Core/Components/Animation/ControlRig.h"
 #include "Core/Components/Animation/Skeleton.h"
 #include "Core/Model/Animation/AnimationCurve.h"
 #include "Core/Scene/Object.h"
-#include "imgui.h"
+#include "Core/UI/Gui/Gui.h"
 #include <cfloat>
 #include <cmath>
 #include <cstdio>
@@ -85,7 +86,7 @@ bool EditorState::ReplaceAnimationParameterTrack(AnimationDocument& document, co
 namespace
 {
 constexpr const char* BoneParts[] { "position", "rotation", "scale" };
-constexpr ImU32 LineColors[] { IM_COL32(255, 120, 110, 255), IM_COL32(125, 220, 120, 255), IM_COL32(110, 165, 255, 255) };
+constexpr GuiU32 LineColors[] { GUI_COL32(255, 120, 110, 255), GUI_COL32(125, 220, 120, 255), GUI_COL32(110, 165, 255, 255) };
 constexpr float HandleLength = 46.f;
 
 // 1, 2 or 5 times a power of ten, at least this much.
@@ -135,7 +136,7 @@ void EditorState::DrawAnimationCurves(IEditorUi& ui, AnimationDocument& document
     if (!document.sourceManager || !document.poseSkeleton || document.clipIndex < 0 || document.clipIndex >= static_cast<int>(document.sourceManager->clips.size()))
     { ui.DisabledLabel("Choose an animation to see its curves."); view.edited.reset(); return; }
     const auto& clip = document.sourceManager->clips[document.clipIndex];
-    ImGui::PushID("AnimationCurves");
+    Gui::PushID("AnimationCurves");
 
     // ---- What is shown: the control or bone chosen last, or the combo's choice ----
     const auto& joints = document.poseSkeleton->ResolveJoints();
@@ -190,18 +191,18 @@ void EditorState::DrawAnimationCurves(IEditorUi& ui, AnimationDocument& document
     }
     const auto label = [&](const std::string& target) { return target[0] == '=' ? target.substr(1) : joint->name + " " + BoneParts[target[0] - '0']; };
     if (!resolve(source))
-    { ui.DisabledLabel("No keys to show. Key a control, or select a bone with keys."); ImGui::PopID(); return; }
-    ImGui::SetNextItemWidth(-FLT_MIN);
-    if (ImGui::BeginCombo("##curve", label(view.target).c_str()))
+    { ui.DisabledLabel("No keys to show. Key a control, or select a bone with keys."); Gui::PopID(); return; }
+    Gui::SetNextItemWidth(-FLT_MIN);
+    if (Gui::BeginCombo("##curve", label(view.target).c_str()))
     {
         const auto item = [&](const std::string& target)
         {
-            if (ImGui::Selectable((label(target) + "###" + target).c_str(), target == view.target) && target != view.target)
+            if (Gui::Selectable((label(target) + "###" + target).c_str(), target == view.target) && target != view.target)
             { view.target = target; view.fit = true; view.edited.reset(); }
         };
         for (const int part : { 0, 1, 2 }) if (findChannel(part)) item(std::to_string(part));
         for (const auto& track : clip.rigParameters) if (findTrack(track.name)) item("=" + track.name);
-        ImGui::EndCombo();
+        Gui::EndCombo();
         resolve(source);
     }
     const auto* parameter = source.track && rig ? rig->FindParameter(source.track->name) : nullptr;
@@ -219,23 +220,23 @@ void EditorState::DrawAnimationCurves(IEditorUi& ui, AnimationDocument& document
     for (size_t i = 0; i < source.Times().size(); ++i) if (selectedKey(view.edited ? shownTrack->times[i] : source.Times()[i])) chosen.push_back(i);
 
     // ---- Buttons ----
-    ImGui::BeginDisabled(chosen.empty() || source.stepped);
+    Gui::BeginDisabled(chosen.empty() || source.stepped);
     std::optional<KeyEase> ease;
     const KeyEase first = chosen.empty() ? KeyEase::Linear : source.track ? Curve::EaseOf(*source.track, chosen.front()) : Curve::EaseOf(*source.channel, chosen.front());
     static constexpr const char* EaseHelp[] { "Straight lines", "A smooth curve through the key that never swings past its neighbours", "Level at the key: slow in and out",
         "Keeps the value until the next key", "Handles of its own: drag them in the view" };
     for (int i = 0; i <= static_cast<int>(KeyEase::Free); ++i)
     {
-        if (i) ImGui::SameLine(0.f, 3.f);
+        if (i) Gui::SameLine(0.f, Gui::Px(3.f));
         const bool current = !chosen.empty() && static_cast<int>(first) == i;
-        if (current) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-        if (ImGui::Button(Curve::EaseName(static_cast<KeyEase>(i)))) ease = static_cast<KeyEase>(i);
-        if (current) ImGui::PopStyleColor();
-        if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("%s", chosen.empty() ? "Select a key first" : EaseHelp[i]);
+        SwitchedOnButton look(current);
+        if (Gui::Button(Curve::EaseName(static_cast<KeyEase>(i)))) ease = static_cast<KeyEase>(i);
+        look.End();
+        if (Gui::IsItemHovered(GuiHoveredFlags_AllowWhenDisabled)) Gui::SetTooltip("%s", chosen.empty() ? "Select a key first" : EaseHelp[i]);
     }
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    if (ImGui::Button("Fit")) view.fit = true;
+    Gui::EndDisabled();
+    Gui::SameLine();
+    if (Gui::Button("Fit")) view.fit = true;
 
     // ---- The view ----
     const auto& times = source.Times();
@@ -255,27 +256,27 @@ void EditorState::DrawAnimationCurves(IEditorUi& ui, AnimationDocument& document
         const float room = std::max((view.high - view.low) * .12f, source.track ? .05f : .01f);
         view.low -= room; view.high += room;
     }
-    const ImVec2 size(std::max(ImGui::GetContentRegionAvail().x, 80.f), ImGui::GetFontSize() * 13.f);
-    ImGui::InvisibleButton("##plot", size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonMiddle);
-    const ImVec2 minimum = ImGui::GetItemRectMin(), maximum = ImGui::GetItemRectMax();
-    const bool hovered = ImGui::IsItemHovered(), active = ImGui::IsItemActive();
+    const GuiVec2 size(std::max(Gui::GetContentRegionAvail().x, Gui::Px(80.f)), Gui::GetFontSize() * 13.f);
+    Gui::InvisibleButton("##plot", size, GuiButtonFlags_MouseButtonLeft | GuiButtonFlags_MouseButtonMiddle);
+    const GuiVec2 minimum = Gui::GetItemRectMin(), maximum = Gui::GetItemRectMax();
+    const bool hovered = Gui::IsItemHovered(), active = Gui::IsItemActive();
     const glm::vec2 scale(size.x / std::max(view.to - view.from, 1e-4f), size.y / std::max(view.high - view.low, 1e-5f));
-    const auto at = [&](float time, float value) { return ImVec2(minimum.x + (time - view.from) * scale.x, maximum.y - (value - view.low) * scale.y); };
-    const auto& io = ImGui::GetIO();
+    const auto at = [&](float time, float value) { return GuiVec2(minimum.x + (time - view.from) * scale.x, maximum.y - (value - view.low) * scale.y); };
+    const auto& io = Gui::GetIO();
     const glm::vec2 mouse(view.from + (io.MousePos.x - minimum.x) / scale.x, view.low + (maximum.y - io.MousePos.y) / scale.y);
     const float local = AnimationLocalTime(document, document.rigIndex, document.clipIndex);
-    auto* draw = ImGui::GetWindowDrawList();
+    auto* draw = Gui::GetWindowDrawList();
     draw->PushClipRect(minimum, maximum, true);
-    draw->AddRectFilled(minimum, maximum, IM_COL32(24, 27, 33, 255), 4.f);
-    const ImU32 grid = IM_COL32(255, 255, 255, 18), axis = IM_COL32(255, 255, 255, 60), text = IM_COL32(170, 176, 188, 190);
+    draw->AddRectFilled(minimum, maximum, GUI_COL32(24, 27, 33, 255), Gui::Px(4.f));
+    const GuiU32 grid = GUI_COL32(255, 255, 255, 18), axis = GUI_COL32(255, 255, 255, 60), text = GUI_COL32(170, 176, 188, 190);
     char number[32];
-    const float across = GridStep(70.f / scale.x), upward = GridStep(28.f / scale.y);
+    const float across = GridStep(Gui::Px(70.f) / scale.x), upward = GridStep(Gui::Px(28.f) / scale.y);
     for (float time = std::ceil(view.from / across) * across; time <= view.to; time += across)
     {
         const float x = at(time, 0.f).x;
         draw->AddLine({ x, minimum.y }, { x, maximum.y }, grid);
         std::snprintf(number, sizeof(number), "%.4g s", std::abs(time) < across * .01f ? 0.f : time);
-        draw->AddText({ x + 3.f, maximum.y - ImGui::GetFontSize() - 2.f }, text, number);
+        draw->AddText({ x + Gui::Px(3.f), maximum.y - Gui::GetFontSize() - Gui::Px(2.f) }, text, number);
     }
     for (float value = std::ceil(view.low / upward) * upward; value <= view.high; value += upward)
     {
@@ -283,10 +284,10 @@ void EditorState::DrawAnimationCurves(IEditorUi& ui, AnimationDocument& document
         const float y = at(0.f, value).y;
         draw->AddLine({ minimum.x, y }, { maximum.x, y }, zero ? axis : grid);
         std::snprintf(number, sizeof(number), "%.4g", zero ? 0.f : value);
-        draw->AddText({ minimum.x + 3.f, y - ImGui::GetFontSize() - 1.f }, text, number);
+        draw->AddText({ minimum.x + Gui::Px(3.f), y - Gui::GetFontSize() - Gui::Px(1.f) }, text, number);
     }
     // The curves, and the places of their keys on them.
-    std::vector<ImVec2> points[3];
+    std::vector<GuiVec2> points[3];
     glm::vec3 last = source.At(view.from);
     for (float x = 0.f; x <= size.x; x += 2.f)
     {
@@ -296,19 +297,19 @@ void EditorState::DrawAnimationCurves(IEditorUi& ui, AnimationDocument& document
     }
     for (int line = 0; line < source.Count(); ++line)
         for (size_t i = 1; i < points[line].size(); ++i)
-            draw->AddLine(points[line][i - 1], points[line][i], source.track ? IM_COL32(255, 210, 110, 255) : LineColors[line], 1.8f);
+            draw->AddLine(points[line][i - 1], points[line][i], source.track ? GUI_COL32(255, 210, 110, 255) : LineColors[line], Gui::Px(1.8f));
     if (local >= view.from && local <= view.to)
-    { const float x = at(local, 0.f).x; draw->AddLine({ x, minimum.y }, { x, maximum.y }, IM_COL32(255, 90, 80, 220), 1.5f); }
+    { const float x = at(local, 0.f).x; draw->AddLine({ x, minimum.y }, { x, maximum.y }, GUI_COL32(255, 90, 80, 220), Gui::Px(1.5f)); }
 
     struct Grip { size_t key; Part part; };
     std::optional<Grip> under;
-    float closest = 9.f;
-    const auto near2 = [&](const ImVec2& point, const Grip& grip)
+    float closest = Gui::Px(9.f);
+    const auto near2 = [&](const GuiVec2& point, const Grip& grip)
     {
         const float distance = std::hypot(point.x - io.MousePos.x, point.y - io.MousePos.y);
         if (distance < closest) { closest = distance; under = grip; }
     };
-    std::vector<std::pair<ImVec2, bool>> keys;
+    std::vector<std::pair<GuiVec2, bool>> keys;
     last = source.At(times.front());
     for (size_t i = 0; i < times.size(); ++i)
     {
@@ -323,7 +324,7 @@ void EditorState::DrawAnimationCurves(IEditorUi& ui, AnimationDocument& document
                 const float drawn = view.low + (maximum.y - points[line][index].y) / scale.y;
                 if (source.channel->path == Engine::Model::AnimationChannel::Path::Rotation) value += 360.f * std::round((drawn - value) / 360.f);
             }
-            const ImVec2 point = at(times[i], value);
+            const GuiVec2 point = at(times[i], value);
             keys.emplace_back(point, std::find(chosen.begin(), chosen.end(), i) != chosen.end());
             near2(point, { i, Part::Key });
         }
@@ -334,29 +335,29 @@ void EditorState::DrawAnimationCurves(IEditorUi& ui, AnimationDocument& document
         const size_t key = chosen.front();
         const glm::vec2 slopes = Curve::Slopes(*source.track, key);
         const bool own = Curve::EaseOf(*source.track, key) == KeyEase::Free;
-        const ImVec2 middle = at(times[key], source.track->weights[key]);
+        const GuiVec2 middle = at(times[key], source.track->weights[key]);
         for (const Part part : { Part::In, Part::Out })
         {
             if (part == Part::In ? key == 0 : key + 1 == times.size()) continue;
             const float side = part == Part::In ? -1.f : 1.f;
             glm::vec2 along(scale.x, -(part == Part::In ? slopes.x : slopes.y) * scale.y);
-            along = along / glm::length(along) * HandleLength * side;
-            const ImVec2 end(middle.x + along.x, middle.y + along.y);
-            const ImU32 color = own ? IM_COL32(120, 220, 255, 255) : IM_COL32(120, 170, 190, 130);
-            draw->AddLine(middle, end, color, 1.3f);
-            draw->AddCircleFilled(end, 4.f, color);
+            along = along / glm::length(along) * Gui::Px(HandleLength) * side;
+            const GuiVec2 end(middle.x + along.x, middle.y + along.y);
+            const GuiU32 color = own ? GUI_COL32(120, 220, 255, 255) : GUI_COL32(120, 170, 190, 130);
+            draw->AddLine(middle, end, color, Gui::Px(1.3f));
+            draw->AddCircleFilled(end, Gui::Px(4.f), color);
             near2(end, { key, part });
         }
     }
     for (const auto& [point, selected] : keys)
     {
-        const float radius = selected ? 5.5f : 4.5f;
-        const ImVec2 diamond[] { { point.x, point.y - radius }, { point.x + radius, point.y }, { point.x, point.y + radius }, { point.x - radius, point.y } };
-        draw->AddConvexPolyFilled(diamond, 4, selected ? IM_COL32(255, 255, 255, 255) : IM_COL32(200, 205, 215, 255));
-        draw->AddPolyline(diamond, 4, IM_COL32(20, 22, 27, 255), ImDrawFlags_Closed, 1.f);
+        const float radius = selected ? Gui::Px(5.5f) : Gui::Px(4.5f);
+        const GuiVec2 diamond[] { { point.x, point.y - radius }, { point.x + radius, point.y }, { point.x, point.y + radius }, { point.x - radius, point.y } };
+        draw->AddConvexPolyFilled(diamond, 4, selected ? GUI_COL32(255, 255, 255, 255) : GUI_COL32(200, 205, 215, 255));
+        draw->AddPolyline(diamond, 4, GUI_COL32(20, 22, 27, 255), GuiDrawFlags_Closed, Gui::Px(1.f));
     }
     draw->PopClipRect();
-    draw->AddRect(minimum, maximum, IM_COL32(120, 130, 150, 120), 4.f);
+    draw->AddRect(minimum, maximum, GUI_COL32(120, 130, 150, 120), Gui::Px(4.f));
 
     // ---- The mouse ----
     const auto preview = [&]
@@ -382,12 +383,12 @@ void EditorState::DrawAnimationCurves(IEditorUi& ui, AnimationDocument& document
         if (!io.KeyShift) { view.from = mouse.x + (view.from - mouse.x) * factor; view.to = std::max(mouse.x + (view.to - mouse.x) * factor, view.from + .01f); }
         if (io.KeyShift || source.track == nullptr) { view.low = mouse.y + (view.low - mouse.y) * factor; view.high = std::max(mouse.y + (view.high - mouse.y) * factor, view.low + 1e-4f); }
     }
-    if (active && ImGui::IsMouseDragging(ImGuiMouseButton_Middle, 0.f))
+    if (active && Gui::IsMouseDragging(GuiMouseButton_Middle, 0.f))
     {
         const glm::vec2 by(io.MouseDelta.x / scale.x, -io.MouseDelta.y / scale.y);
         view.from -= by.x; view.to -= by.x; view.low -= by.y; view.high -= by.y;
     }
-    if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+    if (hovered && Gui::IsMouseClicked(GuiMouseButton_Left))
     {
         if (under)
         {
@@ -403,7 +404,7 @@ void EditorState::DrawAnimationCurves(IEditorUi& ui, AnimationDocument& document
                 source.track = &*view.edited;
             }
         }
-        else if (source.track && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && mouse.x >= 0.f)
+        else if (source.track && Gui::IsMouseDoubleClicked(GuiMouseButton_Left) && mouse.x >= 0.f)
         {
             // A key on the curve, which bends it no more than its ease does.
             Track added = *source.track;
@@ -418,8 +419,8 @@ void EditorState::DrawAnimationCurves(IEditorUi& ui, AnimationDocument& document
         else if (!io.KeyCtrl && !io.KeyShift) document.selectedKeys.clear();
     }
     // An empty place takes the playhead along.
-    if (active && !view.edited && !under && !commit && ImGui::IsMouseDown(ImGuiMouseButton_Left) && !ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) &&
-        (ImGui::IsMouseClicked(ImGuiMouseButton_Left) || io.MouseDelta.x != 0.f))
+    if (active && !view.edited && !under && !commit && Gui::IsMouseDown(GuiMouseButton_Left) && !Gui::IsMouseDoubleClicked(GuiMouseButton_Left) &&
+        (Gui::IsMouseClicked(GuiMouseButton_Left) || io.MouseDelta.x != 0.f))
     {
         const float wanted = std::clamp(mouse.x, 0.f, std::max(clip.duration, 0.f));
         if (std::abs(wanted - local) > 1e-4f) { document.playheadSeconds = std::max(0.f, document.playheadSeconds + wanted - local); document.playing = false; SampleAnimationDocument(document); }
@@ -428,7 +429,7 @@ void EditorState::DrawAnimationCurves(IEditorUi& ui, AnimationDocument& document
     {
         auto& edited = *view.edited;
         const glm::vec2 travelled = glm::vec2(io.MousePos.x, io.MousePos.y) - view.pressed;
-        if (!view.moved && glm::length(travelled) > 3.f) view.moved = true;
+        if (!view.moved && glm::length(travelled) > Gui::Px(3.f)) view.moved = true;
         if (view.moved && view.part == Part::Key)
         {
             glm::vec2 place = mouse + view.grab;
@@ -443,7 +444,7 @@ void EditorState::DrawAnimationCurves(IEditorUi& ui, AnimationDocument& document
         }
         else if (view.moved)
         {
-            const ImVec2 middle = at(edited.times[view.key], edited.weights[view.key]);
+            const GuiVec2 middle = at(edited.times[view.key], edited.weights[view.key]);
             const float side = view.part == Part::In ? -1.f : 1.f;
             const float x = std::max((io.MousePos.x - middle.x) * side, 1.f) * side;
             const float slope = -(io.MousePos.y - middle.y) / scale.y / (x / scale.x);
@@ -460,11 +461,11 @@ void EditorState::DrawAnimationCurves(IEditorUi& ui, AnimationDocument& document
         if (view.moved && view.key < view.edited->times.size()) { commit = std::move(*view.edited); select(commit->times[view.key], false); }
         view.edited.reset();
     }
-    if (hovered && !active && ImGui::GetCurrentContext())
+    if (hovered && !active && Gui::IsAvailable())
     {
-        if (under && under->part == Part::Key && source.track) ImGui::SetTooltip("%.3f s: %.3f", times[under->key], source.track->weights[under->key]);
-        else if (under && under->part == Part::Key) ImGui::SetTooltip("%.3f s", times[under->key]);
-        else if (under) ImGui::SetTooltip("Drag for a curve of its own; Alt moves one side only");
+        if (under && under->part == Part::Key && source.track) Gui::SetTooltip("%.3f s: %.3f", times[under->key], source.track->weights[under->key]);
+        else if (under && under->part == Part::Key) Gui::SetTooltip("%.3f s", times[under->key]);
+        else if (under) Gui::SetTooltip("Drag for a curve of its own; Alt moves one side only");
     }
     if (source.track) ui.DisabledLabel("Drag keys, double-click adds one. Ctrl+wheel zooms, middle mouse moves.");
     else ui.DisabledLabel("A bone's curves: X red, Y green, Z blue. Ctrl+wheel zooms.");
@@ -474,11 +475,11 @@ void EditorState::DrawAnimationCurves(IEditorUi& ui, AnimationDocument& document
     {
         const size_t key = chosen.front();
         glm::vec2 numbers(times[key], source.track->weights[key]);
-        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * .35f);
-        const bool time = ImGui::InputFloat("s##time", &numbers.x, 0.f, 0.f, "%.4f", ImGuiInputTextFlags_EnterReturnsTrue);
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x * .5f);
-        const bool value = ImGui::InputFloat("Value", &numbers.y, 0.f, 0.f, "%.4f", ImGuiInputTextFlags_EnterReturnsTrue);
+        Gui::SetNextItemWidth(Gui::GetContentRegionAvail().x * .35f);
+        const bool time = Gui::InputFloat("s##time", &numbers.x, 0.f, 0.f, "%.4f", GuiInputTextFlags_EnterReturnsTrue);
+        Gui::SameLine();
+        Gui::SetNextItemWidth(Gui::GetContentRegionAvail().x * .5f);
+        const bool value = Gui::InputFloat("Value", &numbers.y, 0.f, 0.f, "%.4f", GuiInputTextFlags_EnterReturnsTrue);
         const bool fits = numbers.x >= 0.f && (!key || numbers.x > times[key - 1] + 1e-3f) && (key + 1 == times.size() || numbers.x < times[key + 1] - 1e-3f);
         if ((time || value) && fits && std::isfinite(numbers.y))
         {
@@ -489,7 +490,7 @@ void EditorState::DrawAnimationCurves(IEditorUi& ui, AnimationDocument& document
             commit = std::move(edited);
         }
     }
-    ImGui::PopID();
+    Gui::PopID();
     // Last, since these replace the clip that was drawn.
     if (commit)
     {

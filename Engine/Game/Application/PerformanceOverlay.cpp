@@ -692,7 +692,7 @@ void PerformanceOverlay::Update(Engine::Scene::Scene& scene)
             auto* track = AddChild(scene, panel, "Performance bar track");
             TopLeft(track, Pad + StackTitleWidth, y, barWidth, StackHeight, 21);
             track->AddComponent<UIImage>()->color = BarTrack;
-            // Images draw in creation order (z order sorts text only), so the
+            // With the same Z Order images draw in creation order, so the
             // last segment is created first and the first ends on top.
             ids.segments.assign(Bars[b].count, 0);
             for (size_t k = Bars[b].count; k-- > 0;)

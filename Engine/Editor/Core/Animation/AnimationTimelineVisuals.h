@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
-#include "imgui.h"
+#include "Core/UI/Gui/Gui.h"
 
 namespace Engine::Editor::AnimationTimelineVisuals
 {
@@ -31,9 +31,9 @@ inline std::string AnimationDropdownLabel(const std::string& label)
 inline bool AnimationDropdownItem(const std::string& label, bool selected = false)
 {
     const std::string display = AnimationDropdownLabel(label);
-    const bool clicked = ImGui::Selectable(display.c_str(), selected);
-    if (display != label && ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", label.c_str());
+    const bool clicked = Gui::Selectable(display.c_str(), selected);
+    if (display != label && Gui::IsItemHovered())
+        Gui::SetTooltip("%s", label.c_str());
     return clicked;
 }
 
@@ -72,9 +72,9 @@ inline float AnimationLocalTime(const Document& document, size_t rigIndex,
     return repeat ? std::fmod(elapsed, length) : elapsed;
 }
 
-inline ImVec4 RigTimelineColor(size_t rigIndex)
+inline GuiVec4 RigTimelineColor(size_t rigIndex)
 {
-    static const ImVec4 colors[] = {
+    static const GuiVec4 colors[] = {
         { .36f, .78f, 1.f, 1.f },
         { 1.f, .70f, .30f, 1.f },
         { .76f, .58f, 1.f, 1.f },
@@ -88,14 +88,14 @@ inline ImVec4 RigTimelineColor(size_t rigIndex)
     if (rigIndex < colorCount) return colors[rigIndex];
     const float hue = std::fmod(.17f +
         static_cast<float>(rigIndex - colorCount) * .6180339f, 1.f);
-    ImVec4 generated{};
-    ImGui::ColorConvertHSVtoRGB(hue, .62f, .92f,
+    GuiVec4 generated{};
+    Gui::ColorConvertHSVtoRGB(hue, .62f, .92f,
         generated.x, generated.y, generated.z);
     generated.w = 1.f;
     return generated;
 }
 
-inline ImVec4 RigTimelineTint(ImVec4 color, float alpha)
+inline GuiVec4 RigTimelineTint(GuiVec4 color, float alpha)
 {
     color.x *= .42f;
     color.y *= .42f;

@@ -327,7 +327,7 @@ LRESULT CALLBACK Window::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
     }
 
     // Escape deliberately clears native keyboard focus so gameplay releases
-    // its input lock. ImGui consumes client clicks before DefWindowProc gets a
+    // its input lock. The UI consumes client clicks before DefWindowProc gets a
     // chance to restore that focus, which can leave a visually focused Game
     // panel with GetFocus() still null. Restore the HWND first so the same
     // click that refocuses the Game view can resume controller input.

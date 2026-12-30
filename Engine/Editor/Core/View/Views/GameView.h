@@ -58,6 +58,8 @@ public:
     bool DrawsUiAsOverlay() const;
     bool RendersLikeGame() const override { return true; }
     void SetScene(Engine::Scene::Scene* scene) { m_scene = scene; }
+    // Every frame that it is behind another tab or folded up.
+    std::function<void()> OnHidden;
 
     // Defines the Game panel showing the game-camera render output.
     void DrawPanel(IEditorUi& ui) override;

@@ -1,5 +1,6 @@
 #include "Editor/Core/View/Templates/Assets/AssetInspectorTemplate.h"
 #include "Editor/Core/View/Templates/Common/AssetPathTemplate.h"
+#include "Core/UI/Gui/Gui.h"
 #include "Editor/UI/IEditorUi.h"
 #include "Editor/Core/Importers/ImportExtensions.h"
 #include "Editor/Core/Paint/BrushPreset.h"
@@ -492,7 +493,7 @@ void AssetInspectorTemplate::Draw(IEditorUi& ui, Engine::Scene::Scene* scene)
         {
             auto* graphics = scene ? scene->GetGraphicsProvider() : nullptr;
             if (void* handle = m_previewCache.Get(preset.tipPath, graphics))
-                ui.DrawImage(handle, 112.f, 112.f);
+                ui.DrawImage(handle, Gui::Px(112.f), Gui::Px(112.f));
             else ui.DisabledLabel("Image tip preview unavailable.");
         }
         // Terrain: what the terrain tools take from this brush.
@@ -953,7 +954,7 @@ void AssetInspectorTemplate::Draw(IEditorUi& ui, Engine::Scene::Scene* scene)
         {
             ui.Indent(12.f);
             if (void* handle = m_previewCache.Get(m_selectedPath, graphics))
-                ui.DrawCircularImage(handle, 192.f,
+                ui.DrawCircularImage(handle, Gui::Px(192.f),
                     { 0.45f, 0.5f, 0.58f, 1.f });
             else
                 ui.DisabledLabel("[Material preview unavailable]");
@@ -1199,7 +1200,7 @@ void AssetInspectorTemplate::Draw(IEditorUi& ui, Engine::Scene::Scene* scene)
             {
                 ui.Separator();
                 ui.Label("HDRI Mirror Preview");
-                ui.DrawCircularImage(handle, 192.f,
+                ui.DrawCircularImage(handle, Gui::Px(192.f),
                     { 0.45f, 0.5f, 0.58f, 1.f });
             }
             else
@@ -1207,7 +1208,7 @@ void AssetInspectorTemplate::Draw(IEditorUi& ui, Engine::Scene::Scene* scene)
                 const float aspect = m_texturePreview->GetHeight() > 0
                     ? static_cast<float>(m_texturePreview->GetWidth()) /
                         static_cast<float>(m_texturePreview->GetHeight()) : 1.f;
-                ui.DrawImage(handle, 192.f, 192.f / std::max(aspect, 0.1f));
+                ui.DrawImage(handle, Gui::Px(192.f), Gui::Px(192.f) / std::max(aspect, 0.1f));
             }
             const std::string dimensions = std::to_string(m_texturePreview->GetWidth()) +
                 " x " + std::to_string(m_texturePreview->GetHeight());

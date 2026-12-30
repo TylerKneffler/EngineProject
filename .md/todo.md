@@ -1,18 +1,11 @@
 ﻿# Todo
 
-## The engine's own UI
+## Base UI
 
-Runs the whole editor beside Dear ImGui since 2026-12-29 (`--ui Custom`). Parts, comparison and plan: `custom_ui.md`.
+The editor's only UI since 2026-12-29. Parts and how to check it: `base_ui.md`.
 
-- [ ] Look at it by hand: a long session, dragging panels between two monitors, one of them scaled to 125 or 150 %.
-- [ ] Outside windows: dock several panels in one, and give each window the scaling of its own monitor (now the main window's).
-- [ ] The animation timeline still has fixed pixel sizes that do not follow the UI size (`Gui::Px`).
-- [ ] Themes as files, edited in Preferences.
-- [ ] In-game UI: controls of the toolkit (lists, tabs, drop-downs) as components; clip children to round corners; a translucent
-  UI Shape shows its own shadow through itself.
-- [ ] NonEuclidean's own `PreferencesView.cpp` calls ImGui's theme manager and its `ProjectLoader.cpp` does not read `<EditorUi>`; both
-  overrides are stale. FPS's own `UIInteraction.cpp` has a fix that is now in the engine.
-- [ ] Make it the default once the points above are settled.
+- [ ] Look at it by hand: a long session, dragging panels between two monitors, one of them scaled to 125 or 150 %. The
+  scaling is only tested without real monitors.
 
 ## Control rigs from other programs
 

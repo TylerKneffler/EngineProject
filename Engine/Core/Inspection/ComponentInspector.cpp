@@ -646,7 +646,7 @@ bool ComponentInspector::DrawGeneric(Component& inspected,
                 // Texture/file rows reuse hidden widget labels such as
                 // "##path", "Browse...", "Apply", and "Cancel". Scope the
                 // complete row by its serialized property name so multiple
-                // visible material textures never share an ImGui ID.
+                // visible material textures never share a UI ID.
                 ui.PushId(key.c_str());
 
                 // State key for tracking if this property is being edited

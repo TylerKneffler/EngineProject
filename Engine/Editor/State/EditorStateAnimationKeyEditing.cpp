@@ -42,7 +42,7 @@
 #include "Core/Model/Animation/AnimationRigMapping.h"
 #include "Core/Scene/Object.h"
 #include "Core/Prefab/PrefabAsset.h"
-#include "imgui.h"
+#include "Core/UI/Gui/Gui.h"
 #include "Editor/State/EditorStateDocuments.h"
 #include <cstdio>
 #include <glm/gtc/matrix_transform.hpp>

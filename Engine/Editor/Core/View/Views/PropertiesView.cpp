@@ -4,6 +4,7 @@
 #include "Core/Rendering/SceneRenderer.h"
 #include "Core/Rendering/Lod/DetailBudget.h"
 #include "Editor/Core/View/Views/PropertiesView.h"
+#include "Core/UI/Gui/Gui.h"
 #include "Editor/UI/IEditorUi.h"
 #include "Core/Input/InputActions.h"
 #include "Core/Components/Materials/Texture.h"
@@ -534,10 +535,10 @@ void PropertiesView::DrawPanel(IEditorUi& ui)
             ApplySelectedObjects(m_followingObjects);
     }
     ui.Label("Properties");
-    ui.SameLineRight(32.f);
+    ui.SameLineRight(Gui::Px(32.f));
     const char* lockIcon = m_selectionLocked ? Icons::Lock : Icons::Unlock;
     const std::string lockLabel = std::string(lockIcon) + "##propertiesSelectionLock";
-    if (ui.Button(lockLabel.c_str(), 28.f))
+    if (ui.Button(lockLabel.c_str(), Gui::Px(28.f)))
     {
         m_selectionLocked = !m_selectionLocked;
         if (!m_selectionLocked)
@@ -608,7 +609,7 @@ void PropertiesView::DrawPanel(IEditorUi& ui)
                     : nullptr;
                 if (textureHandle)
                 {
-                    constexpr float previewWidth = 160.f;
+                    const float previewWidth = Gui::Px(160.f);
                     const float aspect = skybox->GetHeight() > 0
                         ? static_cast<float>(skybox->GetWidth()) /
                             static_cast<float>(skybox->GetHeight())
@@ -1402,18 +1403,18 @@ void PropertiesView::DrawPanel(IEditorUi& ui)
     // Draw Engine::Components::Transform (always present, not in Components list)
     if (ui.Button(m_componentOutlineOpen
             ? "List <##componentOutlineToggle"
-            : "List >##componentOutlineToggle", 48.f))
+            : "List >##componentOutlineToggle", Gui::Px(48.f)))
         m_componentOutlineOpen = !m_componentOutlineOpen;
     ui.Tooltip("Show or hide the component outline");
     ui.SameLine();
-    if (ui.Button("-##collapseComponents", 24.f))
+    if (ui.Button("-##collapseComponents", Gui::Px(24.f)))
     {
         m_componentHeaderOverride = 0;
         m_propertiesSearch[0] = '\0';
     }
     ui.Tooltip("Collapse all components");
     ui.SameLine();
-    if (ui.Button("+##expandComponents", 24.f))
+    if (ui.Button("+##expandComponents", Gui::Px(24.f)))
     {
         m_componentHeaderOverride = 1;
         m_propertiesSearch[0] = '\0';

@@ -43,7 +43,7 @@
 #include "Core/Model/Animation/AnimationRigMapping.h"
 #include "Core/Scene/Object.h"
 #include "Core/Prefab/PrefabAsset.h"
-#include "imgui.h"
+#include "Core/UI/Gui/Gui.h"
 #include "Editor/State/EditorStateDocuments.h"
 #include <cstdio>
 #include <glm/gtc/matrix_transform.hpp>
@@ -73,19 +73,19 @@ void EditorState::DrawAnimationMappingRepair(IEditorUi& ui,
     const auto mapping = AnimationClipMapping::Inspect(clip, rigBones,
         AnimationClipMapping::ModelBones(*model));
     if (mapping.issues.empty()) return;
-    ImGui::Separator();
-    ImGui::TextColored({ 1.f, .55f, .3f, 1.f },
+    Gui::Separator();
+    Gui::TextColored({ 1.f, .55f, .3f, 1.f },
         "%zu unresolved bone channel%s", mapping.issues.size(),
         mapping.issues.size() == 1 ? "" : "s");
     if (!AnimationPropertiesHeader(document, "Repair bone mappings",
-            ImGuiTreeNodeFlags_DefaultOpen)) return;
+            GuiTreeNodeFlags_DefaultOpen)) return;
     if (ui.Button("Confirm existing indices for this rig"))
     {
         ConfirmAnimationMappings(document);
         return; // the issues above are from before the repair
     }
     ui.DisabledLabel("Choose a channel and target bone to repair other mappings.");
-    if (ImGui::BeginChild("##UnresolvedBoneChannels", { 0.f, 140.f }, true))
+    if (Gui::BeginChild("##UnresolvedBoneChannels", { 0.f, Gui::Px(140.f) }, true))
         for (const auto& issue : mapping.issues)
         {
             const char* reason = issue.kind ==
@@ -113,7 +113,7 @@ void EditorState::DrawAnimationMappingRepair(IEditorUi& ui,
                     { document.repairBoneIndex = static_cast<int>(bone); break; }
             }
         }
-    ImGui::EndChild();
+    Gui::EndChild();
     if (rigBones.empty()) return;
     const bool selectedIssue = std::any_of(mapping.issues.begin(),
         mapping.issues.end(), [&](const auto& issue)
@@ -131,7 +131,7 @@ void EditorState::DrawAnimationMappingRepair(IEditorUi& ui,
         AssignAnimationChannels(document, document.rigIndex,
             document.clipIndex, document.repairIssueChannel,
             document.repairBoneIndex);
-    ImGui::SameLine();
+    Gui::SameLine();
     if (ui.Button("Pick bone in 3D"))
     {
         document.repairAwaitingViewportBone = true;
@@ -198,13 +198,13 @@ void EditorState::DrawAnimationRigControls(IEditorUi& ui,
             sizeof(track->humanoidSearch), "Filter bone paths");
         for (size_t role = 0; role < H::Count; ++role)
         {
-            ImGui::PushID(int(role));
+            Gui::PushID(int(role));
             const int current = mapping.bones[role];
             const std::string path = current >= 0 && model->ResolveNode(unsigned(current))
                 ? AnimationClipMapping::NodePath(*model, unsigned(current)) : "Unassigned";
-            if (ImGui::BeginCombo(H::Labels[role], path.c_str()))
+            if (Gui::BeginCombo(H::Labels[role], path.c_str()))
             {
-                if (ImGui::Selectable("Unassigned", current < 0))
+                if (Gui::Selectable("Unassigned", current < 0))
                 { mapping.bones[role] = -1; edited = true; }
                 for (size_t index = 0; index < palette.size() && index < joints.size(); ++index)
                     if (joints[index])
@@ -212,25 +212,25 @@ void EditorState::DrawAnimationRigControls(IEditorUi& ui,
                         const auto bonePath = AnimationClipMapping::NodePath(*model, palette[index]);
                         if (track->humanoidSearch[0] && LowerText(bonePath).find(
                                 LowerText(track->humanoidSearch)) == std::string::npos) continue;
-                        ImGui::PushID(int(index));
+                        Gui::PushID(int(index));
                         const std::string label = "[" + std::to_string(palette[index]) + "] " + bonePath;
-                        if (ImGui::Selectable(label.c_str(), current == int(palette[index])))
+                        if (Gui::Selectable(label.c_str(), current == int(palette[index])))
                         { mapping.bones[role] = int(palette[index]); track->humanoidConfidence[role] = 1.f; edited = true; }
-                        ImGui::PopID();
+                        Gui::PopID();
                     }
-                ImGui::EndCombo();
+                Gui::EndCombo();
             }
             const bool selected = document.selectedBone >= 0 && size_t(document.selectedBone) < palette.size();
-            ImGui::BeginDisabled(!selected);
-            if (ImGui::SmallButton("Assign selected bone"))
+            Gui::BeginDisabled(!selected);
+            if (Gui::SmallButton("Assign selected bone"))
             {
                 mapping.bones[role] = int(palette[document.selectedBone]);
                 track->humanoidConfidence[role] = 1.f; edited = true;
             }
-            ImGui::EndDisabled();
-            ImGui::SameLine();
-            ImGui::BeginDisabled(current < 0);
-            if (ImGui::SmallButton("Select assigned bone"))
+            Gui::EndDisabled();
+            Gui::SameLine();
+            Gui::BeginDisabled(current < 0);
+            if (Gui::SmallButton("Select assigned bone"))
                 if (const auto found = std::find(palette.begin(), palette.end(), unsigned(current)); found != palette.end())
                 {
                     document.selectedBone = int(found - palette.begin());
@@ -240,13 +240,13 @@ void EditorState::DrawAnimationRigControls(IEditorUi& ui,
                     if (m_primaryProperties) m_primaryProperties->SetSelectedObject(object);
                     if (m_renderer) m_renderer->MarkDirty();
                 }
-            ImGui::EndDisabled();
+            Gui::EndDisabled();
             if (track->humanoidConfidence[role] > 0.f && track->humanoidConfidence[role] < 1.f)
             {
-                ImGui::SameLine();
-                ImGui::TextDisabled("Suggested; review assignment");
+                Gui::SameLine();
+                Gui::TextDisabled("Suggested; review assignment");
             }
-            ImGui::PopID();
+            Gui::PopID();
         }
         const auto issues = H::Validate(mapping, nodes);
         if (issues.empty()) ui.DisabledLabel("Major humanoid chains are assigned and connected.");
@@ -277,20 +277,20 @@ void EditorState::DrawAnimationRigControls(IEditorUi& ui,
     const auto field = [&](const char* label, int& node)
     {
         const std::string current = labelFor(node);
-        if (!ImGui::BeginCombo(label, current.c_str())) return false;
+        if (!Gui::BeginCombo(label, current.c_str())) return false;
         bool edited = false;
-        if (ImGui::Selectable("None", node < 0))
+        if (Gui::Selectable("None", node < 0))
         { node = -1; edited = true; }
         for (size_t i = 0; i < palette.size() && i < joints.size(); ++i)
             if (joints[i])
             {
-                ImGui::PushID(static_cast<int>(i));
-                if (ImGui::Selectable(joints[i]->name.c_str(),
+                Gui::PushID(static_cast<int>(i));
+                if (Gui::Selectable(joints[i]->name.c_str(),
                         node == static_cast<int>(palette[i])))
                 { node = static_cast<int>(palette[i]); edited = true; }
-                ImGui::PopID();
+                Gui::PopID();
             }
-        ImGui::EndCombo();
+        Gui::EndCombo();
         return edited;
     };
     changed = field("Root", controls.root) || changed;
@@ -298,8 +298,8 @@ void EditorState::DrawAnimationRigControls(IEditorUi& ui,
     static const char* names[] = {"Left arm", "Right arm", "Left leg", "Right leg"};
     for (size_t index = 0; index < controls.limbs.size(); ++index)
     {
-        ImGui::PushID(static_cast<int>(index));
-        if (ImGui::TreeNode(names[index]))
+        Gui::PushID(static_cast<int>(index));
+        if (Gui::TreeNode(names[index]))
         {
             auto& limb = controls.limbs[index];
             changed = field("Upper", limb.upper) || changed;
@@ -319,9 +319,9 @@ void EditorState::DrawAnimationRigControls(IEditorUi& ui,
                     tip->Parent != lower))
                 ui.ColoredLabel("IK needs an upper -> lower -> tip hierarchy.",
                     {1.f, .56f, .36f, 1.f});
-            ImGui::TreePop();
+            Gui::TreePop();
         }
-        ImGui::PopID();
+        Gui::PopID();
     }
     if (changed)
     {
@@ -375,8 +375,8 @@ void EditorState::DrawAnimationPoseLibrary(IEditorUi& ui,
         return CaptureAnimationPose(document, name,
             document.poseSelectedOnly ? &selected : nullptr);
     };
-    ImGui::InputText("Pose name", document.poseName, sizeof(document.poseName));
-    ImGui::Checkbox("Selected controls only", &document.poseSelectedOnly);
+    Gui::InputText("Pose name", document.poseName, sizeof(document.poseName));
+    Gui::Checkbox("Selected controls only", &document.poseSelectedOnly);
     if (ui.Button("Capture pose"))
     {
         auto pose = capturePose();
@@ -390,20 +390,20 @@ void EditorState::DrawAnimationPoseLibrary(IEditorUi& ui,
             markDirty();
         }
     }
-    if (ImGui::BeginCombo("Saved pose", document.selectedPose >= 0 &&
+    if (Gui::BeginCombo("Saved pose", document.selectedPose >= 0 &&
             document.selectedPose < static_cast<int>(track->poses.size())
             ? track->poses[document.selectedPose].name.c_str() : "Select pose"))
     {
         for (size_t i = 0; i < track->poses.size(); ++i)
-            if (ImGui::Selectable((track->poses[i].name + " (" +
+            if (Gui::Selectable((track->poses[i].name + " (" +
                     std::to_string(track->poses[i].joints.size()) + " bones)").c_str(),
                     document.selectedPose == static_cast<int>(i)))
                 document.selectedPose = static_cast<int>(i);
-        ImGui::EndCombo();
+        Gui::EndCombo();
     }
-    ImGui::SliderFloat("Pose blend", &document.poseBlend, 0.f, 1.f);
-    ImGui::Checkbox("Mirror left/right", &document.poseMirror);
-    ImGui::Checkbox("Key result at playhead", &document.poseKeyResult);
+    Gui::SliderFloat("Pose blend", &document.poseBlend, 0.f, 1.f);
+    Gui::Checkbox("Mirror left/right", &document.poseMirror);
+    Gui::Checkbox("Key result at playhead", &document.poseKeyResult);
     const bool validPose = document.selectedPose >= 0 &&
         document.selectedPose < static_cast<int>(track->poses.size());
     const auto applyPose = [&](const Engine::Model::RigAsset::Pose& pose)
@@ -416,7 +416,7 @@ void EditorState::DrawAnimationPoseLibrary(IEditorUi& ui,
         document.selectedPose = -1;
         markDirty();
     }
-    if (ImGui::TreeNode("Standalone .pose files"))
+    if (Gui::TreeNode("Standalone .pose files"))
     {
         auto* model = document.poseSkeleton->ResolveModel();
         const auto makeAsset = [&](const Engine::Model::RigAsset::Pose& pose)
@@ -552,9 +552,9 @@ void EditorState::DrawAnimationPoseLibrary(IEditorUi& ui,
         }
         else if (!document.poseAssetPath.empty())
             ui.ColoredLabel("Invalid .pose file", {1.f, .35f, .35f, 1.f});
-        ImGui::TreePop();
+        Gui::TreePop();
     }
-    if (ImGui::TreeNode("Left/right bone map"))
+    if (Gui::TreeNode("Left/right bone map"))
     {
         const auto boneChoice = [&](const char* label, unsigned& node)
         {
@@ -562,18 +562,18 @@ void EditorState::DrawAnimationPoseLibrary(IEditorUi& ui,
             const char* currentName = current >= 0 && current <
                 static_cast<int>(joints.size()) && joints[current]
                 ? joints[current]->name.c_str() : "Choose bone";
-            if (!ImGui::BeginCombo(label, currentName)) return false;
+            if (!Gui::BeginCombo(label, currentName)) return false;
             bool changed = false;
             for (size_t i = 0; i < palette.size() && i < joints.size(); ++i)
-                if (joints[i] && ImGui::Selectable(joints[i]->name.c_str(),
+                if (joints[i] && Gui::Selectable(joints[i]->name.c_str(),
                         node == palette[i]))
                 { node = palette[i]; changed = true; }
-            ImGui::EndCombo();
+            Gui::EndCombo();
             return changed;
         };
         for (size_t i = 0; i < track->symmetryPairs.size(); ++i)
         {
-            ImGui::PushID(static_cast<int>(i));
+            Gui::PushID(static_cast<int>(i));
             auto& pair = track->symmetryPairs[i];
             const bool leftChanged = boneChoice("Left", pair.left);
             const bool rightChanged = boneChoice("Right", pair.right);
@@ -583,17 +583,17 @@ void EditorState::DrawAnimationPoseLibrary(IEditorUi& ui,
             {
                 track->symmetryPairs.erase(track->symmetryPairs.begin() + i);
                 markDirty();
-                ImGui::PopID();
+                Gui::PopID();
                 break;
             }
-            ImGui::PopID();
+            Gui::PopID();
         }
         if (ui.Button("Add pair") && palette.size() > 1)
         {
             track->symmetryPairs.push_back({palette[0], palette[1]});
             markDirty();
         }
-        ImGui::TreePop();
+        Gui::TreePop();
     }
     if (ui.Button("Save pose library and bone map"))
     {
@@ -657,16 +657,16 @@ void EditorState::DrawAnimationChainIK(IEditorUi& ui,
     {
         auto& control = document.chainEffectors[i];
         if (control.rigIndex != document.rigIndex) continue;
-        ImGui::PushID(static_cast<int>(i));
+        Gui::PushID(static_cast<int>(i));
         auto* tip = jointFor(control.tipNode);
         auto* root = jointFor(control.rootNode);
-        if (ImGui::TreeNode((tip ? tip->name : "Missing tip").c_str()))
+        if (Gui::TreeNode((tip ? tip->name : "Missing tip").c_str()))
         {
-            if (ImGui::BeginCombo("Tip", tip ? tip->name.c_str() : "Choose"))
+            if (Gui::BeginCombo("Tip", tip ? tip->name.c_str() : "Choose"))
             {
                 for (size_t bone = 0; bone < palette.size() &&
                     bone < joints.size(); ++bone)
-                    if (joints[bone] && ImGui::Selectable(joints[bone]->name.c_str(),
+                    if (joints[bone] && Gui::Selectable(joints[bone]->name.c_str(),
                             control.tipNode == palette[bone]))
                     {
                         control.tipNode = palette[bone];
@@ -676,19 +676,19 @@ void EditorState::DrawAnimationChainIK(IEditorUi& ui,
                                 nodeFor(tip->Parent));
                         control.target = tip->transform.GetWorldPosition();
                     }
-                ImGui::EndCombo();
+                Gui::EndCombo();
             }
-            if (ImGui::BeginCombo("Root", root ? root->name.c_str() : "Choose"))
+            if (Gui::BeginCombo("Root", root ? root->name.c_str() : "Choose"))
             {
                 for (auto* ancestor = tip ? tip->Parent : nullptr; ancestor;
                     ancestor = ancestor->Parent)
                 {
                     const int node = nodeFor(ancestor);
-                    if (node >= 0 && ImGui::Selectable(ancestor->name.c_str(),
+                    if (node >= 0 && Gui::Selectable(ancestor->name.c_str(),
                             control.rootNode == static_cast<unsigned>(node)))
                         control.rootNode = static_cast<unsigned>(node);
                 }
-                ImGui::EndCombo();
+                Gui::EndCombo();
             }
             ui.DragFloat3("Target (world)", &control.target.x, .01f);
             float angles[]{glm::degrees(control.targetRotation.x),
@@ -697,7 +697,7 @@ void EditorState::DrawAnimationChainIK(IEditorUi& ui,
             if (ui.DragFloat3("Target rotation (degrees)", angles, .5f))
                 control.targetRotation = glm::radians(glm::vec3(
                     angles[0], angles[1], angles[2]));
-            ImGui::Checkbox("Use pole", &control.usePole);
+            Gui::Checkbox("Use pole", &control.usePole);
             if (control.usePole)
                 ui.DragFloat3("Pole (world)", &control.pole.x, .01f);
             ui.DragFloat("Position weight", &control.positionWeight,
@@ -708,15 +708,15 @@ void EditorState::DrawAnimationChainIK(IEditorUi& ui,
             {
                 document.chainEffectors.erase(
                     document.chainEffectors.begin() + i);
-                ImGui::TreePop();
-                ImGui::PopID();
+                Gui::TreePop();
+                Gui::PopID();
                 break;
             }
-            ImGui::TreePop();
+            Gui::TreePop();
         }
-        ImGui::PopID();
+        Gui::PopID();
     }
-    ImGui::InputInt("Solver iterations", &document.chainIterations);
+    Gui::InputInt("Solver iterations", &document.chainIterations);
     document.chainIterations = std::clamp(document.chainIterations, 1, 128);
     ui.DragFloat("Body root translation", &document.chainRootTranslation,
         .01f, 0.f, 1.f);
@@ -911,7 +911,7 @@ bool EditorState::DrawAnimationRigHandles(IEditorUi& ui,
             poleNames[i], {.99f, .53f, .27f, 1.f}, Shape::Diamond});
     }
     int hovered = -1;
-    float closest = 14.f * 14.f;
+    float closest = Gui::Px(14.f) * Gui::Px(14.f);
     for (const auto& handle : handles)
     {
         EditorUiVec2 screen;
@@ -923,7 +923,7 @@ bool EditorState::DrawAnimationRigHandles(IEditorUi& ui,
         { closest = distance; hovered = handle.id; }
         const bool selected = document.rigHandleKind == handle.id;
         const EditorUiColor shown = selected ? EditorUiColor{1.f, 1.f, .65f, 1.f} : handle.color;
-        const float size = selected ? 12.f : 10.f;
+        const float size = selected ? Gui::Px(12.f) : Gui::Px(10.f);
         // A dark edge first, so that the shape reads on any background.
         for (const bool edge : {true, false})
             for (const auto& stroke : Engine::Components::ControlShapeStrokes(handle.shape))
@@ -932,7 +932,7 @@ bool EditorState::DrawAnimationRigHandles(IEditorUi& ui,
                         {screen.x + stroke[i].x * size, screen.y - stroke[i].y * size},
                         edge ? EditorUiColor{.04f, .05f, .07f, .9f} : shown, edge ? 5.f : 2.f);
         ui.DrawViewportCircle(screen, 2.5f, shown);
-        ui.DrawViewportText({screen.x + 12.f, screen.y - 8.f},
+        ui.DrawViewportText({screen.x + Gui::Px(12.f), screen.y - Gui::Px(8.f)},
             handle.label, handle.color);
     }
     const bool canDragHandles = document.view &&
@@ -1085,19 +1085,19 @@ void EditorState::DrawAnimationRigConstraints(IEditorUi& ui,
     auto* constraints = model && model->Owner
         ? model->Owner->GetComponent<Engine::Components::RigConstraints>() : nullptr;
     if (!constraints || !AnimationPropertiesHeader(document, "Model rig constraints",
-            ImGuiTreeNodeFlags_DefaultOpen)) return;
+            GuiTreeNodeFlags_DefaultOpen)) return;
     auto track = std::find_if(document.tracks.begin(), document.tracks.end(),
         [&](const auto& item) { return item.index == document.rigIndex; });
     if (track == document.tracks.end() || !track->sourceSkeleton) return;
     auto* sourceModel = track->sourceSkeleton->ResolveModel();
     if (!sourceModel || !sourceModel->Owner) return;
-    ImGui::PushID("AnimationRigConstraints");
+    Gui::PushID("AnimationRigConstraints");
     ui.ValueLabel("Constraint owner", model->Owner->name.c_str());
     ui.DisabledLabel("Leg and toe IK hold the feet at their target bones.");
     ui.DisabledLabel("Turn them off for FK walking. Save to keep these model settings.");
     if (constraints->DrawProperties(ui))
         AnimationRigConstraintsChanged(document);
-    ImGui::PopID();
+    Gui::PopID();
 }
 
 

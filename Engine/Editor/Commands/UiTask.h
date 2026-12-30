@@ -81,7 +81,7 @@ public:
     using Clock = std::chrono::steady_clock;
     using Step = std::function<bool()>;     // true: done
     static constexpr auto StepLimit = std::chrono::seconds(20);
-    // Two clicks closer than this are a double click to ImGui (0.3 s).
+    // Two clicks closer than this are a double click to the UI (0.3 s).
     static constexpr auto ClickPause = std::chrono::milliseconds(350);
 
     explicit UiTask(EditorCommandContext& editor) : context(editor), ui(*editor.ui) {}

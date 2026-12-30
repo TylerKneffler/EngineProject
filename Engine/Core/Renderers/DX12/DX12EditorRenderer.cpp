@@ -46,9 +46,9 @@ bool DX12EditorRenderer::Init(void* hwnd, uint32_t width, uint32_t height)
             throw std::runtime_error("Failed to create fence event.");
 
         // SRV heap layout:
-        //   slot 0   : ImGui font/default UI descriptor
+        //   slot 0   : the UI package's font
         //   slots 1+ : editor view slots (Scene/Game/etc.)
-        //   tail     : shared editor texture previews (ImGui image widgets)
+        //   tail     : shared editor texture previews (UI image widgets)
         D3D12_DESCRIPTOR_HEAP_DESC srvDesc{};
         srvDesc.NumDescriptors = IEditorRenderer::MAX_SRV_SLOTS + UI_TEXTURE_SRV_SLOTS;
         srvDesc.Type = D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV;
@@ -56,7 +56,7 @@ bool DX12EditorRenderer::Init(void* hwnd, uint32_t width, uint32_t height)
         ThrowIfFailed(m_device->CreateDescriptorHeap(&srvDesc, IID_PPV_ARGS(&m_srvHeap)));
 
         // ---- Graphics provider ----
-        // Use the shared editor SRV heap tail for texture previews so ImGui can
+        // Use the shared editor SRV heap tail for texture previews so the UI can
         // safely sample them through the same bound descriptor heap.
         m_graphicsProvider = std::make_unique<D3D12GraphicsProvider>(
             m_device.Get(), m_commandQueue.Get(), m_rootSignature.Get(), m_srvHeap,
@@ -273,9 +273,12 @@ void DX12EditorRenderer::EndFrame()
         m_tearingSupported ? DXGI_PRESENT_ALLOW_TEARING : 0u), "Present");
     m_lastPresentMilliseconds = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - presentStart).count();
+    // Before the fence: what the UI submits for its other windows counts as part of this frame.
+    const uint32_t submitted = m_frameIndex;
+    if (m_uiHooks.presented) m_uiHooks.presented();
 
-    m_fenceValues[m_frameIndex] = ++m_fenceValue;
-    ThrowIfFailed(m_commandQueue->Signal(m_fence.Get(), m_fenceValues[m_frameIndex]));
+    m_fenceValues[submitted] = ++m_fenceValue;
+    ThrowIfFailed(m_commandQueue->Signal(m_fence.Get(), m_fenceValues[submitted]));
 
     m_frameIndex = m_swapChain->GetCurrentBackBufferIndex();
 }

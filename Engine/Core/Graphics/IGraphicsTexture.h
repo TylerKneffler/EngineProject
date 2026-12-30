@@ -85,7 +85,7 @@ public:
     virtual void* GetNativeHandle() const = 0;
     virtual bool IsUploadComplete() const { return true; }
     virtual uint64_t GetAllocationSizeBytes() const { return 0; }
-    // Handle suitable for editor UI image rendering (e.g. ImGui texture ID).
+    // Handle suitable for editor UI image rendering (GuiTextureID).
     // Defaults to the backend native handle; renderers can override when UI
     // requires a different object (such as DX12 GPU descriptor handles).
     virtual void* GetUiHandle() const { return GetNativeHandle(); }

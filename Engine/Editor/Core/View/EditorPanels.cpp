@@ -22,8 +22,8 @@ IEditorPanel* OpenEditorPanel(EditorState& state, const std::string& type, bool&
         for (const auto& panel : state.GetPanels())
             if (panel && (panel->IsOpen() || panel->KeepWhenClosed()) && panel->GetTitle() == type)
             {
+                existing = panel->IsOpen();
                 panel->SetOpen(true);
-                existing = true;
                 return panel.get();
             }
     auto panel = factory->Create(type);

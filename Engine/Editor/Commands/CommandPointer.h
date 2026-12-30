@@ -9,7 +9,7 @@ namespace Engine::Editor
 // Where a command uses the mouse, for the person watching: a red dot over the
 // editor's windows with a ring at each press and a trail while dragging. The
 // user's own cursor is not touched, and captures do not show it. Positions are
-// desktop pixels, as ImGui has them. Main thread.
+// desktop pixels. Main thread.
 class CommandPointer
 {
 public:

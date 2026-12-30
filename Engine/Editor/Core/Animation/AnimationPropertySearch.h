@@ -1,6 +1,6 @@
 #pragma once
 #include "Editor/Core/Animation/AnimationDocumentAccess.h"
-#include "imgui.h"
+#include "Core/UI/Gui/Gui.h"
 #include <cstring>
 
 namespace Engine::Editor::AnimationPropertySearch
@@ -8,9 +8,9 @@ namespace Engine::Editor::AnimationPropertySearch
 template<class Document>
 inline
 bool AnimationPropertiesHeader(Document& document, const char* label,
-    ImGuiTreeNodeFlags flags = 0)
+    GuiTreeNodeFlags flags = 0)
 {
-    if (!document.drawingProperties) return ImGui::CollapsingHeader(label, flags);
+    if (!document.drawingProperties) return Gui::CollapsingHeader(label, flags);
     const std::string filter = AnimationDocumentAccess::LowerText(
         document.propertiesSearch);
     const bool childMatch = std::strcmp(label, "Selected bone") == 0 &&
@@ -23,12 +23,12 @@ bool AnimationPropertiesHeader(Document& document, const char* label,
     const bool childJump = std::strcmp(label, "Selected bone") == 0 &&
         document.propertiesJumpTarget == "Two-bone IK";
     if (document.propertiesHeaderOverride >= 0 || !filter.empty() || jump || childJump)
-        ImGui::SetNextItemOpen(document.propertiesHeaderOverride >= 0
-            ? document.propertiesHeaderOverride != 0 : true, ImGuiCond_Always);
-    const bool open = ImGui::CollapsingHeader(label, flags);
+        Gui::SetNextItemOpen(document.propertiesHeaderOverride >= 0
+            ? document.propertiesHeaderOverride != 0 : true, GuiCond_Always);
+    const bool open = Gui::CollapsingHeader(label, flags);
     if (jump)
     {
-        ImGui::SetScrollHereY(.15f);
+        Gui::SetScrollHereY(.15f);
         document.propertiesJumpTarget.clear();
     }
     return open;

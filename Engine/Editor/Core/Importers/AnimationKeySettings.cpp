@@ -9,7 +9,7 @@
 #include <cwchar>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
-#include "imgui.h"
+#include "Core/UI/Gui/Gui.h"
 
 namespace Engine::Editor
 {
@@ -59,9 +59,9 @@ bool AnimationKeySettings::DrawErrors(Reduction& reduction)
 {
     const auto field = [](const char* label, float& value, const char* format, const char* help)
     {
-        ImGui::SetNextItemWidth(130.f);
-        const bool changed = ImGui::InputFloat(label, &value, 0.f, 0.f, format);
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", help);
+        Gui::SetNextItemWidth(Gui::Px(130.f));
+        const bool changed = Gui::InputFloat(label, &value, 0.f, 0.f, format);
+        if (Gui::IsItemHovered()) Gui::SetTooltip("%s", help);
         return changed;
     };
     bool changed = field("Rotation error (degrees)", reduction.rotationDegrees, "%.3f", "How far a bone may turn from the imported motion between two keys.");
@@ -71,16 +71,16 @@ bool AnimationKeySettings::DrawErrors(Reduction& reduction)
 
 void AnimationKeySettings::Draw(Settings& settings)
 {
-    ImGui::Separator();
-    ImGui::TextUnformatted("Animation keys");
+    Gui::Separator();
+    Gui::TextUnformatted("Animation keys");
     Reduction reduction = Read(settings);
-    bool changed = ImGui::Checkbox("Remove keys the motion does not need", &reduction.enabled);
-    ImGui::TextWrapped(reduction.enabled
+    bool changed = Gui::Checkbox("Remove keys the motion does not need", &reduction.enabled);
+    Gui::TextWrapped(reduction.enabled
         ? "Curves are sampled many times a second. A sample on the line between its neighbours is removed; the file's own key times are kept first."
         : "Keeps every key, sampled ones included.");
-    ImGui::BeginDisabled(!reduction.enabled);
+    Gui::BeginDisabled(!reduction.enabled);
     changed = DrawErrors(reduction) || changed;
-    ImGui::EndDisabled();
+    Gui::EndDisabled();
     if (changed) Write(reduction, settings);
 }
 

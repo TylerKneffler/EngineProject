@@ -6,7 +6,8 @@
 #include "Editor/Core/View/Views/ConsoleView.h"
 #include "Editor/Core/View/Views/PreferencesView.h"
 #include "Editor/State/EditorState.h"
-#include "Editor/UI/ImGui/Themes/ImGuiThemeManager.h"
+#include "Core/UI/Gui/Gui.h"
+#include "Core/UI/Kit/ThemeFile.h"
 
 #include <algorithm>
 
@@ -75,7 +76,17 @@ void Log(UiTask& task, const std::string& text)
 std::string Place(const UiSnapshot& snapshot, const UiWindow& window)
 {
     if (!window.dock) return "floating";
-    std::string text = UiArea(window.rect, window.viewport), beside;
+    std::string text, beside;
+    if (window.host)
+    {
+        // With others in a floating window: those that share its tabs, and the rest of that window.
+        std::string others;
+        for (const UiWindow& other : snapshot.windows)
+            if (other.host == window.host && other.dock != window.dock && other.kind == UiWindowKind::Window)
+                others += (others.empty() ? "" : ", ") + UiWindowTitle(other);
+        text = others.empty() ? "in a floating window" : "in a floating window with " + others;
+    }
+    else text = UiArea(window.rect, window.viewport);
     for (const UiWindow& other : snapshot.windows)
         if (other.dock == window.dock && &other != &window && other.kind == UiWindowKind::Window)
             beside += (beside.empty() ? ", tab beside " : ", ") + UiWindowTitle(other);
@@ -208,7 +219,7 @@ void Close(UiTask& task, const CommandArguments& arguments)
     task.ReportWindows("Closing " + name + ".");
 }
 
-// The name ImGui knows a panel or tool window by.
+// The name the UI knows a panel or tool window by.
 std::string WindowName(UiTask& task, const std::string& typed)
 {
     return task.Window(IsPreferences(typed) ? PreferencesTitle : typed).name;
@@ -260,8 +271,12 @@ void Float(UiTask& task, const CommandArguments& arguments)
     {
         const UiWindow& window = task.Window(IsPreferences(name) ? PreferencesTitle : name);
         const std::string known = window.name;
-        const float left = placed ? window.viewport.left + x : window.rect.left + 40.f;
-        const float top = placed ? window.viewport.top + y : window.rect.top + 40.f;
+        // --x and --y count from the main window, also for a panel that has a window of its own now.
+        UiRect main = window.viewport;
+        for (const UiWindow& other : task.ui.Snapshot().windows)
+            if (other.nativeWindow == static_cast<void*>(task.context.window.GetHWND())) { main = other.viewport; break; }
+        const float left = placed ? main.left + x : window.rect.left + 40.f;
+        const float top = placed ? main.top + y : window.rect.top + 40.f;
         const bool move = placed || window.dock;
         if (window.dock) task.ui.Undock(known);
         // It leaves its place in the next frame, and can be moved after that.
@@ -307,7 +322,7 @@ void Theme(UiTask& task, const CommandArguments& arguments)
     if (!preferences) throw UiFailure{ "The preferences are not loaded yet." };
     const std::string typed = arguments.String("name");
     auto settings = preferences->GetSettings();
-    const auto& themes = ImGuiThemeManager::AvailableThemes();
+    const auto& themes = Gui::Themes();
     if (!typed.empty())
     {
         const auto theme = std::find_if(themes.begin(), themes.end(), [&](const std::string& name) { return Lower(name) == Lower(typed); });
@@ -328,6 +343,92 @@ void Theme(UiTask& task, const CommandArguments& arguments)
     data.Set("themes", std::move(names));
     if (!typed.empty()) text = "Theme: " + settings.editorTheme + ". 'engine settings save' keeps it for the project.";
     task.result = CommandResult::Success(text, std::move(data));
+}
+
+// "#3D7EF0" or "24".
+std::string ThemeValueText(const GuiThemeValue& value)
+{
+    if (value.isColor) return UiKit::FormatColor({ value.value.x, value.value.y, value.value.z, value.value.w });
+    char text[32];
+    std::snprintf(text, sizeof(text), "%.4g", value.value.x);
+    return text;
+}
+
+void ThemeValue(UiTask& task, const CommandArguments& arguments)
+{
+    const std::string name = arguments.String("name"), typed = arguments.String("value");
+    std::vector<GuiThemeValue> values = Gui::ThemeValues();
+    if (values.empty()) throw UiFailure{ "The themes of this UI are edited in their files: " + Gui::ThemeDirectory() + "." };
+    if (!typed.empty())
+    {
+        const auto value = std::find_if(values.begin(), values.end(), [&](const GuiThemeValue& candidate) { return Lower(candidate.name) == Lower(name); });
+        if (value == values.end()) throw UiFailure{ "A theme has no value '" + name + "'. 'engine layout theme-value' lists them.", UsageError };
+        if (value->isColor)
+        {
+            UiKit::Color color;
+            if (!UiKit::ParseColor(typed, color)) throw UiFailure{ value->name + " is a colour: #3D7EF0, or #3D7EF04D with its opacity.", UsageError };
+            value->value = { color.r, color.g, color.b, color.a };
+        }
+        else
+        {
+            char* end = nullptr;
+            value->value.x = std::strtof(typed.c_str(), &end);
+            if (*end || !(value->value.x >= value->minimum && value->value.x <= value->maximum))
+            {
+                char range[96];
+                std::snprintf(range, sizeof(range), " is a number from %g to %g.", value->minimum, value->maximum);
+                throw UiFailure{ value->name + range, UsageError };
+            }
+        }
+        Gui::SetThemeValue(value->name, value->value);
+        Log(task, "Theme value " + value->name + " = " + ThemeValueText(*value) + ".");
+        values = { *value };
+    }
+    JsonValue data = JsonValue::MakeObject();
+    std::string text, group;
+    for (const GuiThemeValue& value : values)
+    {
+        if (!name.empty() && Lower(value.name) != Lower(name)) continue;
+        if (name.empty() && value.group != group) { group = value.group; text += (text.empty() ? "" : "\n") + group + ":"; }
+        text += (text.empty() ? "" : "\n") + std::string(name.empty() ? "  " : "") + value.name + " = " + ThemeValueText(value);
+        data.Set(value.name, JsonValue(ThemeValueText(value)));
+    }
+    if (text.empty()) throw UiFailure{ "A theme has no value '" + name + "'. 'engine layout theme-value' lists them.", UsageError };
+    if (!typed.empty()) text += "\n'engine layout theme-save' writes the theme.";
+    task.result = CommandResult::Success(text, std::move(data));
+}
+
+void ThemeSave(UiTask& task, const CommandArguments& arguments)
+{
+    auto* preferences = task.context.state.GetPreferences();
+    if (!preferences) throw UiFailure{ "The preferences are not loaded yet." };
+    auto settings = preferences->GetSettings();
+    const std::string name = arguments.String("name").empty() ? settings.editorTheme : arguments.String("name");
+    std::string error;
+    if (!Gui::SaveTheme(name, &error)) throw UiFailure{ error };
+    settings.editorTheme = name;
+    if (!preferences->ApplySettings(settings, error)) throw UiFailure{ error };
+    Log(task, "Theme " + name + " saved.");
+    task.result = CommandResult::Success("Saved the theme " + name + " in " + Gui::ThemeDirectory() + ".");
+}
+
+void ThemeDelete(UiTask& task, const CommandArguments& arguments)
+{
+    auto* preferences = task.context.state.GetPreferences();
+    if (!preferences) throw UiFailure{ "The preferences are not loaded yet." };
+    const std::string name = arguments.String("name");
+    if (!arguments.Flag("yes")) throw UiFailure{ "This deletes the file of the theme " + name + ". Add --yes.", UsageError };
+    std::string error;
+    if (!Gui::DeleteTheme(name, &error)) throw UiFailure{ error };
+    auto settings = preferences->GetSettings();
+    const auto& themes = Gui::Themes();
+    if (settings.editorTheme == name && std::find(themes.begin(), themes.end(), name) == themes.end())
+    {
+        settings.editorTheme = themes.front();
+        if (!preferences->ApplySettings(settings, error)) throw UiFailure{ error };
+    }
+    Log(task, "The file of the theme " + name + " deleted.");
+    task.result = CommandResult::Success("Deleted the file of " + name + ". Theme: " + settings.editorTheme + ".");
 }
 
 void Save(UiTask& task, const CommandArguments& arguments)
@@ -439,6 +540,31 @@ void RegisterLayoutCommands()
     RegisterUiCommand(command, Theme);
 
     command = {};
+    command.name = "layout.theme-value";
+    command.help = "Lists the values of the theme in use, reads one, or sets it until another theme is applied. Only the engine's own UI has them.";
+    command.arguments = { { "name", ArgumentType::String, "accent, rowHeight...; all without one", false, true },
+        { "value", ArgumentType::String, "a colour, #3D7EF0 or #3D7EF04D, or a number", false, true } };
+    command.examples = { "layout theme-value", "layout theme-value accent #2FA4C7", "layout theme-value rowHeight 26" };
+    command.changesData = true;
+    RegisterUiCommand(command, ThemeValue);
+
+    command = {};
+    command.name = "layout.theme-save";
+    command.help = "Writes the theme in use, with its changed values, to its file, or makes a new one and applies it.";
+    command.arguments = { { "name", ArgumentType::String, "the new theme's name; without it the current theme", false, true } };
+    command.examples = { "layout theme-save", "layout theme-save Harbour" };
+    command.changesData = true;
+    RegisterUiCommand(command, ThemeSave);
+
+    command = {};
+    command.name = "layout.theme-delete";
+    command.help = "Deletes a theme's file. A built-in theme that was changed gets its own values back.";
+    command.arguments = { { "name", ArgumentType::String, "the theme", true, true }, { "yes", ArgumentType::Boolean, "delete it" } };
+    command.examples = { "layout theme-delete Harbour --yes" };
+    command.changesData = true;
+    RegisterUiCommand(command, ThemeDelete);
+
+    command = {};
     command.name = "layout.save";
     command.help = "Writes where panels are, and the toolbar's order, to a file.";
     command.arguments = { { "file", ArgumentType::Path, "the .ini to write", true, true },
@@ -449,7 +575,7 @@ void RegisterLayoutCommands()
     command = {};
     command.name = "layout.load";
     command.help = "Arranges the panels as a saved layout has them. Closed panels stay closed and take their place when opened. Replaces the current layout: save it first to keep it.";
-    command.arguments = { { "file", ArgumentType::Path, "from 'layout save', or an imgui.ini", true, true } };
+    command.arguments = { { "file", ArgumentType::Path, "from 'layout save'", true, true } };
     command.examples = { "layout load .local/layouts/wide.ini --yes" };
     command.changesData = command.needsConfirmation = true;
     RegisterUiCommand(command, Load);

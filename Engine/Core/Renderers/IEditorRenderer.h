@@ -5,6 +5,7 @@
 #include <utility>
 #include <cstdint>
 #include <optional>
+#include <vector>
 
 
 namespace Engine::Renderers
@@ -19,6 +20,8 @@ struct EditorUiRenderHooks
     std::function<void()> beginFrame;
     std::function<void(void* commandBuffer)> render;
     std::function<void()> endFrame;
+    // After the frame was submitted and presented: a UI package draws its other windows here.
+    std::function<void()> presented;
 };
 
 struct EditorUiTextureHooks
@@ -64,6 +67,11 @@ public:
     // flag. drawFn is called between BeginFrame and EndFrame so the caller can
     // issue draw commands. If drawFn is nullptr, just clear to background colour.
     virtual void RenderIfNeeded(std::function<void()> drawFn = nullptr) = 0;
+
+    // A copy of the next frame of a window drawn by this renderer (its HWND), also when other windows cover it. False: not
+    // possible here, ask Windows for the picture. Take: false until that frame was drawn.
+    virtual bool RequestWindowPicture(void*) { return false; }
+    virtual bool TakeWindowPicture(std::vector<uint8_t>&, uint32_t&, uint32_t&) { return false; }
 
     // Allocate an SRV slot for a view. Returns a handle pair and slot index.
     // Slot 0 is reserved for the selected UI backend; slots 1+ are views.

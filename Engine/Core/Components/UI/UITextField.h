@@ -36,7 +36,7 @@ public:
     void BeginEditing();
     // keep: the typed text stays (Enter); otherwise the text from before editing returns (Escape).
     void EndEditing(bool keep);
-    // Typed characters (printable ASCII), and Backspace.
+    // Typed characters (UTF-8; control characters are left out), and Backspace.
     void Type(const std::string& characters);
     void Backspace();
     void AddOnSubmit(TextEvent listener);

@@ -185,16 +185,13 @@ set_source_files_properties(${ENGINE_RESOURCE_FILES} PROPERTIES HEADER_FILE_ONLY
 file(GLOB_RECURSE EDITOR_SOURCES CONFIGURE_DEPENDS
     "${ENGINE_ROOT}/Engine/Editor/*.cpp"
 )
-# Part of the ImGui library, which calls it.
-list(FILTER EDITOR_SOURCES EXCLUDE REGEX "ImGuiTestHooks\\.cpp$")
 file(GLOB_RECURSE EDITOR_HEADERS CONFIGURE_DEPENDS
     "${ENGINE_ROOT}/Engine/Editor/*.h"
     "${ENGINE_ROOT}/Engine/Editor/*.hpp"
     "${ENGINE_ROOT}/Engine/Editor/*.inl"
 )
 file(GLOB_RECURSE EDITOR_RESOURCE_FILES CONFIGURE_DEPENDS
-    "${ENGINE_ROOT}/Engine/Editor/UI/ImGui/Themes/*.imguitheme"
-    "${ENGINE_ROOT}/Engine/Editor/UI/ImGui/Themes/*.md"
+    "${ENGINE_ROOT}/Engine/Editor/UI/Base/Themes/*.uitheme"
 )
 set_source_files_properties(${EDITOR_RESOURCE_FILES} PROPERTIES HEADER_FILE_ONLY TRUE)
 file(GLOB_RECURSE GAME_SOURCES CONFIGURE_DEPENDS
@@ -248,46 +245,14 @@ engine_fetch_library(
 )
 
 # ---------------------------------------------------------------------------
-# IMGUI — Git library
+# stb — Git library; stb_truetype.h reads the fonts of the editor's and the games' text
 # ---------------------------------------------------------------------------
-
-# Let an existing checkout fetch the pinned revision when it changes.
-set(FETCHCONTENT_UPDATES_DISCONNECTED OFF)
 engine_fetch_library(
-    imgui
-    GIT_REPOSITORY https://github.com/ocornut/imgui.git
-    # Pin the docking revision: newer/older branch tips can change ImGuiStyle fields.
-    GIT_TAG        83f668625ad45364de71d385aeb6a5dd04bee02e
+    stb
+    GIT_REPOSITORY https://github.com/nothings/stb.git
+    # stb_truetype 1.26. Version 1.27 spaces some letter pairs differently, which moves text in finished games.
+    GIT_TAG        fe3a2a73bfd5f38f8117d223896de72cc2aea30c
 )
-set(FETCHCONTENT_UPDATES_DISCONNECTED ON)
-
-set(IMGUI_SOURCES
-    ${imgui_SOURCE_DIR}/imgui.cpp
-    ${imgui_SOURCE_DIR}/imgui_draw.cpp
-    ${imgui_SOURCE_DIR}/imgui_tables.cpp
-    ${imgui_SOURCE_DIR}/imgui_widgets.cpp
-    ${imgui_SOURCE_DIR}/backends/imgui_impl_win32.cpp
-    ${imgui_SOURCE_DIR}/backends/imgui_impl_dx12.cpp
-    ${imgui_SOURCE_DIR}/backends/imgui_impl_dx11.cpp
-    "${ENGINE_ROOT}/Engine/Editor/UI/ImGui/Automation/ImGuiTestHooks.cpp"
-)
-if(ENGINE_VULKAN_ENABLED)
-    list(APPEND IMGUI_SOURCES ${imgui_SOURCE_DIR}/backends/imgui_impl_vulkan.cpp)
-endif()
-add_library(ImGui STATIC ${IMGUI_SOURCES})
-target_include_directories(ImGui PUBLIC
-    ${imgui_SOURCE_DIR}
-    ${imgui_SOURCE_DIR}/backends
-)
-target_include_directories(ImGui PRIVATE "${ENGINE_ROOT}/Engine")
-# The test hooks of ImGui itself: 'engine ui' reads and drives the editor through them.
-target_compile_definitions(ImGui PUBLIC IMGUI_ENABLE_DOCKING IMGUI_ENABLE_TEST_ENGINE)
-if(ENGINE_VULKAN_ENABLED)
-    target_link_libraries(ImGui PUBLIC volk::volk Vulkan::Headers)
-    target_compile_definitions(ImGui PUBLIC VK_USE_PLATFORM_WIN32_KHR VK_NO_PROTOTYPES)
-endif()
-
-message(STATUS "[Editor UI] Dear ImGui")
 
 # ---------------------------------------------------------------------------
 # pugixml — XML parsing library
@@ -503,7 +468,7 @@ target_include_directories(Engine PUBLIC
 )
 target_include_directories(Engine SYSTEM PRIVATE
     ${assimp_SOURCE_DIR}/contrib/stb
-    ${imgui_SOURCE_DIR}
+    ${stb_SOURCE_DIR}
     ${tinyexr_SOURCE_DIR}
     ${miniaudio_SOURCE_DIR}
     ${miniaudio_SOURCE_DIR}/extras
@@ -547,7 +512,7 @@ if(ENGINE_VULKAN_ENABLED)
     # to any of them rebuilds the built-in shaders that may include it.
     file(GLOB_RECURSE ENGINE_SHADER_HEADERS CONFIGURE_DEPENDS
         "${ENGINE_SHADER_ROOT}/*.hlsli")
-    foreach(SHADER_NAME Grid Object ObjectOutline Sprite Particle Skybox Clouds UI UIFont PostProcess)
+    foreach(SHADER_NAME Grid Object ObjectOutline Sprite Particle Skybox Clouds UI UIFont UIShape UiKit PostProcess)
         foreach(STAGE VS PS)
             if(STAGE STREQUAL "VS")
                 set(SHADER_PROFILE vs_6_0)
@@ -565,7 +530,7 @@ if(ENGINE_VULKAN_ENABLED)
                 COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
                         -fvk-use-dx-layout -D VULKAN=1 -T ${SHADER_PROFILE}
                         -E ${SHADER_ENTRY} -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
-                DEPENDS "${SHADER_SOURCE}" ${ENGINE_SHADER_HEADERS}
+                DEPENDS "${SHADER_SOURCE}" "${ENGINE_SHADER_ROOT}/UI/UI.hlsl" ${ENGINE_SHADER_HEADERS}
                 VERBATIM
                 COMMENT "Compiling ${SHADER_NAME}.${STAGE} for Vulkan"
             )
@@ -574,9 +539,10 @@ if(ENGINE_VULKAN_ENABLED)
     endforeach()
     # Bloom mip-chain and auto exposure passes share PostProcess.hlsl with the
     # compose shader.
-    # UI drawn on the presented image after post-processing (sRGB-encoded).
+    # UI drawn on the presented image after post-processing (sRGB-encoded), and the
+    # engine's own UI toolkit with a texture (Core/UI/Kit).
     # Sprite:PSMask draws the masks of clipped sprites into the stencil.
-    foreach(SHADER_SPEC "UI:PSOutput" "UIFont:PSOutput" "Sprite:PSMask")
+    foreach(SHADER_SPEC "UI:PSOutput" "UIFont:PSOutput" "UIShape:PSOutput" "UiKit:PSTextured" "Sprite:PSMask")
         string(REPLACE ":" ";" SHADER_PARTS "${SHADER_SPEC}")
         list(GET SHADER_PARTS 0 SHADER_NAME)
         list(GET SHADER_PARTS 1 SHADER_ENTRY)
@@ -587,7 +553,7 @@ if(ENGINE_VULKAN_ENABLED)
             COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
                 -fvk-use-dx-layout -fspv-entrypoint-name=PSMain -D VULKAN=1 -T ps_6_0
                 -E ${SHADER_ENTRY} -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
-            DEPENDS "${SHADER_SOURCE}" VERBATIM
+            DEPENDS "${SHADER_SOURCE}" "${ENGINE_SHADER_ROOT}/UI/UI.hlsl" VERBATIM
             COMMENT "Compiling ${SHADER_NAME}.${SHADER_ENTRY}.PS for Vulkan")
         list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
     endforeach()
@@ -1067,7 +1033,7 @@ if(ENGINE_PROJECT_DIR)
     source_group(TREE "${ENGINE_PROJECT_DIR}" PREFIX "Project" FILES
         ${PROJECT_ASSET_SOURCES} ${PROJECT_BROWSE_FILES} ${PROJECT_ROOT_FILES})
 endif()
-target_link_libraries(Editor PRIVATE Engine ImGui fastgltf::fastgltf assimp::assimp ufbx manifold shell32.lib ole32.lib comdlg32.lib)
+target_link_libraries(Editor PRIVATE Engine fastgltf::fastgltf assimp::assimp ufbx manifold shell32.lib ole32.lib comdlg32.lib)
 target_precompile_headers(Editor REUSE_FROM Engine)
 target_include_directories(Editor PRIVATE
     ${ENGINE_ROOT}/Engine
@@ -1088,7 +1054,6 @@ target_compile_definitions(Editor PRIVATE
     # configuration: Lib.dll shares STL/CRT types with the editor, so a
     # Debug script module inside an optimized editor would be ABI-incompatible.
     ENGINE_EDITOR_BUILD_CONFIG="$<CONFIG>"
-    ENGINE_EDITOR_UI_IMGUI
     $<$<NOT:$<BOOL:${ENGINE_PROJECT_DIR}>>:ENGINE_BUILTIN_ASSET_SCRIPTS>
 )
 set_target_properties(Editor PROPERTIES
@@ -1360,6 +1325,45 @@ if(NOT ENGINE_PROJECT_DIR AND
         "${ENGINE_ROOT}/Engine/Editor/Commands/UiQuery.cpp")
     target_include_directories(UiQueryTests PRIVATE "${ENGINE_ROOT}/Engine")
     add_test(NAME UiQuery COMMAND UiQueryTests)
+endif()
+
+# The engine's own UI toolkit: input, layout, docking, widgets and a picture, without a window or a GPU.
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/UiKitTests.cpp")
+    enable_testing()
+    file(GLOB UI_KIT_SOURCES CONFIGURE_DEPENDS "${ENGINE_ROOT}/Engine/Core/UI/Kit/*.cpp")
+    add_executable(UiKitTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/UiKitTests.cpp"
+        "${ENGINE_ROOT}/Engine/Core/UI/Gui/Gui.cpp"
+        "${ENGINE_ROOT}/Engine/Core/UI/UITextFlow.cpp"
+        ${UI_KIT_SOURCES})
+    target_include_directories(UiKitTests PRIVATE "${ENGINE_ROOT}/Engine" "${stb_SOURCE_DIR}")
+    add_test(NAME UiKit COMMAND UiKitTests)
+endif()
+
+# The in-game UI's draw order: canvases, Z Order and hierarchy.
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/UiLayerTests.cpp")
+    enable_testing()
+    add_executable(UiLayerTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/UiLayerTests.cpp")
+    target_link_libraries(UiLayerTests PRIVATE Engine)
+    target_include_directories(UiLayerTests PRIVATE "${ENGINE_ROOT}/Engine")
+    add_test(NAME UiLayer COMMAND UiLayerTests)
+    set_tests_properties(UiLayer PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}")
+endif()
+
+# The Base UI's window side: window messages, windows beside the main one, text from an input method.
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/UiWindowTests.cpp")
+    enable_testing()
+    set(_ui_editor "${ENGINE_ROOT}/Engine/Editor/UI/Base/Editor")
+    add_executable(UiWindowTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/UiWindowTests.cpp"
+        "${_ui_editor}/BaseUiAutomation.cpp" "${_ui_editor}/UiWindowInput.cpp" "${_ui_editor}/UiWindows.cpp")
+    target_link_libraries(UiWindowTests PRIVATE Engine)
+    target_include_directories(UiWindowTests PRIVATE "${ENGINE_ROOT}/Engine")
+    add_test(NAME UiWindow COMMAND UiWindowTests)
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND

@@ -2337,3 +2337,26 @@ A character rigged in Blender keeps its own controls: names, shapes, places, col
 - [x] The same blend modes for `Tilemap`, with one copy of the picture for all of its chunks. A disc as a sprite and as four tiles in four
   chunks: at most 4 of 255 apart in every mode, and the three renderers at most 1 apart.
 - [x] Control names have a dark edge. Sliders of CloudRig actions read "->" for an arrow the font lacks, and find their other side.
+
+## Base UI (2026-12-29)
+
+What it is and how it works: `base_ui.md`.
+
+- [x] Editor code calls `Gui::` instead of ImGui; the UI is chosen with `--ui` or in Project Preferences, and ImGui stays the default.
+- [x] The toolkit, renderers for DX11, DX12 and Vulkan, panels as windows of the operating system, typing with input methods.
+- [x] The toolkit in `Core/UI/Kit`, so that games can link it; LandscapeCity's and NonEuclidean's overrides brought up to date.
+- [x] Floating windows with several docked panels, kept in the layout file.
+- [x] Each window has the scaling of the monitor it is on.
+- [x] Themes as `.uitheme` files, edited in Preferences or with `layout theme-value`, `theme-save` and `theme-delete`.
+- [x] In-game UI: UI Shape, UI List, UI Dropdown and UI Tabs; children clipped to round corners; a translucent box no longer shows
+  its own shadow through itself.
+- [x] Closing the Assets, Hierarchy, Properties or Console panel ended the editor, with ImGui too: `EditorState` kept pointers to
+  the deleted panels. They are now kept while closed (`KeepWhenClosed`).
+- [x] In-game UI: Z Order and the canvas's Sorting Order count for boxes too, and a widget's children go with it, so a popup covers the
+  texts under it. Children of a hidden widget are no longer drawn at their old place.
+- [x] The animation timeline, curves and control boards follow the UI size; buttons that are on take the theme's accent (`SwitchedOnButton`).
+- [x] After a layout reset the toolbar had lost its scene tools until the scene was clicked: the hidden Game view counted as active.
+- [x] The UI is called Base UI instead of Custom (`Editor/UI/Base`, `BaseUiBackend`, `--ui Base`) and is the default and only one. Dear
+  ImGui is gone from the sources, the build and the libraries; fonts are read with stb_truetype 1.26 from stb's own repository.
+- [x] An object in the Hierarchy can be dragged by its name. Only the icon and the arrow started a drag since the name got a button of its own.
+- [x] Animation timeline: the playhead's line leaves out unfolded clip settings instead of running through them.

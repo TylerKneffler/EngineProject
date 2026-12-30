@@ -9,7 +9,7 @@
 #include "Core/Components/Terrain/Editing/TerrainBrushStroke.h"
 #include "Core/Components/Terrain/Editing/TerrainRegionEdit.h"
 #include "Core/Components/Terrain/Data/TerrainSurfaceSample.h"
-#include "imgui.h"
+#include "Core/UI/Gui/Gui.h"
 
 #include <algorithm>
 #include <cmath>
@@ -142,11 +142,11 @@ void SceneTerrainTools::DrawBrushRing(const Target& target, const glm::dvec3& lo
     float radius, float hardness, const glm::dmat4& viewProjection,
     const glm::vec2& screenMin, const glm::vec2& screenSize, uint32_t color)
 {
-    auto* draw = ImGui::GetForegroundDrawList();
+    auto* draw = Gui::GetForegroundDrawList();
     const auto ring = [&](float ringRadius, float thickness, uint32_t ringColor)
     {
         constexpr int segments = 64;
-        std::vector<ImVec2> points;
+        std::vector<GuiVec2> points;
         points.reserve(segments + 1);
         const auto flush = [&]
         {
@@ -195,12 +195,12 @@ void SceneTerrainTools::DrawDrapedPolyline(const Target& target,
     const glm::vec2& screenMin, const glm::vec2& screenSize, uint32_t color, float thickness)
 {
     if (points.size() < 2) return;
-    auto* draw = ImGui::GetForegroundDrawList();
+    auto* draw = Gui::GetForegroundDrawList();
     // Subdivide to about 1/64 of the outline's extent so it follows relief.
     glm::dvec2 low = points.front(), high = points.front();
     for (const auto& point : points) { low = glm::min(low, point); high = glm::max(high, point); }
     const double step = std::max(0.25, std::max(high.x - low.x, high.y - low.y) / 64.0);
-    std::vector<ImVec2> run;
+    std::vector<GuiVec2> run;
     const auto flush = [&] {
         if (run.size() > 1) draw->AddPolyline(run.data(), int(run.size()), color, 0, thickness);
         run.clear();
@@ -229,7 +229,7 @@ void SceneTerrainTools::DrawRegionHighlight(const Target& target,
 {
     glm::dvec2 low, high;
     if (!mask.Bounds(low, high)) return;
-    auto* draw = ImGui::GetForegroundDrawList();
+    auto* draw = Gui::GetForegroundDrawList();
     constexpr int grid = 48;
     std::vector<glm::vec2> screen(size_t(grid + 1) * (grid + 1));
     std::vector<float> weight(screen.size(), -1.f);
@@ -241,7 +241,7 @@ void SceneTerrainTools::DrawRegionHighlight(const Target& target,
             if (ProjectSurface(target, local, viewProjection, screenMin, screenSize, screen[i]))
                 weight[i] = mask.Weight(local.x, local.y);
         }
-    const float alpha = float((color >> IM_COL32_A_SHIFT) & 0xffu) / 255.f;
+    const float alpha = float((color >> GUI_COL32_A_SHIFT) & 0xffu) / 255.f;
     for (int row = 0; row < grid; ++row)
         for (int col = 0; col < grid; ++col)
         {
@@ -250,8 +250,8 @@ void SceneTerrainTools::DrawRegionHighlight(const Target& target,
             if (weight[a] < 0.f || weight[b] < 0.f || weight[c] < 0.f || weight[d] < 0.f) continue;
             const float average = .25f * (weight[a] + weight[b] + weight[c] + weight[d]);
             if (average <= .01f) continue;
-            const uint32_t fill = (color & ~IM_COL32_A_MASK) |
-                (uint32_t(std::clamp(alpha * .35f * average, 0.f, 1.f) * 255.f) << IM_COL32_A_SHIFT);
+            const uint32_t fill = (color & ~GUI_COL32_A_MASK) |
+                (uint32_t(std::clamp(alpha * .35f * average, 0.f, 1.f) * 255.f) << GUI_COL32_A_SHIFT);
             draw->AddQuadFilled({screen[a].x, screen[a].y}, {screen[b].x, screen[b].y},
                 {screen[d].x, screen[d].y}, {screen[c].x, screen[c].y}, fill);
         }

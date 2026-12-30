@@ -7,7 +7,7 @@
 #include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
-#include "imgui.h"
+#include "Core/UI/Gui/Gui.h"
 
 #include <cmath>
 #include <cstdio>
@@ -83,32 +83,32 @@ void TerrainGeneratorWindow::DrawFeatures()
     auto& s = m_settings;
     const auto drag = [](const char* label, double& value, float speed, double low, double high,
                           const char* format = "%.0f m") {
-        return ImGui::DragScalar(label, ImGuiDataType_Double, &value, speed, &low, &high, format);
+        return Gui::DragScalar(label, GuiDataType_Double, &value, speed, &low, &high, format);
     };
     const auto drag2 = [](const char* label, double& x, double& z) {
         double pair[2] = {x, z};
         const double low = -1e6, high = 1e6;
-        if (!ImGui::DragScalarN(label, ImGuiDataType_Double, pair, 2, 2.f, &low, &high, "%.0f")) return false;
+        if (!Gui::DragScalarN(label, GuiDataType_Double, pair, 2, 2.f, &low, &high, "%.0f")) return false;
         x = pair[0];
         z = pair[1];
         return true;
     };
-    const auto tip = [](const char* text) { if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", text); };
-    ImGui::TextDisabled("Features (map metres; dragged in the Scene View while this window is open)");
-    if (ImGui::CollapsingHeader("Start and lowland"))
+    const auto tip = [](const char* text) { if (Gui::IsItemHovered()) Gui::SetTooltip("%s", text); };
+    Gui::TextDisabled("Features (map metres; dragged in the Scene View while this window is open)");
+    if (Gui::CollapsingHeader("Start and lowland"))
     {
-        ImGui::PushID("start");
+        Gui::PushID("start");
         drag2("Start (x, z)", s.startX, s.startZ);
         tip("The centre of the lowland valley and its dry start pad; the ranges ring it.");
         drag("Lowland radius", s.lowlandRadius, 2.f, 10.0, 20000.0);
         tip("The valley floor blended in around the start.");
         drag("Start pad radius", s.startPadRadius, .5f, 0.0, 2000.0);
         tip("Kept at least 7 m above the water.");
-        ImGui::PopID();
+        Gui::PopID();
     }
-    if (ImGui::CollapsingHeader("Lowland hills"))
+    if (Gui::CollapsingHeader("Lowland hills"))
     {
-        ImGui::PushID("hills");
+        Gui::PushID("hills");
         drag("Height", s.hillHeight, .5f, 0.0, 2000.0);
         drag("Clear inside (start)", s.hillClearInner, 2.f, 0.0, 50000.0);
         tip("No hills within this distance of the start; full height from the next.");
@@ -116,16 +116,16 @@ void TerrainGeneratorWindow::DrawFeatures()
         drag("Reach (fade start)", s.hillReachInner, 2.f, 0.0, 50000.0);
         tip("Hills fade out between these two distances from the start.");
         drag("Reach (fade end)", s.hillReachOuter, 2.f, 0.0, 50000.0);
-        ImGui::PopID();
+        Gui::PopID();
     }
-    if (ImGui::CollapsingHeader("Escarpment"))
+    if (Gui::CollapsingHeader("Escarpment"))
     {
-        ImGui::PushID("escarpment");
+        Gui::PushID("escarpment");
         drag2("Centre (x, z)", s.escarpmentX, s.escarpmentZ);
         const double length = std::hypot(s.escarpmentFacingX, s.escarpmentFacingZ);
         float degrees = length > 1e-9
             ? float(std::atan2(s.escarpmentFacingZ, s.escarpmentFacingX) * 57.29577951308232) : 90.f;
-        if (ImGui::DragFloat("Facing", &degrees, .5f, -360.f, 360.f, "%.0f deg"))
+        if (Gui::DragFloat("Facing", &degrees, .5f, -360.f, 360.f, "%.0f deg"))
         {
             s.escarpmentFacingX = std::cos(double(degrees) / 57.29577951308232);
             s.escarpmentFacingZ = std::sin(double(degrees) / 57.29577951308232);
@@ -135,28 +135,28 @@ void TerrainGeneratorWindow::DrawFeatures()
         drag("Half length", s.escarpmentHalfLength, 2.f, 10.0, 20000.0);
         drag("Back", s.escarpmentBack, 2.f, 130.0, 20000.0);
         tip("How far the plateau reaches behind the face before it falls back to the ground.");
-        ImGui::PopID();
+        Gui::PopID();
     }
-    if (ImGui::CollapsingHeader("Lakes"))
+    if (Gui::CollapsingHeader("Lakes"))
     {
         int remove = -1;
         for (size_t i = 0; i < s.lakeBasins.size(); ++i)
         {
             auto& lake = s.lakeBasins[i];
-            ImGui::PushID(int(i));
-            ImGui::Text("Lake %zu", i + 1);
-            ImGui::SameLine();
-            if (ImGui::SmallButton("Remove")) remove = int(i);
+            Gui::PushID(int(i));
+            Gui::Text("Lake %zu", i + 1);
+            Gui::SameLine();
+            if (Gui::SmallButton("Remove")) remove = int(i);
             drag2("Centre (x, z)", lake.x, lake.z);
             drag("Radius", lake.radius, 2.f, 10.0, 20000.0);
             drag("Depth", lake.depth, .2f, 0.0, 500.0);
             tip("The deepest floor below the water level.");
             drag("Shoreline noise", lake.shoreline, .005f, 0.0, 2.0, "%.2f");
             tip("How far the shore wanders, as a fraction of the radius.");
-            ImGui::PopID();
+            Gui::PopID();
         }
         if (remove >= 0) s.lakeBasins.erase(s.lakeBasins.begin() + remove);
-        if (ImGui::Button("Add lake"))
+        if (Gui::Button("Add lake"))
         {
             Engine::Components::LandscapeLake lake;
             lake.x = s.startX + s.lowlandRadius + 400.0;
@@ -164,7 +164,7 @@ void TerrainGeneratorWindow::DrawFeatures()
             lake.radius = 300.0;
             s.lakeBasins.push_back(lake);
         }
-        ImGui::TextDisabled("Each lake's shoreline noise follows its place in the list.");
+        Gui::TextDisabled("Each lake's shoreline noise follows its place in the list.");
     }
 }
 
@@ -183,10 +183,10 @@ void TerrainGeneratorWindow::DrawWaterOffer(EditorState& state)
         if (object)
             for (auto* component : object->Components)
                 if (component && component->GetTypeName() == "FirstPersonController") controllers.push_back(component);
-    ImGui::Separator();
-    ImGui::TextWrapped("The water level (%.1f m) differs from the \"%s\" plane (%.1f m)%s.", level, LakeWaterName, lake,
+    Gui::Separator();
+    Gui::TextWrapped("The water level (%.1f m) differs from the \"%s\" plane (%.1f m)%s.", level, LakeWaterName, lake,
         controllers.empty() ? "" : " and the explorer's flight floor follows the plane");
-    if (ImGui::Button("Move the water plane and flight floor"))
+    if (Gui::Button("Move the water plane and flight floor"))
     {
         const double delta = double(level) - double(lake);
         water->transform.position.y = level;
@@ -201,11 +201,11 @@ void TerrainGeneratorWindow::DrawWaterOffer(EditorState& state)
         }
         state.ReportSceneEditInProgress(true);
     }
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Moves \"%s\" to the water level and every FirstPersonController's flight minimum height by "
+    if (Gui::IsItemHovered())
+        Gui::SetTooltip("Moves \"%s\" to the water level and every FirstPersonController's flight minimum height by "
             "the same amount (one undo step).", LakeWaterName);
-    ImGui::SameLine();
-    if (ImGui::Button("Keep"))
+    Gui::SameLine();
+    if (Gui::Button("Keep"))
     {
         m_keptWater = level;
         m_keptLake = lake;
@@ -235,61 +235,61 @@ void TerrainGeneratorWindow::Draw(EditorState& state)
     // The Scene View's feature handles, while the window is open.
     SceneGeneratorGizmos::Publish(state.GetScene(), m_open && idle && !m_paths.heights.empty() ? &m_settings : nullptr);
     if (!m_open) return;
-    ImGui::SetNextWindowSize(ImVec2(460, 0), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Terrain generator", &m_open))
+    Gui::SetNextWindowSize(GuiVec2(460, 0), GuiCond_FirstUseEver);
+    if (!Gui::Begin("Terrain generator", &m_open))
     {
-        ImGui::End();
+        Gui::End();
         return;
     }
-    if (!idle) ImGui::BeginDisabled();
+    if (!idle) Gui::BeginDisabled();
     auto& s = m_settings;
-    ImGui::TextWrapped("Regenerates the map's base heights for the open scene's terrain. Paint stays; placed "
+    Gui::TextWrapped("Regenerates the map's base heights for the open scene's terrain. Paint stays; placed "
         "objects, sculpts, volume edits and painted foliage move with the ground. The scene is saved first "
         "and reloaded after.");
-    ImGui::Separator();
-    ImGui::DragInt("Map half size (cells)", &s.halfExtentCells, .2f, 4, 400);
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("The map is 2n + 1 cells of 128 m a side (94: 24.2 km).");
-    ImGui::DragInt("Play area half size (cells)", &s.fineHalfExtentCells, .2f, 0, s.halfExtentCells);
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Stored at 4 m with fine detail; the rest at 16 m.");
+    Gui::Separator();
+    Gui::DragInt("Map half size (cells)", &s.halfExtentCells, .2f, 4, 400);
+    if (Gui::IsItemHovered())
+        Gui::SetTooltip("The map is 2n + 1 cells of 128 m a side (94: 24.2 km).");
+    Gui::DragInt("Play area half size (cells)", &s.fineHalfExtentCells, .2f, 0, s.halfExtentCells);
+    if (Gui::IsItemHovered()) Gui::SetTooltip("Stored at 4 m with fine detail; the rest at 16 m.");
     s.fineHalfExtentCells = std::clamp(s.fineHalfExtentCells, 0, s.halfExtentCells);
-    ImGui::InputInt("Seed", &s.seed);
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("0 is the demo map; any other varies every noise.");
-    ImGui::SliderFloat("Relief", &s.relief, .1f, 2.f, "%.2f");
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Height of the ranges (1: peaks up to about 1.9 km).");
-    ImGui::SliderFloat("Erosion", &s.erosion, 0.f, 1.f, "%.2f droplets / texel");
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Droplet hydraulic erosion over the 16 m field (0.2 default; 0 none).");
-    ImGui::DragFloat("Water level (m)", &s.waterLevel, .5f, -500.f, 500.f, "%.1f");
-    ImGui::Checkbox("Lakes", &s.lakes);
-    ImGui::SameLine();
-    ImGui::Checkbox("Lowland hills", &s.hills);
-    ImGui::SameLine();
-    ImGui::Checkbox("Escarpment", &s.escarpment);
+    Gui::InputInt("Seed", &s.seed);
+    if (Gui::IsItemHovered()) Gui::SetTooltip("0 is the demo map; any other varies every noise.");
+    Gui::SliderFloat("Relief", &s.relief, .1f, 2.f, "%.2f");
+    if (Gui::IsItemHovered()) Gui::SetTooltip("Height of the ranges (1: peaks up to about 1.9 km).");
+    Gui::SliderFloat("Erosion", &s.erosion, 0.f, 1.f, "%.2f droplets / texel");
+    if (Gui::IsItemHovered()) Gui::SetTooltip("Droplet hydraulic erosion over the 16 m field (0.2 default; 0 none).");
+    Gui::DragFloat("Water level (m)", &s.waterLevel, .5f, -500.f, 500.f, "%.1f");
+    Gui::Checkbox("Lakes", &s.lakes);
+    Gui::SameLine();
+    Gui::Checkbox("Lowland hills", &s.hills);
+    Gui::SameLine();
+    Gui::Checkbox("Escarpment", &s.escarpment);
     DrawFeatures();
-    ImGui::Separator();
-    ImGui::TextDisabled("Heights: %s", m_paths.heights.empty() ? "(none)" : m_paths.heights.c_str());
-    ImGui::TextDisabled("Cell data: %s", m_paths.cellData.empty() ? "(none)" : m_paths.cellData.c_str());
-    if (ImGui::Button("Defaults"))
+    Gui::Separator();
+    Gui::TextDisabled("Heights: %s", m_paths.heights.empty() ? "(none)" : m_paths.heights.c_str());
+    Gui::TextDisabled("Cell data: %s", m_paths.cellData.empty() ? "(none)" : m_paths.cellData.c_str());
+    if (Gui::Button("Defaults"))
     {
         const auto extent = s.halfExtentCells;
         s = {};
         s.halfExtentCells = extent;
     }
-    ImGui::SameLine();
-    if (ImGui::Button("Refresh from scene")) Prefill(state);
-    ImGui::SameLine();
+    Gui::SameLine();
+    if (Gui::Button("Refresh from scene")) Prefill(state);
+    Gui::SameLine();
     const bool ready = !m_paths.heights.empty();
-    if (!ready) ImGui::BeginDisabled();
-    if (ImGui::Button("Generate")) Start(state);
-    if (!ready) ImGui::EndDisabled();
-    if (!idle) ImGui::EndDisabled();
+    if (!ready) Gui::BeginDisabled();
+    if (Gui::Button("Generate")) Start(state);
+    if (!ready) Gui::EndDisabled();
+    if (!idle) Gui::EndDisabled();
     if (idle && !m_paths.heights.empty()) DrawWaterOffer(state);
     if (!idle)
     {
-        ImGui::ProgressBar(generation.Fraction(), ImVec2(-1, 0), generation.Stage().c_str());
-        if (ImGui::Button("Cancel")) generation.Cancel();
+        Gui::ProgressBar(generation.Fraction(), GuiVec2(-1, 0), generation.Stage().c_str());
+        if (Gui::Button("Cancel")) generation.Cancel();
     }
-    if (!m_status.empty()) ImGui::TextWrapped("%s", m_status.c_str());
-    ImGui::End();
+    if (!m_status.empty()) Gui::TextWrapped("%s", m_status.c_str());
+    Gui::End();
 }
 }

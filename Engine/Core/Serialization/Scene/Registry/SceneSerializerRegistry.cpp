@@ -46,6 +46,10 @@
 #include "Core/Components/UI/UITextField.h"
 #include "Core/Components/UI/UIScrollView.h"
 #include "Core/Components/UI/UIImage.h"
+#include "Core/Components/UI/UIShape.h"
+#include "Core/Components/UI/UIDropdown.h"
+#include "Core/Components/UI/UIList.h"
+#include "Core/Components/UI/UITabs.h"
 #include "Core/Components/UI/UILineGraph.h"
 #include "Core/Components/UI/UIObject.h"
 #include "Core/Components/UI/UIText.h"
@@ -257,6 +261,10 @@ void SceneSerializer::EnsureBuiltinsRegistered()
     RegisterComponentType<Engine::Components::UITextField>();
     RegisterComponentType<Engine::Components::UIScrollView>();
     RegisterComponentType<Engine::Components::UIImage>();
+    RegisterComponentType<Engine::Components::UIShape>();
+    RegisterComponentType<Engine::Components::UIList>();
+    RegisterComponentType<Engine::Components::UIDropdown>();
+    RegisterComponentType<Engine::Components::UITabs>();
     RegisterComponentType<Engine::Components::UILineGraph>();
     RegisterComponentType<Engine::Components::UIObject>();
     RegisterComponentType<Engine::Components::UIText>();

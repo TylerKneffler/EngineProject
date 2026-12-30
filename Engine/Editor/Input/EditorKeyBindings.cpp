@@ -1,7 +1,7 @@
 #include "Editor/Input/EditorKeyBindings.h"
 
 #include "Core/Serialization/Json.h"
-#include "imgui.h"
+#include "Core/UI/Gui/Gui.h"
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
@@ -25,16 +25,16 @@ EditorKeyBinding Key(const char* key, bool control = false,
     return { key, control, shift, alt };
 }
 
-ImGuiKey FindImGuiKey(const std::string& name)
+GuiKey FindGuiKey(const std::string& name)
 {
-    for (int value = ImGuiKey_NamedKey_BEGIN; value < ImGuiKey_NamedKey_END; ++value)
+    for (int value = GuiKey_NamedKey_BEGIN; value < GuiKey_NamedKey_END; ++value)
     {
-        const ImGuiKey key = static_cast<ImGuiKey>(value);
-        const char* candidate = ImGui::GetKeyName(key);
+        const GuiKey key = static_cast<GuiKey>(value);
+        const char* candidate = Gui::GetKeyName(key);
         if (candidate && name == candidate)
             return key;
     }
-    return ImGuiKey_None;
+    return GuiKey_None;
 }
 
 bool IsMouseKey(const std::string& key)
@@ -45,9 +45,9 @@ bool IsMouseKey(const std::string& key)
 
 int MouseButton(const std::string& key)
 {
-    if (key == "Mouse Left") return ImGuiMouseButton_Left;
-    if (key == "Mouse Right") return ImGuiMouseButton_Right;
-    if (key == "Mouse Middle") return ImGuiMouseButton_Middle;
+    if (key == "Mouse Left") return GuiMouseButton_Left;
+    if (key == "Mouse Right") return GuiMouseButton_Right;
+    if (key == "Mouse Middle") return GuiMouseButton_Middle;
     if (key == "Mouse X1") return 3;
     if (key == "Mouse X2") return 4;
     return -1;
@@ -184,7 +184,7 @@ EditorKeyBindingEntry* EditorKeyBindings::Find(EditorCommand command)
 
 bool EditorKeyBindings::ModifiersMatch(const EditorKeyBinding& binding) const
 {
-    const ImGuiIO& io = ImGui::GetIO();
+    const GuiIO& io = Gui::GetIO();
     return io.KeyCtrl == binding.control &&
         io.KeyShift == binding.shift && io.KeyAlt == binding.alt;
 }
@@ -195,12 +195,12 @@ bool EditorKeyBindings::MatchesPressed(const EditorKeyBinding& binding) const
     if (IsMouseKey(binding.key))
     {
         const int button = MouseButton(binding.key);
-        return button >= 0 && ImGui::IsMouseClicked(button, false);
+        return button >= 0 && Gui::IsMouseClicked(button, false);
     }
     if (binding.key == "Mouse Wheel")
-        return ImGui::GetIO().MouseWheel != 0.f;
-    const ImGuiKey key = FindImGuiKey(binding.key);
-    return key != ImGuiKey_None && ImGui::IsKeyPressed(key, false);
+        return Gui::GetIO().MouseWheel != 0.f;
+    const GuiKey key = FindGuiKey(binding.key);
+    return key != GuiKey_None && Gui::IsKeyPressed(key, false);
 }
 
 bool EditorKeyBindings::MatchesDown(const EditorKeyBinding& binding) const
@@ -209,15 +209,15 @@ bool EditorKeyBindings::MatchesDown(const EditorKeyBinding& binding) const
     if (IsMouseKey(binding.key))
     {
         const int button = MouseButton(binding.key);
-        return button >= 0 && ImGui::IsMouseDown(button);
+        return button >= 0 && Gui::IsMouseDown(button);
     }
-    const ImGuiKey key = FindImGuiKey(binding.key);
-    return key != ImGuiKey_None && ImGui::IsKeyDown(key);
+    const GuiKey key = FindGuiKey(binding.key);
+    return key != GuiKey_None && Gui::IsKeyDown(key);
 }
 
 bool EditorKeyBindings::Pressed(EditorCommand command) const
 {
-    if (m_capturing || ImGui::GetIO().WantTextInput) return false;
+    if (m_capturing || Gui::GetIO().WantTextInput) return false;
     const auto* entry = Find(command);
     return entry && std::any_of(entry->bindings.begin(), entry->bindings.end(),
         [this](const EditorKeyBinding& binding)
@@ -244,7 +244,7 @@ float EditorKeyBindings::Wheel(EditorCommand command) const
     if (!entry) return 0.f;
     for (const auto& binding : entry->bindings)
         if (binding.key == "Mouse Wheel" && ModifiersMatch(binding))
-            return ImGui::GetIO().MouseWheel;
+            return Gui::GetIO().MouseWheel;
     return 0.f;
 }
 
@@ -283,8 +283,8 @@ bool EditorKeyBindings::ParseBinding(const std::string& text,
         if (!binding.key.empty()) { error = "'" + text + "' names two keys."; return false; }
         for (const char* mouse : { "Mouse Left", "Mouse Right", "Mouse Middle", "Mouse X1", "Mouse X2", "Mouse Wheel" })
             if (same(part, mouse)) binding.key = mouse;
-        for (int value = ImGuiKey_NamedKey_BEGIN; value < ImGuiKey_NamedKey_END && binding.key.empty(); ++value)
-            if (const char* name = ImGui::GetKeyName(static_cast<ImGuiKey>(value)); name && same(part, name))
+        for (int value = GuiKey_NamedKey_BEGIN; value < GuiKey_NamedKey_END && binding.key.empty(); ++value)
+            if (const char* name = Gui::GetKeyName(static_cast<GuiKey>(value)); name && same(part, name))
                 binding.key = name;
         if (binding.key.empty()) { error = "Unknown key '" + part + "'."; return false; }
     }

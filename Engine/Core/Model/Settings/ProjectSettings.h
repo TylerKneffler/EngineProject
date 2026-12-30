@@ -42,6 +42,10 @@ struct ProjectSettings
     bool debugHierarchyInteractions = true;
     uint32_t editorHistoryLimit = 100;
     std::string editorTheme = "Graphite";
+    // The UI package the editor draws with (Editor/UI/EditorUiPackages.h); read when it starts.
+    std::string editorUi = "Base";
+    // Size of the engine's own editor UI, on top of the display scaling of Windows.
+    float editorUiScale = 1.f;
     std::string codeEditor = "None";
     // A running editor takes commands from the `engine` terminal program
     // (same Windows user, this computer only). Editor/Commands.

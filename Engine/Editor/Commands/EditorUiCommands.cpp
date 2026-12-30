@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "Core/Renderers/IEditorRenderer.h"
 #include "Editor/Commands/UiTask.h"
 
 #include "Editor/Core/Paint/PngPaintWriter.h"
@@ -241,7 +242,7 @@ void Drag(UiTask& task, const CommandArguments& arguments)
             const float share = static_cast<float>(move) / moves;
             task.Then([&task, share, beginX, beginY, x, y, viewport]
             {
-                // ImGui finds the window below by itself; the viewport is for floating panels.
+                // The UI finds the window below by itself; the viewport is for floating panels.
                 task.MoveTo(beginX + (x - beginX) * share, beginY + (y - beginY) * share, viewport);
                 return true;
             });
@@ -667,7 +668,7 @@ void Screenshot(UiTask& task, const CommandArguments& arguments)
     if (!arguments.Flag("pointer")) task.Then([&task] { task.HidePointer(); return true; });
     // What was drawn last still has to reach the screen.
     task.Frames(3);
-    task.Then([&task, name, path]
+    task.Then([&task, name, path, tries = 0, asked = false, waited = 0]() mutable
     {
         HWND handle = static_cast<HWND>(task.context.window.GetHWND());
         UiRect part;
@@ -680,7 +681,21 @@ void Screenshot(UiTask& task, const CommandArguments& arguments)
         }
         std::vector<uint8_t> whole, picture;
         int width = 0, height = 0;
-        if (!ReadWindow(handle, whole, width, height)) throw UiFailure{ "Windows did not give a picture of the window." };
+        // The renderer's own copy where it has one: Windows has none of a covered Vulkan window.
+        auto* renderer = task.context.state.GetRenderer();
+        if (!asked)
+        {
+            asked = true;
+            waited = renderer && renderer->RequestWindowPicture(handle) ? 0 : 60;
+        }
+        uint32_t copiedWidth = 0, copiedHeight = 0;
+        if (waited < 60 && renderer->TakeWindowPicture(whole, copiedWidth, copiedHeight))
+        {
+            width = static_cast<int>(copiedWidth);
+            height = static_cast<int>(copiedHeight);
+        }
+        else if (waited < 60 && ++waited < 60) return false;
+        else if (!ReadWindow(handle, whole, width, height)) throw UiFailure{ "Windows did not give a picture of the window." };
         if (name.empty()) part = { 0.f, 0.f, static_cast<float>(width), static_cast<float>(height) };
         const int left = std::clamp(static_cast<int>(part.left), 0, width), right = std::clamp(static_cast<int>(part.right), left, width);
         const int top = std::clamp(static_cast<int>(part.top), 0, height), bottom = std::clamp(static_cast<int>(part.bottom), top, height);
@@ -691,6 +706,13 @@ void Screenshot(UiTask& task, const CommandArguments& arguments)
             const auto begin = whole.begin() + (static_cast<std::ptrdiff_t>(row) * width + left) * 4;
             picture.insert(picture.end(), begin, begin + static_cast<std::ptrdiff_t>(right - left) * 4);
         }
+        // Windows now and then gives a window's bare background instead of what was presented: look again.
+        const bool empty = std::equal(picture.begin() + 4, picture.end(), picture.begin());
+        if (empty && ++tries < 30) { asked = false; return false; }
+        if (auto* console = task.context.state.GetConsole(); console && tries > 0)
+            console->AddLog(empty ? ConsoleView::Level::Warning : ConsoleView::Level::Info,
+                empty ? "[UI] The picture is one single colour, also after " + std::to_string(tries) + " tries: " + path.generic_string()
+                    : "[UI] The first picture was one single colour, number " + std::to_string(tries + 1) + " was not.");
         std::error_code failed;
         if (path.has_parent_path()) fs::create_directories(path.parent_path(), failed);
         std::string error;

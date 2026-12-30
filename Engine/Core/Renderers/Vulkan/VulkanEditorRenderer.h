@@ -31,6 +31,8 @@ public:
     bool IsDirty() const override { return m_dirty; }
     void SetUiRenderHooks(EditorUiRenderHooks hooks) override { m_uiHooks = std::move(hooks); }
     void SetUiTextureHooks(EditorUiTextureHooks hooks) override;
+    bool RequestWindowPicture(void* window) override { m_core.Picture().Request(window); m_dirty = true; return true; }
+    bool TakeWindowPicture(std::vector<uint8_t>& rgba, uint32_t& width, uint32_t& height) override;
     void RenderIfNeeded(std::function<void()> drawFn = nullptr) override;
     double GetLastPresentationMilliseconds() const override
     { return m_lastPresentationMilliseconds; }

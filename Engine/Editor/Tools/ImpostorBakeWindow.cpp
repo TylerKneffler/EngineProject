@@ -2,7 +2,7 @@
 #include "Editor/Tools/ImpostorBakeWindow.h"
 #include "Editor/Tools/AssetBake.h"
 #include "Editor/State/EditorState.h"
-#include "imgui.h"
+#include "Core/UI/Gui/Gui.h"
 
 #include <algorithm>
 #include <cstdio>
@@ -29,58 +29,58 @@ void ImpostorBakeWindow::Draw(EditorState& state)
     if (std::exchange(m_finishedBakes, bake.GetFinished()) != bake.GetFinished()) m_scanned = false;
     if (!m_scanned) Scan(state);
 
-    ImGui::SetNextWindowSize(ImVec2(460.f, 560.f), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Bake impostors", &m_open))
+    Gui::SetNextWindowSize(GuiVec2(460.f, 560.f), GuiCond_FirstUseEver);
+    if (!Gui::Begin("Bake impostors", &m_open))
     {
-        ImGui::End();
+        Gui::End();
         return;
     }
-    ImGui::TextWrapped("Bakes impostors with each Impostor component's own settings. Objects: the open scene's "
+    Gui::TextWrapped("Bakes impostors with each Impostor component's own settings. Objects: the open scene's "
         "objects with one (Bake on). Placed prefabs: what the open scene's object layers with Far impostors on "
         "place (Terrain manager > Object layer settings), baked when the prefab's root has an Impostor component; "
         "far placements draw the impostor past the layer's impostor distance.");
-    ImGui::Separator();
+    Gui::Separator();
 
     size_t objectCount = 0;
     for (const auto& object : m_objects)
         objectCount += object.selected && object.problem.empty() ? 1u : 0u;
-    ImGui::TextUnformatted("Objects (Impostor component)");
-    ImGui::SameLine();
-    if (ImGui::SmallButton("All##objects")) for (auto& object : m_objects) object.selected = true;
-    ImGui::SameLine();
-    if (ImGui::SmallButton("None##objects")) for (auto& object : m_objects) object.selected = false;
-    ImGui::SameLine();
-    if (ImGui::SmallButton("Not baked##objects")) for (auto& object : m_objects) object.selected = !object.baked;
-    if (ImGui::BeginChild("objects", ImVec2(0.f, ImGui::GetFrameHeightWithSpacing() * 5.5f), true))
+    Gui::TextUnformatted("Objects (Impostor component)");
+    Gui::SameLine();
+    if (Gui::SmallButton("All##objects")) for (auto& object : m_objects) object.selected = true;
+    Gui::SameLine();
+    if (Gui::SmallButton("None##objects")) for (auto& object : m_objects) object.selected = false;
+    Gui::SameLine();
+    if (Gui::SmallButton("Not baked##objects")) for (auto& object : m_objects) object.selected = !object.baked;
+    if (Gui::BeginChild("objects", GuiVec2(0.f, Gui::GetFrameHeightWithSpacing() * 5.5f), true))
     {
         for (auto& object : m_objects)
         {
-            ImGui::PushID(object.objectName.c_str());
-            ImGui::BeginDisabled(!object.problem.empty());
-            ImGui::Checkbox(object.objectName.c_str(), &object.selected);
-            ImGui::EndDisabled();
-            ImGui::SameLine(ImGui::GetContentRegionAvail().x - 190.f);
+            Gui::PushID(object.objectName.c_str());
+            Gui::BeginDisabled(!object.problem.empty());
+            Gui::Checkbox(object.objectName.c_str(), &object.selected);
+            Gui::EndDisabled();
+            Gui::SameLine(Gui::GetContentRegionAvail().x - 190.f);
             if (!object.problem.empty())
             {
-                ImGui::TextColored(ImVec4(1.f, .4f, .4f, 1.f), "cannot bake");
-                if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", object.problem.c_str());
+                Gui::TextColored(GuiVec4(1.f, .4f, .4f, 1.f), "cannot bake");
+                if (Gui::IsItemHovered()) Gui::SetTooltip("%s", object.problem.c_str());
             }
             else
             {
-                ImGui::TextDisabled("%s %d, %d px", object.layoutLabel.c_str(), object.viewCount, object.viewSize);
-                ImGui::SameLine();
-                if (object.baked) ImGui::TextDisabled("baked");
-                else ImGui::TextColored(ImVec4(1.f, .75f, .3f, 1.f), "none");
+                Gui::TextDisabled("%s %d, %d px", object.layoutLabel.c_str(), object.viewCount, object.viewSize);
+                Gui::SameLine();
+                if (object.baked) Gui::TextDisabled("baked");
+                else Gui::TextColored(GuiVec4(1.f, .75f, .3f, 1.f), "none");
             }
-            ImGui::PopID();
+            Gui::PopID();
         }
         if (m_objects.empty())
-            ImGui::TextWrapped("No object here has an Impostor component with Bake on (add one to an object with "
+            Gui::TextWrapped("No object here has an Impostor component with Bake on (add one to an object with "
                 "a Mesh and a Material).");
     }
-    ImGui::EndChild();
-    ImGui::Separator();
-    ImGui::TextUnformatted("Placed prefabs (terrain far impostors)");
+    Gui::EndChild();
+    Gui::Separator();
+    Gui::TextUnformatted("Placed prefabs (terrain far impostors)");
 
     size_t count = 0, missing = 0;
     for (const auto& tree : m_trees)
@@ -88,18 +88,18 @@ void ImpostorBakeWindow::Draw(EditorState& state)
         count += tree.selected ? 1u : 0u;
         missing += tree.hasComponent && !tree.hasImpostor ? 1u : 0u;
     }
-    if (ImGui::SmallButton("All")) for (auto& tree : m_trees) tree.selected = tree.hasComponent;
-    ImGui::SameLine();
-    if (ImGui::SmallButton("None")) for (auto& tree : m_trees) tree.selected = false;
-    ImGui::SameLine();
-    if (ImGui::SmallButton("Without impostor"))
+    if (Gui::SmallButton("All")) for (auto& tree : m_trees) tree.selected = tree.hasComponent;
+    Gui::SameLine();
+    if (Gui::SmallButton("None")) for (auto& tree : m_trees) tree.selected = false;
+    Gui::SameLine();
+    if (Gui::SmallButton("Without impostor"))
         for (auto& tree : m_trees) tree.selected = tree.hasComponent && !tree.hasImpostor;
-    ImGui::SameLine();
-    if (ImGui::SmallButton("Rescan")) Scan(state);
-    ImGui::SameLine();
-    ImGui::TextDisabled("%zu prefabs, %zu without impostor", m_trees.size(), missing);
+    Gui::SameLine();
+    if (Gui::SmallButton("Rescan")) Scan(state);
+    Gui::SameLine();
+    Gui::TextDisabled("%zu prefabs, %zu without impostor", m_trees.size(), missing);
 
-    if (ImGui::BeginChild("trees", ImVec2(0.f, -ImGui::GetFrameHeightWithSpacing() * 7.5f), true))
+    if (Gui::BeginChild("trees", GuiVec2(0.f, -Gui::GetFrameHeightWithSpacing() * 7.5f), true))
     {
         const char* folder = nullptr;
         for (auto& tree : m_trees)
@@ -107,44 +107,44 @@ void ImpostorBakeWindow::Draw(EditorState& state)
             if (!folder || tree.folder != folder)
             {
                 folder = tree.folder.c_str();
-                ImGui::TextDisabled("%s", folder);
+                Gui::TextDisabled("%s", folder);
             }
-            ImGui::PushID(tree.asset.c_str());
-            ImGui::BeginDisabled(!tree.hasComponent);
-            ImGui::Checkbox(tree.name.c_str(), &tree.selected);
-            ImGui::EndDisabled();
-            ImGui::SameLine(ImGui::GetContentRegionAvail().x - 190.f);
+            Gui::PushID(tree.asset.c_str());
+            Gui::BeginDisabled(!tree.hasComponent);
+            Gui::Checkbox(tree.name.c_str(), &tree.selected);
+            Gui::EndDisabled();
+            Gui::SameLine(Gui::GetContentRegionAvail().x - 190.f);
             if (!tree.hasComponent)
             {
-                ImGui::TextDisabled("no Impostor component");
-                if (ImGui::IsItemHovered())
-                    ImGui::SetTooltip("Add an Impostor component to the prefab's root object (open the prefab) to "
+                Gui::TextDisabled("no Impostor component");
+                if (Gui::IsItemHovered())
+                    Gui::SetTooltip("Add an Impostor component to the prefab's root object (open the prefab) to "
                         "bake it; far placements keep their last level until then.");
             }
             else
             {
-                ImGui::TextDisabled("%s %d, %d px", tree.layoutLabel.c_str(), tree.viewCount, tree.viewSize);
-                ImGui::SameLine();
-                if (tree.hasImpostor) ImGui::TextDisabled("baked");
-                else ImGui::TextColored(ImVec4(1.f, .75f, .3f, 1.f), "none");
+                Gui::TextDisabled("%s %d, %d px", tree.layoutLabel.c_str(), tree.viewCount, tree.viewSize);
+                Gui::SameLine();
+                if (tree.hasImpostor) Gui::TextDisabled("baked");
+                else Gui::TextColored(GuiVec4(1.f, .75f, .3f, 1.f), "none");
             }
-            ImGui::PopID();
+            Gui::PopID();
         }
-        if (!m_scanNote.empty()) ImGui::TextWrapped("%s", m_scanNote.c_str());
+        if (!m_scanNote.empty()) Gui::TextWrapped("%s", m_scanNote.c_str());
     }
-    ImGui::EndChild();
+    Gui::EndChild();
 
-    ImGui::InputTextWithHint("Other prefab", "Assets/Prefabs/.../Tree.prefab", m_otherPrefab, sizeof(m_otherPrefab));
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Any prefab whose root has an Impostor component, baked with its settings as well.");
+    Gui::InputTextWithHint("Other prefab", "Assets/Prefabs/.../Tree.prefab", m_otherPrefab, sizeof(m_otherPrefab));
+    if (Gui::IsItemHovered())
+        Gui::SetTooltip("Any prefab whose root has an Impostor component, baked with its settings as well.");
 
     const bool other = m_otherPrefab[0] != '\0';
     const size_t jobs = count + (other ? 1u : 0u) + objectCount;
-    ImGui::Separator();
-    ImGui::BeginDisabled(bake.IsRunning() || jobs == 0);
+    Gui::Separator();
+    Gui::BeginDisabled(bake.IsRunning() || jobs == 0);
     char label[96];
     std::snprintf(label, sizeof(label), "Bake %zu impostor%s", jobs, jobs == 1 ? "" : "s");
-    if (ImGui::Button(label))
+    if (Gui::Button(label))
     {
         std::vector<std::string> prefabs;
         std::vector<Bake::ImpostorJob> objects;
@@ -155,16 +155,16 @@ void ImpostorBakeWindow::Draw(EditorState& state)
         m_message.clear();
         StartImpostorBake(state, std::move(prefabs), std::move(objects), m_message);
     }
-    ImGui::EndDisabled();
+    Gui::EndDisabled();
     if (bake.IsRunning())
     {
-        ImGui::SameLine();
-        if (ImGui::Button("Cancel")) bake.Cancel();
-        ImGui::ProgressBar(bake.Fraction(), ImVec2(-1.f, 0.f), bake.Stage().c_str());
+        Gui::SameLine();
+        if (Gui::Button("Cancel")) bake.Cancel();
+        Gui::ProgressBar(bake.Fraction(), GuiVec2(-1.f, 0.f), bake.Stage().c_str());
     }
     else if (bake.GetFinished() && m_message.empty())
-        ImGui::TextWrapped("%s: %s", bake.GetLabel().c_str(), bake.GetMessage().c_str());
-    if (!m_message.empty()) ImGui::TextColored(ImVec4(1.f, .4f, .4f, 1.f), "%s", m_message.c_str());
-    ImGui::End();
+        Gui::TextWrapped("%s: %s", bake.GetLabel().c_str(), bake.GetMessage().c_str());
+    if (!m_message.empty()) Gui::TextColored(GuiVec4(1.f, .4f, .4f, 1.f), "%s", m_message.c_str());
+    Gui::End();
 }
 }

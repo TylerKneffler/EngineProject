@@ -4,7 +4,7 @@
 #include "Editor/State/EditorState.h"
 #include "Editor/Tools/AssetBake.h"
 #include "Editor/Tools/Bake/BakeContext.h"
-#include "imgui.h"
+#include "Core/UI/Gui/Gui.h"
 
 namespace Engine::Editor
 {
@@ -41,17 +41,17 @@ bool StartTreeTool(EditorState& state, TreeTool tool, const TreeToolSettings& se
 void TreeToolsWindow::Draw(EditorState& state)
 {
     if (!m_open) return;
-    ImGui::SetNextWindowSize(ImVec2(480.f, 560.f), ImGuiCond_FirstUseEver);
-    if (!ImGui::Begin("Tree tools", &m_open)) { ImGui::End(); return; }
-    ImGui::TextWrapped("For trees and bushes whose models changed. Each tool writes the meshes, materials and prefabs themselves.");
-    ImGui::InputText("Prefab or folder", m_source, sizeof(m_source));
-    ImGui::Checkbox("Only report", &m_dryRun);
-    if (ImGui::IsItemHovered()) ImGui::SetTooltip("The Console says what would change; nothing is written. Measuring crowns always writes its table.");
+    Gui::SetNextWindowSize(GuiVec2(480.f, 560.f), GuiCond_FirstUseEver);
+    if (!Gui::Begin("Tree tools", &m_open)) { Gui::End(); return; }
+    Gui::TextWrapped("For trees and bushes whose models changed. Each tool writes the meshes, materials and prefabs themselves.");
+    Gui::InputText("Prefab or folder", m_source, sizeof(m_source));
+    Gui::Checkbox("Only report", &m_dryRun);
+    if (Gui::IsItemHovered()) Gui::SetTooltip("The Console says what would change; nothing is written. Measuring crowns always writes its table.");
     AssetBake& bake = state.GetAssetBake();
     const auto run = [&](const char* label, TreeTool tool)
     {
-        ImGui::BeginDisabled(bake.IsRunning());
-        if (ImGui::Button(label))
+        Gui::BeginDisabled(bake.IsRunning());
+        if (Gui::Button(label))
         {
             m_message.clear();
             m_settings.lighting.dryRun = m_settings.coverage.dryRun = m_settings.cards.dryRun = m_dryRun;
@@ -63,47 +63,47 @@ void TreeToolsWindow::Draw(EditorState& state)
             }
             catch (const std::exception& error) { m_message = error.what(); }
         }
-        ImGui::EndDisabled();
+        Gui::EndDisabled();
     };
 
-    ImGui::SeparatorText("Foliage lighting");
-    ImGui::TextWrapped("Crown normals and canopy occlusion in the leaf meshes. A mesh that has them is left alone.");
-    ImGui::SliderFloat("Crown bend", &m_settings.lighting.crownBend, 0.f, 1.f);
-    ImGui::SliderFloat("Occlusion inside", &m_settings.lighting.minimumOcclusion, 0.f, 1.f);
-    ImGui::SliderFloat("Lobe size (m)", &m_settings.lighting.lobeSize, .5f, 20.f);
-    ImGui::SliderInt("Most lobes", &m_settings.lighting.maximumLobes, 1, 64);
+    Gui::SeparatorText("Foliage lighting");
+    Gui::TextWrapped("Crown normals and canopy occlusion in the leaf meshes. A mesh that has them is left alone.");
+    Gui::SliderFloat("Crown bend", &m_settings.lighting.crownBend, 0.f, 1.f);
+    Gui::SliderFloat("Occlusion inside", &m_settings.lighting.minimumOcclusion, 0.f, 1.f);
+    Gui::SliderFloat("Lobe size (m)", &m_settings.lighting.lobeSize, .5f, 20.f);
+    Gui::SliderInt("Most lobes", &m_settings.lighting.maximumLobes, 1, 64);
     run("Bake foliage lighting", TreeTool::Lighting);
 
-    ImGui::SeparatorText("Level coverage");
-    ImGui::TextWrapped("Scales the leaf cards of LOD1 and LOD2 until they cover what LOD0 does.");
+    Gui::SeparatorText("Level coverage");
+    Gui::TextWrapped("Scales the leaf cards of LOD1 and LOD2 until they cover what LOD0 does.");
     float percent = m_settings.coverage.tolerance * 100.f;
-    if (ImGui::SliderFloat("Tolerance (%)", &percent, .05f, 10.f)) m_settings.coverage.tolerance = percent / 100.f;
+    if (Gui::SliderFloat("Tolerance (%)", &percent, .05f, 10.f)) m_settings.coverage.tolerance = percent / 100.f;
     run("Match level coverage", TreeTool::Coverage);
 
-    ImGui::SeparatorText("Card crowns");
-    ImGui::TextWrapped("The far mesh level: crossed cards with renders of the leaves.");
-    ImGui::Checkbox("Far crown (what far blocks draw)", &m_settings.cards.farLevel);
+    Gui::SeparatorText("Card crowns");
+    Gui::TextWrapped("The far mesh level: crossed cards with renders of the leaves.");
+    Gui::Checkbox("Far crown (what far blocks draw)", &m_settings.cards.farLevel);
     if (m_settings.cards.farLevel)
     {
-        ImGui::SliderInt("Leaf patches", &m_settings.cards.farPatches, 1, 64);
-        ImGui::Checkbox("Also trees without near cards", &m_settings.cards.farWithoutNear);
+        Gui::SliderInt("Leaf patches", &m_settings.cards.farPatches, 1, 64);
+        Gui::Checkbox("Also trees without near cards", &m_settings.cards.farWithoutNear);
     }
-    else ImGui::InputInt("Vertices of a last mesh that needs none", &m_settings.cards.minimumVertices, 100, 1000);
+    else Gui::InputInt("Vertices of a last mesh that needs none", &m_settings.cards.minimumVertices, 100, 1000);
     run("Bake card crowns", TreeTool::Cards);
 
-    ImGui::SeparatorText("Crown table");
-    ImGui::TextWrapped("Crown sizes for the far terrain's canopy (Terrain manager > Canopy crowns).");
-    ImGui::InputText("Table", m_table, sizeof(m_table));
+    Gui::SeparatorText("Crown table");
+    Gui::TextWrapped("Crown sizes for the far terrain's canopy (Terrain manager > Canopy crowns).");
+    Gui::InputText("Table", m_table, sizeof(m_table));
     run("Measure crowns", TreeTool::Crowns);
 
-    ImGui::Separator();
+    Gui::Separator();
     if (bake.IsRunning())
     {
-        if (ImGui::Button("Cancel")) bake.Cancel();
-        ImGui::ProgressBar(bake.Fraction(), ImVec2(-1.f, 0.f), bake.Stage().c_str());
+        if (Gui::Button("Cancel")) bake.Cancel();
+        Gui::ProgressBar(bake.Fraction(), GuiVec2(-1.f, 0.f), bake.Stage().c_str());
     }
-    else if (!m_message.empty()) ImGui::TextColored(ImVec4(1.f, .4f, .4f, 1.f), "%s", m_message.c_str());
-    else if (bake.GetFinished()) ImGui::TextWrapped("%s: %s", bake.GetLabel().c_str(), bake.GetMessage().c_str());
-    ImGui::End();
+    else if (!m_message.empty()) Gui::TextColored(GuiVec4(1.f, .4f, .4f, 1.f), "%s", m_message.c_str());
+    else if (bake.GetFinished()) Gui::TextWrapped("%s: %s", bake.GetLabel().c_str(), bake.GetMessage().c_str());
+    Gui::End();
 }
 }

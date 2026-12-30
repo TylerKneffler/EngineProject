@@ -40,6 +40,8 @@ public:
 
     // Defines the package-neutral asset file tree.
     void DrawPanel(IEditorUi& ui) override;
+    // Commands and other panels work through it (EditorState), also while it is closed.
+    bool KeepWhenClosed() const override { return true; }
 
     // Callback when a scene file is requested to load
     std::function<void(const std::string&)> OnSceneRequested;

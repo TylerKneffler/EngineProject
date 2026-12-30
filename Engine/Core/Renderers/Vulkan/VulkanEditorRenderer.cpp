@@ -68,8 +68,11 @@ void VulkanEditorRenderer::RenderIfNeeded(std::function<void()> drawFn)
     vkCmdBeginRenderPass(m_commandBuffer, &begin, VK_SUBPASS_CONTENTS_INLINE);
     if (m_uiHooks.render) m_uiHooks.render(reinterpret_cast<void*>(m_commandBuffer));
     vkCmdEndRenderPass(m_commandBuffer);
+    m_core.Picture().Record(m_core.GetPhysicalDevice(), m_core.GetDevice(), m_commandBuffer, m_core.GetWindow(),
+        m_core.GetCurrentImage(), m_core.GetExtent(), m_core.GetSwapchainFormat());
     if (m_uiHooks.endFrame) m_uiHooks.endFrame();
     m_core.EndFrame(); m_commandBuffer = VK_NULL_HANDLE;
+    if (m_uiHooks.presented) m_uiHooks.presented();
     VulkanUiTextures::FrameSubmitted(m_core.GetSubmittedFrameToken());
     m_lastPresentationMilliseconds = m_core.GetLastPresentationMilliseconds();
     m_lastQueueSubmissionMilliseconds = m_core.GetLastQueueSubmissionMilliseconds();
@@ -81,6 +84,13 @@ void VulkanEditorRenderer::RenderIfNeeded(std::function<void()> drawFn)
         m_commandBuffer = VK_NULL_HANDLE;
         m_dirty = false;
     }
+}
+
+bool VulkanEditorRenderer::TakeWindowPicture(std::vector<uint8_t>& rgba, uint32_t& width, uint32_t& height)
+{
+    if (!m_core.Picture().IsRecorded()) { m_dirty = true; return false; }
+    m_core.WaitIdle();
+    return m_core.Picture().Take(m_core.GetDevice(), rgba, width, height);
 }
 
 std::pair<std::pair<void*, void*>, uint32_t> VulkanEditorRenderer::AllocateSrvSlot()

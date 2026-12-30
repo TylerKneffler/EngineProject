@@ -194,6 +194,7 @@ void DX11EditorRenderer::RenderIfNeeded(std::function<void()> drawFn)
     IsFrameComplete(m_submittedFrameToken);
     m_lastPresentMilliseconds = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - presentBegin).count();
+    if (m_uiHooks.presented) m_uiHooks.presented();
 }
 
 std::pair<std::pair<void*, void*>, uint32_t> DX11EditorRenderer::AllocateSrvSlot()

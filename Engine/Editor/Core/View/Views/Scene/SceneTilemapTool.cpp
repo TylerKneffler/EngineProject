@@ -6,7 +6,7 @@
 #include "Core/Graphics/IGraphicsTexture.h"
 #include "Core/Scene/Object.h"
 #include "Editor/UI/IEditorUi.h"
-#include "imgui.h"
+#include "Core/UI/Gui/Gui.h"
 
 #include <algorithm>
 #include <array>
@@ -31,7 +31,7 @@ glm::dmat4 ViewProjection(Engine::Components::Camera& camera, glm::vec2 viewSize
         camera.GetViewMatrixD();
 }
 
-bool ToScreen(const glm::dmat4& localToClip, glm::vec2 local, const EditorUiViewportInput& input, ImVec2& out)
+bool ToScreen(const glm::dmat4& localToClip, glm::vec2 local, const EditorUiViewportInput& input, GuiVec2& out)
 {
     const glm::dvec4 clip = localToClip * glm::dvec4(local.x, local.y, 0.0, 1.0);
     if (clip.w <= 1e-9) return false;
@@ -161,16 +161,16 @@ void SceneTilemapTool::DrawPalette(IEditorUi& ui, const EditorUiViewportInput& i
 {
     (void)ui;
     const float width = 280.f, height = std::min(520.f, input.available.y - 80.f);
-    ImGui::SetCursorScreenPos({ input.screenMax.x - width - 10.f, input.screenMin.y + 40.f });
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(.08f, .09f, .11f, .92f));
-    if (ImGui::BeginChild("##TilePalette", { width, height }, true))
+    Gui::SetCursorScreenPos({ input.screenMax.x - width - 10.f, input.screenMin.y + 40.f });
+    Gui::PushStyleColor(GuiCol_ChildBg, GuiVec4(.08f, .09f, .11f, .92f));
+    if (Gui::BeginChild("##TilePalette", { width, height }, true))
     {
-        ImGui::Text("Tiles: %s", object.name.c_str());
-        ImGui::Separator();
+        Gui::Text("Tiles: %s", object.name.c_str());
+        Gui::Separator();
         for (size_t index = 0; index < ModeLabels.size(); ++index)
         {
-            if (index) ImGui::SameLine();
-            if (ImGui::RadioButton(ModeLabels[index], m_mode == static_cast<Mode>(index)))
+            if (index) Gui::SameLine();
+            if (Gui::RadioButton(ModeLabels[index], m_mode == static_cast<Mode>(index)))
                 SetMode(static_cast<Mode>(index));
         }
         const glm::ivec2 grid = tilemap.GetTilesetGrid();
@@ -178,7 +178,7 @@ void SceneTilemapTool::DrawPalette(IEditorUi& ui, const EditorUiViewportInput& i
         const auto* graphics = texture ? texture->GetGraphicsTexture() : nullptr;
         if (grid.x <= 0 || !graphics)
         {
-            ImGui::TextWrapped(tilemap.tileset.empty()
+            Gui::TextWrapped(tilemap.tileset.empty()
                 ? "Choose a .tileset for the Tilemap in the inspector ('engine tileset create' makes one)."
                 : "The tileset is loading, or failed to load: see the Console.");
         }
@@ -189,27 +189,27 @@ void SceneTilemapTool::DrawPalette(IEditorUi& ui, const EditorUiViewportInput& i
             // Whole pixels for pixel art when the image fits that way.
             float scale = (width - 24.f) / image.x;
             if (scale >= 1.f) scale = std::min(std::floor(scale), 8.f);
-            const ImVec2 size(image.x * scale, image.y * scale);
-            ImGui::Image(static_cast<ImTextureID>(reinterpret_cast<uintptr_t>(graphics->GetUiHandle())), size);
-            const ImVec2 origin = ImGui::GetItemRectMin();
-            auto* draw = ImGui::GetWindowDrawList();
-            const auto tileRect = [&](int tile, ImVec2& minimum, ImVec2& maximum)
+            const GuiVec2 size(image.x * scale, image.y * scale);
+            Gui::Image(static_cast<GuiTextureID>(reinterpret_cast<uintptr_t>(graphics->GetUiHandle())), size);
+            const GuiVec2 origin = Gui::GetItemRectMin();
+            auto* draw = Gui::GetWindowDrawList();
+            const auto tileRect = [&](int tile, GuiVec2& minimum, GuiVec2& maximum)
             {
                 const glm::vec4 pixels = tileset.TilePixels(tile, grid.x);
                 minimum = { origin.x + pixels.x * scale, origin.y + pixels.y * scale };
                 maximum = { minimum.x + pixels.z * scale, minimum.y + pixels.w * scale };
             };
-            if (ImGui::IsItemHovered())
+            if (Gui::IsItemHovered())
             {
-                const ImVec2 mouse = ImGui::GetIO().MousePos;
+                const GuiVec2 mouse = Gui::GetIO().MousePos;
                 for (int tile = 0; tile < grid.x * grid.y; ++tile)
                 {
-                    ImVec2 minimum, maximum;
+                    GuiVec2 minimum, maximum;
                     tileRect(tile, minimum, maximum);
                     if (mouse.x < minimum.x || mouse.y < minimum.y || mouse.x >= maximum.x || mouse.y >= maximum.y) continue;
-                    draw->AddRect(minimum, maximum, IM_COL32(255, 255, 255, 160));
-                    ImGui::SetTooltip("Tile %d", tile);
-                    if (ImGui::IsMouseClicked(0))
+                    draw->AddRect(minimum, maximum, GUI_COL32(255, 255, 255, 160));
+                    Gui::SetTooltip("Tile %d", tile);
+                    if (Gui::IsMouseClicked(0))
                     {
                         m_tile = tile;
                         m_autoTile.clear();
@@ -221,33 +221,33 @@ void SceneTilemapTool::DrawPalette(IEditorUi& ui, const EditorUiViewportInput& i
             if (!tileset.autoTiles.empty())
             {
                 const char* current = m_autoTile.empty() ? "(none)" : m_autoTile.c_str();
-                if (ImGui::BeginCombo("Auto-tile", current))
+                if (Gui::BeginCombo("Auto-tile", current))
                 {
-                    if (ImGui::Selectable("(none)", m_autoTile.empty())) m_autoTile.clear();
+                    if (Gui::Selectable("(none)", m_autoTile.empty())) m_autoTile.clear();
                     for (const auto& group : tileset.autoTiles)
-                        if (ImGui::Selectable(group.name.c_str(), group.name == m_autoTile))
+                        if (Gui::Selectable(group.name.c_str(), group.name == m_autoTile))
                         {
                             m_autoTile = group.name;
                             if (m_mode == Mode::Select || m_mode == Mode::Pick) SetMode(Mode::Brush);
                         }
-                    ImGui::EndCombo();
+                    Gui::EndCombo();
                 }
             }
             if (m_autoTile.empty() && m_tile < grid.x * grid.y)
             {
-                ImVec2 minimum, maximum;
+                GuiVec2 minimum, maximum;
                 tileRect(m_tile, minimum, maximum);
-                draw->AddRect(minimum, maximum, IM_COL32(255, 220, 90, 255), 0.f, 0, 2.5f);
+                draw->AddRect(minimum, maximum, GUI_COL32(255, 220, 90, 255), 0.f, 0, 2.5f);
             }
-            if (m_autoTile.empty()) ImGui::Text("Tile %d of %d", m_tile, grid.x * grid.y);
-            else ImGui::Text("Auto-tile %s", m_autoTile.c_str());
+            if (m_autoTile.empty()) Gui::Text("Tile %d of %d", m_tile, grid.x * grid.y);
+            else Gui::Text("Auto-tile %s", m_autoTile.c_str());
         }
-        ImGui::Text("%zu tiles in %zu chunks", tilemap.GetTileCount(), tilemap.GetChunkCount());
-        ImGui::TextDisabled("Esc: back to Select.");
+        Gui::Text("%zu tiles in %zu chunks", tilemap.GetTileCount(), tilemap.GetChunkCount());
+        Gui::TextDisabled("Esc: back to Select.");
     }
-    overUi = overUi || ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
-    ImGui::EndChild();
-    ImGui::PopStyleColor();
+    overUi = overUi || Gui::IsWindowHovered(GuiHoveredFlags_ChildWindows);
+    Gui::EndChild();
+    Gui::PopStyleColor();
 }
 
 SceneTilemapTool::Result SceneTilemapTool::Update(IEditorUi& ui, Engine::Scene::Scene& scene,
@@ -260,8 +260,8 @@ SceneTilemapTool::Result SceneTilemapTool::Update(IEditorUi& ui, Engine::Scene::
         m_dragging = false;
         return result;
     }
-    const ImGuiIO& io = ImGui::GetIO();
-    if (m_mode != Mode::Select && input.hovered && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+    const GuiIO& io = Gui::GetIO();
+    if (m_mode != Mode::Select && input.hovered && !io.WantTextInput && Gui::IsKeyPressed(GuiKey_Escape, false))
         SetMode(Mode::Select);
 
     // The selected tilemap's painted area (the renderer outlines sprites, not tilemap chunks).
@@ -273,10 +273,10 @@ SceneTilemapTool::Result SceneTilemapTool::Update(IEditorUi& ui, Engine::Scene::
             const glm::vec2 size(tilemap->cellWidth, tilemap->cellHeight);
             const glm::vec2 local[4] = { glm::vec2(minimum) * size, glm::vec2(maximum.x + 1, minimum.y) * size,
                 glm::vec2(maximum + 1) * size, glm::vec2(minimum.x, maximum.y + 1) * size };
-            ImVec2 corners[4];
+            GuiVec2 corners[4];
             bool visible = true;
             for (int index = 0; index < 4 && visible; ++index) visible = ToScreen(localToClip, local[index], input, corners[index]);
-            if (visible) ImGui::GetWindowDrawList()->AddPolyline(corners, 4, IM_COL32(255, 217, 26, 200), ImDrawFlags_Closed, 1.5f);
+            if (visible) Gui::GetWindowDrawList()->AddPolyline(corners, 4, GUI_COL32(255, 217, 26, 200), GuiDrawFlags_Closed, 1.5f);
         }
     bool overUi = false;
     DrawPalette(ui, input, *selected, *tilemap, overUi);
@@ -307,14 +307,14 @@ SceneTilemapTool::Result SceneTilemapTool::Update(IEditorUi& ui, Engine::Scene::
             const glm::ivec2 from = m_dragging && m_mode == Mode::Rectangle ? m_dragStart : to;
             const glm::ivec2 low = glm::min(from, to), high = glm::max(from, to) + 1;
             const glm::vec2 size(tilemap->cellWidth, tilemap->cellHeight);
-            ImVec2 corners[4];
+            GuiVec2 corners[4];
             const glm::vec2 local[4] = { glm::vec2(low) * size, glm::vec2(high.x, low.y) * size,
                 glm::vec2(high) * size, glm::vec2(low.x, high.y) * size };
             bool visible = true;
             for (int index = 0; index < 4 && visible; ++index) visible = ToScreen(localToClip, local[index], input, corners[index]);
             if (visible)
-                ImGui::GetWindowDrawList()->AddPolyline(corners, 4, m_mode == Mode::Erase
-                    ? IM_COL32(255, 110, 90, 240) : IM_COL32(120, 200, 255, 240), ImDrawFlags_Closed, 2.f);
+                Gui::GetWindowDrawList()->AddPolyline(corners, 4, m_mode == Mode::Erase
+                    ? GUI_COL32(255, 110, 90, 240) : GUI_COL32(120, 200, 255, 240), GuiDrawFlags_Closed, 2.f);
         }
     }
 
@@ -341,7 +341,7 @@ SceneTilemapTool::Result SceneTilemapTool::Update(IEditorUi& ui, Engine::Scene::
             if (m_mode == Mode::Brush || m_mode == Mode::Erase) m_strokeChanges += Apply(*tilemap, m_lastCell, cell);
             m_lastCell = cell;
         }
-        if (!ImGui::IsMouseDown(0))
+        if (!Gui::IsMouseDown(0))
         {
             if (m_mode == Mode::Rectangle) m_strokeChanges += Apply(*tilemap, m_dragStart, m_lastCell);
             m_dragging = false;

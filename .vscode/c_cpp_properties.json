@@ -4,16 +4,14 @@
             "name": "Win32 x64 (CMake)",
             "includePath": [
                 "${workspaceFolder}/Engine",
-                "${workspaceFolder}/build/_deps/imgui-src",
-                "${workspaceFolder}/build/_deps/imgui-src/backends",
+                "${workspaceFolder}/build/_deps/stb-src",
                 "${workspaceFolder}/**"
             ],
             "defines": [
                 "WIN32",
                 "_DEBUG",
                 "UNICODE",
-                "_UNICODE",
-                "IMGUI_ENABLE_DOCKING"
+                "_UNICODE"
             ],
             "windowsSdkVersion": "10.0",
             "compilerPath": "cl.exe",

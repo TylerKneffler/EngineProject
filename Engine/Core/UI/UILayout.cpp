@@ -37,8 +37,61 @@ Engine::Model::UIRect AnchoredRect(const Engine::Components::UIObject& item, con
     };
 }
 
+// The draw order. A layer is a canvas sorting order and the Z Orders on the way down to a widget, those of 0 left out: widgets
+// with the same ones share it, whatever canvas or parent they are in. A layer's own layers are over it, or under it below 0.
+class Layers
+{
+public:
+    void StartCanvas() { m_order = 0; }
+
+    int Inside(int parent, int z)
+    {
+        if (z == 0) return parent;
+        for (int layer = parent + 1; layer < static_cast<int>(m_layers.size()); ++layer)
+            if (m_layers[layer].parent == parent && m_layers[layer].z == z) return layer;
+        m_layers.push_back({ parent, z });
+        return static_cast<int>(m_layers.size()) - 1;
+    }
+
+    // The next widget of the canvas in hierarchy order. Returns the layer that its children are in.
+    int Place(Engine::Components::UIObject& layout, int parent)
+    {
+        const int layer = Inside(parent, layout.zOrder);
+        m_placed.push_back({ &layout, layer, std::min(m_order++, Engine::Components::UIObject::OrdersPerLayer - 1) });
+        return layer;
+    }
+
+    void Finish()
+    {
+        int next = 0;
+        Rank(0, next);
+        for (const Placed& placed : m_placed)
+            placed.layout->SetComputedOrder(m_layers[placed.layer].rank * Engine::Components::UIObject::OrdersPerLayer + placed.order);
+    }
+
+private:
+    struct Layer { int parent = -1, z = 0, rank = 0; };
+    struct Placed { Engine::Components::UIObject* layout = nullptr; int layer = 0, order = 0; };
+
+    void Rank(int layer, int& next)
+    {
+        std::vector<int> inside;
+        for (int other = layer + 1; other < static_cast<int>(m_layers.size()); ++other)
+            if (m_layers[other].parent == layer) inside.push_back(other);
+        std::sort(inside.begin(), inside.end(), [this](int a, int b) { return m_layers[a].z < m_layers[b].z; });
+        const auto over = std::find_if(inside.begin(), inside.end(), [this](int other) { return m_layers[other].z > 0; });
+        for (auto other = inside.begin(); other != over; ++other) Rank(*other, next);
+        m_layers[layer].rank = next++;
+        for (auto other = over; other != inside.end(); ++other) Rank(*other, next);
+    }
+
+    std::vector<Layer> m_layers{ Layer{} };
+    std::vector<Placed> m_placed;
+    int m_order = 0;
+};
+
 void ResolveObject(Engine::Core::Object* object, Engine::Components::Canvas* canvas, const glm::vec2& canvasSize,
-    const Engine::Model::UIRect& parentRect, const Engine::Model::UIRect& parentClip, int& hierarchyOrder,
+    const Engine::Model::UIRect& parentRect, const Engine::Model::UIRect& parentClip, int layer, Layers& layers,
     std::vector<Engine::Model::UITextLayout>& output);
 
 // A scroll view's children (UIScrollView): laid out from its rect moved by Scroll, clipped to the rect, and their
@@ -66,7 +119,7 @@ struct ScrollExtent
 
 void ResolveChildren(Engine::Core::Object* object, Engine::Components::Canvas* canvas, const glm::vec2& canvasSize,
     Engine::Components::UIObject* parentLayout, const Engine::Model::UIRect& viewRect, const Engine::Model::UIRect& viewClip,
-    int& hierarchyOrder, std::vector<Engine::Model::UITextLayout>& output)
+    int layer, Layers& layers, std::vector<Engine::Model::UITextLayout>& output)
 {
     auto* scrollView = parentLayout ? object->GetComponent<Engine::Components::UIScrollView>() : nullptr;
     Engine::Model::UIRect parentRect = viewRect;
@@ -85,7 +138,7 @@ void ResolveChildren(Engine::Core::Object* object, Engine::Components::Canvas* c
             ? Intersect(parentClip, viewRect) : parentClip;
         for (Engine::Core::Object* child : object->Children)
             ResolveObject(child, canvas, canvasSize, parentRect, childClip,
-                hierarchyOrder, output);
+                layer, layers, output);
         return;
     }
 
@@ -162,24 +215,22 @@ void ResolveChildren(Engine::Core::Object* object, Engine::Components::Canvas* c
         const Engine::Model::UIRect clip = parentLayout->clipChildren
             ? Intersect(parentClip, viewRect) : parentClip;
         layout->SetComputedLayout(rect, clip);
-        ++hierarchyOrder;
-        layout->SetComputedOrder(canvas->sortingOrder * 1000000 + layout->zOrder * 1000 + hierarchyOrder);
+        const int childLayer = layers.Place(*layout, layer);
         if (Engine::Components::UIText* text = child->GetComponent<Engine::Components::UIText>())
-            output.push_back({ canvas, layout, text, canvasSize,
-                canvas->sortingOrder * 1000000 + layout->zOrder * 1000 + hierarchyOrder });
+            output.push_back({ canvas, layout, text, canvasSize });
         ResolveChildren(child, canvas, canvasSize, layout, rect,
-            layout->GetComputedClipRect(), hierarchyOrder, output);
+            layout->GetComputedClipRect(), childLayer, layers, output);
     }
 
     // Non-layout grouping objects still pass their descendants through.
     for (Engine::Core::Object* child : object->Children)
         if (!child->GetComponent<Engine::Components::UIObject>())
             ResolveChildren(child, canvas, canvasSize, parentLayout, parentRect,
-                parentClip, hierarchyOrder, output);
+                parentClip, layer, layers, output);
 }
 
 void ResolveObject(Engine::Core::Object* object, Engine::Components::Canvas* canvas, const glm::vec2& canvasSize,
-    const Engine::Model::UIRect& parentRect, const Engine::Model::UIRect& parentClip, int& hierarchyOrder,
+    const Engine::Model::UIRect& parentRect, const Engine::Model::UIRect& parentClip, int layer, Layers& layers,
     std::vector<Engine::Model::UITextLayout>& output)
 {
     if (!object || !object->IsEnabledInHierarchy()) return;
@@ -187,24 +238,23 @@ void ResolveObject(Engine::Core::Object* object, Engine::Components::Canvas* can
     if (!layout)
     {
         ResolveChildren(object, canvas, canvasSize, nullptr, parentRect,
-            parentClip, hierarchyOrder, output);
+            parentClip, layer, layers, output);
         return;
     }
     if (!layout->visible) return;
     layout->SetComputedLayout(AnchoredRect(*layout, parentRect), parentClip);
-    ++hierarchyOrder;
-    layout->SetComputedOrder(canvas->sortingOrder * 1000000 + layout->zOrder * 1000 + hierarchyOrder);
+    const int ownLayer = layers.Place(*layout, layer);
     if (Engine::Components::UIText* text = object->GetComponent<Engine::Components::UIText>())
-        output.push_back({ canvas, layout, text, canvasSize,
-            canvas->sortingOrder * 1000000 + layout->zOrder * 1000 + hierarchyOrder });
+        output.push_back({ canvas, layout, text, canvasSize });
     ResolveChildren(object, canvas, canvasSize, layout, layout->GetComputedRect(),
-        layout->GetComputedClipRect(), hierarchyOrder, output);
+        layout->GetComputedClipRect(), ownLayer, layers, output);
 }
 std::vector<Engine::Model::UITextLayout> UILayout::Resolve(
     Engine::Scene::Scene& scene, float viewportAspect)
 {
     scene.AssertOwnerThread();
     std::vector<Engine::Model::UITextLayout> output;
+    Layers layers;
     // Canvases from the component registry, in scene object order (the old
     // walk over every object cost ~0.5 ms twice a frame on the 6.6k-object
     // landscape once any canvas existed, e.g. the performance overlay).
@@ -220,21 +270,23 @@ std::vector<Engine::Model::UITextLayout> UILayout::Resolve(
         if (!canvas) continue;
         const glm::vec2 size = canvas->GetLogicalSize(viewportAspect);
         const Engine::Model::UIRect root { 0.f, 0.f, size.x, size.y };
-        int hierarchyOrder = 0;
+        layers.StartCanvas();
+        int layer = layers.Inside(0, canvas->sortingOrder);
         if (Engine::Components::UIObject* rootLayout = object->GetComponent<Engine::Components::UIObject>())
         {
             rootLayout->SetComputedLayout(root, root);
-            rootLayout->SetComputedOrder(canvas->sortingOrder * 1000000 + rootLayout->zOrder * 1000);
+            layer = layers.Place(*rootLayout, layer);
             if (Engine::Components::UIText* text = object->GetComponent<Engine::Components::UIText>())
-                output.push_back({ canvas, rootLayout, text, size,
-                    canvas->sortingOrder * 1000000 + rootLayout->zOrder * 1000 });
+                output.push_back({ canvas, rootLayout, text, size });
             ResolveChildren(object, canvas, size, rootLayout, root, root,
-                hierarchyOrder, output);
+                layer, layers, output);
         }
         else
             ResolveChildren(object, canvas, size, nullptr, root, root,
-                hierarchyOrder, output);
+                layer, layers, output);
     }
+    layers.Finish();
+    for (Engine::Model::UITextLayout& item : output) item.sortKey = item.layout->GetComputedOrder();
     std::stable_sort(output.begin(), output.end(), [](const auto& first, const auto& second)
     { return first.sortKey < second.sortKey; });
     return output;

@@ -92,6 +92,7 @@ private:
     // (ProjectSettings::renderingEffects).
     void DrawEffectsSection(IEditorUi& ui);
     void DrawEditorSection(IEditorUi& ui);
+    void DrawThemeEditor(IEditorUi& ui);        // PreferencesTheme.cpp
     void DrawKeybindsSection(IEditorUi& ui);
     void DrawDiagnosticsSection(IEditorUi& ui);
     void DrawAspectRatioSection(IEditorUi& ui);
@@ -123,6 +124,8 @@ private:
     std::string m_keybindStatus;
     bool m_keybindStatusSucceeded = false;
     std::string m_themeStatus;
+    std::string m_themeNameShown;
+    char m_themeNameBuf[64] = {};
     std::vector<DetectedCodeEditor> m_codeEditors;
     bool m_themeStatusSucceeded = false;
     bool m_lastSaveSucceeded = false;

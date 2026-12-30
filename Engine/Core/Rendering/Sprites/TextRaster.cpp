@@ -4,7 +4,7 @@
 #include "Core/Diagnostics/EngineLog.h"
 #define STBTT_STATIC
 #define STB_TRUETYPE_IMPLEMENTATION
-#include <imstb_truetype.h>
+#include <stb_truetype.h>
 #include <algorithm>
 #include <cmath>
 #include <filesystem>

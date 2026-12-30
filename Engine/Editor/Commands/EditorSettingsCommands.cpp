@@ -12,7 +12,8 @@
 #include "Editor/GameBuildManager.h"
 #include "Editor/Input/EditorKeyBindings.h"
 #include "Editor/State/EditorState.h"
-#include "Editor/UI/ImGui/Themes/ImGuiThemeManager.h"
+#include "Editor/UI/EditorUiPackages.h"
+#include "Core/UI/Gui/Gui.h"
 
 #include <pugixml.hpp>
 #include <algorithm>
@@ -108,7 +109,7 @@ private:
     static bool IsString(const std::string& name)
     {
         static const char* const Names[] = { "ProjectName", "AssetsDirectory", "DefaultScene", "Libraries", "EditorRenderingAPI",
-            "GameRenderingAPI", "GraphicsDevice", "EditorTheme", "CodeEditor", "AspectRatioMode", "Name", "Active" };
+            "GameRenderingAPI", "GraphicsDevice", "EditorTheme", "EditorUi", "CodeEditor", "AspectRatioMode", "Name", "Active" };
         return std::any_of(std::begin(Names), std::end(Names), [&](const char* known) { return name == known; });
     }
     static std::string Tab(const std::string& name)
@@ -120,7 +121,7 @@ private:
             { "VideoProfiles", "Video Profiles" }, { "AspectRatioMode", "Game" }, { "GameAspectRatio", "Game" },
             { "GameWindowWidth", "Game" }, { "GameWindowHeight", "Game" }, { "LetterboxColorR", "Game" },
             { "LetterboxColorG", "Game" }, { "LetterboxColorB", "Game" }, { "LetterboxColorA", "Game" },
-            { "CodeEditor", "Editor" }, { "EditorMaxFPS", "Editor" }, { "EditorTheme", "Editor" },
+            { "CodeEditor", "Editor" }, { "EditorMaxFPS", "Editor" }, { "EditorTheme", "Editor" }, { "EditorUi", "Editor" }, { "EditorUiScale", "Editor" },
             { "EditorHistoryLimit", "Editor" }, { "CommandAccess", "Editor" },
             { "DebugHierarchyInteractions", "Debug" }, { "EditorCountGpuWork", "Performance panel" } };
         for (const auto& [element, tab] : Tabs) if (name == element) return tab;
@@ -219,7 +220,9 @@ std::vector<std::string> Choices(const EditorCommandContext& context, const std:
     }
     else if (path == "project.GraphicsDevice") choices = Engine::Renderers::RendererFactory::GetGraphicsDevices();
     else if (path == "project.AspectRatioMode") choices = { "Free", "Locked", "Hardcoded" };
-    else if (path == "project.EditorTheme") choices = ImGuiThemeManager::AvailableThemes();
+    else if (path == "project.EditorTheme") choices = Gui::Themes();
+    else if (path == "project.EditorUi")
+        for (const auto& package : EditorUiPackages()) choices.push_back(package.name);
     else if (path == "project.CodeEditor")
     {
         choices.push_back("None");

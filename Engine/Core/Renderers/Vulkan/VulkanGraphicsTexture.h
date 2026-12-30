@@ -149,10 +149,10 @@ private:
     mutable std::recursive_mutex m_uploadMutex;
 };
 
-// Editor UI images of engine textures (IGraphicsTexture::GetUiHandle): an ImGui descriptor per
+// Editor UI images of engine textures (IGraphicsTexture::GetUiHandle): a UI descriptor per
 // texture, made on first use through the hooks VulkanEditorRenderer installs (none in the game,
 // where GetUiHandle is null). A texture an image drew stays alive until that frame's submission
-// completes, and descriptors are freed on the editor's frame thread, which owns ImGui's pool.
+// completes, and descriptors are freed on the editor's frame thread, which owns the UI's pool.
 class VulkanUiTextures
 {
 public:

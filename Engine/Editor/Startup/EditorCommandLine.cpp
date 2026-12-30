@@ -63,6 +63,14 @@ namespace Engine::Editor
         return {};
     }
 
+    std::string EditorCommandLine::UiOverride() const
+    {
+        for (size_t index = 1; index + 1 < arguments_.size(); ++index)
+            if (arguments_[index] == L"--editor-ui")
+                return std::filesystem::path(arguments_[index + 1]).string();
+        return {};
+    }
+
     std::string EditorCommandLine::DeviceOverride() const
     {
         const auto lower = [](std::string text)

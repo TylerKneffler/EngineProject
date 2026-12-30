@@ -6,7 +6,7 @@
 #include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
-#include "imgui.h"
+#include "Core/UI/Gui/Gui.h"
 
 #include <algorithm>
 #include <cmath>
@@ -34,11 +34,11 @@ struct Drag
 };
 Drag g_drag;
 
-constexpr uint32_t LakeColour = IM_COL32(70, 170, 255, 230);
-constexpr uint32_t StartColour = IM_COL32(255, 215, 60, 230);
-constexpr uint32_t HillColour = IM_COL32(120, 210, 110, 150);
-constexpr uint32_t EscarpColour = IM_COL32(255, 130, 50, 235);
-constexpr uint32_t HoverColour = IM_COL32(255, 255, 255, 255);
+constexpr uint32_t LakeColour = GUI_COL32(70, 170, 255, 230);
+constexpr uint32_t StartColour = GUI_COL32(255, 215, 60, 230);
+constexpr uint32_t HillColour = GUI_COL32(120, 210, 110, 150);
+constexpr uint32_t EscarpColour = GUI_COL32(255, 130, 50, 235);
+constexpr uint32_t HoverColour = GUI_COL32(255, 255, 255, 255);
 
 glm::dvec2 Facing(const LandscapeGeneratorSettings& s)
 {
@@ -51,14 +51,14 @@ void SceneGeneratorGizmos::Publish(Engine::Scene::Scene* scene, LandscapeGenerat
 {
     g_scene = settings ? scene : nullptr;
     g_settings = scene ? settings : nullptr;
-    g_publishedFrame = ImGui::GetFrameCount();
+    g_publishedFrame = Gui::GetFrameCount();
     if (!g_settings) g_drag = {};
 }
 
 SceneGeneratorGizmos::Result SceneGeneratorGizmos::Draw(Engine::Scene::Scene& scene, const EditorUiViewportInput& input)
 {
     Result result;
-    if (!g_settings || g_scene != &scene || ImGui::GetFrameCount() - g_publishedFrame > 2 ||
+    if (!g_settings || g_scene != &scene || Gui::GetFrameCount() - g_publishedFrame > 2 ||
         input.available.x <= 0.f || input.available.y <= 0.f)
     {
         g_drag = {};
@@ -88,16 +88,16 @@ SceneGeneratorGizmos::Result SceneGeneratorGizmos::Draw(Engine::Scene::Scene& sc
         if (!SceneTerrainTools::SampleSurface(target, point.x, point.y, world, normal))
             world = glm::dvec3(rootWorld * glm::dvec4(point.x, double(s.waterLevel), point.y, 1.0));
     };
-    const auto project = [&](const glm::dvec3& world, ImVec2& screen) {
+    const auto project = [&](const glm::dvec3& world, GuiVec2& screen) {
         const glm::dvec4 clip = viewProjection * glm::dvec4(world, 1.0);
         if (clip.w <= 1e-6) return false;
         screen = {float(screenMin.x + (clip.x / clip.w + 1.0) * screenSize.x * .5),
             float(screenMin.y + (1.0 - clip.y / clip.w) * screenSize.y * .5)};
         return true;
     };
-    auto* draw = ImGui::GetForegroundDrawList();
+    auto* draw = Gui::GetForegroundDrawList();
     const auto polyline = [&](const std::vector<glm::dvec2>& points, bool closed, uint32_t colour, float thickness) {
-        std::vector<ImVec2> run;
+        std::vector<GuiVec2> run;
         const auto flush = [&] {
             if (run.size() > 1) draw->AddPolyline(run.data(), int(run.size()), colour, 0, thickness);
             run.clear();
@@ -106,7 +106,7 @@ SceneGeneratorGizmos::Result SceneGeneratorGizmos::Draw(Engine::Scene::Scene& sc
         for (size_t i = 0; i <= (closed ? count : count - 1) && count > 0; ++i)
         {
             glm::dvec3 world;
-            ImVec2 screen;
+            GuiVec2 screen;
             ground(points[i % count], world);
             if (project(world, screen)) run.push_back(screen);
             else flush();
@@ -198,10 +198,10 @@ SceneGeneratorGizmos::Result SceneGeneratorGizmos::Draw(Engine::Scene::Scene& sc
         return true;
     };
 
-    const ImVec2 mouse(input.screenMin.x + input.mousePosInViewport.x, input.screenMin.y + input.mousePosInViewport.y);
+    const GuiVec2 mouse(input.screenMin.x + input.mousePosInViewport.x, input.screenMin.y + input.mousePosInViewport.y);
     int hovered = -1;
     float best = 10.f;
-    std::vector<ImVec2> screens(handles.size());
+    std::vector<GuiVec2> screens(handles.size());
     std::vector<double> heights(handles.size());
     std::vector<bool> visible(handles.size());
     for (size_t i = 0; i < handles.size(); ++i)
@@ -217,7 +217,7 @@ SceneGeneratorGizmos::Result SceneGeneratorGizmos::Draw(Engine::Scene::Scene& sc
 
     // Press on a handle: drag it on the horizontal plane through it.
     if (g_drag.handle == Handle::None && hovered >= 0 && input.hovered && !input.rightDown && !input.middleDown &&
-        ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+        Gui::IsMouseClicked(GuiMouseButton_Left))
     {
         g_drag.handle = handles[size_t(hovered)].handle;
         g_drag.index = handles[size_t(hovered)].index;
@@ -285,7 +285,7 @@ SceneGeneratorGizmos::Result SceneGeneratorGizmos::Draw(Engine::Scene::Scene& sc
         const float size = handles[i].handle == Handle::LakeCentre || handles[i].handle == Handle::Start ||
             handles[i].handle == Handle::EscarpCentre ? 6.f : 4.5f;
         draw->AddCircleFilled(screens[i], size, active ? HoverColour : handles[i].colour);
-        draw->AddCircle(screens[i], size + 1.f, IM_COL32(0, 0, 0, 200), 0, 1.5f);
+        draw->AddCircle(screens[i], size + 1.f, GUI_COL32(0, 0, 0, 200), 0, 1.5f);
         if (active)
             draw->AddText({screens[i].x + 10.f, screens[i].y - 8.f}, HoverColour, handles[i].label.c_str());
     }

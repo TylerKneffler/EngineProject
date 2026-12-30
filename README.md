@@ -301,7 +301,7 @@ The standalone game renders every frame. The editor updates the scene only in Pl
 [Select Camera] [Render Visible Scene / Game Panels]
        |           |
        v           v
-[Render Scene] [Draw Editor UI with ImGui]
+[Render Scene] [Draw Editor UI]
        |           |
        +-----+-----+
              |
@@ -318,9 +318,9 @@ CMake retrieves these dependencies with `FetchContent`; their versions and optio
 | Dependency | Used for |
 | --- | --- |
 | [GLM](https://github.com/g-truc/glm) | Math types and transforms |
-| [Dear ImGui](https://github.com/ocornut/imgui) | Editor UI |
 | [pugixml](https://github.com/zeux/pugixml) | XML parsing |
 | [fastgltf](https://github.com/spnda/fastgltf) and [Assimp](https://github.com/assimp/assimp) | glTF/GLB and FBX import |
+| [stb_truetype](https://github.com/nothings/stb) | Reading fonts, for the text of the editor and of games |
 | [stb_image](https://github.com/nothings/stb) (from Assimp), [TinyEXR](https://github.com/syoyo/tinyexr), and [KTX-Software](https://github.com/KhronosGroup/KTX-Software) | Texture decoding and KTX2/BasisU |
 | [miniaudio](https://github.com/mackron/miniaudio) and its `stb_vorbis` extra | Audio playback, mixing, and decoding |
 | [Bullet](https://github.com/bulletphysics/bullet3) | Rigid-body and cloth physics |

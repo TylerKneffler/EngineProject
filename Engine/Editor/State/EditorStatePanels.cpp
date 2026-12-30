@@ -220,6 +220,8 @@ void EditorState::InitializePanels()
         if (gamePanel)
         {
             gamePanel->OnFocused = [this]() { m_gameViewFocused = true; };
+            // Behind the scene's tab it is not the active view, even if it was the last one with the focus (a layout reset).
+            if (auto* view = dynamic_cast<GameView*>(gamePanel.get())) view->OnHidden = [this]() { m_gameViewFocused = false; };
             m_panels.push_back(std::move(gamePanel));
         }
         else OutputDebugStringA("[EditorState::InitializePanels] WARNING: Game panel is null\n");

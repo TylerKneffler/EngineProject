@@ -6,8 +6,8 @@
 #include <vector>
 
 // The editor's UI as a command sees it: what was drawn in one frame, and input
-// that replaces the user's while a command works. Standard library only; the
-// ImGui package implements it (UI/ImGui/Automation/ImGuiUiAutomation.h).
+// that replaces the user's while a command works. Standard library only; each
+// UI package implements it (UI/Base/Editor/BaseUiAutomation.h).
 namespace Engine::Editor
 {
 struct UiRect
@@ -29,6 +29,7 @@ struct UiWindow
     uint32_t viewportId = 0;
     void* nativeWindow = nullptr;   // that window's handle
     uint32_t dock = 0;              // the dock node, shared by the tabs in it; 0 when it floats
+    uint32_t host = 0;              // the floating window with docked panels that it lies in; 0: the main dock space
     bool front = false;             // drawn; false for a tab behind another one
     bool focused = false;
     bool collapsed = false;
@@ -66,7 +67,7 @@ struct UiInput
     bool hasPosition = false;
     float x = 0.f, y = 0.f;         // desktop pixels
     uint32_t viewportId = 0;
-    std::vector<std::pair<std::string, bool>> keys;     // ImGui's key names, or Ctrl, Shift, Alt; true: down
+    std::vector<std::pair<std::string, bool>> keys;     // key names as IsKey takes them, or Ctrl, Shift, Alt; true: down
     int button = -1;                // 0 left, 1 right, 2 middle
     bool down = false;
     float wheel = 0.f;

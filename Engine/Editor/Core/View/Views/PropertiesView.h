@@ -66,6 +66,8 @@ public:
     bool IsSelectionLocked() const { return m_selectionLocked; }
 
     void DrawPanel(IEditorUi& ui) override;
+    // Commands and other panels work through it (EditorState), also while it is closed.
+    bool KeepWhenClosed() const override { return true; }
 
     static bool AssignAssetToObject(Engine::Core::Object& object,
         const std::string& path, std::string& message);

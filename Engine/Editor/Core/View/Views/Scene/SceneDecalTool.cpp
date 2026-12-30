@@ -7,7 +7,7 @@
 #include "Core/Inspection/ComponentInspector.h"
 #include "Core/Scene/Object.h"
 #include "Editor/UI/IEditorUi.h"
-#include "imgui.h"
+#include "Core/UI/Gui/Gui.h"
 
 #include <algorithm>
 #include <cmath>
@@ -21,9 +21,9 @@ SceneDecalTool::Result SceneDecalTool::Update(IEditorUi& ui, Engine::Scene::Scen
 {
     Result result;
     if (input.available.x <= 0.f || input.available.y <= 0.f) return result;
-    const ImGuiIO& io = ImGui::GetIO();
-    if (input.hovered && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_G, false)) m_enabled = !m_enabled;
-    if (m_enabled && input.hovered && ImGui::IsKeyPressed(ImGuiKey_Escape, false)) m_enabled = false;
+    const GuiIO& io = Gui::GetIO();
+    if (input.hovered && !io.WantTextInput && Gui::IsKeyPressed(GuiKey_G, false)) m_enabled = !m_enabled;
+    if (m_enabled && input.hovered && Gui::IsKeyPressed(GuiKey_Escape, false)) m_enabled = false;
 
     if (!m_enabled) return result;
     bool overUi = false;
@@ -34,57 +34,57 @@ SceneDecalTool::Result SceneDecalTool::Update(IEditorUi& ui, Engine::Scene::Scen
 
     if (input.hovered && !io.WantTextInput)
     {
-        const float scale = ImGui::IsKeyPressed(ImGuiKey_RightBracket) ? 1.1f :
-            ImGui::IsKeyPressed(ImGuiKey_LeftBracket) ? 1.f / 1.1f : 1.f;
+        const float scale = Gui::IsKeyPressed(GuiKey_RightBracket) ? 1.1f :
+            Gui::IsKeyPressed(GuiKey_LeftBracket) ? 1.f / 1.1f : 1.f;
         m_width = std::clamp(m_width * scale, .05f, 100.f);
         m_height = std::clamp(m_height * scale, .05f, 100.f);
-        if (ImGui::IsKeyPressed(ImGuiKey_Period)) m_rotation = std::fmod(m_rotation + 15.f + 360.f, 360.f);
-        if (ImGui::IsKeyPressed(ImGuiKey_Comma)) m_rotation = std::fmod(m_rotation - 15.f + 360.f, 360.f);
+        if (Gui::IsKeyPressed(GuiKey_Period)) m_rotation = std::fmod(m_rotation + 15.f + 360.f, 360.f);
+        if (Gui::IsKeyPressed(GuiKey_Comma)) m_rotation = std::fmod(m_rotation - 15.f + 360.f, 360.f);
     }
 
     // Palette (right side): the brush.
     {
         const float width = 270.f, height = std::min(420.f, input.available.y - 80.f);
-        ImGui::SetCursorScreenPos({input.screenMax.x - width - 10.f, input.screenMin.y + 40.f});
-        ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(.08f, .1f, .09f, .92f));
-        if (ImGui::BeginChild("##DecalPalette", {width, height}, true))
+        Gui::SetCursorScreenPos({input.screenMax.x - width - 10.f, input.screenMin.y + 40.f});
+        Gui::PushStyleColor(GuiCol_ChildBg, GuiVec4(.08f, .1f, .09f, .92f));
+        if (Gui::BeginChild("##DecalPalette", {width, height}, true))
         {
-            ImGui::TextUnformatted("Decal brush");
-            ImGui::Separator();
+            Gui::TextUnformatted("Decal brush");
+            Gui::Separator();
             const std::string before = m_image;
             Engine::Core::ComponentInspector::DrawAssetPathPicker(ui, this, "decalImage", "Image", "texture", m_image);
             if (m_image != before && m_keepAspect) m_height = m_width * DecalImageAspect(m_image);
-            if (ImGui::Checkbox("Keep image aspect", &m_keepAspect) && m_keepAspect)
+            if (Gui::Checkbox("Keep image aspect", &m_keepAspect) && m_keepAspect)
                 m_height = m_width * DecalImageAspect(m_image);
-            ImGui::PushItemWidth(140.f);
-            if (ImGui::DragFloat("Width (m)", &m_width, .01f, .05f, 100.f) && m_keepAspect)
+            Gui::PushItemWidth(140.f);
+            if (Gui::DragFloat("Width (m)", &m_width, .01f, .05f, 100.f) && m_keepAspect)
                 m_height = m_width * DecalImageAspect(m_image);
-            if (ImGui::DragFloat("Height (m)", &m_height, .01f, .05f, 100.f) && m_keepAspect)
+            if (Gui::DragFloat("Height (m)", &m_height, .01f, .05f, 100.f) && m_keepAspect)
                 m_width = m_height / std::max(DecalImageAspect(m_image), 1e-3f);
-            ImGui::SliderFloat("Turn", &m_rotation, 0.f, 360.f, "%.0f deg");
-            ImGui::SliderFloat("Turn jitter", &m_rotationJitter, 0.f, 180.f, "%.0f deg");
-            ImGui::ColorEdit3("Tint", &m_tint.x);
-            ImGui::SliderFloat("Opacity", &m_opacity, 0.f, 1.f);
-            ImGui::DragFloat("Depth (m)", &m_depth, .01f, .02f, 20.f);
-            ImGui::DragFloat("Offset (m)", &m_surfaceOffset, .001f, 0.f, .5f, "%.3f");
-            ImGui::PopItemWidth();
-            ImGui::Checkbox("On objects", &m_onObjects);
-            ImGui::SameLine();
-            ImGui::Checkbox("On terrain", &m_onTerrain);
+            Gui::SliderFloat("Turn", &m_rotation, 0.f, 360.f, "%.0f deg");
+            Gui::SliderFloat("Turn jitter", &m_rotationJitter, 0.f, 180.f, "%.0f deg");
+            Gui::ColorEdit3("Tint", &m_tint.x);
+            Gui::SliderFloat("Opacity", &m_opacity, 0.f, 1.f);
+            Gui::DragFloat("Depth (m)", &m_depth, .01f, .02f, 20.f);
+            Gui::DragFloat("Offset (m)", &m_surfaceOffset, .001f, 0.f, .5f, "%.3f");
+            Gui::PopItemWidth();
+            Gui::Checkbox("On objects", &m_onObjects);
+            Gui::SameLine();
+            Gui::Checkbox("On terrain", &m_onTerrain);
             Decal* source = selected ? selected->GetComponent<Decal>() : nullptr;
-            if (source && ImGui::Button("Copy brush from selected decal"))
+            if (source && Gui::Button("Copy brush from selected decal"))
             {
                 m_image = source->image; m_tint = source->tint; m_opacity = source->opacity;
                 m_width = source->width; m_height = source->height; m_depth = source->depth;
                 m_surfaceOffset = source->surfaceOffset;
                 m_onObjects = source->projectOnObjects; m_onTerrain = source->projectOnTerrain;
             }
-            ImGui::TextDisabled("Drag an image from the assets onto Image.");
-            ImGui::TextDisabled("Its alpha cuts the decal's shape.");
+            Gui::TextDisabled("Drag an image from the assets onto Image.");
+            Gui::TextDisabled("Its alpha cuts the decal's shape.");
         }
-        overUi = overUi || ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
-        ImGui::EndChild();
-        ImGui::PopStyleColor();
+        overUi = overUi || Gui::IsWindowHovered(GuiHoveredFlags_ChildWindows);
+        Gui::EndChild();
+        Gui::PopStyleColor();
     }
 
     auto* camera = scene.editorCamera.GetComponent<Engine::Components::Camera>();
@@ -104,7 +104,7 @@ SceneDecalTool::Result SceneDecalTool::Update(IEditorUi& ui, Engine::Scene::Scen
     {
         const glm::dmat4 viewProjection = camera->GetProjectionMatrixD(
             static_cast<double>(input.available.x) / input.available.y) * camera->GetViewMatrixD();
-        ImVec2 corners[4];
+        GuiVec2 corners[4];
         bool visible = true;
         const float sx[4] = {-1.f, 1.f, 1.f, -1.f}, sy[4] = {-1.f, -1.f, 1.f, 1.f};
         for (int i = 0; i < 4 && visible; ++i)
@@ -118,11 +118,11 @@ SceneDecalTool::Result SceneDecalTool::Update(IEditorUi& ui, Engine::Scene::Scen
         }
         if (visible)
         {
-            auto* draw = ImGui::GetWindowDrawList();
-            const ImU32 colour = IM_COL32(120, 255, 160, 230);
-            draw->AddPolyline(corners, 4, colour, ImDrawFlags_Closed, 2.f);
+            auto* draw = Gui::GetWindowDrawList();
+            const GuiU32 colour = GUI_COL32(120, 255, 160, 230);
+            draw->AddPolyline(corners, 4, colour, GuiDrawFlags_Closed, 2.f);
             // The image's top edge, thicker.
-            draw->AddLine(corners[3], corners[2], IM_COL32(255, 220, 90, 255), 3.5f);
+            draw->AddLine(corners[3], corners[2], GUI_COL32(255, 220, 90, 255), 3.5f);
         }
     }
 

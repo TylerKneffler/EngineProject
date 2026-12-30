@@ -32,9 +32,9 @@ public:
     virtual IUiAutomation* GetAutomation() { return nullptr; }
     virtual void Render(void* commandBuffer) = 0;
     virtual void EndFrame() = 0;
+    // The main window's frame is on its way: draw the package's other windows, if any.
+    virtual void FramePresented() {}
     virtual void DrawEditor(EditorState& state, PlayState playState,
                             GameBuildManager* buildManager) = 0;
 };
-
-std::unique_ptr<IEditorUiBackend> CreateEditorUiBackend();
 }

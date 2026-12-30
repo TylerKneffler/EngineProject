@@ -33,7 +33,9 @@ before starting it.
 - Long work is a job (`job list|wait|cancel`); `--headless` runs a command without a window or an open editor. Edit with
   `terrain`, `path`, `decal`, `animation`, `mesh` and `skeleton` (bones, weights; unpack a linked prefab instance or open
   the prefab first); `ui` and `layout` drive the window by label, for testing the UI
-  and for what has no command. `ENGINE_EDITOR_PROFILE_LAYOUT=<file>` keeps the user's `imgui.ini` out of it.
+  and for what has no command. `ENGINE_EDITOR_PROFILE_LAYOUT=<file>` keeps the user's panel layout out of it.
+- The editor's UI is the engine's own, Base UI (`.md/base_ui.md`). Editor code calls `Gui::` (`Core/UI/Gui/Gui.h`), not the
+  toolkit in `Core/UI/Kit`. Dear ImGui was removed on 2026-12-29.
 - `engine run <file>` runs a list of commands, one a line, and stops at the first failure (`--keep-going`: runs the rest).
   With `--headless` one unseen editor runs them all.
 - After an engine change, `engine build --restart --background` (`--save` or `--discard` for unsaved changes) closes the

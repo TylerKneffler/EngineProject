@@ -3,6 +3,7 @@
 #include "Core/Components/UI/UIText.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
+#include "Core/UI/UITextFlow.h"
 #include <cmath>
 #include <cstdio>
 
@@ -19,7 +20,7 @@ UITextField::UITextField()
     RegisterField("placeholderColor", placeholderColor);
     RegisterField("maxLength", maxLength);
     RegisterFieldTooltip("maxLength", "The most characters; 0 for no limit. The field needs a UIButton (its box) and a "
-        "UIText (its text) on the same object.");
+        "UIText (its text) on the same object; the UIObject's padding keeps the text off the box's edge.");
 }
 
 void UITextField::BeginEditing()
@@ -41,18 +42,13 @@ void UITextField::EndEditing(bool keep)
 
 void UITextField::Type(const std::string& characters)
 {
-    for (const char character : characters)
-    {
-        if (static_cast<unsigned char>(character) < 32 || static_cast<unsigned char>(character) > 126) continue;
-        if (maxLength > 0 && static_cast<int>(text.size()) >= maxLength) break;
-        text += character;
-    }
+    Engine::UI::AppendTyped(text, characters, maxLength);
     m_blink = 0.0;
 }
 
 void UITextField::Backspace()
 {
-    if (!text.empty()) text.pop_back();
+    Engine::UI::RemoveLastCharacter(text);
     m_blink = 0.0;
 }
 

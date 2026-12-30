@@ -10,6 +10,7 @@
 #include "Editor/Core/View/Views/SceneView.h"
 #include "Editor/Core/View/Views/AnimationView.h"
 #include "Editor/Core/View/EditorViewportSettings.h"
+#include "Editor/Core/View/Templates/SwitchedOnButton.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Scene/Object.h"
 #include "Core/Components/Mesh/Mesh.h"
@@ -24,7 +25,7 @@
 #include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
 #include "Core/Prefab/PrefabAsset.h"
 #include "Core/Serialization/SceneSerializer.h"
-#include "imgui.h"
+#include "Core/UI/Gui/Gui.h"
 #include "Editor/State/EditorStateDocuments.h"
 #include "Core/Renderers/IEditorRenderer.h"
 #include <cfloat>
@@ -34,38 +35,38 @@ namespace Engine::Editor
 {
 namespace
 {
-std::string ToolbarIconLabel(ImWchar codepoint, const char* glyph,
+std::string ToolbarIconLabel(GuiWchar codepoint, const char* glyph,
     const char* suffix, const char* id, const char* fallback)
 {
-    std::string label = ImGui::GetFont()->IsGlyphInFont(codepoint)
+    std::string label = Gui::GetFont()->IsGlyphInFont(codepoint)
         ? std::string(glyph) + suffix : fallback;
     label += "##";
     label += id;
     return label;
 }
 
-bool ToolbarIconButton(ImWchar codepoint, const char* glyph,
+bool ToolbarIconButton(GuiWchar codepoint, const char* glyph,
     const char* suffix, const char* id, const char* fallback,
     const char* tooltip)
 {
-    constexpr float iconSize = 13.f;
-    ImFont* font = ImGui::GetFont();
+    const float iconSize = Gui::Px(13.f);
+    const GuiFont* font = Gui::GetFont();
     const bool hasIcon = font->IsGlyphInFont(codepoint);
-    const ImVec2 iconExtent = hasIcon
+    const GuiVec2 iconExtent = hasIcon
         ? font->CalcTextSizeA(iconSize, FLT_MAX, 0.f, glyph)
-        : ImGui::CalcTextSize(fallback);
-    const ImVec2 suffixExtent = hasIcon && suffix[0]
-        ? ImGui::CalcTextSize(suffix) : ImVec2{};
+        : Gui::CalcTextSize(fallback);
+    const GuiVec2 suffixExtent = hasIcon && suffix[0]
+        ? Gui::CalcTextSize(suffix) : GuiVec2{};
     const float contentWidth = iconExtent.x + suffixExtent.x;
-    const float width = std::max(28.f, contentWidth +
-        ImGui::GetStyle().FramePadding.x * 2.f);
+    const float width = std::max(Gui::Px(28.f), contentWidth +
+        Gui::GetStyle().FramePadding.x * 2.f);
     const std::string buttonId = std::string("##") + id;
-    const bool clicked = ImGui::Button(buttonId.c_str(), {width, 20.f});
-    const ImVec2 minimum = ImGui::GetItemRectMin();
-    const ImVec2 maximum = ImGui::GetItemRectMax();
+    const bool clicked = Gui::Button(buttonId.c_str(), {width, Gui::Px(20.f)});
+    const GuiVec2 minimum = Gui::GetItemRectMin();
+    const GuiVec2 maximum = Gui::GetItemRectMax();
     const float x = minimum.x + (maximum.x - minimum.x - contentWidth) * .5f;
-    ImDrawList* drawList = ImGui::GetWindowDrawList();
-    const ImU32 color = ImGui::GetColorU32(ImGuiCol_Text);
+    GuiDrawList* drawList = Gui::GetWindowDrawList();
+    const GuiU32 color = Gui::GetColorU32(GuiCol_Text);
     if (hasIcon)
     {
         drawList->AddText(font, iconSize,
@@ -81,15 +82,15 @@ bool ToolbarIconButton(ImWchar codepoint, const char* glyph,
         drawList->AddText(
             {x, minimum.y + (maximum.y - minimum.y - iconExtent.y) * .5f},
             color, fallback);
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s", tooltip);
+    if (Gui::IsItemHovered(GuiHoveredFlags_AllowWhenDisabled))
+        Gui::SetTooltip("%s", tooltip);
     return clicked;
 }
 
 float ToolbarButtonWidth(const char* label)
 {
-    return std::max(28.f, ImGui::CalcTextSize(label, nullptr, true).x +
-        ImGui::GetStyle().FramePadding.x * 2.f);
+    return std::max(Gui::Px(28.f), Gui::CalcTextSize(label, nullptr, true).x +
+        Gui::GetStyle().FramePadding.x * 2.f);
 }
 
 // Draw these directly so transform tools have recognizable icons even when
@@ -97,18 +98,16 @@ float ToolbarButtonWidth(const char* label)
 bool TransformIconButton(const char* id, EditorTransformTool tool,
     bool selected, const char* tooltip)
 {
-    if (selected)
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4{.18f, .38f, .68f, 1.f});
-    const bool clicked = ImGui::Button(id, {28.f, 20.f});
-    if (selected) ImGui::PopStyleColor();
-    const ImVec2 minimum = ImGui::GetItemRectMin();
-    const ImVec2 maximum = ImGui::GetItemRectMax();
-    const ImVec2 center{(minimum.x + maximum.x) * .5f,
+    SwitchedOnButton look(selected);
+    const bool clicked = Gui::Button(id, Gui::Px(GuiVec2{28.f, 20.f}));
+    const GuiVec2 minimum = Gui::GetItemRectMin();
+    const GuiVec2 maximum = Gui::GetItemRectMax();
+    const GuiVec2 center{(minimum.x + maximum.x) * .5f,
         (minimum.y + maximum.y) * .5f};
-    auto* draw = ImGui::GetWindowDrawList();
-    const ImU32 color = ImGui::GetColorU32(ImGuiCol_Text);
+    auto* draw = Gui::GetWindowDrawList();
+    const GuiU32 color = Gui::GetColorU32(GuiCol_Text);
     const auto point = [&](float x, float y)
-    { return ImVec2{center.x + x, center.y + y}; };
+    { return GuiVec2{center.x + Gui::Px(x), center.y + Gui::Px(y)}; };
     if (tool == EditorTransformTool::Translate)
     {
         draw->AddLine(point(-6.f, 0.f), point(6.f, 0.f), color, 1.5f);
@@ -120,7 +119,7 @@ bool TransformIconButton(const char* id, EditorTransformTool tool,
     }
     else if (tool == EditorTransformTool::Rotate)
     {
-        draw->AddCircle(center, 6.f, color, 24, 1.5f);
+        draw->AddCircle(center, Gui::Px(6.f), color, 24, Gui::Px(1.5f));
         draw->AddTriangleFilled(point(7.f, -1.f), point(2.f, -5.f), point(8.f, -6.f), color);
     }
     else if (tool == EditorTransformTool::Scale)
@@ -139,8 +138,9 @@ bool TransformIconButton(const char* id, EditorTransformTool tool,
         }
         draw->AddLine(point(-4.f, 4.f), point(-7.f, 0.f), color, 1.5f);
     }
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s", tooltip);
+    look.End();
+    if (Gui::IsItemHovered(GuiHoveredFlags_AllowWhenDisabled))
+        Gui::SetTooltip("%s", tooltip);
     return clicked;
 }
 
@@ -149,19 +149,14 @@ enum class ViewIcon { Bones, Grid, Overlays, Ui, Viewpoints, Decal };
 bool ViewIconButton(const char* id, ViewIcon icon, bool active,
     const char* tooltip)
 {
-    if (active)
-    {
-        ImGui::PushStyleColor(ImGuiCol_Button, ImVec4{.18f, .38f, .68f, 1.f});
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4{.24f, .46f, .75f, 1.f});
-    }
-    const bool clicked = ImGui::Button(id, {28.f, 20.f});
-    if (active) ImGui::PopStyleColor(2);
-    const ImVec2 min = ImGui::GetItemRectMin();
-    const ImVec2 center{min.x + 14.f, min.y + 10.f};
+    SwitchedOnButton look(active);
+    const bool clicked = Gui::Button(id, Gui::Px(GuiVec2{28.f, 20.f}));
+    const GuiVec2 min = Gui::GetItemRectMin();
+    const GuiVec2 center{min.x + Gui::Px(14.f), min.y + Gui::Px(10.f)};
     const auto point = [&](float x, float y)
-    { return ImVec2{center.x + x, center.y + y}; };
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    const ImU32 color = ImGui::GetColorU32(ImGuiCol_Text);
+    { return GuiVec2{center.x + Gui::Px(x), center.y + Gui::Px(y)}; };
+    GuiDrawList* draw = Gui::GetWindowDrawList();
+    const GuiU32 color = Gui::GetColorU32(GuiCol_Text);
     switch (icon)
     {
     case ViewIcon::Bones:
@@ -179,7 +174,7 @@ bool ViewIconButton(const char* id, ViewIcon icon, bool active,
         }
         break;
     case ViewIcon::Overlays:
-        draw->AddCircle(center, 5.f, color, 16, 1.5f);
+        draw->AddCircle(center, Gui::Px(5.f), color, 16, Gui::Px(1.5f));
         draw->AddLine(point(-8.f, 0.f), point(-5.f, 0.f), color, 1.5f);
         draw->AddLine(point(5.f, 0.f), point(8.f, 0.f), color, 1.5f);
         draw->AddLine(point(0.f, -8.f), point(0.f, -5.f), color, 1.5f);
@@ -204,8 +199,9 @@ bool ViewIconButton(const char* id, ViewIcon icon, bool active,
         draw->AddCircleFilled(point(-2.f, -2.f), 2.f, color);
         break;
     }
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("%s", tooltip);
+    look.End();
+    if (Gui::IsItemHovered(GuiHoveredFlags_AllowWhenDisabled))
+        Gui::SetTooltip("%s", tooltip);
     return clicked;
 }
 
@@ -217,7 +213,7 @@ void DrawViewpointMenu(Engine::Scene::Scene& scene, Engine::Core::Object* select
 {
     auto* editorCamera = scene.editorCamera.GetComponent<Engine::Components::Camera>();
     const Engine::Components::Camera* gameCamera = scene.FindGameCamera();
-    ImGui::TextDisabled("Move the Scene View to");
+    Gui::TextDisabled("Move the Scene View to");
     bool any = false;
     for (const auto& object : scene.GetObjects())
     {
@@ -225,40 +221,40 @@ void DrawViewpointMenu(Engine::Scene::Scene& scene, Engine::Core::Object* select
         if (!camera || !editorCamera)
             continue;
         any = true;
-        ImGui::PushID(object.get());
+        Gui::PushID(object.get());
         const char* role = camera == gameCamera ? "game camera"
             : camera->active ? "active" : "viewpoint";
-        if (ImGui::MenuItem(object->name.c_str(), role))
+        if (Gui::MenuItem(object->name.c_str(), role))
             SceneCameraController::MoveToViewpoint(scene, *camera);
-        if (ImGui::IsItemHovered())
+        if (Gui::IsItemHovered())
         {
             const glm::dvec3 eye = camera->GetWorldPose().eye;
-            ImGui::SetTooltip("Eye %.1f, %.1f, %.1f\nInactive cameras are viewpoints: they keep a "
+            Gui::SetTooltip("Eye %.1f, %.1f, %.1f\nInactive cameras are viewpoints: they keep a "
                 "pose without driving the Game view. Captures use one with --viewpoint \"%s\".",
                 eye.x, eye.y, eye.z, object->name.c_str());
         }
-        ImGui::PopID();
+        Gui::PopID();
     }
     if (!any)
-        ImGui::TextDisabled("No cameras in this scene");
-    ImGui::Separator();
+        Gui::TextDisabled("No cameras in this scene");
+    Gui::Separator();
     auto* selectedCamera = selected ? selected->GetComponent<Engine::Components::Camera>() : nullptr;
     const std::string setLabel = selectedCamera
         ? "Set \"" + selected->name + "\" from Scene View" : std::string("Set selected camera from Scene View");
-    if (ImGui::MenuItem(setLabel.c_str(), nullptr, false, selectedCamera && editorCamera))
+    if (Gui::MenuItem(setLabel.c_str(), nullptr, false, selectedCamera && editorCamera))
         selectedCamera->SetWorldPose(editorCamera->GetWorldPose());
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("Moves the selected camera object to the Scene View's eye and aims it "
+    if (Gui::IsItemHovered(GuiHoveredFlags_AllowWhenDisabled))
+        Gui::SetTooltip("Moves the selected camera object to the Scene View's eye and aims it "
             "the same way. Add an inactive Camera object to save a new viewpoint.");
 }
 
 void DrawViewOverlayOptions(Engine::Scene::Scene& scene, Engine::Core::Object* selected)
 {
-    ImGui::TextDisabled("Scene View visuals");
+    Gui::TextDisabled("Scene View visuals");
     const auto visualOption = [](const char* label, bool visible,
         void (*setVisible)(bool))
     {
-        if (ImGui::MenuItem(label, nullptr, visible)) setVisible(!visible);
+        if (Gui::MenuItem(label, nullptr, visible)) setVisible(!visible);
     };
     visualOption("Character controls", EditorViewportSettings::AreControlRigsVisible(),
         EditorViewportSettings::SetControlRigsVisible);
@@ -274,27 +270,27 @@ void DrawViewOverlayOptions(Engine::Scene::Scene& scene, Engine::Core::Object* s
         EditorViewportSettings::SetCameraFrustumsVisible);
     visualOption("Show impostors (borders)", EditorViewportSettings::AreImpostorBordersVisible(),
         EditorViewportSettings::SetImpostorBordersVisible);
-    ImGui::SetItemTooltip("A blue outline round everything drawn as an impostor, in the Game View too.");
+    Gui::SetItemTooltip("A blue outline round everything drawn as an impostor, in the Game View too.");
     visualOption("Game performance", EditorViewportSettings::IsGamePerformanceOn(),
         EditorViewportSettings::SetGamePerformance);
-    ImGui::SetItemTooltip("Draw as the game camera does: far trees and impostors past the loaded terrain cells, "
+    Gui::SetItemTooltip("Draw as the game camera does: far trees and impostors past the loaded terrain cells, "
         "and nothing that is hidden behind something else. Off: only the loaded cells' objects, all of them.");
-    ImGui::Separator();
+    Gui::Separator();
     float flyStep = EditorViewportSettings::GetFlyStep();
-    ImGui::SetNextItemWidth(90.f);
-    if (ImGui::DragFloat("Fly step (m)", &flyStep, .05f, .001f, 1000.f, "%.3f"))
+    Gui::SetNextItemWidth(Gui::Px(90.f));
+    if (Gui::DragFloat("Fly step (m)", &flyStep, .05f, .001f, 1000.f, "%.3f"))
         EditorViewportSettings::SetFlyStep(flyStep);
-    ImGui::SetItemTooltip("How far the camera moves for each step of the wheel with Alt held");
-    ImGui::Separator();
+    Gui::SetItemTooltip("How far the camera moves for each step of the wheel with Alt held");
+    Gui::Separator();
     if (!selected)
-        ImGui::TextDisabled("Select an object to edit its visual controls.");
+        Gui::TextDisabled("Select an object to edit its visual controls.");
     else
     {
-        ImGui::TextDisabled("Visual controls: %s", selected->name.c_str());
-        ImGui::Separator();
+        Gui::TextDisabled("Visual controls: %s", selected->name.c_str());
+        Gui::Separator();
         const auto overlayItem = [&](const char* label, uint8_t flag)
         {
-            if (ImGui::MenuItem(label, nullptr,
+            if (Gui::MenuItem(label, nullptr,
                 (Engine::Editor::EditorViewState::OverlaysOf(selected) & flag) != 0))
                 *Engine::Editor::EditorViewState::MutableOverlays(selected) ^= flag;
         };
@@ -303,11 +299,11 @@ void DrawViewOverlayOptions(Engine::Scene::Scene& scene, Engine::Core::Object* s
         overlayItem("Scale handles", Engine::Editor::EditorViewState::ScaleOverlay);
         if (selected->GetComponent<Engine::Components::Skeleton>())
         {
-            ImGui::Separator();
+            Gui::Separator();
             overlayItem("Bones", Engine::Editor::EditorViewState::BoneOverlay);
             overlayItem("Skeleton joints", Engine::Editor::EditorViewState::SkeletonOverlay);
             if (!Engine::Editor::EditorViewState::For(scene).bonesVisible)
-                ImGui::TextDisabled("Turn on the Scene View's bones to see these.");
+                Gui::TextDisabled("Turn on the Scene View's bones to see these.");
         }
         if (selected->GetComponent<Engine::Components::Mesh>() ||
             selected->GetComponent<Engine::Components::Sprite>() ||
@@ -323,12 +319,12 @@ void DrawViewOverlayOptions(Engine::Scene::Scene& scene, Engine::Core::Object* s
 
 void DrawSnapSteps(EditorViewportSettings::Snap& snap)
 {
-    ImGui::SetNextItemWidth(90.f);
-    ImGui::DragFloat("Move (m)", &snap.move, .01f, .001f, 1000.f, "%.3f");
-    ImGui::SetNextItemWidth(90.f);
-    ImGui::DragFloat("Rotate (degrees)", &snap.rotate, .5f, .1f, 180.f, "%.1f");
-    ImGui::SetNextItemWidth(90.f);
-    ImGui::DragFloat("Scale", &snap.scale, .01f, .001f, 100.f, "%.3f");
+    Gui::SetNextItemWidth(Gui::Px(90.f));
+    Gui::DragFloat("Move (m)", &snap.move, .01f, .001f, 1000.f, "%.3f");
+    Gui::SetNextItemWidth(Gui::Px(90.f));
+    Gui::DragFloat("Rotate (degrees)", &snap.rotate, .5f, .1f, 180.f, "%.1f");
+    Gui::SetNextItemWidth(Gui::Px(90.f));
+    Gui::DragFloat("Scale", &snap.scale, .01f, .001f, 100.f, "%.3f");
 }
 
 const char* RenderModeHelp(int mode)
@@ -353,58 +349,58 @@ void DrawPerformanceHeatLegend(Engine::Scene::Scene& scene)
 {
     // Legend swatch matching Object.hlsl's cold-to-hot heat ramp; hover
     // lists the draws that cost the most in the last rendered frame.
-    const ImVec2 size(56.f, ImGui::GetFrameHeight());
-    const ImVec2 minimum = ImGui::GetCursorScreenPos();
-    ImGui::InvisibleButton("##PerformanceHeatLegend", size);
-    const ImU32 ramp[5]{
-        IM_COL32(26, 51, 242, 255),   // blue   (cheapest)
-        IM_COL32(13, 204, 242, 255),  // cyan
-        IM_COL32(26, 217, 51, 255),   // green
-        IM_COL32(255, 217, 13, 255),  // yellow
-        IM_COL32(255, 20, 8, 255) };  // red    (most expensive)
+    const GuiVec2 size(Gui::Px(56.f), Gui::GetFrameHeight());
+    const GuiVec2 minimum = Gui::GetCursorScreenPos();
+    Gui::InvisibleButton("##PerformanceHeatLegend", size);
+    const GuiU32 ramp[5]{
+        GUI_COL32(26, 51, 242, 255),   // blue   (cheapest)
+        GUI_COL32(13, 204, 242, 255),  // cyan
+        GUI_COL32(26, 217, 51, 255),   // green
+        GUI_COL32(255, 217, 13, 255),  // yellow
+        GUI_COL32(255, 20, 8, 255) };  // red    (most expensive)
     const float segmentWidth = size.x / 4.f;
     for (int segment = 0; segment < 4; ++segment)
     {
-        const ImVec2 from(minimum.x + segmentWidth * segment, minimum.y);
-        const ImVec2 to(from.x + segmentWidth, minimum.y + size.y);
-        ImGui::GetWindowDrawList()->AddRectFilledMultiColor(from, to,
+        const GuiVec2 from(minimum.x + segmentWidth * segment, minimum.y);
+        const GuiVec2 to(from.x + segmentWidth, minimum.y + size.y);
+        Gui::GetWindowDrawList()->AddRectFilledMultiColor(from, to,
             ramp[segment], ramp[segment + 1], ramp[segment + 1], ramp[segment]);
     }
-    if (ImGui::IsItemHovered())
+    if (Gui::IsItemHovered())
     {
         const auto snapshot = Engine::Rendering::RenderSystem::For(scene).GetPerformanceHeatSnapshot();
-        ImGui::BeginTooltip();
-        ImGui::TextUnformatted("Performance view: blue = cheap, red = expensive");
-        ImGui::TextDisabled("Relative to this view, log scale. CPU is measured draw");
-        ImGui::TextDisabled("preparation; GPU is estimated from vertices, instances,");
-        ImGui::TextDisabled("screen coverage, material features, lights and shadows.");
-        ImGui::Separator();
-        ImGui::Text("%u draws, ~%.2f ms total", snapshot.drawCount,
+        Gui::BeginTooltip();
+        Gui::TextUnformatted("Performance view: blue = cheap, red = expensive");
+        Gui::TextDisabled("Relative to this view, log scale. CPU is measured draw");
+        Gui::TextDisabled("preparation; GPU is estimated from vertices, instances,");
+        Gui::TextDisabled("screen coverage, material features, lights and shadows.");
+        Gui::Separator();
+        Gui::Text("%u draws, ~%.2f ms total", snapshot.drawCount,
             snapshot.totalMicroseconds / 1000.f);
         if (!snapshot.hottest.empty() &&
-            ImGui::BeginTable("##PerformanceHeatHottest", 4,
-                ImGuiTableFlags_SizingFixedFit | ImGuiTableFlags_RowBg))
+            Gui::BeginTable("##PerformanceHeatHottest", 4,
+                GuiTableFlags_SizingFixedFit | GuiTableFlags_RowBg))
         {
-            ImGui::TableSetupColumn("Object");
-            ImGui::TableSetupColumn("Total us");
-            ImGui::TableSetupColumn("CPU us");
-            ImGui::TableSetupColumn("GPU est. us");
-            ImGui::TableHeadersRow();
+            Gui::TableSetupColumn("Object");
+            Gui::TableSetupColumn("Total us");
+            Gui::TableSetupColumn("CPU us");
+            Gui::TableSetupColumn("GPU est. us");
+            Gui::TableHeadersRow();
             for (const auto& entry : snapshot.hottest)
             {
-                ImGui::TableNextRow();
-                ImGui::TableNextColumn();
-                ImGui::TextUnformatted(entry.name.c_str());
-                ImGui::TableNextColumn();
-                ImGui::Text("%.1f", entry.totalMicroseconds);
-                ImGui::TableNextColumn();
-                ImGui::Text("%.1f", entry.cpuMicroseconds);
-                ImGui::TableNextColumn();
-                ImGui::Text("%.1f", entry.gpuMicroseconds);
+                Gui::TableNextRow();
+                Gui::TableNextColumn();
+                Gui::TextUnformatted(entry.name.c_str());
+                Gui::TableNextColumn();
+                Gui::Text("%.1f", entry.totalMicroseconds);
+                Gui::TableNextColumn();
+                Gui::Text("%.1f", entry.cpuMicroseconds);
+                Gui::TableNextColumn();
+                Gui::Text("%.1f", entry.gpuMicroseconds);
             }
-            ImGui::EndTable();
+            Gui::EndTable();
         }
-        ImGui::EndTooltip();
+        Gui::EndTooltip();
     }
 }
 
@@ -449,24 +445,24 @@ struct ToolbarRow
 
     bool Fits(float width) const
     {
-        const ImGuiStyle& style = ImGui::GetStyle();
-        const float right = ImGui::GetWindowPos().x +
-            ImGui::GetWindowContentRegionMax().x;
-        const float x = previous ? ImGui::GetItemRectMax().x +
-            style.ItemSpacing.x : ImGui::GetCursorScreenPos().x;
+        const GuiStyle& style = Gui::GetStyle();
+        const float right = Gui::GetWindowPos().x +
+            Gui::GetWindowContentRegionMax().x;
+        const float x = previous ? Gui::GetItemRectMax().x +
+            style.ItemSpacing.x : Gui::GetCursorScreenPos().x;
         return x + width <= right;
     }
 
     bool Next(float width)
     {
-        const ImGuiStyle& style = ImGui::GetStyle();
-        const float right = ImGui::GetWindowPos().x +
-            ImGui::GetWindowContentRegionMax().x;
-        const float x = previous ? ImGui::GetItemRectMax().x +
-            style.ItemSpacing.x : ImGui::GetCursorScreenPos().x;
+        const GuiStyle& style = Gui::GetStyle();
+        const float right = Gui::GetWindowPos().x +
+            Gui::GetWindowContentRegionMax().x;
+        const float x = previous ? Gui::GetItemRectMax().x +
+            style.ItemSpacing.x : Gui::GetCursorScreenPos().x;
         if (singleRow && !Fits(width) && overflow) *overflow = true;
         if (previous && (singleRow || x + width <= right))
-            ImGui::SameLine();
+            Gui::SameLine();
         previous = true;
         return true;
     }
@@ -475,7 +471,7 @@ struct ToolbarRow
 
 float EditorState::GetGlobalToolbarHeight() const
 {
-    return 36.f;
+    return Gui::Px(36.f);
 }
 
 SceneView* EditorState::GetGlobalToolbarSceneView() const
@@ -549,11 +545,11 @@ bool EditorState::HasToolbarSection(ToolbarSection section) const
 float EditorState::GetToolbarSectionMinimumWidth(ToolbarSection section) const
 {
     if (m_activeAnimationDocument)
-        return section == ToolbarSection::Mode ? 190.f :
-            section == ToolbarSection::Tools ? 285.f :
-            section == ToolbarSection::View ? 62.f : 0.f;
+        return section == ToolbarSection::Mode ? Gui::Px(190.f) :
+            section == ToolbarSection::Tools ? Gui::Px(285.f) :
+            section == ToolbarSection::View ? Gui::Px(62.f) : 0.f;
     if (m_activeAssetDocument && section == ToolbarSection::Paint)
-        return 190.f;
+        return Gui::Px(190.f);
     float controlWidth = 0.f;
     switch (section)
     {
@@ -576,10 +572,10 @@ float EditorState::GetToolbarSectionMinimumWidth(ToolbarSection section) const
         const std::string redo = ToolbarIconLabel(0xE7A6, u8"\uE7A6", "",
             "MinimumRedo", "Redo");
         controlWidth = ToolbarButtonWidth(undo.c_str()) +
-            ImGui::GetStyle().ItemSpacing.x + ToolbarButtonWidth(redo.c_str());
+            Gui::GetStyle().ItemSpacing.x + ToolbarButtonWidth(redo.c_str());
         break;
     }
-    case ToolbarSection::Mode: controlWidth = 105.f; break;
+    case ToolbarSection::Mode: controlWidth = Gui::Px(105.f); break;
     case ToolbarSection::Paint:
     {
         const MeshEditSession& mesh = m_activeSceneAssetDocument
@@ -587,9 +583,9 @@ float EditorState::GetToolbarSectionMinimumWidth(ToolbarSection section) const
             : m_prefabDocumentFocused ? m_editSessions->prefabMesh : m_editSessions->mainMesh;
         controlWidth = mesh.enabled ?
             ToolbarButtonWidth(mesh.vertexPaintMode ? "Leave Paint" :
-                "Paint Mesh") + 85.f + ToolbarButtonWidth("Paint...") +
-                2.f * ImGui::GetStyle().ItemSpacing.x :
-            82.f + ImGui::GetStyle().ItemSpacing.x +
+                "Paint Mesh") + Gui::Px(85.f) + ToolbarButtonWidth("Paint...") +
+                2.f * Gui::GetStyle().ItemSpacing.x :
+            Gui::Px(82.f) + Gui::GetStyle().ItemSpacing.x +
                 ToolbarButtonWidth("Paint...");
         break;
     }
@@ -598,7 +594,7 @@ float EditorState::GetToolbarSectionMinimumWidth(ToolbarSection section) const
         if (auto* view = GetGlobalToolbarSceneView();
             view && view->GetEditMode() == SceneEditMode::Terrain)
         {
-            controlWidth = 225.f;
+            controlWidth = Gui::Px(225.f);
             break;
         }
         const MeshEditSession& mesh = m_activeSceneAssetDocument
@@ -619,10 +615,10 @@ float EditorState::GetToolbarSectionMinimumWidth(ToolbarSection section) const
         break;
     }
     case ToolbarSection::Transform:
-        controlWidth = 5.f * 28.f + 48.f + 5.f * ImGui::GetStyle().ItemSpacing.x;
+        controlWidth = 5.f * Gui::Px(28.f) + Gui::Px(48.f) + 5.f * Gui::GetStyle().ItemSpacing.x;
         break;
     case ToolbarSection::View:
-        controlWidth = 28.f;
+        controlWidth = Gui::Px(28.f);
         break;
     case ToolbarSection::Prefab:
     {
@@ -633,21 +629,21 @@ float EditorState::GetToolbarSectionMinimumWidth(ToolbarSection section) const
     }
     }
     // Seven pixels precede the child, and its handle and padding use 25 more.
-    return controlWidth + 34.f;
+    return controlWidth + Gui::Px(34.f);
 }
 
 float EditorState::GetToolbarSectionPreferredWidth(ToolbarSection section) const
 {
     float width = GetToolbarSectionMinimumWidth(section);
     if (m_activeAnimationDocument)
-        return section == ToolbarSection::Mode ? 230.f :
-            section == ToolbarSection::Tools ? 600.f :
-            section == ToolbarSection::View ? 62.f : 0.f;
+        return section == ToolbarSection::Mode ? Gui::Px(230.f) :
+            section == ToolbarSection::Tools ? Gui::Px(600.f) :
+            section == ToolbarSection::View ? Gui::Px(62.f) : 0.f;
     if (section == ToolbarSection::Tools)
         if (auto* view = GetGlobalToolbarSceneView();
             view && view->GetEditMode() == SceneEditMode::Terrain)
-            return 525.f;
-    const float spacing = ImGui::GetStyle().ItemSpacing.x;
+            return Gui::Px(525.f);
+    const float spacing = Gui::GetStyle().ItemSpacing.x;
     if (section == ToolbarSection::File)
     {
         const std::string saveAll = ToolbarIconLabel(0xE74E, u8"\uE74E",
@@ -655,7 +651,7 @@ float EditorState::GetToolbarSectionPreferredWidth(ToolbarSection section) const
         width += spacing + ToolbarButtonWidth(saveAll.c_str());
     }
     else if (section == ToolbarSection::View)
-        width += 3.f * (28.f + spacing);
+        width += 3.f * (Gui::Px(28.f) + spacing);
     else if (section == ToolbarSection::Mode && !m_activeAnimationDocument &&
         !m_activeAssetDocument && m_toolbarVisibility.modeTools)
     {
@@ -665,8 +661,8 @@ float EditorState::GetToolbarSectionPreferredWidth(ToolbarSection section) const
         const SkeletonEditSession& skeleton = m_activeSceneAssetDocument
             ? m_activeSceneAssetDocument->skeletonEdit
             : m_prefabDocumentFocused ? m_editSessions->prefabSkeleton : m_editSessions->mainSkeleton;
-        if (skeleton.enabled) width += 110.f + spacing;
-        else if (mesh.enabled) width += 150.f + 2.f * spacing;
+        if (skeleton.enabled) width += Gui::Px(110.f) + spacing;
+        else if (mesh.enabled) width += Gui::Px(150.f) + 2.f * spacing;
     }
     return width;
 }
@@ -690,13 +686,13 @@ void EditorState::DrawToolbarTools(IEditorUi& ui, bool singleRow,
     {
         const bool animation = std::string_view(label) == "Animation Editor";
         const bool bindPose = std::string_view(label) == "Bind Pose";
-        const ImWchar codepoint = animation ? 0xE768 : bindPose ? 0xE74E : 0xE713;
+        const GuiWchar codepoint = animation ? 0xE768 : bindPose ? 0xE74E : 0xE713;
         const char* glyph = animation ? u8"\uE768" : bindPose ? u8"\uE74E" : u8"\uE713";
         const std::string suffix = std::string(" ") + label;
         const std::string id = std::string("Tool-") + label;
         const std::string iconLabel = ToolbarIconLabel(codepoint, glyph,
             suffix.c_str(), id.c_str(), label);
-        const bool compact = singleRow && ImGui::GetFont()->IsGlyphInFont(codepoint) &&
+        const bool compact = singleRow && Gui::GetFont()->IsGlyphInFont(codepoint) &&
             !row.Fits(ToolbarButtonWidth(iconLabel.c_str())) && row.Fits(28.f);
         const char* shownSuffix = compact ? "" : suffix.c_str();
         const std::string shownLabel = ToolbarIconLabel(codepoint, glyph,
@@ -704,13 +700,13 @@ void EditorState::DrawToolbarTools(IEditorUi& ui, bool singleRow,
         return row.Next(ToolbarButtonWidth(shownLabel.c_str())) &&
             ToolbarIconButton(codepoint, glyph, shownSuffix, id.c_str(), label, label);
     };
-    const auto iconButton = [&](ImWchar codepoint, const char* glyph,
+    const auto iconButton = [&](GuiWchar codepoint, const char* glyph,
         const char* suffix, const char* id, const char* fallback,
         const char* tooltip)
     {
         const std::string label = ToolbarIconLabel(codepoint, glyph,
             suffix, id, fallback);
-        const bool compact = singleRow && ImGui::GetFont()->IsGlyphInFont(codepoint) &&
+        const bool compact = singleRow && Gui::GetFont()->IsGlyphInFont(codepoint) &&
             !row.Fits(ToolbarButtonWidth(label.c_str())) && row.Fits(28.f);
         const char* shownSuffix = compact ? "" : suffix;
         const std::string shownLabel = ToolbarIconLabel(codepoint, glyph,
@@ -729,16 +725,16 @@ void EditorState::DrawToolbarTools(IEditorUi& ui, bool singleRow,
             m_toolbarPopupTool = tool;
             m_toolbarPopupScene = scene;
             m_toolbarPopupMode = activeMode;
-            ImGui::OpenPopup("##ToolbarToolPopup");
+            Gui::OpenPopup("##ToolbarToolPopup");
         }
     };
     const auto showError = [&](const char* message)
     {
         if (!message || !*message) return;
-        if (!row.Next(12.f)) return;
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextColored({1.f, .55f, .3f, 1.f}, "!");
-        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", message);
+        if (!row.Next(Gui::Px(12.f))) return;
+        Gui::AlignTextToFramePadding();
+        Gui::TextColored({1.f, .55f, .3f, 1.f}, "!");
+        if (Gui::IsItemHovered()) Gui::SetTooltip("%s", message);
     };
     if (skeleton && skeleton->enabled)
     {
@@ -780,27 +776,27 @@ void EditorState::DrawToolbarTools(IEditorUi& ui, bool singleRow,
             m_meshToolbarSearch[0] = '\0';
             m_meshToolbarScene = scene;
             m_meshToolbarSelectionMode = mesh->selectionMode;
-            ImGui::OpenPopup("##MeshToolChooser");
+            Gui::OpenPopup("##MeshToolChooser");
         }
         const char* directTool = nullptr;
         const char* settingsTool = nullptr;
-        if (ImGui::IsPopupOpen("##MeshToolChooser"))
+        if (Gui::IsPopupOpen("##MeshToolChooser"))
         {
-            ImGui::SetNextWindowSizeConstraints({240.f, 0.f}, {360.f, 500.f});
-            constexpr ImGuiWindowFlags chooserFlags = ImGuiWindowFlags_NoDocking |
-                ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-                ImGuiWindowFlags_AlwaysAutoResize;
-            if (ImGui::BeginPopup("##MeshToolChooser", chooserFlags))
+            Gui::SetNextWindowSizeConstraints({240.f, 0.f}, {360.f, 500.f});
+            constexpr GuiWindowFlags chooserFlags = GuiWindowFlags_NoDocking |
+                GuiWindowFlags_NoMove | GuiWindowFlags_NoSavedSettings |
+                GuiWindowFlags_AlwaysAutoResize;
+            if (Gui::BeginPopup("##MeshToolChooser", chooserFlags))
             {
                 if (m_meshToolbarScene != scene ||
                     m_meshToolbarSelectionMode != mesh->selectionMode)
-                    ImGui::CloseCurrentPopup();
+                    Gui::CloseCurrentPopup();
                 else
                 {
-                    if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
-                    ImGui::InputTextWithHint("##MeshToolSearch", "Search mesh tools",
+                    if (Gui::IsWindowAppearing()) Gui::SetKeyboardFocusHere();
+                    Gui::InputTextWithHint("##MeshToolSearch", "Search mesh tools",
                         m_meshToolbarSearch, sizeof(m_meshToolbarSearch));
-                    ImGui::Separator();
+                    Gui::Separator();
                     struct MeshToolChoice
                     {
                         const char* label;
@@ -844,18 +840,18 @@ void EditorState::DrawToolbarTools(IEditorUi& ui, bool singleRow,
                             choice.selectionMode == mesh->selectionMode) &&
                             (std::string_view(choice.tool) == "Transform" || std::string_view(choice.tool) == "Soft selection"
                                 ? meshReady : topologyReady);
-                        ImGui::BeginDisabled(!available);
-                        if (ImGui::Selectable(choice.label))
+                        Gui::BeginDisabled(!available);
+                        if (Gui::Selectable(choice.label))
                         {
                             if (choice.settings) settingsTool = choice.tool;
                             else directTool = choice.tool;
-                            ImGui::CloseCurrentPopup();
+                            Gui::CloseCurrentPopup();
                         }
-                        ImGui::EndDisabled();
+                        Gui::EndDisabled();
                     }
-                    if (!hasMatch) ImGui::TextDisabled("No matching tools");
+                    if (!hasMatch) Gui::TextDisabled("No matching tools");
                 }
-                ImGui::EndPopup();
+                Gui::EndPopup();
             }
         }
         if (directTool)
@@ -869,15 +865,15 @@ void EditorState::DrawToolbarTools(IEditorUi& ui, bool singleRow,
             m_toolbarPopupTool = settingsTool;
             m_toolbarPopupScene = scene;
             m_toolbarPopupMode = activeMode;
-            ImGui::OpenPopup("##ToolbarToolPopup");
+            Gui::OpenPopup("##ToolbarToolPopup");
         }
-        ImGui::BeginDisabled(!meshReady);
+        Gui::BeginDisabled(!meshReady);
         if (m_toolbarVisibility.save &&
             iconButton(0xE74E, u8"\uE74E", mesh->dirty ? " *" : "",
                 "SaveMesh", mesh->dirty ? "Save Mesh *" : "Save Mesh",
                 "Save Mesh"))
             SaveMeshEditSession(*mesh);
-        ImGui::EndDisabled();
+        Gui::EndDisabled();
         if (m_activeSceneAssetDocument &&
             m_activeSceneAssetDocument->meshStage)
             open("Vertex Attributes...", "Vertex Attributes");
@@ -903,24 +899,24 @@ void EditorState::DrawToolbarTools(IEditorUi& ui, bool singleRow,
             open("Hierarchy...", "Hierarchy");
     }
 
-    if (ImGui::IsPopupOpen("##ToolbarToolPopup"))
+    if (Gui::IsPopupOpen("##ToolbarToolPopup"))
     {
-        ImGui::SetNextWindowSizeConstraints({290.f, 0.f}, {460.f, 650.f});
-        constexpr ImGuiWindowFlags popupFlags = ImGuiWindowFlags_NoDocking |
-            ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-            ImGuiWindowFlags_AlwaysAutoResize;
-        if (ImGui::BeginPopup("##ToolbarToolPopup", popupFlags))
+        Gui::SetNextWindowSizeConstraints({290.f, 0.f}, {460.f, 650.f});
+        constexpr GuiWindowFlags popupFlags = GuiWindowFlags_NoDocking |
+            GuiWindowFlags_NoMove | GuiWindowFlags_NoSavedSettings |
+            GuiWindowFlags_AlwaysAutoResize;
+        if (Gui::BeginPopup("##ToolbarToolPopup", popupFlags))
         {
             if (m_toolbarPopupScene != scene ||
                 m_toolbarPopupMode != activeMode)
             {
-                ImGui::CloseCurrentPopup();
-                ImGui::EndPopup();
+                Gui::CloseCurrentPopup();
+                Gui::EndPopup();
                 m_toolbarPopupTool.clear();
                 return;
             }
-            ImGui::TextUnformatted(m_toolbarPopupTool.c_str());
-            ImGui::Separator();
+            Gui::TextUnformatted(m_toolbarPopupTool.c_str());
+            Gui::Separator();
             if (m_toolbarPopupTool == "Bone Transform")
                 DrawObjectEditTools(ui);
             else if (m_toolbarPopupTool == "Hierarchy" &&
@@ -935,7 +931,7 @@ void EditorState::DrawToolbarTools(IEditorUi& ui, bool singleRow,
                 DrawSkeletonEditTools(ui);
             else
                 DrawMeshEditTools(ui);
-            ImGui::EndPopup();
+            Gui::EndPopup();
         }
     }
 }
@@ -950,7 +946,7 @@ void EditorState::DrawGlobalToolbar(IEditorUi& ui, ToolbarSection section,
         {
             auto* preview = m_activeAnimationDocument->poseScene.get();
             ToolbarRow row{singleRow, overflow};
-            if (preview && row.Next(28.f) &&
+            if (preview && row.Next(Gui::Px(28.f)) &&
                 ViewIconButton("##AnimationViewBones", ViewIcon::Bones,
                     Engine::Editor::EditorViewState::For(*preview).bonesVisible, "Show or hide animation bones"))
             {
@@ -968,20 +964,20 @@ void EditorState::DrawGlobalToolbar(IEditorUi& ui, ToolbarSection section,
         if (section == ToolbarSection::Mode)
         {
             ToolbarRow row{singleRow, overflow};
-            ImGui::PushID(&document);
-            ImGui::BeginDisabled(!document.sourceManager);
+            Gui::PushID(&document);
+            Gui::BeginDisabled(!document.sourceManager);
             if (row.Next(ToolbarButtonWidth("Key pose")) && ui.Button("Key pose"))
             {
                 document.playing = false;
                 AddAnimationRowKeys(document);
             }
-            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                ImGui::SetTooltip("Add keys for the selected bone or timeline rows at the playhead.");
-            if (row.Next(ImGui::CalcTextSize("Auto Key").x + ImGui::GetFrameHeight() +
-                    ImGui::GetStyle().ItemInnerSpacing.x))
+            if (Gui::IsItemHovered(GuiHoveredFlags_AllowWhenDisabled))
+                Gui::SetTooltip("Add keys for the selected bone or timeline rows at the playhead.");
+            if (row.Next(Gui::CalcTextSize("Auto Key").x + Gui::GetFrameHeight() +
+                    Gui::GetStyle().ItemInnerSpacing.x))
                 ui.Checkbox("Auto Key", &document.autoKey);
-            ImGui::EndDisabled();
-            ImGui::PopID();
+            Gui::EndDisabled();
+            Gui::PopID();
         }
         return;
     }
@@ -1004,7 +1000,7 @@ void EditorState::DrawGlobalToolbar(IEditorUi& ui, ToolbarSection section,
         }
         if (section == ToolbarSection::File && m_toolbarVisibility.save)
         {
-            ImGui::BeginDisabled(!m_playModeSceneSnapshot.empty());
+            Gui::BeginDisabled(!m_playModeSceneSnapshot.empty());
             const std::string save = ToolbarIconLabel(0xE74E, u8"\uE74E",
                 "", "SaveAsset", "Save Asset");
             if (row.Next(ToolbarButtonWidth(save.c_str())) &&
@@ -1015,26 +1011,26 @@ void EditorState::DrawGlobalToolbar(IEditorUi& ui, ToolbarSection section,
             if (row.Next(ToolbarButtonWidth(saveAll.c_str())) &&
                 ToolbarIconButton(0xE74E, u8"\uE74E", " All",
                 "SaveAllAssets", "Save All", "Save All")) SaveAll();
-            ImGui::EndDisabled();
+            Gui::EndDisabled();
         }
         if (section == ToolbarSection::Edit && m_toolbarVisibility.undoRedo)
         {
-            ImGui::BeginDisabled(!CanUndo() ||
+            Gui::BeginDisabled(!CanUndo() ||
                 !m_playModeSceneSnapshot.empty());
             const std::string undo = ToolbarIconLabel(0xE7A7, u8"\uE7A7",
                 "", "UndoAsset", "Undo");
             if (row.Next(ToolbarButtonWidth(undo.c_str())) &&
                 ToolbarIconButton(0xE7A7, u8"\uE7A7", "",
                 "UndoAsset", "Undo", "Undo")) Undo();
-            ImGui::EndDisabled();
-            ImGui::BeginDisabled(!CanRedo() ||
+            Gui::EndDisabled();
+            Gui::BeginDisabled(!CanRedo() ||
                 !m_playModeSceneSnapshot.empty());
             const std::string redo = ToolbarIconLabel(0xE7A6, u8"\uE7A6",
                 "", "RedoAsset", "Redo");
             if (row.Next(ToolbarButtonWidth(redo.c_str())) &&
                 ToolbarIconButton(0xE7A6, u8"\uE7A6", "",
                 "RedoAsset", "Redo", "Redo")) Redo();
-            ImGui::EndDisabled();
+            Gui::EndDisabled();
         }
         return;
     }
@@ -1062,8 +1058,8 @@ void EditorState::DrawGlobalToolbar(IEditorUi& ui, ToolbarSection section,
     {
         if (row.Next(ToolbarButtonWidth(mesh.vertexPaintMode ?
                 "Leave Paint" : "Paint Mesh")) &&
-            ImGui::Button(mesh.vertexPaintMode ? "Leave Paint" : "Paint Mesh",
-                {0.f, 20.f}))
+            Gui::Button(mesh.vertexPaintMode ? "Leave Paint" : "Paint Mesh",
+                {0.f, Gui::Px(20.f)}))
         {
             FinishVertexPaintStroke(mesh);
             FinishTexturePaintStroke(mesh);
@@ -1073,9 +1069,9 @@ void EditorState::DrawGlobalToolbar(IEditorUi& ui, ToolbarSection section,
         }
         if (!mesh.vertexPaintMode) return;
         const char* tools[]{ "Cursor", "Brush", "Eraser", "Bucket" };
-        if (row.Next(85.f))
+        if (row.Next(Gui::Px(85.f)))
         {
-            ui.SetNextItemWidth(85.f);
+            ui.SetNextItemWidth(Gui::Px(85.f));
             int selectedTool = mesh.vertexPaintTool;
             if (ui.Combo("##VertexPaintTool", &selectedTool, tools, 4))
             {
@@ -1086,19 +1082,19 @@ void EditorState::DrawGlobalToolbar(IEditorUi& ui, ToolbarSection section,
             }
         }
         if (row.Next(ToolbarButtonWidth("Paint...")) &&
-            ImGui::Button("Paint...", {0.f, 20.f}))
-            ImGui::OpenPopup("##VertexPaintOptions");
+            Gui::Button("Paint...", {0.f, Gui::Px(20.f)}))
+            Gui::OpenPopup("##VertexPaintOptions");
         if (mesh.vertexPaintTool == 1 || mesh.vertexPaintTool == 2)
-            if (row.Next(70.f))
+            if (row.Next(Gui::Px(70.f)))
             {
-                ui.SetNextItemWidth(70.f);
+                ui.SetNextItemWidth(Gui::Px(70.f));
                 ui.SliderFloat("##VertexPaintSize", &mesh.vertexBrush.size,
                     2.f, 250.f);
             }
-        if (ImGui::BeginPopup("##VertexPaintOptions"))
+        if (Gui::BeginPopup("##VertexPaintOptions"))
         {
-            ImGui::TextUnformatted("Mesh Paint Options");
-            ImGui::Separator();
+            Gui::TextUnformatted("Mesh Paint Options");
+            Gui::Separator();
             const char* targets[]{ "Vertex colors", "Material texture" };
             if (ui.Combo("Paint target", &mesh.paintTarget, targets, 2))
             {
@@ -1107,8 +1103,8 @@ void EditorState::DrawGlobalToolbar(IEditorUi& ui, ToolbarSection section,
             }
             if (mesh.paintTarget == 1)
             {
-                ImGui::Checkbox("Mirror local X", &mesh.paintMirrorX);
-                ImGui::Checkbox("Alpha Lock", &mesh.textureAlphaLock);
+                Gui::Checkbox("Mirror local X", &mesh.paintMirrorX);
+                Gui::Checkbox("Alpha Lock", &mesh.textureAlphaLock);
                 const char* slots[]{ "Base color", "Metallic / roughness",
                     "Normal", "Occlusion", "Emissive", "Height" };
                 if (ui.Combo("Material slot", &mesh.textureSlot, slots, 6))
@@ -1145,9 +1141,9 @@ void EditorState::DrawGlobalToolbar(IEditorUi& ui, ToolbarSection section,
             }
             else
             {
-                ImGui::Checkbox("Mirror local X", &mesh.paintMirrorX);
+                Gui::Checkbox("Mirror local X", &mesh.paintMirrorX);
                 if (mesh.selectionMode == 0)
-                    ImGui::Checkbox("Selected vertices only",
+                    Gui::Checkbox("Selected vertices only",
                         &mesh.vertexSelectionMask);
                 else if (mesh.vertexSelectionMask)
                     ui.ColoredLabel("Select vertices to use the selection mask.",
@@ -1250,7 +1246,7 @@ void EditorState::DrawGlobalToolbar(IEditorUi& ui, ToolbarSection section,
                     {1.f, .6f, .3f, 1.f});
             if (!mesh.toolError.empty())
                 ui.ColoredLabel(mesh.toolError.c_str(), {1.f, .4f, .3f, 1.f});
-            ImGui::EndPopup();
+            Gui::EndPopup();
         }
         return;
     }
@@ -1258,9 +1254,9 @@ void EditorState::DrawGlobalToolbar(IEditorUi& ui, ToolbarSection section,
         skeleton.submode == 1 && m_toolbarVisibility.paintTools)
     {
         const char* tools[]{ "Cursor", "Brush", "Eraser", "Bucket" };
-        if (row.Next(82.f))
+        if (row.Next(Gui::Px(82.f)))
         {
-            ui.SetNextItemWidth(82.f);
+            ui.SetNextItemWidth(Gui::Px(82.f));
             int activeTool = skeleton.paintTool;
             if (ui.Combo("##GlobalPaintTool", &activeTool, tools, 4))
             {
@@ -1271,97 +1267,97 @@ void EditorState::DrawGlobalToolbar(IEditorUi& ui, ToolbarSection section,
             ui.Tooltip("Switch between object selection and weight painting");
         }
         if (row.Next(ToolbarButtonWidth("Paint...")) &&
-            ImGui::Button("Paint...", {0.f, 20.f}))
+            Gui::Button("Paint...", {0.f, Gui::Px(20.f)}))
         {
             m_toolbarPopupTool = "Brush Settings";
             m_toolbarPopupScene = scene;
             m_toolbarPopupMode = 2;
-            ImGui::OpenPopup("##ToolbarToolPopup");
+            Gui::OpenPopup("##ToolbarToolPopup");
         }
         if (skeleton.paintTool == 1)
         {
             const char* brushes[]{ "Add", "Subtract", "Replace", "Smooth",
                 "Normalize" };
-            if (row.Next(94.f))
+            if (row.Next(Gui::Px(94.f)))
             {
-                ui.SetNextItemWidth(94.f);
+                ui.SetNextItemWidth(Gui::Px(94.f));
                 ui.Combo("##GlobalWeightBrush", &skeleton.brushOperation,
                     brushes, 5);
                 ui.Tooltip("Weight paint operation");
             }
-            if (row.Next(65.f))
+            if (row.Next(Gui::Px(65.f)))
             {
-                ui.SetNextItemWidth(65.f);
+                ui.SetNextItemWidth(Gui::Px(65.f));
                 ui.SliderFloat("##GlobalBrushSize", &skeleton.brushRadius,
                     2.f, 250.f);
                 ui.Tooltip("Brush size in pixels");
             }
         }
-        else if (skeleton.paintTool == 2 && row.Next(65.f))
+        else if (skeleton.paintTool == 2 && row.Next(Gui::Px(65.f)))
         {
-            ui.SetNextItemWidth(65.f);
+            ui.SetNextItemWidth(Gui::Px(65.f));
             ui.SliderFloat("##GlobalEraserSize", &skeleton.brushRadius,
                 2.f, 250.f);
             ui.Tooltip("Eraser size in pixels");
         }
-        else if (skeleton.paintTool == 3 && row.Next(74.f))
+        else if (skeleton.paintTool == 3 && row.Next(Gui::Px(74.f)))
         {
-            ui.SetNextItemWidth(74.f);
+            ui.SetNextItemWidth(Gui::Px(74.f));
             ui.SliderFloat("##GlobalBucketTolerance",
                 &skeleton.bucketTolerance, 0.f, 1.f);
             ui.Tooltip("Bucket tolerance for connected surface weights");
         }
         if (m_toolbarVisibility.save && mesh.dirty &&
             row.Next(ToolbarButtonWidth("Save *")) &&
-            ImGui::Button("Save *", {0.f, 20.f}))
+            Gui::Button("Save *", {0.f, Gui::Px(20.f)}))
         {
             FinishSkeletonPaintStroke(skeleton);
             SaveMeshEditSession(mesh);
         }
-        if (ImGui::IsPopupOpen("##ToolbarToolPopup"))
+        if (Gui::IsPopupOpen("##ToolbarToolPopup"))
         {
-            ImGui::SetNextWindowSizeConstraints({290.f, 0.f},
+            Gui::SetNextWindowSizeConstraints({290.f, 0.f},
                 {460.f, 650.f});
-            constexpr ImGuiWindowFlags popupFlags = ImGuiWindowFlags_NoDocking |
-                ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoSavedSettings |
-                ImGuiWindowFlags_AlwaysAutoResize;
-            if (ImGui::BeginPopup("##ToolbarToolPopup", popupFlags))
+            constexpr GuiWindowFlags popupFlags = GuiWindowFlags_NoDocking |
+                GuiWindowFlags_NoMove | GuiWindowFlags_NoSavedSettings |
+                GuiWindowFlags_AlwaysAutoResize;
+            if (Gui::BeginPopup("##ToolbarToolPopup", popupFlags))
             {
-                ImGui::TextUnformatted("Paint Options");
-                ImGui::Separator();
+                Gui::TextUnformatted("Paint Options");
+                Gui::Separator();
                 DrawSkeletonEditTools(ui);
-                ImGui::EndPopup();
+                Gui::EndPopup();
             }
         }
         return;
     }
     const bool showEditMode = section == ToolbarSection::Mode &&
-        m_toolbarVisibility.editMode && row.Next(105.f);
+        m_toolbarVisibility.editMode && row.Next(Gui::Px(105.f));
     if (showEditMode && m_activeSceneAssetDocument &&
         m_activeSceneAssetDocument->modelStage &&
         m_activeSceneAssetDocument->focusPicker)
     {
-        ui.SetNextItemWidth(105.f);
+        ui.SetNextItemWidth(Gui::Px(105.f));
         m_activeSceneAssetDocument->focusPicker(ui);
     }
     else if (showEditMode && m_activeSceneAssetDocument &&
         m_activeSceneAssetDocument->meshStage)
     {
-        ImGui::AlignTextToFramePadding();
+        Gui::AlignTextToFramePadding();
         ui.Label("Mesh");
     }
     else if (showEditMode)
     {
         int mode = skeleton.enabled ? 2 : mesh.enabled ? 1 :
             view->GetEditMode() == SceneEditMode::Terrain ? 3 : 0;
-        ui.SetNextItemWidth(105.f);
+        ui.SetNextItemWidth(Gui::Px(105.f));
         if (ui.Combo("##GlobalEditMode", &mode, EditModeNames, 4))
             ChooseEditMode(*scene, *view, mesh, skeleton, mode);
         ui.Tooltip("Edit mode");
     }
     if (section == ToolbarSection::File && m_toolbarVisibility.save)
     {
-        ImGui::BeginDisabled(!m_playModeSceneSnapshot.empty());
+        Gui::BeginDisabled(!m_playModeSceneSnapshot.empty());
         const char* saveLabel = ActiveDocumentSaveLabel();
         const std::string save = ToolbarIconLabel(0xE74E, u8"\uE74E",
             "", "SaveCurrent", saveLabel);
@@ -1374,26 +1370,26 @@ void EditorState::DrawGlobalToolbar(IEditorUi& ui, ToolbarSection section,
         if (row.Next(ToolbarButtonWidth(saveAll.c_str())) &&
             ToolbarIconButton(0xE74E, u8"\uE74E", " All",
             "SaveAll", "Save All", "Save All")) SaveAll();
-        ImGui::EndDisabled();
+        Gui::EndDisabled();
     }
     if (section == ToolbarSection::Edit && m_toolbarVisibility.undoRedo)
     {
-        ImGui::BeginDisabled(!CanUndo() ||
+        Gui::BeginDisabled(!CanUndo() ||
             !m_playModeSceneSnapshot.empty());
         const std::string undo = ToolbarIconLabel(0xE7A7, u8"\uE7A7",
             "", "UndoDocument", "Undo");
         if (row.Next(ToolbarButtonWidth(undo.c_str())) &&
             ToolbarIconButton(0xE7A7, u8"\uE7A7", "",
             "UndoDocument", "Undo", "Undo")) Undo();
-        ImGui::EndDisabled();
-        ImGui::BeginDisabled(!CanRedo() ||
+        Gui::EndDisabled();
+        Gui::BeginDisabled(!CanRedo() ||
             !m_playModeSceneSnapshot.empty());
         const std::string redo = ToolbarIconLabel(0xE7A6, u8"\uE7A6",
             "", "RedoDocument", "Redo");
         if (row.Next(ToolbarButtonWidth(redo.c_str())) &&
             ToolbarIconButton(0xE7A6, u8"\uE7A6", "",
             "RedoDocument", "Redo", "Redo")) Redo();
-        ImGui::EndDisabled();
+        Gui::EndDisabled();
     }
 
     Engine::Core::Object* selectedObject = Engine::Editor::EditorViewState::For(*scene).selectedObject;
@@ -1401,7 +1397,7 @@ void EditorState::DrawGlobalToolbar(IEditorUi& ui, ToolbarSection section,
         ? selectedObject->GetPrefabInstanceRoot() : nullptr;
     if (section == ToolbarSection::Prefab && m_toolbarVisibility.prefabActions && prefabRoot && prefabRoot->Prefab)
     {
-        ImGui::BeginDisabled(!m_playModeSceneSnapshot.empty());
+        Gui::BeginDisabled(!m_playModeSceneSnapshot.empty());
         const bool hasOverrides =
             Engine::Serialization::SceneSerializer::HasPrefabOverrides(
                 *prefabRoot, true);
@@ -1428,15 +1424,15 @@ void EditorState::DrawGlobalToolbar(IEditorUi& ui, ToolbarSection section,
         if (row.Next(ToolbarButtonWidth("Unpack Prefab")) &&
             ui.Button("Unpack Prefab"))
             RunPrefabAction(*scene, *prefabRoot, PrefabAction::Unpack);
-        ImGui::EndDisabled();
+        Gui::EndDisabled();
     }
 
     if (section == ToolbarSection::Mode && m_toolbarVisibility.modeTools && skeleton.enabled)
     {
         int submode = skeleton.submode;
-        if (row.Next(110.f))
+        if (row.Next(Gui::Px(110.f)))
         {
-            ui.SetNextItemWidth(110.f);
+            ui.SetNextItemWidth(Gui::Px(110.f));
             if (ui.Combo("##GlobalSkeletonTool", &submode, SkeletonSubmodeNames, 2))
                 ChooseSkeletonSubmode(*scene, *view, skeleton, submode);
             ui.Tooltip("Skeleton tool");
@@ -1444,17 +1440,17 @@ void EditorState::DrawGlobalToolbar(IEditorUi& ui, ToolbarSection section,
     }
     else if (section == ToolbarSection::Mode && m_toolbarVisibility.modeTools && mesh.enabled)
     {
-        if (row.Next(80.f))
+        if (row.Next(Gui::Px(80.f)))
         {
-            ui.SetNextItemWidth(80.f);
+            ui.SetNextItemWidth(Gui::Px(80.f));
             if (ui.Combo("##GlobalMeshElement", &mesh.selectionMode,
                 MeshElementNames, 3))
                 ResetMeshElementSelection(mesh);
             ui.Tooltip("Mesh element");
         }
-        if (row.Next(70.f))
+        if (row.Next(Gui::Px(70.f)))
         {
-            ui.SetNextItemWidth(70.f);
+            ui.SetNextItemWidth(Gui::Px(70.f));
             ui.Combo("##GlobalSelectionTool", &mesh.selectionTool,
                 SelectionToolNames, 3);
             ui.Tooltip("Selection tool");
@@ -1466,40 +1462,40 @@ void EditorState::DrawGlobalToolbar(IEditorUi& ui, ToolbarSection section,
         for (int index = 0; index < 4; ++index)
         {
             const bool selected = !view->IsDecalToolEnabled() && view->GetTransformTool() == TransformTools[index];
-            if (row.Next(28.f) &&
+            if (row.Next(Gui::Px(28.f)) &&
                 TransformIconButton(toolIds[index], TransformTools[index], selected, TransformToolNames[index]))
                 view->SetTransformTool(TransformTools[index]);
         }
-        if (view->GetEditMode() == SceneEditMode::Object && row.Next(28.f) &&
+        if (view->GetEditMode() == SceneEditMode::Object && row.Next(Gui::Px(28.f)) &&
             ViewIconButton("##HeaderDecal", ViewIcon::Decal, view->IsDecalToolEnabled(),
                 "Paint decals (G): click a surface to put an image on it"))
             view->SetDecalToolEnabled(!view->IsDecalToolEnabled());
         auto snap = EditorViewportSettings::GetSnap();
-        if (row.Next(48.f))
+        if (row.Next(Gui::Px(48.f)))
         {
             const bool snapping = snap.enabled;
-            if (snapping) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
-            if (ImGui::Button("Snap##HeaderSnap", { 48.f, 0.f })) snap.enabled = !snap.enabled;
-            if (snapping) ImGui::PopStyleColor();
-            ImGui::SetItemTooltip("Move, rotate and scale objects in steps (right-click: their sizes)");
-            if (ImGui::BeginPopupContextItem("##HeaderSnapSteps"))
+            SwitchedOnButton look(snapping);
+            if (Gui::Button("Snap##HeaderSnap", { Gui::Px(48.f), 0.f })) snap.enabled = !snap.enabled;
+            look.End();
+            Gui::SetItemTooltip("Move, rotate and scale objects in steps (right-click: their sizes)");
+            if (Gui::BeginPopupContextItem("##HeaderSnapSteps"))
             {
                 DrawSnapSteps(snap);
-                ImGui::EndPopup();
+                Gui::EndPopup();
             }
             EditorViewportSettings::SetSnap(snap);
         }
     }
     if (section == ToolbarSection::View && m_toolbarVisibility.sceneDisplay)
     {
-        if (row.Next(28.f) && ViewIconButton("##ViewBones", ViewIcon::Bones,
+        if (row.Next(Gui::Px(28.f)) && ViewIconButton("##ViewBones", ViewIcon::Bones,
             Engine::Editor::EditorViewState::For(*scene).bonesVisible,
             "Show or hide all bone overlays in the Scene View"))
         {
             EditorViewportSettings::SetBonesVisible(!Engine::Editor::EditorViewState::For(*scene).bonesVisible);
             EditorViewportSettings::Apply(*scene);
         }
-        if (row.Next(28.f) && ViewIconButton("##ViewGrid", ViewIcon::Grid,
+        if (row.Next(Gui::Px(28.f)) && ViewIconButton("##ViewGrid", ViewIcon::Grid,
             scene->settings.showGrid, "Show or hide the scene grid"))
             scene->settings.showGrid = !scene->settings.showGrid;
         Engine::Core::Object* selected = Engine::Editor::EditorViewState::For(*scene).selectedObject;
@@ -1510,27 +1506,27 @@ void EditorState::DrawGlobalToolbar(IEditorUi& ui, ToolbarSection section,
             EditorViewportSettings::AreLightVolumesVisible() ||
             EditorViewportSettings::AreCameraFrustumsVisible() ||
             EditorViewportSettings::AreImpostorBordersVisible();
-        if (row.Next(28.f) && ViewIconButton("##ViewOverlays",
+        if (row.Next(Gui::Px(28.f)) && ViewIconButton("##ViewOverlays",
             ViewIcon::Overlays, hasOverlays,
             "Scene View visuals, fly speed and selected object controls"))
-            ImGui::OpenPopup("##ViewOverlayOptions");
-        if (ImGui::BeginPopup("##ViewOverlayOptions"))
+            Gui::OpenPopup("##ViewOverlayOptions");
+        if (Gui::BeginPopup("##ViewOverlayOptions"))
         {
             DrawViewOverlayOptions(*scene, selected);
-            ImGui::EndPopup();
+            Gui::EndPopup();
         }
-        if (row.Next(28.f) && ViewIconButton("##ViewViewpoints", ViewIcon::Viewpoints, false,
+        if (row.Next(Gui::Px(28.f)) && ViewIconButton("##ViewViewpoints", ViewIcon::Viewpoints, false,
             "Viewpoints: jump the Scene View to a scene camera, or set the selected camera from this view"))
-            ImGui::OpenPopup("##ViewViewpointOptions");
-        if (ImGui::BeginPopup("##ViewViewpointOptions"))
+            Gui::OpenPopup("##ViewViewpointOptions");
+        if (Gui::BeginPopup("##ViewViewpointOptions"))
         {
             DrawViewpointMenu(*scene, selected);
-            ImGui::EndPopup();
+            Gui::EndPopup();
         }
         int renderMode = view->GetSceneRenderMode();
-        if (row.Next(108.f))
+        if (row.Next(Gui::Px(108.f)))
         {
-            ui.SetNextItemWidth(108.f);
+            ui.SetNextItemWidth(Gui::Px(108.f));
             if (ui.Combo("##GlobalRenderMode", &renderMode, SceneView::RenderModeNames.data(),
                 static_cast<int>(SceneView::RenderModeNames.size())))
                 view->SetSceneRenderMode(renderMode);
@@ -1538,7 +1534,7 @@ void EditorState::DrawGlobalToolbar(IEditorUi& ui, ToolbarSection section,
         }
         if (const char* help = RenderModeHelp(renderMode)) ui.Tooltip(help);
         if (renderMode == static_cast<int>(Engine::Model::SceneRenderMode::Performance) &&
-            row.Next(56.f))
+            row.Next(Gui::Px(56.f)))
         {
             DrawPerformanceHeatLegend(*scene);
         }
@@ -1552,25 +1548,25 @@ void EditorState::DrawGlobalToolbar(IEditorUi& ui, ToolbarSection section,
         view->SetTerrainObjectDisplayLod(displayLod);
         std::string lodLabel = displayLod < 0 ? "Object LOD Auto"
             : "Object LOD " + std::to_string(displayLod + 1);
-        if (row.Next(112.f))
+        if (row.Next(Gui::Px(112.f)))
         {
-            ui.SetNextItemWidth(112.f);
-            if (ImGui::BeginCombo("##TerrainObjectDisplayLod", lodLabel.c_str()))
+            ui.SetNextItemWidth(Gui::Px(112.f));
+            if (Gui::BeginCombo("##TerrainObjectDisplayLod", lodLabel.c_str()))
             {
-                if (ImGui::Selectable("Auto", displayLod < 0))
+                if (Gui::Selectable("Auto", displayLod < 0))
                     view->SetTerrainObjectDisplayLod(-1);
                 for (int lod = 0; lod < maximumObjectLods; ++lod)
                 {
                     const std::string label = "LOD " + std::to_string(lod + 1);
-                    if (ImGui::Selectable(label.c_str(),
+                    if (Gui::Selectable(label.c_str(),
                         displayLod == lod))
                         view->SetTerrainObjectDisplayLod(lod);
                 }
-                ImGui::EndCombo();
+                Gui::EndCombo();
             }
             ui.Tooltip("Auto adjusts object detail with distance. A fixed LOD previews that detail at every distance; objects with fewer levels use their last available LOD.");
         }
-        if (row.Next(28.f) && ViewIconButton("##ViewUi", ViewIcon::Ui,
+        if (row.Next(Gui::Px(28.f)) && ViewIconButton("##ViewUi", ViewIcon::Ui,
             scene->settings.sceneViewUiOverlay,
             "Show or hide scene UI in the editor viewport"))
             scene->settings.sceneViewUiOverlay =
@@ -1674,44 +1670,44 @@ void EditorState::DrawToolbarMenus(IEditorUi& ui)
     // What depends on the mode draws the toolbar's own controls.
     const auto controls = [&](const char* id, ToolbarSection section)
     {
-        ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4.f, 2.f));
-        if (ImGui::BeginChild(id, ImVec2(430.f, 0.f), ImGuiChildFlags_AutoResizeY))
+        Gui::PushStyleVar(GuiStyleVar_FramePadding, GuiVec2(4.f, 2.f));
+        if (Gui::BeginChild(id, GuiVec2(430.f, 0.f), GuiChildFlags_AutoResizeY))
             DrawGlobalToolbar(ui, section, false);
-        ImGui::EndChild();
-        ImGui::PopStyleVar();
+        Gui::EndChild();
+        Gui::PopStyleVar();
     };
     const auto unavailable = [](bool available, const char* why)
     {
-        if (!available && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) ImGui::SetTooltip("%s", why);
+        if (!available && Gui::IsItemHovered(GuiHoveredFlags_AllowWhenDisabled)) Gui::SetTooltip("%s", why);
     };
 
     const bool playing = !m_playModeSceneSnapshot.empty();
-    if (ImGui::BeginMenu("Document"))
+    if (Gui::BeginMenu("Document"))
     {
-        if (ImGui::MenuItem(ActiveDocumentSaveLabel(), nullptr, false, !playing)) SaveActiveDocument();
-        if (ImGui::MenuItem("Save All", nullptr, false, !playing)) SaveAll();
-        if (ImGui::MenuItem("Undo", nullptr, false, !playing && CanUndo())) Undo();
-        if (ImGui::MenuItem("Redo", nullptr, false, !playing && CanRedo())) Redo();
-        ImGui::EndMenu();
+        if (Gui::MenuItem(ActiveDocumentSaveLabel(), nullptr, false, !playing)) SaveActiveDocument();
+        if (Gui::MenuItem("Save All", nullptr, false, !playing)) SaveAll();
+        if (Gui::MenuItem("Undo", nullptr, false, !playing && CanUndo())) Undo();
+        if (Gui::MenuItem("Redo", nullptr, false, !playing && CanRedo())) Redo();
+        Gui::EndMenu();
     }
     if (m_activeAnimationDocument)
     {
-        if (ImGui::BeginMenu("Animation"))
+        if (Gui::BeginMenu("Animation"))
         {
             controls("##Keys", ToolbarSection::Mode);
-            ImGui::Separator();
+            Gui::Separator();
             controls("##Pose", ToolbarSection::Tools);
             if (auto* preview = m_activeAnimationDocument->poseScene.get())
             {
-                ImGui::Separator();
+                Gui::Separator();
                 auto& viewState = Engine::Editor::EditorViewState::For(*preview);
-                if (ImGui::MenuItem("Show bones", nullptr, viewState.bonesVisible))
+                if (Gui::MenuItem("Show bones", nullptr, viewState.bonesVisible))
                 {
                     viewState.bonesVisible = !viewState.bonesVisible;
                     if (m_renderer) m_renderer->MarkDirty();
                 }
             }
-            ImGui::EndMenu();
+            Gui::EndMenu();
         }
         return;
     }
@@ -1725,163 +1721,163 @@ void EditorState::DrawToolbarMenus(IEditorUi& ui)
     SkeletonEditSession& skeleton = m_activeSceneAssetDocument ? m_activeSceneAssetDocument->skeletonEdit
         : m_prefabDocumentFocused ? m_editSessions->prefabSkeleton : m_editSessions->mainSkeleton;
 
-    if (ImGui::BeginMenu("Edit Mode", hasView))
+    if (Gui::BeginMenu("Edit Mode", hasView))
     {
         if (m_activeSceneAssetDocument && m_activeSceneAssetDocument->modelStage &&
             m_activeSceneAssetDocument->focusPicker)
         {
-            ui.SetNextItemWidth(160.f);
+            ui.SetNextItemWidth(Gui::Px(160.f));
             m_activeSceneAssetDocument->focusPicker(ui);
         }
         else if (m_activeSceneAssetDocument && m_activeSceneAssetDocument->meshStage)
-            ImGui::TextDisabled("A mesh asset is always edited as a mesh.");
+            Gui::TextDisabled("A mesh asset is always edited as a mesh.");
         else
         {
             const int current = skeleton.enabled ? 2 : mesh.enabled ? 1 :
                 view->GetEditMode() == SceneEditMode::Terrain ? 3 : 0;
             for (int mode = 0; mode < 4; ++mode)
-                if (ImGui::MenuItem(EditModeNames[mode], nullptr, current == mode))
+                if (Gui::MenuItem(EditModeNames[mode], nullptr, current == mode))
                     ChooseEditMode(*scene, *view, mesh, skeleton, mode);
         }
         if (skeleton.enabled)
         {
-            ImGui::SeparatorText("Skeleton tool");
+            Gui::SeparatorText("Skeleton tool");
             for (int submode = 0; submode < 2; ++submode)
-                if (ImGui::MenuItem(SkeletonSubmodeNames[submode], nullptr, skeleton.submode == submode))
+                if (Gui::MenuItem(SkeletonSubmodeNames[submode], nullptr, skeleton.submode == submode))
                     ChooseSkeletonSubmode(*scene, *view, skeleton, submode);
         }
         else if (mesh.enabled)
         {
-            ImGui::SeparatorText("Mesh element");
+            Gui::SeparatorText("Mesh element");
             for (int element = 0; element < 3; ++element)
-                if (ImGui::MenuItem(MeshElementNames[element], nullptr, mesh.selectionMode == element))
+                if (Gui::MenuItem(MeshElementNames[element], nullptr, mesh.selectionMode == element))
                 {
                     mesh.selectionMode = element;
                     ResetMeshElementSelection(mesh);
                 }
-            ImGui::SeparatorText("Selection tool");
+            Gui::SeparatorText("Selection tool");
             for (int tool = 0; tool < 3; ++tool)
-                if (ImGui::MenuItem(SelectionToolNames[tool], nullptr, mesh.selectionTool == tool))
+                if (Gui::MenuItem(SelectionToolNames[tool], nullptr, mesh.selectionTool == tool))
                     mesh.selectionTool = tool;
         }
-        ImGui::EndMenu();
+        Gui::EndMenu();
     }
     unavailable(hasView, needsView);
 
-    if (ImGui::BeginMenu("Transform", hasView))
+    if (Gui::BeginMenu("Transform", hasView))
     {
         for (int index = 0; index < 4; ++index)
-            if (ImGui::MenuItem(TransformToolNames[index], nullptr,
+            if (Gui::MenuItem(TransformToolNames[index], nullptr,
                 !view->IsDecalToolEnabled() && view->GetTransformTool() == TransformTools[index]))
                 view->SetTransformTool(TransformTools[index]);
         const bool objectMode = view->GetEditMode() == SceneEditMode::Object;
-        if (ImGui::MenuItem("Paint decals", "G", view->IsDecalToolEnabled(), objectMode))
+        if (Gui::MenuItem("Paint decals", "G", view->IsDecalToolEnabled(), objectMode))
             view->SetDecalToolEnabled(!view->IsDecalToolEnabled());
-        if (objectMode) ImGui::SetItemTooltip("Click a surface to put an image on it");
+        if (objectMode) Gui::SetItemTooltip("Click a surface to put an image on it");
         unavailable(objectMode, "Needs the Object edit mode.");
-        ImGui::Separator();
+        Gui::Separator();
         auto snap = EditorViewportSettings::GetSnap();
-        ImGui::MenuItem("Snap", nullptr, &snap.enabled);
-        ImGui::SetItemTooltip("Move, rotate and scale objects in steps");
+        Gui::MenuItem("Snap", nullptr, &snap.enabled);
+        Gui::SetItemTooltip("Move, rotate and scale objects in steps");
         DrawSnapSteps(snap);
         EditorViewportSettings::SetSnap(snap);
-        ImGui::EndMenu();
+        Gui::EndMenu();
     }
     unavailable(hasView, needsView);
 
     const bool hasTools = HasToolbarSection(ToolbarSection::Tools);
-    if (ImGui::BeginMenu("Edit Tools", hasTools))
+    if (Gui::BeginMenu("Edit Tools", hasTools))
     {
         controls("##Tools", ToolbarSection::Tools);
-        ImGui::EndMenu();
+        Gui::EndMenu();
     }
     unavailable(hasTools, "The tools of the Mesh, Skeleton and Terrain edit modes: choose one under Edit Mode.");
 
     const bool hasPaint = HasToolbarSection(ToolbarSection::Paint);
-    if (ImGui::BeginMenu("Paint", hasPaint))
+    if (Gui::BeginMenu("Paint", hasPaint))
     {
         controls("##Paint", ToolbarSection::Paint);
-        ImGui::EndMenu();
+        Gui::EndMenu();
     }
     unavailable(hasPaint, "Needs the Mesh edit mode, the Skeleton mode's Weight Paint, or an open image.");
 
-    if (ImGui::BeginMenu("Scene Display", hasView))
+    if (Gui::BeginMenu("Scene Display", hasView))
     {
         Engine::Core::Object* selected = Engine::Editor::EditorViewState::For(*scene).selectedObject;
         const bool bones = Engine::Editor::EditorViewState::For(*scene).bonesVisible;
-        if (ImGui::MenuItem("Bones", nullptr, bones))
+        if (Gui::MenuItem("Bones", nullptr, bones))
         {
             EditorViewportSettings::SetBonesVisible(!bones);
             EditorViewportSettings::Apply(*scene);
         }
-        ImGui::MenuItem("Grid", nullptr, &scene->settings.showGrid);
-        ImGui::MenuItem("Scene UI", nullptr, &scene->settings.sceneViewUiOverlay);
+        Gui::MenuItem("Grid", nullptr, &scene->settings.showGrid);
+        Gui::MenuItem("Scene UI", nullptr, &scene->settings.sceneViewUiOverlay);
         if (scene->IsMode2D())
             if (const auto* camera = scene->editorCamera.GetComponent<Engine::Components::Camera>())
             {
-                if (ImGui::MenuItem("Pixel Perfect", nullptr, camera->pixelPerfect))
+                if (Gui::MenuItem("Pixel Perfect", nullptr, camera->pixelPerfect))
                     SceneCameraController::SetPixelPerfect(*scene, !camera->pixelPerfect);
-                ImGui::SetItemTooltip("Whole screen pixels for each image pixel, at the game camera's "
+                Gui::SetItemTooltip("Whole screen pixels for each image pixel, at the game camera's "
                     "Pixels Per Unit (%.0f), as the game draws it. Gizmos and picking follow.", camera->pixelsPerUnit);
             }
-        ImGui::Separator();
-        if (ImGui::BeginMenu("Visuals"))
+        Gui::Separator();
+        if (Gui::BeginMenu("Visuals"))
         {
             DrawViewOverlayOptions(*scene, selected);
-            ImGui::EndMenu();
+            Gui::EndMenu();
         }
-        if (ImGui::BeginMenu("Viewpoints"))
+        if (Gui::BeginMenu("Viewpoints"))
         {
             DrawViewpointMenu(*scene, selected);
-            ImGui::EndMenu();
+            Gui::EndMenu();
         }
         const int renderMode = view->GetSceneRenderMode();
-        if (ImGui::BeginMenu("Render mode"))
+        if (Gui::BeginMenu("Render mode"))
         {
             for (int mode = 0; mode < static_cast<int>(SceneView::RenderModeNames.size()); ++mode)
             {
-                if (ImGui::MenuItem(SceneView::RenderModeNames[mode], nullptr, renderMode == mode))
+                if (Gui::MenuItem(SceneView::RenderModeNames[mode], nullptr, renderMode == mode))
                     view->SetSceneRenderMode(mode);
-                if (const char* help = RenderModeHelp(mode)) ImGui::SetItemTooltip("%s", help);
+                if (const char* help = RenderModeHelp(mode)) Gui::SetItemTooltip("%s", help);
             }
-            ImGui::EndMenu();
+            Gui::EndMenu();
         }
-        if (ImGui::BeginMenu("Object LOD"))
+        if (Gui::BeginMenu("Object LOD"))
         {
             const int displayed = view->GetTerrainObjectDisplayLod();
-            if (ImGui::MenuItem("Auto", nullptr, displayed < 0)) view->SetTerrainObjectDisplayLod(-1);
+            if (Gui::MenuItem("Auto", nullptr, displayed < 0)) view->SetTerrainObjectDisplayLod(-1);
             const int lods = CountObjectLods(*scene);
             for (int lod = 0; lod < lods; ++lod)
-                if (ImGui::MenuItem(("LOD " + std::to_string(lod + 1)).c_str(), nullptr, displayed == lod))
+                if (Gui::MenuItem(("LOD " + std::to_string(lod + 1)).c_str(), nullptr, displayed == lod))
                     view->SetTerrainObjectDisplayLod(lod);
-            ImGui::EndMenu();
+            Gui::EndMenu();
         }
         if (renderMode == static_cast<int>(Engine::Model::SceneRenderMode::Performance))
         {
-            ImGui::Separator();
-            ImGui::TextDisabled("Performance colours (point at them for the costliest draws)");
+            Gui::Separator();
+            Gui::TextDisabled("Performance colours (point at them for the costliest draws)");
             DrawPerformanceHeatLegend(*scene);
         }
-        ImGui::EndMenu();
+        Gui::EndMenu();
     }
     unavailable(hasView, needsView);
 
     Engine::Core::Object* selected = hasView ? Engine::Editor::EditorViewState::For(*scene).selectedObject : nullptr;
     Engine::Core::Object* root = selected ? selected->GetPrefabInstanceRoot() : nullptr;
     const bool hasPrefab = root && root->Prefab;
-    if (ImGui::BeginMenu("Prefab", hasPrefab))
+    if (Gui::BeginMenu("Prefab", hasPrefab))
     {
         const bool overrides = !playing && Engine::Serialization::SceneSerializer::HasPrefabOverrides(*root, true);
         const auto action = [&](const char* label, PrefabAction what, bool enabled)
         {
-            if (ImGui::MenuItem(label, nullptr, false, enabled)) RunPrefabAction(*scene, *root, what);
+            if (Gui::MenuItem(label, nullptr, false, enabled)) RunPrefabAction(*scene, *root, what);
         };
         action("Edit Prefab", PrefabAction::Edit, !playing);
         action("Apply Overrides", PrefabAction::ApplyOverrides, overrides);
         action("Apply All", PrefabAction::ApplyAll, overrides);
         action("Revert", PrefabAction::Revert, overrides);
         action("Unpack Prefab", PrefabAction::Unpack, !playing);
-        ImGui::EndMenu();
+        Gui::EndMenu();
     }
     unavailable(hasPrefab, "Select an object of a prefab instance.");
 }

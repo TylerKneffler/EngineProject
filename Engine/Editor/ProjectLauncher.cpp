@@ -1,12 +1,13 @@
 #include "pch.h"
 #include "Editor/ProjectLauncher.h"
 #include "Editor/ProjectHub.h"
-#include "Editor/UI/ImGui/ImGuiUiBackend.h"
+#include "Editor/UI/EditorUiPackages.h"
+#include "Editor/UI/IEditorUiBackend.h"
 #include "Core/Window.h"
 #include "Core/ProjectLoader.h"
 #include "Core/Renderers/RendererFactory.h"
 #include "Core/Renderers/IEditorRenderer.h"
-#include "imgui.h"
+#include "Core/UI/Gui/Gui.h"
 #include <commdlg.h>
 #include <shobjidl.h>
 #include <future>
@@ -17,8 +18,6 @@
 
 namespace Engine::Editor
 {
-extern LRESULT ImGui_ImplWin32_WndProcHandler(HWND, UINT, WPARAM, LPARAM);
-
 namespace fs = std::filesystem;
 
 namespace
@@ -108,7 +107,7 @@ std::string ProjectLauncher::Run(HINSTANCE instance)
     auto renderer = ::Engine::Renderers::RendererFactory::CreateEditorRenderer(settings);
     if (!renderer || !renderer->Init(window->GetHWND(), window->GetWidth(), window->GetHeight()))
         return {};
-    auto uiBackend = std::make_unique<ImGuiUiBackend>();
+    auto uiBackend = CreateEditorUiBackend({});
     if (!uiBackend->Initialize(window->GetHWND(), *renderer))
         return {};
     renderer->SetUiRenderHooks({
@@ -207,86 +206,86 @@ std::string ProjectLauncher::Run(HINSTANCE instance)
         renderer->RenderIfNeeded([&]()
         {
             renderer->Clear(0.075f, 0.085f, 0.11f, 1.0f);
-            const ImGuiViewport* viewport = ImGui::GetMainViewport();
-            ImGui::SetNextWindowPos(viewport->WorkPos);
-            ImGui::SetNextWindowSize(viewport->WorkSize);
-            ImGui::Begin("Project Hub", nullptr, ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove);
-            ImGui::SetCursorPos({ 36.f, 28.f });
-            ImGui::BeginGroup();
-            ImGui::Text("EngineProject");
-            ImGui::TextDisabled("Open a recent project or create a new one");
-            ImGui::Spacing(); ImGui::Separator(); ImGui::Spacing();
+            const GuiViewport* viewport = Gui::GetMainViewport();
+            Gui::SetNextWindowPos(viewport->WorkPos);
+            Gui::SetNextWindowSize(viewport->WorkSize);
+            Gui::Begin("Project Hub", nullptr, GuiWindowFlags_NoDecoration | GuiWindowFlags_NoMove);
+            Gui::SetCursorPos({ 36.f, 28.f });
+            Gui::BeginGroup();
+            Gui::Text("EngineProject");
+            Gui::TextDisabled("Open a recent project or create a new one");
+            Gui::Spacing(); Gui::Separator(); Gui::Spacing();
 
-            ImGui::BeginGroup();
-            ImGui::BeginChild("Recent", { 420.f, 390.f }, true);
-            ImGui::Text("Recent Projects"); ImGui::Spacing();
-            if (projects.empty()) ImGui::TextDisabled("No recent projects yet.");
+            Gui::BeginGroup();
+            Gui::BeginChild("Recent", { 420.f, 390.f }, true);
+            Gui::Text("Recent Projects"); Gui::Spacing();
+            if (projects.empty()) Gui::TextDisabled("No recent projects yet.");
             for (int i = 0; i < static_cast<int>(projects.size()); ++i)
             {
                 const bool exists = fs::exists(projects[i]);
-                ImGui::BeginDisabled(!exists);
+                Gui::BeginDisabled(!exists);
                 const fs::path path(projects[i]);
                 std::string label = path.stem().string() + "\n" + path.parent_path().string();
-                if (ImGui::Selectable(label.c_str(), selected == i, ImGuiSelectableFlags_AllowDoubleClick,
+                if (Gui::Selectable(label.c_str(), selected == i, GuiSelectableFlags_AllowDoubleClick,
                     { 0.f, 48.f }))
                 {
                     selected = i;
-                    if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+                    if (Gui::IsMouseDoubleClicked(GuiMouseButton_Left))
                         openProject(projects[i]);
                 }
-                ImGui::EndDisabled();
+                Gui::EndDisabled();
             }
-            ImGui::EndChild();
-            ImGui::BeginDisabled(building);
-            if (ImGui::Button("Open Selected", { 130.f, 32.f }) && selected >= 0 && fs::exists(projects[selected]))
+            Gui::EndChild();
+            Gui::BeginDisabled(building);
+            if (Gui::Button("Open Selected", { 130.f, 32.f }) && selected >= 0 && fs::exists(projects[selected]))
                 openProject(projects[selected]);
-            ImGui::SameLine();
-            if (ImGui::Button("Browse...", { 110.f, 32.f }))
+            Gui::SameLine();
+            if (Gui::Button("Browse...", { 110.f, 32.f }))
             {
                 std::string chosen = BrowseForProject(window->GetHWND());
                 if (!chosen.empty()) openProject(chosen);
             }
-            ImGui::Spacing();
+            Gui::Spacing();
             const bool hasSelection = selected >= 0 && selected < static_cast<int>(projects.size());
             const std::string selectedProject = hasSelection ? projects[selected] : std::string{};
-            ImGui::BeginDisabled(!hasSelection);
-            if (ImGui::Button("Remove from Recent", { 150.f, 32.f }))
+            Gui::BeginDisabled(!hasSelection);
+            if (Gui::Button("Remove from Recent", { 150.f, 32.f }))
                 removeSelectedFromRecent();
-            ImGui::EndDisabled();
-            ImGui::SameLine();
+            Gui::EndDisabled();
+            Gui::SameLine();
             const bool canDelete = hasSelection && CanDeleteProjectDirectory(selectedProject);
-            ImGui::BeginDisabled(!canDelete);
-            if (ImGui::Button("Delete Project...", { 135.f, 32.f }))
+            Gui::BeginDisabled(!canDelete);
+            if (Gui::Button("Delete Project...", { 135.f, 32.f }))
             {
                 pendingDeleteProject = selectedProject;
-                ImGui::OpenPopup("Delete Project?");
+                Gui::OpenPopup("Delete Project?");
             }
-            ImGui::EndDisabled();
-            if (hasSelection && !canDelete && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-                ImGui::SetTooltip("Permanent deletion is available only for generated project folders whose folder and .proj names match.");
-            ImGui::EndDisabled();
+            Gui::EndDisabled();
+            if (hasSelection && !canDelete && Gui::IsItemHovered(GuiHoveredFlags_AllowWhenDisabled))
+                Gui::SetTooltip("Permanent deletion is available only for generated project folders whose folder and .proj names match.");
+            Gui::EndDisabled();
 
-            ImGui::EndGroup();
-            ImGui::SameLine(); ImGui::BeginGroup();
-            ImGui::BeginChild("Create", { 420.f, 390.f }, true);
-            ImGui::Text("Create New Project"); ImGui::Spacing();
-            ImGui::TextDisabled("Project Name"); ImGui::SetNextItemWidth(-1.f);
-            ImGui::InputText("##ProjectName", projectName, sizeof(projectName));
-            ImGui::Spacing(); ImGui::TextDisabled("Parent Directory");
-            ImGui::SetNextItemWidth(-90.f); ImGui::InputText("##Location", location, sizeof(location));
-            ImGui::SameLine();
-            if (ImGui::Button("Browse##Folder"))
+            Gui::EndGroup();
+            Gui::SameLine(); Gui::BeginGroup();
+            Gui::BeginChild("Create", { 420.f, 390.f }, true);
+            Gui::Text("Create New Project"); Gui::Spacing();
+            Gui::TextDisabled("Project Name"); Gui::SetNextItemWidth(-1.f);
+            Gui::InputText("##ProjectName", projectName, sizeof(projectName));
+            Gui::Spacing(); Gui::TextDisabled("Parent Directory");
+            Gui::SetNextItemWidth(-90.f); Gui::InputText("##Location", location, sizeof(location));
+            Gui::SameLine();
+            if (Gui::Button("Browse##Folder"))
             {
                 std::string folder = BrowseForFolder(window->GetHWND());
                 if (!folder.empty()) strncpy_s(location, folder.c_str(), _TRUNCATE);
             }
-            ImGui::Spacing();
-            ImGui::TextWrapped("Starter scenes, meshes, and scripts are copied into the new project's Assets folder. The project references this engine installation.");
+            Gui::Spacing();
+            Gui::TextWrapped("Starter scenes, meshes, and scripts are copied into the new project's Assets folder. The project references this engine installation.");
             if (!status.empty())
-            { ImGui::Spacing(); ImGui::TextWrapped("%s", status.c_str()); }
-            ImGui::EndChild();
-            ImGui::BeginDisabled(building);
-            if (ImGui::Button("Create Project", { 140.f, 32.f }))
+            { Gui::Spacing(); Gui::TextWrapped("%s", status.c_str()); }
+            Gui::EndChild();
+            Gui::BeginDisabled(building);
+            if (Gui::Button("Create Project", { 140.f, 32.f }))
             {
                 const std::string requestedName = projectName;
                 const std::string requestedLocation = location;
@@ -317,49 +316,49 @@ std::string ProjectLauncher::Run(HINSTANCE instance)
                         }
                     });
             }
-            ImGui::EndDisabled();
-            ImGui::EndGroup();
-            ImGui::EndGroup();
+            Gui::EndDisabled();
+            Gui::EndGroup();
+            Gui::EndGroup();
 
             if (openSetupPopup)
             {
-                ImGui::OpenPopup("Project Setup");
+                Gui::OpenPopup("Project Setup");
                 openSetupPopup = false;
             }
-            ImGui::SetNextWindowSize({ 500.f, 0.f }, ImGuiCond_Appearing);
-            if (ImGui::BeginPopupModal("Project Setup", nullptr,
-                ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoMove))
+            Gui::SetNextWindowSize({ 500.f, 0.f }, GuiCond_Appearing);
+            if (Gui::BeginPopupModal("Project Setup", nullptr,
+                GuiWindowFlags_AlwaysAutoResize | GuiWindowFlags_NoMove))
             {
-                ImGui::Text("%s", creatingProject ? "Creating New Project" : "Preparing Project Editor");
-                ImGui::Spacing();
+                Gui::Text("%s", creatingProject ? "Creating New Project" : "Preparing Project Editor");
+                Gui::Spacing();
                 const float progress = setupProgress ? setupProgress->value.load() : 0.f;
                 const ProjectSetupStage stage = setupProgress
                     ? setupProgress->stage.load() : ProjectSetupStage::Validating;
-                ImGui::TextWrapped("%s", SetupStageLabel(stage));
-                ImGui::Spacing();
-                ImGui::ProgressBar(progress, { 450.f, 22.f });
-                ImGui::Spacing();
-                ImGui::TextDisabled("The launcher will open the Editor automatically when setup finishes.");
+                Gui::TextWrapped("%s", SetupStageLabel(stage));
+                Gui::Spacing();
+                Gui::ProgressBar(progress, { 450.f, 22.f });
+                Gui::Spacing();
+                Gui::TextDisabled("The launcher will open the Editor automatically when setup finishes.");
                 if (!building)
                 {
-                    ImGui::CloseCurrentPopup();
+                    Gui::CloseCurrentPopup();
                     setupProgress.reset();
                     creatingProject = false;
                 }
-                ImGui::EndPopup();
+                Gui::EndPopup();
             }
 
-            ImGui::SetNextWindowSize({ 560.f, 0.f }, ImGuiCond_Appearing);
-            if (ImGui::BeginPopupModal("Delete Project?", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
+            Gui::SetNextWindowSize({ 560.f, 0.f }, GuiCond_Appearing);
+            if (Gui::BeginPopupModal("Delete Project?", nullptr, GuiWindowFlags_AlwaysAutoResize))
             {
                 const fs::path deleteRoot = fs::path(pendingDeleteProject).parent_path();
-                ImGui::TextWrapped("Permanently delete this project and every file in its folder?");
-                ImGui::Spacing();
-                ImGui::TextWrapped("%s", deleteRoot.string().c_str());
-                ImGui::Spacing();
-                ImGui::TextColored({ 1.f, 0.45f, 0.35f, 1.f }, "This cannot be undone.");
-                ImGui::Spacing();
-                if (ImGui::Button("Delete Permanently", { 160.f, 32.f }))
+                Gui::TextWrapped("Permanently delete this project and every file in its folder?");
+                Gui::Spacing();
+                Gui::TextWrapped("%s", deleteRoot.string().c_str());
+                Gui::Spacing();
+                Gui::TextColored({ 1.f, 0.45f, 0.35f, 1.f }, "This cannot be undone.");
+                Gui::Spacing();
+                if (Gui::Button("Delete Permanently", { 160.f, 32.f }))
                 {
                     std::error_code deleteError;
                     fs::remove_all(deleteRoot, deleteError);
@@ -375,17 +374,17 @@ std::string ProjectLauncher::Run(HINSTANCE instance)
                         status = "Project deleted: " + deleteRoot.string();
                     }
                     pendingDeleteProject.clear();
-                    ImGui::CloseCurrentPopup();
+                    Gui::CloseCurrentPopup();
                 }
-                ImGui::SameLine();
-                if (ImGui::Button("Cancel", { 100.f, 32.f }))
+                Gui::SameLine();
+                if (Gui::Button("Cancel", { 100.f, 32.f }))
                 {
                     pendingDeleteProject.clear();
-                    ImGui::CloseCurrentPopup();
+                    Gui::CloseCurrentPopup();
                 }
-                ImGui::EndPopup();
+                Gui::EndPopup();
             }
-            ImGui::End();
+            Gui::End();
         });
 
         if (!renderer->IsDirty() && !building &&

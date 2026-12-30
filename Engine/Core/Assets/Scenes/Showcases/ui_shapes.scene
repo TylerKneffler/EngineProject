@@ -1,0 +1,807 @@
+<?xml version="1.0"?>
+<Scene xmlns:components="urn:engine-components" version="1">
+  <settings dimension="0" showGrid="true" gridHalfSize="10" gridCellSize="1" gridOpacity="0.40000000596046448" gridFadeDistance="80" skyboxEnabled="true" skyboxTexture="" hdriLightingEnabled="false" hdriIntensity="1" hdriExposure="0" hdriRotation="0" toneMapping="1" textureLodEnabled="false" textureLodNearDistance="20" textureLodFarDistance="80" textureLodMipBias="4" textureLodSimplifyShading="false" textureLodDisableAlphaAtFar="false" textureLodAlphaMipBias="0" outputExposure="0" bloomEnabled="true" bloomIntensity="0.039999999105930328" colorGradingEnabled="false" gradingBalance="0" gradingContrast="1" gradingSaturation="1" sunDiscEnabled="false" sunDiscAngularDiameter="0.52999997138977051" sunDiscIntensity="40" sunGlowIntensity="0.34999999403953552" renderMode="0" renderScaleMode="0" renderScale="1" dynamicInternalRenderScale="false" temporalUpscaling="false" renderScaleTargetMs="16.670000076293945" renderScaleMinimum="0.5" renderScaleMaximum="1" sceneViewUiOverlay="false" cpuOcclusionCulling="true" gpuOcclusionCulling="true" canopySkyShade="1" gpuOcclusionMaxCameraMove="10" gpuOcclusionMaxTurnDegrees="45" gpuOcclusionTwoPhase="true" gpuOcclusionPyramidWidth="256" parallelShadowRecording="true" prepassVisibilityCulling="true" terrainSeamlessSwaps="true" prefabBuildBudgetMs="3" prefabUploadsPerFrame="1" runtimeBuildBudgetMs="4" lodTransitionSeconds="0.5" lodTransitionFraction="0.11999999731779099" waitForWorldBeforePlay="true" waitForWorldSeconds="30" batchStaticObjects="true" staticBatchSize="64">
+    <graphicsQuality preset="0" geometry="-1" vegetation="-1" viewDistance="-1" texture="-1" material="-1" shadows="-1" renderScale="-1" />
+    <gridColor _arrayEncoding="spaceSeparatedNumbers">0.44999998807907104 0.44999998807907104 0.44999998807907104</gridColor>
+    <gridOriginColor _arrayEncoding="spaceSeparatedNumbers">0.30000001192092896 0.5 0.80000001192092896</gridOriginColor>
+    <ambientColor _arrayEncoding="spaceSeparatedNumbers">0.11999999731779099 0.11999999731779099 0.11999999731779099</ambientColor>
+    <atmosphereFog enabled="false" density="0.00019999999494757503" heightFalloff="0.0040000001899898052" baseHeight="0" startDistance="0" maxOpacity="1" inscatterIntensity="1" sunGlowStrength="0.25" sunGlowAnisotropy="0.69999998807907104" skyDistance="30000" cloudiness="0" cloudSize="45" cloudDrift="1.5" groundMist="0" groundMistTop="0" lightShafts="false" lightShaftSamples="8" lightShaftStrength="1">
+      <inscatterColor _arrayEncoding="spaceSeparatedNumbers">0.55000001192092896 0.64999997615814209 0.80000001192092896</inscatterColor>
+    </atmosphereFog>
+    <volumetricClouds enabled="false" coverage="0.44999998807907104" density="0.029999999329447746" baseHeight="2600" thickness="1400" shapeScale="2400" detail="0.44999998807907104" windSpeed="6" windDirection="30" ambientIntensity="0.80000001192092896" sunIntensity="1" steps="48" resolutionDivisor="4" maxDistance="30000">
+      <ambientColor _arrayEncoding="spaceSeparatedNumbers">0.55000001192092896 0.62000000476837158 0.75</ambientColor>
+    </volumetricClouds>
+    <physicalSky enabled="false" groundHeight="0" rayleighScale="1" mieScale="1" mieScaleHeight="1200" mieAnisotropy="0.80000001192092896" ozoneScale="1" skyIntensity="1" attenuateSun="true" aerialPerspective="true">
+      <groundAlbedo _arrayEncoding="spaceSeparatedNumbers">0.30000001192092896 0.30000001192092896 0.30000001192092896</groundAlbedo>
+    </physicalSky>
+    <autoExposure enabled="false" minEv="-8" maxEv="4" speedUp="3" speedDown="1" lowPercent="0.5" highPercent="0.94999998807907104" groundWeight="0" />
+    <ambientOcclusion enabled="false" radius="1.5" intensity="1" temporalBlend="0.15000000596046448" specularOcclusion="0" />
+    <physics2D gravityX="0" gravityY="-9.8100004196166992" rate="60" subSteps="4" maximumStepsPerFrame="8" />
+    <input actions="" />
+    <contactShadows enabled="false" length="0.60000002384185791" thickness="0.25" steps="12" intensity="1" />
+    <screenSpaceReflections enabled="false" intensity="1" maxRoughness="0.5" maxDistance="40" thickness="0.5" steps="24" edgeFade="0.10000000149011612" />
+    <screenSpaceGI enabled="false" intensity="1" radius="4" thickness="0.5" steps="8" temporalBlend="0.079999998211860657" maxBrightness="10" />
+    <cameraEffects physicalExposure="false" aperture="8" shutterSpeed="125" iso="100" referenceEv100="13" depthOfField="false" autoFocus="false" focusDistance="10" sensorHeight="24" maxBlur="4" focusSpeed="4" apertureBlades="0" bladeRotation="0" motionBlur="false" motionBlurStrength="1" vignetteIntensity="0" vignetteFalloff="2" grainIntensity="0" grainSize="1" chromaticAberration="0" lensFlareIntensity="0" lensFlareThreshold="2" lensFlareGhosts="5" lensFlareGhostSpacing="0.34999999403953552" lensFlareHalo="0.25" lensFlareHaloRadius="0.44999998807907104" lensFlareColorSpread="0.5" lensDirtTexture="" lensDirtIntensity="4" />
+    <gradingShadowTint _arrayEncoding="spaceSeparatedNumbers">0.89999997615814209 0.95999997854232788 1.0800000429153442</gradingShadowTint>
+    <gradingHighlightTint _arrayEncoding="spaceSeparatedNumbers">1.059999942779541 0.99000000953674316 0.89999997615814209</gradingHighlightTint>
+  </settings>
+  <objects>
+    <item name="Camera" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 1.5 -3</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0.4636479914188385 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Camera Camera.active="true" Camera.useTransformRotation="true" Camera.fov="60" Camera.near="0.0099999997764825821" Camera.far="100" Camera.orthographic="false" Camera.orthographicSize="5" Camera.pixelPerfect="false" Camera.pixelsPerUnit="100" Camera.overrideSceneEffects="false" Camera.physicalExposure="false" Camera.aperture="8" Camera.shutterSpeed="125" Camera.iso="100" Camera.referenceEv100="13" Camera.depthOfField="false" Camera.autoFocus="false" Camera.focusDistance="10" Camera.sensorHeight="24" Camera.maxBlur="4" Camera.focusSpeed="4" Camera.apertureBlades="0" Camera.bladeRotation="0" Camera.motionBlur="false" Camera.motionBlurStrength="1" Camera.vignetteIntensity="0" Camera.vignetteFalloff="2" Camera.grainIntensity="0" Camera.grainSize="1" Camera.chromaticAberration="0" Camera.lensFlareIntensity="0" Camera.lensFlareThreshold="2" Camera.lensFlareGhosts="5" Camera.lensFlareGhostSpacing="0.34999999403953552" Camera.lensFlareHalo="0.25" Camera.lensFlareHaloRadius="0.44999998807907104" Camera.lensFlareColorSpread="0.5" Camera.lensDirtTexture="" Camera.lensDirtIntensity="4">
+          <Camera.target _arrayEncoding="spaceSeparatedNumbers">0 0 0</Camera.target>
+          <Camera.up _arrayEncoding="spaceSeparatedNumbers">0 1 0</Camera.up>
+        </components:Camera>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Global Light" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">1 1 -1</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0.55000001192092896 0.75 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Light Light.lightType="1" Light.intensity="1.8999999761581421" Light.range="9.9099998474121094" Light.falloff="1.3999999761581421" Light.intensityMode="0" Light.innerConeAngle="25" Light.outerConeAngle="35" Light.lightingChannels="-1" Light.cookieTexture="" Light.iesProfileTexture="" Light.cookieScale="1" Light.cookieScrollX="0" Light.cookieScrollY="0" Light.baked="false" Light.castsShadows="true" Light.shadowStrength="1" Light.shadowDepthBias="0.001500000013038516" Light.shadowNormalBias="0.0099999997764825821" Light.shadowResolutionScale="1" Light.shadowFilterScale="1" Light.softShadows="false" Light.shadowLightAngle="0.52999997138977051">
+          <Light.color _arrayEncoding="spaceSeparatedNumbers">1 0.94999998807907104 0.85000002384185791</Light.color>
+        </components:Light>
+      </components>
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Canvas" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components>
+        <components:Canvas Canvas.scaleMode="ScaleWithScreen" Canvas.matchWidthOrHeight="0.5" Canvas.sortingOrder="0" Canvas.renderMode="Screen" Canvas.worldScale="0.0099999997764825821">
+          <Canvas.referenceResolution _arrayEncoding="spaceSeparatedNumbers">1920 1080 0</Canvas.referenceResolution>
+          <Canvas.focusColor _arrayEncoding="spaceSeparatedNumbers">1 0.85000002384185791 0.30000001192092896</Canvas.focusColor>
+        </components:Canvas>
+      </components>
+      <children>
+        <item name="Background" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:UIObject UIObject.minWidth="0" UIObject.minHeight="0" UIObject.maxWidth="100000" UIObject.maxHeight="100000" UIObject.marginLeft="0" UIObject.marginTop="0" UIObject.marginRight="0" UIObject.marginBottom="0" UIObject.paddingLeft="0" UIObject.paddingTop="0" UIObject.paddingRight="0" UIObject.paddingBottom="0" UIObject.layoutDirection="None" UIObject.justifyContent="Start" UIObject.alignItems="Start" UIObject.spacing="0" UIObject.flexGrow="0" UIObject.clipChildren="false" UIObject.visible="true" UIObject.zOrder="0" UIObject.blocksPointer="false">
+              <UIObject.anchorMin _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMin>
+              <UIObject.anchorMax _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMax>
+              <UIObject.pivot _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.pivot>
+              <UIObject.anchoredPosition _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchoredPosition>
+              <UIObject.sizeDelta _arrayEncoding="spaceSeparatedNumbers">1920 1080 0</UIObject.sizeDelta>
+            </components:UIObject>
+            <components:UIImage UIImage.sourcePath="" UIImage.fitMode="Fill" UIImage.alpha="1" UIImage.filter="Smooth" UIImage.fillAmount="1" UIImage.fillDirection="LeftToRight" UIImage.flipX="false" UIImage.flipY="false" UIImage.sourceX="0" UIImage.sourceY="0" UIImage.sourceWidth="0" UIImage.sourceHeight="0" UIImage.sliceLeft="0" UIImage.sliceTop="0" UIImage.sliceRight="0" UIImage.sliceBottom="0" UIImage.sliceScale="1">
+              <UIImage.color _arrayEncoding="spaceSeparatedNumbers">0.05000000074505806 0.090000003576278687 0.15999999642372131</UIImage.color>
+            </components:UIImage>
+            <components:UIShape UIShape.cornerRadius="0" UIShape.corners="All" UIShape.borderWidth="0" UIShape.borderAlpha="1" UIShape.shadowSize="0" UIShape.shadowAlpha="0.5">
+              <UIShape.bottomTint _arrayEncoding="spaceSeparatedNumbers">0.25 0.30000001192092896 0.5</UIShape.bottomTint>
+              <UIShape.borderColor _arrayEncoding="spaceSeparatedNumbers">1 1 1</UIShape.borderColor>
+              <UIShape.shadowOffset _arrayEncoding="spaceSeparatedNumbers">0 6 0</UIShape.shadowOffset>
+              <UIShape.shadowColor _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIShape.shadowColor>
+            </components:UIShape>
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Card" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:UIObject UIObject.minWidth="0" UIObject.minHeight="0" UIObject.maxWidth="100000" UIObject.maxHeight="100000" UIObject.marginLeft="0" UIObject.marginTop="0" UIObject.marginRight="0" UIObject.marginBottom="0" UIObject.paddingLeft="0" UIObject.paddingTop="0" UIObject.paddingRight="0" UIObject.paddingBottom="0" UIObject.layoutDirection="None" UIObject.justifyContent="Start" UIObject.alignItems="Start" UIObject.spacing="0" UIObject.flexGrow="0" UIObject.clipChildren="false" UIObject.visible="true" UIObject.zOrder="0" UIObject.blocksPointer="false">
+              <UIObject.anchorMin _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMin>
+              <UIObject.anchorMax _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMax>
+              <UIObject.pivot _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.pivot>
+              <UIObject.anchoredPosition _arrayEncoding="spaceSeparatedNumbers">120 120 0</UIObject.anchoredPosition>
+              <UIObject.sizeDelta _arrayEncoding="spaceSeparatedNumbers">760 840 0</UIObject.sizeDelta>
+            </components:UIObject>
+            <components:UIImage UIImage.sourcePath="" UIImage.fitMode="Fill" UIImage.alpha="1" UIImage.filter="Smooth" UIImage.fillAmount="1" UIImage.fillDirection="LeftToRight" UIImage.flipX="false" UIImage.flipY="false" UIImage.sourceX="0" UIImage.sourceY="0" UIImage.sourceWidth="0" UIImage.sourceHeight="0" UIImage.sliceLeft="0" UIImage.sliceTop="0" UIImage.sliceRight="0" UIImage.sliceBottom="0" UIImage.sliceScale="1">
+              <UIImage.color _arrayEncoding="spaceSeparatedNumbers">0.035000000149011612 0.041999999433755875 0.059999998658895493</UIImage.color>
+            </components:UIImage>
+            <components:UIShape UIShape.cornerRadius="28" UIShape.corners="All" UIShape.borderWidth="2" UIShape.borderAlpha="1" UIShape.shadowSize="48" UIShape.shadowAlpha="0.69999998807907104">
+              <UIShape.bottomTint _arrayEncoding="spaceSeparatedNumbers">0.60000002384185791 0.60000002384185791 0.69999998807907104</UIShape.bottomTint>
+              <UIShape.borderColor _arrayEncoding="spaceSeparatedNumbers">0.15999999642372131 0.20000000298023224 0.2800000011920929</UIShape.borderColor>
+              <UIShape.shadowOffset _arrayEncoding="spaceSeparatedNumbers">0 20 0</UIShape.shadowOffset>
+              <UIShape.shadowColor _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIShape.shadowColor>
+            </components:UIShape>
+          </components>
+          <children>
+            <item name="Title" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components>
+                <components:UIObject UIObject.minWidth="0" UIObject.minHeight="0" UIObject.maxWidth="100000" UIObject.maxHeight="100000" UIObject.marginLeft="0" UIObject.marginTop="0" UIObject.marginRight="0" UIObject.marginBottom="0" UIObject.paddingLeft="0" UIObject.paddingTop="0" UIObject.paddingRight="0" UIObject.paddingBottom="0" UIObject.layoutDirection="None" UIObject.justifyContent="Start" UIObject.alignItems="Start" UIObject.spacing="0" UIObject.flexGrow="0" UIObject.clipChildren="false" UIObject.visible="true" UIObject.zOrder="0" UIObject.blocksPointer="false">
+                  <UIObject.anchorMin _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMin>
+                  <UIObject.anchorMax _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMax>
+                  <UIObject.pivot _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.pivot>
+                  <UIObject.anchoredPosition _arrayEncoding="spaceSeparatedNumbers">48 36 0</UIObject.anchoredPosition>
+                  <UIObject.sizeDelta _arrayEncoding="spaceSeparatedNumbers">660 56 0</UIObject.sizeDelta>
+                </components:UIObject>
+                <components:UIText UIText.text="Equipment for Zoë" UIText.fontPath="" UIText.fontSize="44" UIText.alpha="1" UIText.horizontalAlignment="Left" UIText.verticalAlignment="Center" UIText.wordWrap="true" UIText.overflow="Clip" UIText.lineSpacing="1">
+                  <UIText.color _arrayEncoding="spaceSeparatedNumbers">0.89999997615814209 0.92000001668930054 0.95999997854232788</UIText.color>
+                </components:UIText>
+              </components>
+              <children _arrayEncoding="spaceSeparatedNumbers"></children>
+            </item>
+            <item name="Subtitle" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components>
+                <components:UIObject UIObject.minWidth="0" UIObject.minHeight="0" UIObject.maxWidth="100000" UIObject.maxHeight="100000" UIObject.marginLeft="0" UIObject.marginTop="0" UIObject.marginRight="0" UIObject.marginBottom="0" UIObject.paddingLeft="0" UIObject.paddingTop="0" UIObject.paddingRight="0" UIObject.paddingBottom="0" UIObject.layoutDirection="None" UIObject.justifyContent="Start" UIObject.alignItems="Start" UIObject.spacing="0" UIObject.flexGrow="0" UIObject.clipChildren="false" UIObject.visible="true" UIObject.zOrder="0" UIObject.blocksPointer="false">
+                  <UIObject.anchorMin _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMin>
+                  <UIObject.anchorMax _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMax>
+                  <UIObject.pivot _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.pivot>
+                  <UIObject.anchoredPosition _arrayEncoding="spaceSeparatedNumbers">48 96 0</UIObject.anchoredPosition>
+                  <UIObject.sizeDelta _arrayEncoding="spaceSeparatedNumbers">660 72 0</UIObject.sizeDelta>
+                </components:UIObject>
+                <components:UIText UIText.text="装備を選んでください。長い文章は「文字の間」で折り返されます。" UIText.fontPath="" UIText.fontSize="24" UIText.alpha="1" UIText.horizontalAlignment="Left" UIText.verticalAlignment="Center" UIText.wordWrap="true" UIText.overflow="Clip" UIText.lineSpacing="1">
+                  <UIText.color _arrayEncoding="spaceSeparatedNumbers">0.44999998807907104 0.51999998092651367 0.64999997615814209</UIText.color>
+                </components:UIText>
+              </components>
+              <children _arrayEncoding="spaceSeparatedNumbers"></children>
+            </item>
+            <item name="Tab Weapons" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components>
+                <components:UIObject UIObject.minWidth="0" UIObject.minHeight="0" UIObject.maxWidth="100000" UIObject.maxHeight="100000" UIObject.marginLeft="0" UIObject.marginTop="0" UIObject.marginRight="0" UIObject.marginBottom="0" UIObject.paddingLeft="0" UIObject.paddingTop="0" UIObject.paddingRight="0" UIObject.paddingBottom="0" UIObject.layoutDirection="None" UIObject.justifyContent="Start" UIObject.alignItems="Start" UIObject.spacing="0" UIObject.flexGrow="0" UIObject.clipChildren="false" UIObject.visible="true" UIObject.zOrder="0" UIObject.blocksPointer="false">
+                  <UIObject.anchorMin _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMin>
+                  <UIObject.anchorMax _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMax>
+                  <UIObject.pivot _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.pivot>
+                  <UIObject.anchoredPosition _arrayEncoding="spaceSeparatedNumbers">48 200 0</UIObject.anchoredPosition>
+                  <UIObject.sizeDelta _arrayEncoding="spaceSeparatedNumbers">170 54 0</UIObject.sizeDelta>
+                </components:UIObject>
+                <components:UIButton UIButton.interactable="true" UIButton.alpha="1">
+                  <UIButton.normalColor _arrayEncoding="spaceSeparatedNumbers">0.090000003576278687 0.25 0.60000002384185791</UIButton.normalColor>
+                  <UIButton.hoverColor _arrayEncoding="spaceSeparatedNumbers">0.11999999731779099 0.31999999284744263 0.75</UIButton.hoverColor>
+                  <UIButton.pressedColor _arrayEncoding="spaceSeparatedNumbers">0.11999999731779099 0.34000000357627869 0.69999998807907104</UIButton.pressedColor>
+                  <UIButton.disabledColor _arrayEncoding="spaceSeparatedNumbers">0.44999998807907104 0.44999998807907104 0.44999998807907104</UIButton.disabledColor>
+                </components:UIButton>
+                <components:UIText UIText.text="Weapons" UIText.fontPath="" UIText.fontSize="24" UIText.alpha="1" UIText.horizontalAlignment="Center" UIText.verticalAlignment="Center" UIText.wordWrap="true" UIText.overflow="Clip" UIText.lineSpacing="1">
+                  <UIText.color _arrayEncoding="spaceSeparatedNumbers">0.89999997615814209 0.92000001668930054 0.95999997854232788</UIText.color>
+                </components:UIText>
+                <components:UIShape UIShape.cornerRadius="16" UIShape.corners="Top" UIShape.borderWidth="0" UIShape.borderAlpha="1" UIShape.shadowSize="0" UIShape.shadowAlpha="0.5">
+                  <UIShape.bottomTint _arrayEncoding="spaceSeparatedNumbers">1 1 1</UIShape.bottomTint>
+                  <UIShape.borderColor _arrayEncoding="spaceSeparatedNumbers">1 1 1</UIShape.borderColor>
+                  <UIShape.shadowOffset _arrayEncoding="spaceSeparatedNumbers">0 6 0</UIShape.shadowOffset>
+                  <UIShape.shadowColor _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIShape.shadowColor>
+                </components:UIShape>
+              </components>
+              <children _arrayEncoding="spaceSeparatedNumbers"></children>
+            </item>
+            <item name="Tab Armour" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components>
+                <components:UIObject UIObject.minWidth="0" UIObject.minHeight="0" UIObject.maxWidth="100000" UIObject.maxHeight="100000" UIObject.marginLeft="0" UIObject.marginTop="0" UIObject.marginRight="0" UIObject.marginBottom="0" UIObject.paddingLeft="0" UIObject.paddingTop="0" UIObject.paddingRight="0" UIObject.paddingBottom="0" UIObject.layoutDirection="None" UIObject.justifyContent="Start" UIObject.alignItems="Start" UIObject.spacing="0" UIObject.flexGrow="0" UIObject.clipChildren="false" UIObject.visible="true" UIObject.zOrder="0" UIObject.blocksPointer="false">
+                  <UIObject.anchorMin _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMin>
+                  <UIObject.anchorMax _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMax>
+                  <UIObject.pivot _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.pivot>
+                  <UIObject.anchoredPosition _arrayEncoding="spaceSeparatedNumbers">226 200 0</UIObject.anchoredPosition>
+                  <UIObject.sizeDelta _arrayEncoding="spaceSeparatedNumbers">170 54 0</UIObject.sizeDelta>
+                </components:UIObject>
+                <components:UIButton UIButton.interactable="true" UIButton.alpha="1">
+                  <UIButton.normalColor _arrayEncoding="spaceSeparatedNumbers">0.05000000074505806 0.059999998658895493 0.085000000894069672</UIButton.normalColor>
+                  <UIButton.hoverColor _arrayEncoding="spaceSeparatedNumbers">0.11999999731779099 0.31999999284744263 0.75</UIButton.hoverColor>
+                  <UIButton.pressedColor _arrayEncoding="spaceSeparatedNumbers">0.11999999731779099 0.34000000357627869 0.69999998807907104</UIButton.pressedColor>
+                  <UIButton.disabledColor _arrayEncoding="spaceSeparatedNumbers">0.44999998807907104 0.44999998807907104 0.44999998807907104</UIButton.disabledColor>
+                </components:UIButton>
+                <components:UIText UIText.text="Armour" UIText.fontPath="" UIText.fontSize="24" UIText.alpha="1" UIText.horizontalAlignment="Center" UIText.verticalAlignment="Center" UIText.wordWrap="true" UIText.overflow="Clip" UIText.lineSpacing="1">
+                  <UIText.color _arrayEncoding="spaceSeparatedNumbers">0.89999997615814209 0.92000001668930054 0.95999997854232788</UIText.color>
+                </components:UIText>
+                <components:UIShape UIShape.cornerRadius="16" UIShape.corners="Top" UIShape.borderWidth="0" UIShape.borderAlpha="1" UIShape.shadowSize="0" UIShape.shadowAlpha="0.5">
+                  <UIShape.bottomTint _arrayEncoding="spaceSeparatedNumbers">1 1 1</UIShape.bottomTint>
+                  <UIShape.borderColor _arrayEncoding="spaceSeparatedNumbers">1 1 1</UIShape.borderColor>
+                  <UIShape.shadowOffset _arrayEncoding="spaceSeparatedNumbers">0 6 0</UIShape.shadowOffset>
+                  <UIShape.shadowColor _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIShape.shadowColor>
+                </components:UIShape>
+              </components>
+              <children _arrayEncoding="spaceSeparatedNumbers"></children>
+            </item>
+            <item name="Tab Potions" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components>
+                <components:UIObject UIObject.minWidth="0" UIObject.minHeight="0" UIObject.maxWidth="100000" UIObject.maxHeight="100000" UIObject.marginLeft="0" UIObject.marginTop="0" UIObject.marginRight="0" UIObject.marginBottom="0" UIObject.paddingLeft="0" UIObject.paddingTop="0" UIObject.paddingRight="0" UIObject.paddingBottom="0" UIObject.layoutDirection="None" UIObject.justifyContent="Start" UIObject.alignItems="Start" UIObject.spacing="0" UIObject.flexGrow="0" UIObject.clipChildren="false" UIObject.visible="true" UIObject.zOrder="0" UIObject.blocksPointer="false">
+                  <UIObject.anchorMin _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMin>
+                  <UIObject.anchorMax _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMax>
+                  <UIObject.pivot _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.pivot>
+                  <UIObject.anchoredPosition _arrayEncoding="spaceSeparatedNumbers">404 200 0</UIObject.anchoredPosition>
+                  <UIObject.sizeDelta _arrayEncoding="spaceSeparatedNumbers">170 54 0</UIObject.sizeDelta>
+                </components:UIObject>
+                <components:UIButton UIButton.interactable="true" UIButton.alpha="1">
+                  <UIButton.normalColor _arrayEncoding="spaceSeparatedNumbers">0.05000000074505806 0.059999998658895493 0.085000000894069672</UIButton.normalColor>
+                  <UIButton.hoverColor _arrayEncoding="spaceSeparatedNumbers">0.11999999731779099 0.31999999284744263 0.75</UIButton.hoverColor>
+                  <UIButton.pressedColor _arrayEncoding="spaceSeparatedNumbers">0.11999999731779099 0.34000000357627869 0.69999998807907104</UIButton.pressedColor>
+                  <UIButton.disabledColor _arrayEncoding="spaceSeparatedNumbers">0.44999998807907104 0.44999998807907104 0.44999998807907104</UIButton.disabledColor>
+                </components:UIButton>
+                <components:UIText UIText.text="Potions" UIText.fontPath="" UIText.fontSize="24" UIText.alpha="1" UIText.horizontalAlignment="Center" UIText.verticalAlignment="Center" UIText.wordWrap="true" UIText.overflow="Clip" UIText.lineSpacing="1">
+                  <UIText.color _arrayEncoding="spaceSeparatedNumbers">0.89999997615814209 0.92000001668930054 0.95999997854232788</UIText.color>
+                </components:UIText>
+                <components:UIShape UIShape.cornerRadius="16" UIShape.corners="Top" UIShape.borderWidth="0" UIShape.borderAlpha="1" UIShape.shadowSize="0" UIShape.shadowAlpha="0.5">
+                  <UIShape.bottomTint _arrayEncoding="spaceSeparatedNumbers">1 1 1</UIShape.bottomTint>
+                  <UIShape.borderColor _arrayEncoding="spaceSeparatedNumbers">1 1 1</UIShape.borderColor>
+                  <UIShape.shadowOffset _arrayEncoding="spaceSeparatedNumbers">0 6 0</UIShape.shadowOffset>
+                  <UIShape.shadowColor _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIShape.shadowColor>
+                </components:UIShape>
+              </components>
+              <children _arrayEncoding="spaceSeparatedNumbers"></children>
+            </item>
+            <item name="Health Track" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components>
+                <components:UIObject UIObject.minWidth="0" UIObject.minHeight="0" UIObject.maxWidth="100000" UIObject.maxHeight="100000" UIObject.marginLeft="0" UIObject.marginTop="0" UIObject.marginRight="0" UIObject.marginBottom="0" UIObject.paddingLeft="0" UIObject.paddingTop="0" UIObject.paddingRight="0" UIObject.paddingBottom="0" UIObject.layoutDirection="None" UIObject.justifyContent="Start" UIObject.alignItems="Start" UIObject.spacing="0" UIObject.flexGrow="0" UIObject.clipChildren="false" UIObject.visible="true" UIObject.zOrder="0" UIObject.blocksPointer="false">
+                  <UIObject.anchorMin _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMin>
+                  <UIObject.anchorMax _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMax>
+                  <UIObject.pivot _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.pivot>
+                  <UIObject.anchoredPosition _arrayEncoding="spaceSeparatedNumbers">48 300 0</UIObject.anchoredPosition>
+                  <UIObject.sizeDelta _arrayEncoding="spaceSeparatedNumbers">664 28 0</UIObject.sizeDelta>
+                </components:UIObject>
+                <components:UIImage UIImage.sourcePath="" UIImage.fitMode="Fill" UIImage.alpha="1" UIImage.filter="Smooth" UIImage.fillAmount="1" UIImage.fillDirection="LeftToRight" UIImage.flipX="false" UIImage.flipY="false" UIImage.sourceX="0" UIImage.sourceY="0" UIImage.sourceWidth="0" UIImage.sourceHeight="0" UIImage.sliceLeft="0" UIImage.sliceTop="0" UIImage.sliceRight="0" UIImage.sliceBottom="0" UIImage.sliceScale="1">
+                  <UIImage.color _arrayEncoding="spaceSeparatedNumbers">0.014999999664723873 0.017999999225139618 0.028000000864267349</UIImage.color>
+                </components:UIImage>
+                <components:UIShape UIShape.cornerRadius="100" UIShape.corners="All" UIShape.borderWidth="2" UIShape.borderAlpha="1" UIShape.shadowSize="0" UIShape.shadowAlpha="0.5">
+                  <UIShape.bottomTint _arrayEncoding="spaceSeparatedNumbers">1 1 1</UIShape.bottomTint>
+                  <UIShape.borderColor _arrayEncoding="spaceSeparatedNumbers">0.11999999731779099 0.15000000596046448 0.20000000298023224</UIShape.borderColor>
+                  <UIShape.shadowOffset _arrayEncoding="spaceSeparatedNumbers">0 6 0</UIShape.shadowOffset>
+                  <UIShape.shadowColor _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIShape.shadowColor>
+                </components:UIShape>
+              </components>
+              <children>
+                <item name="Health" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components>
+                    <components:UIObject UIObject.minWidth="0" UIObject.minHeight="0" UIObject.maxWidth="100000" UIObject.maxHeight="100000" UIObject.marginLeft="0" UIObject.marginTop="0" UIObject.marginRight="0" UIObject.marginBottom="0" UIObject.paddingLeft="0" UIObject.paddingTop="0" UIObject.paddingRight="0" UIObject.paddingBottom="0" UIObject.layoutDirection="None" UIObject.justifyContent="Start" UIObject.alignItems="Start" UIObject.spacing="0" UIObject.flexGrow="0" UIObject.clipChildren="false" UIObject.visible="true" UIObject.zOrder="0" UIObject.blocksPointer="false">
+                      <UIObject.anchorMin _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMin>
+                      <UIObject.anchorMax _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMax>
+                      <UIObject.pivot _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.pivot>
+                      <UIObject.anchoredPosition _arrayEncoding="spaceSeparatedNumbers">4 4 0</UIObject.anchoredPosition>
+                      <UIObject.sizeDelta _arrayEncoding="spaceSeparatedNumbers">656 20 0</UIObject.sizeDelta>
+                    </components:UIObject>
+                    <components:UIImage UIImage.sourcePath="" UIImage.fitMode="Fill" UIImage.alpha="1" UIImage.filter="Smooth" UIImage.fillAmount="0.63999998569488525" UIImage.fillDirection="LeftToRight" UIImage.flipX="false" UIImage.flipY="false" UIImage.sourceX="0" UIImage.sourceY="0" UIImage.sourceWidth="0" UIImage.sourceHeight="0" UIImage.sliceLeft="0" UIImage.sliceTop="0" UIImage.sliceRight="0" UIImage.sliceBottom="0" UIImage.sliceScale="1">
+                      <UIImage.color _arrayEncoding="spaceSeparatedNumbers">0.10000000149011612 0.75 0.34999999403953552</UIImage.color>
+                    </components:UIImage>
+                    <components:UIShape UIShape.cornerRadius="100" UIShape.corners="All" UIShape.borderWidth="0" UIShape.borderAlpha="1" UIShape.shadowSize="0" UIShape.shadowAlpha="0.5">
+                      <UIShape.bottomTint _arrayEncoding="spaceSeparatedNumbers">0.44999998807907104 0.60000002384185791 0.80000001192092896</UIShape.bottomTint>
+                      <UIShape.borderColor _arrayEncoding="spaceSeparatedNumbers">1 1 1</UIShape.borderColor>
+                      <UIShape.shadowOffset _arrayEncoding="spaceSeparatedNumbers">0 6 0</UIShape.shadowOffset>
+                      <UIShape.shadowColor _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIShape.shadowColor>
+                    </components:UIShape>
+                  </components>
+                  <children _arrayEncoding="spaceSeparatedNumbers"></children>
+                </item>
+              </children>
+            </item>
+            <item name="Volume" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components>
+                <components:UIObject UIObject.minWidth="0" UIObject.minHeight="0" UIObject.maxWidth="100000" UIObject.maxHeight="100000" UIObject.marginLeft="0" UIObject.marginTop="0" UIObject.marginRight="0" UIObject.marginBottom="0" UIObject.paddingLeft="0" UIObject.paddingTop="0" UIObject.paddingRight="0" UIObject.paddingBottom="0" UIObject.layoutDirection="None" UIObject.justifyContent="Start" UIObject.alignItems="Start" UIObject.spacing="0" UIObject.flexGrow="0" UIObject.clipChildren="false" UIObject.visible="true" UIObject.zOrder="0" UIObject.blocksPointer="false">
+                  <UIObject.anchorMin _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMin>
+                  <UIObject.anchorMax _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMax>
+                  <UIObject.pivot _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.pivot>
+                  <UIObject.anchoredPosition _arrayEncoding="spaceSeparatedNumbers">48 372 0</UIObject.anchoredPosition>
+                  <UIObject.sizeDelta _arrayEncoding="spaceSeparatedNumbers">664 36 0</UIObject.sizeDelta>
+                </components:UIObject>
+                <components:UIButton UIButton.interactable="true" UIButton.alpha="1">
+                  <UIButton.normalColor _arrayEncoding="spaceSeparatedNumbers">0.019999999552965164 0.024000000208616257 0.035999998450279236</UIButton.normalColor>
+                  <UIButton.hoverColor _arrayEncoding="spaceSeparatedNumbers">0.029999999329447746 0.035999998450279236 0.05000000074505806</UIButton.hoverColor>
+                  <UIButton.pressedColor _arrayEncoding="spaceSeparatedNumbers">0.11999999731779099 0.34000000357627869 0.69999998807907104</UIButton.pressedColor>
+                  <UIButton.disabledColor _arrayEncoding="spaceSeparatedNumbers">0.44999998807907104 0.44999998807907104 0.44999998807907104</UIButton.disabledColor>
+                </components:UIButton>
+                <components:UISlider UISlider.value="0.40000000596046448" UISlider.minValue="0" UISlider.maxValue="1" UISlider.step="0" UISlider.direction="LeftToRight" UISlider.handleSize="36">
+                  <UISlider.fillColor _arrayEncoding="spaceSeparatedNumbers">0.10000000149011612 0.30000001192092896 0.85000002384185791</UISlider.fillColor>
+                  <UISlider.handleColor _arrayEncoding="spaceSeparatedNumbers">0.85000002384185791 0.89999997615814209 1</UISlider.handleColor>
+                </components:UISlider>
+                <components:UIShape UIShape.cornerRadius="100" UIShape.corners="All" UIShape.borderWidth="1.5" UIShape.borderAlpha="1" UIShape.shadowSize="0" UIShape.shadowAlpha="0.5">
+                  <UIShape.bottomTint _arrayEncoding="spaceSeparatedNumbers">1 1 1</UIShape.bottomTint>
+                  <UIShape.borderColor _arrayEncoding="spaceSeparatedNumbers">0.11999999731779099 0.15000000596046448 0.2199999988079071</UIShape.borderColor>
+                  <UIShape.shadowOffset _arrayEncoding="spaceSeparatedNumbers">0 6 0</UIShape.shadowOffset>
+                  <UIShape.shadowColor _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIShape.shadowColor>
+                </components:UIShape>
+              </components>
+              <children _arrayEncoding="spaceSeparatedNumbers"></children>
+            </item>
+            <item name="Name" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components>
+                <components:UIObject UIObject.minWidth="0" UIObject.minHeight="0" UIObject.maxWidth="100000" UIObject.maxHeight="100000" UIObject.marginLeft="0" UIObject.marginTop="0" UIObject.marginRight="0" UIObject.marginBottom="0" UIObject.paddingLeft="20" UIObject.paddingTop="0" UIObject.paddingRight="20" UIObject.paddingBottom="0" UIObject.layoutDirection="None" UIObject.justifyContent="Start" UIObject.alignItems="Start" UIObject.spacing="0" UIObject.flexGrow="0" UIObject.clipChildren="false" UIObject.visible="true" UIObject.zOrder="0" UIObject.blocksPointer="false">
+                  <UIObject.anchorMin _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMin>
+                  <UIObject.anchorMax _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMax>
+                  <UIObject.pivot _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.pivot>
+                  <UIObject.anchoredPosition _arrayEncoding="spaceSeparatedNumbers">48 448 0</UIObject.anchoredPosition>
+                  <UIObject.sizeDelta _arrayEncoding="spaceSeparatedNumbers">664 64 0</UIObject.sizeDelta>
+                </components:UIObject>
+                <components:UIButton UIButton.interactable="true" UIButton.alpha="1">
+                  <UIButton.normalColor _arrayEncoding="spaceSeparatedNumbers">0.014999999664723873 0.017999999225139618 0.028000000864267349</UIButton.normalColor>
+                  <UIButton.hoverColor _arrayEncoding="spaceSeparatedNumbers">0.02199999988079071 0.027000000700354576 0.039999999105930328</UIButton.hoverColor>
+                  <UIButton.pressedColor _arrayEncoding="spaceSeparatedNumbers">0.11999999731779099 0.34000000357627869 0.69999998807907104</UIButton.pressedColor>
+                  <UIButton.disabledColor _arrayEncoding="spaceSeparatedNumbers">0.44999998807907104 0.44999998807907104 0.44999998807907104</UIButton.disabledColor>
+                </components:UIButton>
+                <components:UIText UIText.text="Name" UIText.fontPath="" UIText.fontSize="26" UIText.alpha="1" UIText.horizontalAlignment="Left" UIText.verticalAlignment="Center" UIText.wordWrap="true" UIText.overflow="Clip" UIText.lineSpacing="1">
+                  <UIText.color _arrayEncoding="spaceSeparatedNumbers">0.89999997615814209 0.92000001668930054 0.95999997854232788</UIText.color>
+                </components:UIText>
+                <components:UITextField UITextField.text="" UITextField.placeholder="Enter a name …" UITextField.maxLength="0">
+                  <UITextField.textColor _arrayEncoding="spaceSeparatedNumbers">1 1 1</UITextField.textColor>
+                  <UITextField.placeholderColor _arrayEncoding="spaceSeparatedNumbers">0.60000002384185791 0.60000002384185791 0.64999997615814209</UITextField.placeholderColor>
+                </components:UITextField>
+                <components:UIShape UIShape.cornerRadius="14" UIShape.corners="All" UIShape.borderWidth="2" UIShape.borderAlpha="1" UIShape.shadowSize="0" UIShape.shadowAlpha="0.5">
+                  <UIShape.bottomTint _arrayEncoding="spaceSeparatedNumbers">1 1 1</UIShape.bottomTint>
+                  <UIShape.borderColor _arrayEncoding="spaceSeparatedNumbers">0.10000000149011612 0.30000001192092896 0.85000002384185791</UIShape.borderColor>
+                  <UIShape.shadowOffset _arrayEncoding="spaceSeparatedNumbers">0 6 0</UIShape.shadowOffset>
+                  <UIShape.shadowColor _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIShape.shadowColor>
+                </components:UIShape>
+              </components>
+              <children _arrayEncoding="spaceSeparatedNumbers"></children>
+            </item>
+            <item name="Equip" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components>
+                <components:UIObject UIObject.minWidth="0" UIObject.minHeight="0" UIObject.maxWidth="100000" UIObject.maxHeight="100000" UIObject.marginLeft="0" UIObject.marginTop="0" UIObject.marginRight="0" UIObject.marginBottom="0" UIObject.paddingLeft="0" UIObject.paddingTop="0" UIObject.paddingRight="0" UIObject.paddingBottom="0" UIObject.layoutDirection="None" UIObject.justifyContent="Start" UIObject.alignItems="Start" UIObject.spacing="0" UIObject.flexGrow="0" UIObject.clipChildren="false" UIObject.visible="true" UIObject.zOrder="0" UIObject.blocksPointer="false">
+                  <UIObject.anchorMin _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMin>
+                  <UIObject.anchorMax _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMax>
+                  <UIObject.pivot _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.pivot>
+                  <UIObject.anchoredPosition _arrayEncoding="spaceSeparatedNumbers">48 720 0</UIObject.anchoredPosition>
+                  <UIObject.sizeDelta _arrayEncoding="spaceSeparatedNumbers">320 72 0</UIObject.sizeDelta>
+                </components:UIObject>
+                <components:UIButton UIButton.interactable="true" UIButton.alpha="1">
+                  <UIButton.normalColor _arrayEncoding="spaceSeparatedNumbers">0.10000000149011612 0.30000001192092896 0.85000002384185791</UIButton.normalColor>
+                  <UIButton.hoverColor _arrayEncoding="spaceSeparatedNumbers">0.15999999642372131 0.40000000596046448 1</UIButton.hoverColor>
+                  <UIButton.pressedColor _arrayEncoding="spaceSeparatedNumbers">0.11999999731779099 0.34000000357627869 0.69999998807907104</UIButton.pressedColor>
+                  <UIButton.disabledColor _arrayEncoding="spaceSeparatedNumbers">0.44999998807907104 0.44999998807907104 0.44999998807907104</UIButton.disabledColor>
+                </components:UIButton>
+                <components:UIText UIText.text="Equip ✓" UIText.fontPath="" UIText.fontSize="28" UIText.alpha="1" UIText.horizontalAlignment="Center" UIText.verticalAlignment="Center" UIText.wordWrap="true" UIText.overflow="Clip" UIText.lineSpacing="1">
+                  <UIText.color _arrayEncoding="spaceSeparatedNumbers">0.89999997615814209 0.92000001668930054 0.95999997854232788</UIText.color>
+                </components:UIText>
+                <components:UIShape UIShape.cornerRadius="100" UIShape.corners="All" UIShape.borderWidth="0" UIShape.borderAlpha="1" UIShape.shadowSize="18" UIShape.shadowAlpha="0.5">
+                  <UIShape.bottomTint _arrayEncoding="spaceSeparatedNumbers">0.60000002384185791 0.60000002384185791 0.80000001192092896</UIShape.bottomTint>
+                  <UIShape.borderColor _arrayEncoding="spaceSeparatedNumbers">1 1 1</UIShape.borderColor>
+                  <UIShape.shadowOffset _arrayEncoding="spaceSeparatedNumbers">0 8 0</UIShape.shadowOffset>
+                  <UIShape.shadowColor _arrayEncoding="spaceSeparatedNumbers">0.05000000074505806 0.15000000596046448 0.5</UIShape.shadowColor>
+                </components:UIShape>
+              </components>
+              <children _arrayEncoding="spaceSeparatedNumbers"></children>
+            </item>
+            <item name="Cancel" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components>
+                <components:UIObject UIObject.minWidth="0" UIObject.minHeight="0" UIObject.maxWidth="100000" UIObject.maxHeight="100000" UIObject.marginLeft="0" UIObject.marginTop="0" UIObject.marginRight="0" UIObject.marginBottom="0" UIObject.paddingLeft="0" UIObject.paddingTop="0" UIObject.paddingRight="0" UIObject.paddingBottom="0" UIObject.layoutDirection="None" UIObject.justifyContent="Start" UIObject.alignItems="Start" UIObject.spacing="0" UIObject.flexGrow="0" UIObject.clipChildren="false" UIObject.visible="true" UIObject.zOrder="0" UIObject.blocksPointer="false">
+                  <UIObject.anchorMin _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMin>
+                  <UIObject.anchorMax _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMax>
+                  <UIObject.pivot _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.pivot>
+                  <UIObject.anchoredPosition _arrayEncoding="spaceSeparatedNumbers">392 720 0</UIObject.anchoredPosition>
+                  <UIObject.sizeDelta _arrayEncoding="spaceSeparatedNumbers">320 72 0</UIObject.sizeDelta>
+                </components:UIObject>
+                <components:UIButton UIButton.interactable="true" UIButton.alpha="0">
+                  <UIButton.normalColor _arrayEncoding="spaceSeparatedNumbers">0.30000001192092896 0.34999999403953552 0.44999998807907104</UIButton.normalColor>
+                  <UIButton.hoverColor _arrayEncoding="spaceSeparatedNumbers">0.25999999046325684 0.56000000238418579 0.98000001907348633</UIButton.hoverColor>
+                  <UIButton.pressedColor _arrayEncoding="spaceSeparatedNumbers">0.11999999731779099 0.34000000357627869 0.69999998807907104</UIButton.pressedColor>
+                  <UIButton.disabledColor _arrayEncoding="spaceSeparatedNumbers">0.44999998807907104 0.44999998807907104 0.44999998807907104</UIButton.disabledColor>
+                </components:UIButton>
+                <components:UIText UIText.text="Cancel" UIText.fontPath="" UIText.fontSize="28" UIText.alpha="1" UIText.horizontalAlignment="Center" UIText.verticalAlignment="Center" UIText.wordWrap="true" UIText.overflow="Clip" UIText.lineSpacing="1">
+                  <UIText.color _arrayEncoding="spaceSeparatedNumbers">0.89999997615814209 0.92000001668930054 0.95999997854232788</UIText.color>
+                </components:UIText>
+                <components:UIShape UIShape.cornerRadius="100" UIShape.corners="All" UIShape.borderWidth="3" UIShape.borderAlpha="1" UIShape.shadowSize="0" UIShape.shadowAlpha="0.5">
+                  <UIShape.bottomTint _arrayEncoding="spaceSeparatedNumbers">1 1 1</UIShape.bottomTint>
+                  <UIShape.borderColor _arrayEncoding="spaceSeparatedNumbers">0.30000001192092896 0.36000001430511475 0.47999998927116394</UIShape.borderColor>
+                  <UIShape.shadowOffset _arrayEncoding="spaceSeparatedNumbers">0 6 0</UIShape.shadowOffset>
+                  <UIShape.shadowColor _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIShape.shadowColor>
+                </components:UIShape>
+              </components>
+              <children _arrayEncoding="spaceSeparatedNumbers"></children>
+            </item>
+            <item name="Slot 0" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components>
+                <components:UIObject UIObject.minWidth="0" UIObject.minHeight="0" UIObject.maxWidth="100000" UIObject.maxHeight="100000" UIObject.marginLeft="0" UIObject.marginTop="0" UIObject.marginRight="0" UIObject.marginBottom="0" UIObject.paddingLeft="0" UIObject.paddingTop="0" UIObject.paddingRight="0" UIObject.paddingBottom="0" UIObject.layoutDirection="None" UIObject.justifyContent="Start" UIObject.alignItems="Start" UIObject.spacing="0" UIObject.flexGrow="0" UIObject.clipChildren="false" UIObject.visible="true" UIObject.zOrder="0" UIObject.blocksPointer="false">
+                  <UIObject.anchorMin _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMin>
+                  <UIObject.anchorMax _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMax>
+                  <UIObject.pivot _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.pivot>
+                  <UIObject.anchoredPosition _arrayEncoding="spaceSeparatedNumbers">48 552 0</UIObject.anchoredPosition>
+                  <UIObject.sizeDelta _arrayEncoding="spaceSeparatedNumbers">118 118 0</UIObject.sizeDelta>
+                </components:UIObject>
+                <components:UIImage UIImage.sourcePath="" UIImage.fitMode="Fill" UIImage.alpha="1" UIImage.filter="Smooth" UIImage.fillAmount="1" UIImage.fillDirection="LeftToRight" UIImage.flipX="false" UIImage.flipY="false" UIImage.sourceX="0" UIImage.sourceY="0" UIImage.sourceWidth="0" UIImage.sourceHeight="0" UIImage.sliceLeft="0" UIImage.sliceTop="0" UIImage.sliceRight="0" UIImage.sliceBottom="0" UIImage.sliceScale="1">
+                  <UIImage.color _arrayEncoding="spaceSeparatedNumbers">0.059999998658895493 0.075000002980232239 0.10999999940395355</UIImage.color>
+                </components:UIImage>
+                <components:UIShape UIShape.cornerRadius="18" UIShape.corners="All" UIShape.borderWidth="1.5" UIShape.borderAlpha="1" UIShape.shadowSize="0" UIShape.shadowAlpha="0.5">
+                  <UIShape.bottomTint _arrayEncoding="spaceSeparatedNumbers">1 1 1</UIShape.bottomTint>
+                  <UIShape.borderColor _arrayEncoding="spaceSeparatedNumbers">0.10000000149011612 0.11999999731779099 0.17000000178813934</UIShape.borderColor>
+                  <UIShape.shadowOffset _arrayEncoding="spaceSeparatedNumbers">0 6 0</UIShape.shadowOffset>
+                  <UIShape.shadowColor _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIShape.shadowColor>
+                </components:UIShape>
+              </components>
+              <children>
+                <item name="Icon 0" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components>
+                    <components:UIObject UIObject.minWidth="0" UIObject.minHeight="0" UIObject.maxWidth="100000" UIObject.maxHeight="100000" UIObject.marginLeft="0" UIObject.marginTop="0" UIObject.marginRight="0" UIObject.marginBottom="0" UIObject.paddingLeft="0" UIObject.paddingTop="0" UIObject.paddingRight="0" UIObject.paddingBottom="0" UIObject.layoutDirection="None" UIObject.justifyContent="Start" UIObject.alignItems="Start" UIObject.spacing="0" UIObject.flexGrow="0" UIObject.clipChildren="false" UIObject.visible="true" UIObject.zOrder="0" UIObject.blocksPointer="false">
+                      <UIObject.anchorMin _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMin>
+                      <UIObject.anchorMax _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMax>
+                      <UIObject.pivot _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.pivot>
+                      <UIObject.anchoredPosition _arrayEncoding="spaceSeparatedNumbers">23 23 0</UIObject.anchoredPosition>
+                      <UIObject.sizeDelta _arrayEncoding="spaceSeparatedNumbers">72 72 0</UIObject.sizeDelta>
+                    </components:UIObject>
+                    <components:UIImage UIImage.sourcePath="Assets/Textures/UI/icons.png" UIImage.fitMode="Contain" UIImage.alpha="1" UIImage.filter="Nearest" UIImage.fillAmount="1" UIImage.fillDirection="LeftToRight" UIImage.flipX="false" UIImage.flipY="false" UIImage.sourceX="0" UIImage.sourceY="0" UIImage.sourceWidth="32" UIImage.sourceHeight="32" UIImage.sliceLeft="0" UIImage.sliceTop="0" UIImage.sliceRight="0" UIImage.sliceBottom="0" UIImage.sliceScale="1">
+                      <UIImage.color _arrayEncoding="spaceSeparatedNumbers">1 1 1</UIImage.color>
+                    </components:UIImage>
+                  </components>
+                  <children _arrayEncoding="spaceSeparatedNumbers"></children>
+                </item>
+              </children>
+            </item>
+            <item name="Slot 1" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components>
+                <components:UIObject UIObject.minWidth="0" UIObject.minHeight="0" UIObject.maxWidth="100000" UIObject.maxHeight="100000" UIObject.marginLeft="0" UIObject.marginTop="0" UIObject.marginRight="0" UIObject.marginBottom="0" UIObject.paddingLeft="0" UIObject.paddingTop="0" UIObject.paddingRight="0" UIObject.paddingBottom="0" UIObject.layoutDirection="None" UIObject.justifyContent="Start" UIObject.alignItems="Start" UIObject.spacing="0" UIObject.flexGrow="0" UIObject.clipChildren="false" UIObject.visible="true" UIObject.zOrder="0" UIObject.blocksPointer="false">
+                  <UIObject.anchorMin _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMin>
+                  <UIObject.anchorMax _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMax>
+                  <UIObject.pivot _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.pivot>
+                  <UIObject.anchoredPosition _arrayEncoding="spaceSeparatedNumbers">182 552 0</UIObject.anchoredPosition>
+                  <UIObject.sizeDelta _arrayEncoding="spaceSeparatedNumbers">118 118 0</UIObject.sizeDelta>
+                </components:UIObject>
+                <components:UIImage UIImage.sourcePath="" UIImage.fitMode="Fill" UIImage.alpha="1" UIImage.filter="Smooth" UIImage.fillAmount="1" UIImage.fillDirection="LeftToRight" UIImage.flipX="false" UIImage.flipY="false" UIImage.sourceX="0" UIImage.sourceY="0" UIImage.sourceWidth="0" UIImage.sourceHeight="0" UIImage.sliceLeft="0" UIImage.sliceTop="0" UIImage.sliceRight="0" UIImage.sliceBottom="0" UIImage.sliceScale="1">
+                  <UIImage.color _arrayEncoding="spaceSeparatedNumbers">0.059999998658895493 0.075000002980232239 0.10999999940395355</UIImage.color>
+                </components:UIImage>
+                <components:UIShape UIShape.cornerRadius="18" UIShape.corners="All" UIShape.borderWidth="3" UIShape.borderAlpha="1" UIShape.shadowSize="0" UIShape.shadowAlpha="0.5">
+                  <UIShape.bottomTint _arrayEncoding="spaceSeparatedNumbers">1 1 1</UIShape.bottomTint>
+                  <UIShape.borderColor _arrayEncoding="spaceSeparatedNumbers">0.89999997615814209 0.64999997615814209 0.15000000596046448</UIShape.borderColor>
+                  <UIShape.shadowOffset _arrayEncoding="spaceSeparatedNumbers">0 6 0</UIShape.shadowOffset>
+                  <UIShape.shadowColor _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIShape.shadowColor>
+                </components:UIShape>
+              </components>
+              <children>
+                <item name="Icon 1" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components>
+                    <components:UIObject UIObject.minWidth="0" UIObject.minHeight="0" UIObject.maxWidth="100000" UIObject.maxHeight="100000" UIObject.marginLeft="0" UIObject.marginTop="0" UIObject.marginRight="0" UIObject.marginBottom="0" UIObject.paddingLeft="0" UIObject.paddingTop="0" UIObject.paddingRight="0" UIObject.paddingBottom="0" UIObject.layoutDirection="None" UIObject.justifyContent="Start" UIObject.alignItems="Start" UIObject.spacing="0" UIObject.flexGrow="0" UIObject.clipChildren="false" UIObject.visible="true" UIObject.zOrder="0" UIObject.blocksPointer="false">
+                      <UIObject.anchorMin _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMin>
+                      <UIObject.anchorMax _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMax>
+                      <UIObject.pivot _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.pivot>
+                      <UIObject.anchoredPosition _arrayEncoding="spaceSeparatedNumbers">23 23 0</UIObject.anchoredPosition>
+                      <UIObject.sizeDelta _arrayEncoding="spaceSeparatedNumbers">72 72 0</UIObject.sizeDelta>
+                    </components:UIObject>
+                    <components:UIImage UIImage.sourcePath="Assets/Textures/UI/icons.png" UIImage.fitMode="Contain" UIImage.alpha="1" UIImage.filter="Nearest" UIImage.fillAmount="1" UIImage.fillDirection="LeftToRight" UIImage.flipX="false" UIImage.flipY="false" UIImage.sourceX="32" UIImage.sourceY="0" UIImage.sourceWidth="32" UIImage.sourceHeight="32" UIImage.sliceLeft="0" UIImage.sliceTop="0" UIImage.sliceRight="0" UIImage.sliceBottom="0" UIImage.sliceScale="1">
+                      <UIImage.color _arrayEncoding="spaceSeparatedNumbers">1 1 1</UIImage.color>
+                    </components:UIImage>
+                  </components>
+                  <children _arrayEncoding="spaceSeparatedNumbers"></children>
+                </item>
+              </children>
+            </item>
+            <item name="Slot 2" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components>
+                <components:UIObject UIObject.minWidth="0" UIObject.minHeight="0" UIObject.maxWidth="100000" UIObject.maxHeight="100000" UIObject.marginLeft="0" UIObject.marginTop="0" UIObject.marginRight="0" UIObject.marginBottom="0" UIObject.paddingLeft="0" UIObject.paddingTop="0" UIObject.paddingRight="0" UIObject.paddingBottom="0" UIObject.layoutDirection="None" UIObject.justifyContent="Start" UIObject.alignItems="Start" UIObject.spacing="0" UIObject.flexGrow="0" UIObject.clipChildren="false" UIObject.visible="true" UIObject.zOrder="0" UIObject.blocksPointer="false">
+                  <UIObject.anchorMin _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMin>
+                  <UIObject.anchorMax _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMax>
+                  <UIObject.pivot _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.pivot>
+                  <UIObject.anchoredPosition _arrayEncoding="spaceSeparatedNumbers">316 552 0</UIObject.anchoredPosition>
+                  <UIObject.sizeDelta _arrayEncoding="spaceSeparatedNumbers">118 118 0</UIObject.sizeDelta>
+                </components:UIObject>
+                <components:UIImage UIImage.sourcePath="" UIImage.fitMode="Fill" UIImage.alpha="1" UIImage.filter="Smooth" UIImage.fillAmount="1" UIImage.fillDirection="LeftToRight" UIImage.flipX="false" UIImage.flipY="false" UIImage.sourceX="0" UIImage.sourceY="0" UIImage.sourceWidth="0" UIImage.sourceHeight="0" UIImage.sliceLeft="0" UIImage.sliceTop="0" UIImage.sliceRight="0" UIImage.sliceBottom="0" UIImage.sliceScale="1">
+                  <UIImage.color _arrayEncoding="spaceSeparatedNumbers">0.059999998658895493 0.075000002980232239 0.10999999940395355</UIImage.color>
+                </components:UIImage>
+                <components:UIShape UIShape.cornerRadius="18" UIShape.corners="All" UIShape.borderWidth="1.5" UIShape.borderAlpha="1" UIShape.shadowSize="0" UIShape.shadowAlpha="0.5">
+                  <UIShape.bottomTint _arrayEncoding="spaceSeparatedNumbers">1 1 1</UIShape.bottomTint>
+                  <UIShape.borderColor _arrayEncoding="spaceSeparatedNumbers">0.10000000149011612 0.11999999731779099 0.17000000178813934</UIShape.borderColor>
+                  <UIShape.shadowOffset _arrayEncoding="spaceSeparatedNumbers">0 6 0</UIShape.shadowOffset>
+                  <UIShape.shadowColor _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIShape.shadowColor>
+                </components:UIShape>
+              </components>
+              <children>
+                <item name="Icon 2" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components>
+                    <components:UIObject UIObject.minWidth="0" UIObject.minHeight="0" UIObject.maxWidth="100000" UIObject.maxHeight="100000" UIObject.marginLeft="0" UIObject.marginTop="0" UIObject.marginRight="0" UIObject.marginBottom="0" UIObject.paddingLeft="0" UIObject.paddingTop="0" UIObject.paddingRight="0" UIObject.paddingBottom="0" UIObject.layoutDirection="None" UIObject.justifyContent="Start" UIObject.alignItems="Start" UIObject.spacing="0" UIObject.flexGrow="0" UIObject.clipChildren="false" UIObject.visible="true" UIObject.zOrder="0" UIObject.blocksPointer="false">
+                      <UIObject.anchorMin _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMin>
+                      <UIObject.anchorMax _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMax>
+                      <UIObject.pivot _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.pivot>
+                      <UIObject.anchoredPosition _arrayEncoding="spaceSeparatedNumbers">23 23 0</UIObject.anchoredPosition>
+                      <UIObject.sizeDelta _arrayEncoding="spaceSeparatedNumbers">72 72 0</UIObject.sizeDelta>
+                    </components:UIObject>
+                    <components:UIImage UIImage.sourcePath="Assets/Textures/UI/icons.png" UIImage.fitMode="Contain" UIImage.alpha="1" UIImage.filter="Nearest" UIImage.fillAmount="1" UIImage.fillDirection="LeftToRight" UIImage.flipX="false" UIImage.flipY="false" UIImage.sourceX="64" UIImage.sourceY="0" UIImage.sourceWidth="32" UIImage.sourceHeight="32" UIImage.sliceLeft="0" UIImage.sliceTop="0" UIImage.sliceRight="0" UIImage.sliceBottom="0" UIImage.sliceScale="1">
+                      <UIImage.color _arrayEncoding="spaceSeparatedNumbers">1 1 1</UIImage.color>
+                    </components:UIImage>
+                  </components>
+                  <children _arrayEncoding="spaceSeparatedNumbers"></children>
+                </item>
+              </children>
+            </item>
+            <item name="Slot 3" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components>
+                <components:UIObject UIObject.minWidth="0" UIObject.minHeight="0" UIObject.maxWidth="100000" UIObject.maxHeight="100000" UIObject.marginLeft="0" UIObject.marginTop="0" UIObject.marginRight="0" UIObject.marginBottom="0" UIObject.paddingLeft="0" UIObject.paddingTop="0" UIObject.paddingRight="0" UIObject.paddingBottom="0" UIObject.layoutDirection="None" UIObject.justifyContent="Start" UIObject.alignItems="Start" UIObject.spacing="0" UIObject.flexGrow="0" UIObject.clipChildren="false" UIObject.visible="true" UIObject.zOrder="0" UIObject.blocksPointer="false">
+                  <UIObject.anchorMin _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMin>
+                  <UIObject.anchorMax _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMax>
+                  <UIObject.pivot _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.pivot>
+                  <UIObject.anchoredPosition _arrayEncoding="spaceSeparatedNumbers">450 552 0</UIObject.anchoredPosition>
+                  <UIObject.sizeDelta _arrayEncoding="spaceSeparatedNumbers">118 118 0</UIObject.sizeDelta>
+                </components:UIObject>
+                <components:UIImage UIImage.sourcePath="" UIImage.fitMode="Fill" UIImage.alpha="1" UIImage.filter="Smooth" UIImage.fillAmount="1" UIImage.fillDirection="LeftToRight" UIImage.flipX="false" UIImage.flipY="false" UIImage.sourceX="0" UIImage.sourceY="0" UIImage.sourceWidth="0" UIImage.sourceHeight="0" UIImage.sliceLeft="0" UIImage.sliceTop="0" UIImage.sliceRight="0" UIImage.sliceBottom="0" UIImage.sliceScale="1">
+                  <UIImage.color _arrayEncoding="spaceSeparatedNumbers">0.059999998658895493 0.075000002980232239 0.10999999940395355</UIImage.color>
+                </components:UIImage>
+                <components:UIShape UIShape.cornerRadius="18" UIShape.corners="All" UIShape.borderWidth="1.5" UIShape.borderAlpha="1" UIShape.shadowSize="0" UIShape.shadowAlpha="0.5">
+                  <UIShape.bottomTint _arrayEncoding="spaceSeparatedNumbers">1 1 1</UIShape.bottomTint>
+                  <UIShape.borderColor _arrayEncoding="spaceSeparatedNumbers">0.10000000149011612 0.11999999731779099 0.17000000178813934</UIShape.borderColor>
+                  <UIShape.shadowOffset _arrayEncoding="spaceSeparatedNumbers">0 6 0</UIShape.shadowOffset>
+                  <UIShape.shadowColor _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIShape.shadowColor>
+                </components:UIShape>
+              </components>
+              <children>
+                <item name="Icon 3" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components>
+                    <components:UIObject UIObject.minWidth="0" UIObject.minHeight="0" UIObject.maxWidth="100000" UIObject.maxHeight="100000" UIObject.marginLeft="0" UIObject.marginTop="0" UIObject.marginRight="0" UIObject.marginBottom="0" UIObject.paddingLeft="0" UIObject.paddingTop="0" UIObject.paddingRight="0" UIObject.paddingBottom="0" UIObject.layoutDirection="None" UIObject.justifyContent="Start" UIObject.alignItems="Start" UIObject.spacing="0" UIObject.flexGrow="0" UIObject.clipChildren="false" UIObject.visible="true" UIObject.zOrder="0" UIObject.blocksPointer="false">
+                      <UIObject.anchorMin _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMin>
+                      <UIObject.anchorMax _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMax>
+                      <UIObject.pivot _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.pivot>
+                      <UIObject.anchoredPosition _arrayEncoding="spaceSeparatedNumbers">23 23 0</UIObject.anchoredPosition>
+                      <UIObject.sizeDelta _arrayEncoding="spaceSeparatedNumbers">72 72 0</UIObject.sizeDelta>
+                    </components:UIObject>
+                    <components:UIImage UIImage.sourcePath="Assets/Textures/UI/icons.png" UIImage.fitMode="Contain" UIImage.alpha="1" UIImage.filter="Nearest" UIImage.fillAmount="1" UIImage.fillDirection="LeftToRight" UIImage.flipX="false" UIImage.flipY="false" UIImage.sourceX="96" UIImage.sourceY="0" UIImage.sourceWidth="32" UIImage.sourceHeight="32" UIImage.sliceLeft="0" UIImage.sliceTop="0" UIImage.sliceRight="0" UIImage.sliceBottom="0" UIImage.sliceScale="1">
+                      <UIImage.color _arrayEncoding="spaceSeparatedNumbers">1 1 1</UIImage.color>
+                    </components:UIImage>
+                  </components>
+                  <children _arrayEncoding="spaceSeparatedNumbers"></children>
+                </item>
+              </children>
+            </item>
+            <item name="Slot 4" enabled="true">
+              <transform>
+                <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+              </transform>
+              <components>
+                <components:UIObject UIObject.minWidth="0" UIObject.minHeight="0" UIObject.maxWidth="100000" UIObject.maxHeight="100000" UIObject.marginLeft="0" UIObject.marginTop="0" UIObject.marginRight="0" UIObject.marginBottom="0" UIObject.paddingLeft="0" UIObject.paddingTop="0" UIObject.paddingRight="0" UIObject.paddingBottom="0" UIObject.layoutDirection="None" UIObject.justifyContent="Start" UIObject.alignItems="Start" UIObject.spacing="0" UIObject.flexGrow="0" UIObject.clipChildren="false" UIObject.visible="true" UIObject.zOrder="0" UIObject.blocksPointer="false">
+                  <UIObject.anchorMin _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMin>
+                  <UIObject.anchorMax _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMax>
+                  <UIObject.pivot _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.pivot>
+                  <UIObject.anchoredPosition _arrayEncoding="spaceSeparatedNumbers">584 552 0</UIObject.anchoredPosition>
+                  <UIObject.sizeDelta _arrayEncoding="spaceSeparatedNumbers">118 118 0</UIObject.sizeDelta>
+                </components:UIObject>
+                <components:UIImage UIImage.sourcePath="" UIImage.fitMode="Fill" UIImage.alpha="1" UIImage.filter="Smooth" UIImage.fillAmount="1" UIImage.fillDirection="LeftToRight" UIImage.flipX="false" UIImage.flipY="false" UIImage.sourceX="0" UIImage.sourceY="0" UIImage.sourceWidth="0" UIImage.sourceHeight="0" UIImage.sliceLeft="0" UIImage.sliceTop="0" UIImage.sliceRight="0" UIImage.sliceBottom="0" UIImage.sliceScale="1">
+                  <UIImage.color _arrayEncoding="spaceSeparatedNumbers">0.059999998658895493 0.075000002980232239 0.10999999940395355</UIImage.color>
+                </components:UIImage>
+                <components:UIShape UIShape.cornerRadius="18" UIShape.corners="All" UIShape.borderWidth="1.5" UIShape.borderAlpha="1" UIShape.shadowSize="0" UIShape.shadowAlpha="0.5">
+                  <UIShape.bottomTint _arrayEncoding="spaceSeparatedNumbers">1 1 1</UIShape.bottomTint>
+                  <UIShape.borderColor _arrayEncoding="spaceSeparatedNumbers">0.10000000149011612 0.11999999731779099 0.17000000178813934</UIShape.borderColor>
+                  <UIShape.shadowOffset _arrayEncoding="spaceSeparatedNumbers">0 6 0</UIShape.shadowOffset>
+                  <UIShape.shadowColor _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIShape.shadowColor>
+                </components:UIShape>
+              </components>
+              <children>
+                <item name="Icon 4" enabled="true">
+                  <transform>
+                    <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+                    <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+                    <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+                  </transform>
+                  <components>
+                    <components:UIObject UIObject.minWidth="0" UIObject.minHeight="0" UIObject.maxWidth="100000" UIObject.maxHeight="100000" UIObject.marginLeft="0" UIObject.marginTop="0" UIObject.marginRight="0" UIObject.marginBottom="0" UIObject.paddingLeft="0" UIObject.paddingTop="0" UIObject.paddingRight="0" UIObject.paddingBottom="0" UIObject.layoutDirection="None" UIObject.justifyContent="Start" UIObject.alignItems="Start" UIObject.spacing="0" UIObject.flexGrow="0" UIObject.clipChildren="false" UIObject.visible="true" UIObject.zOrder="0" UIObject.blocksPointer="false">
+                      <UIObject.anchorMin _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMin>
+                      <UIObject.anchorMax _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMax>
+                      <UIObject.pivot _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.pivot>
+                      <UIObject.anchoredPosition _arrayEncoding="spaceSeparatedNumbers">23 23 0</UIObject.anchoredPosition>
+                      <UIObject.sizeDelta _arrayEncoding="spaceSeparatedNumbers">72 72 0</UIObject.sizeDelta>
+                    </components:UIObject>
+                    <components:UIImage UIImage.sourcePath="Assets/Textures/UI/icons.png" UIImage.fitMode="Contain" UIImage.alpha="1" UIImage.filter="Nearest" UIImage.fillAmount="1" UIImage.fillDirection="LeftToRight" UIImage.flipX="false" UIImage.flipY="false" UIImage.sourceX="0" UIImage.sourceY="0" UIImage.sourceWidth="32" UIImage.sourceHeight="32" UIImage.sliceLeft="0" UIImage.sliceTop="0" UIImage.sliceRight="0" UIImage.sliceBottom="0" UIImage.sliceScale="1">
+                      <UIImage.color _arrayEncoding="spaceSeparatedNumbers">1 1 1</UIImage.color>
+                    </components:UIImage>
+                  </components>
+                  <children _arrayEncoding="spaceSeparatedNumbers"></children>
+                </item>
+              </children>
+            </item>
+          </children>
+        </item>
+        <item name="Portrait" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:UIObject UIObject.minWidth="0" UIObject.minHeight="0" UIObject.maxWidth="100000" UIObject.maxHeight="100000" UIObject.marginLeft="0" UIObject.marginTop="0" UIObject.marginRight="0" UIObject.marginBottom="0" UIObject.paddingLeft="0" UIObject.paddingTop="0" UIObject.paddingRight="0" UIObject.paddingBottom="0" UIObject.layoutDirection="None" UIObject.justifyContent="Start" UIObject.alignItems="Start" UIObject.spacing="0" UIObject.flexGrow="0" UIObject.clipChildren="false" UIObject.visible="true" UIObject.zOrder="0" UIObject.blocksPointer="false">
+              <UIObject.anchorMin _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMin>
+              <UIObject.anchorMax _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMax>
+              <UIObject.pivot _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.pivot>
+              <UIObject.anchoredPosition _arrayEncoding="spaceSeparatedNumbers">1040 160 0</UIObject.anchoredPosition>
+              <UIObject.sizeDelta _arrayEncoding="spaceSeparatedNumbers">300 300 0</UIObject.sizeDelta>
+            </components:UIObject>
+            <components:UIImage UIImage.sourcePath="Assets/Textures/Calibration/checker.png" UIImage.fitMode="Cover" UIImage.alpha="1" UIImage.filter="Smooth" UIImage.fillAmount="1" UIImage.fillDirection="LeftToRight" UIImage.flipX="false" UIImage.flipY="false" UIImage.sourceX="0" UIImage.sourceY="0" UIImage.sourceWidth="0" UIImage.sourceHeight="0" UIImage.sliceLeft="0" UIImage.sliceTop="0" UIImage.sliceRight="0" UIImage.sliceBottom="0" UIImage.sliceScale="1">
+              <UIImage.color _arrayEncoding="spaceSeparatedNumbers">1 1 1</UIImage.color>
+            </components:UIImage>
+            <components:UIShape UIShape.cornerRadius="1000" UIShape.corners="All" UIShape.borderWidth="8" UIShape.borderAlpha="1" UIShape.shadowSize="30" UIShape.shadowAlpha="0.5">
+              <UIShape.bottomTint _arrayEncoding="spaceSeparatedNumbers">1 1 1</UIShape.bottomTint>
+              <UIShape.borderColor _arrayEncoding="spaceSeparatedNumbers">0.89999997615814209 0.64999997615814209 0.15000000596046448</UIShape.borderColor>
+              <UIShape.shadowOffset _arrayEncoding="spaceSeparatedNumbers">0 6 0</UIShape.shadowOffset>
+              <UIShape.shadowColor _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIShape.shadowColor>
+            </components:UIShape>
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Portrait Leaf" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:UIObject UIObject.minWidth="0" UIObject.minHeight="0" UIObject.maxWidth="100000" UIObject.maxHeight="100000" UIObject.marginLeft="0" UIObject.marginTop="0" UIObject.marginRight="0" UIObject.marginBottom="0" UIObject.paddingLeft="0" UIObject.paddingTop="0" UIObject.paddingRight="0" UIObject.paddingBottom="0" UIObject.layoutDirection="None" UIObject.justifyContent="Start" UIObject.alignItems="Start" UIObject.spacing="0" UIObject.flexGrow="0" UIObject.clipChildren="false" UIObject.visible="true" UIObject.zOrder="0" UIObject.blocksPointer="false">
+              <UIObject.anchorMin _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMin>
+              <UIObject.anchorMax _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMax>
+              <UIObject.pivot _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.pivot>
+              <UIObject.anchoredPosition _arrayEncoding="spaceSeparatedNumbers">1420 160 0</UIObject.anchoredPosition>
+              <UIObject.sizeDelta _arrayEncoding="spaceSeparatedNumbers">300 300 0</UIObject.sizeDelta>
+            </components:UIObject>
+            <components:UIImage UIImage.sourcePath="Assets/Textures/Calibration/checker.png" UIImage.fitMode="Cover" UIImage.alpha="1" UIImage.filter="Smooth" UIImage.fillAmount="1" UIImage.fillDirection="LeftToRight" UIImage.flipX="false" UIImage.flipY="false" UIImage.sourceX="0" UIImage.sourceY="0" UIImage.sourceWidth="0" UIImage.sourceHeight="0" UIImage.sliceLeft="0" UIImage.sliceTop="0" UIImage.sliceRight="0" UIImage.sliceBottom="0" UIImage.sliceScale="1">
+              <UIImage.color _arrayEncoding="spaceSeparatedNumbers">1 1 1</UIImage.color>
+            </components:UIImage>
+            <components:UIShape UIShape.cornerRadius="90" UIShape.corners="Left" UIShape.borderWidth="0" UIShape.borderAlpha="1" UIShape.shadowSize="0" UIShape.shadowAlpha="0.5">
+              <UIShape.bottomTint _arrayEncoding="spaceSeparatedNumbers">1 1 1</UIShape.bottomTint>
+              <UIShape.borderColor _arrayEncoding="spaceSeparatedNumbers">1 1 1</UIShape.borderColor>
+              <UIShape.shadowOffset _arrayEncoding="spaceSeparatedNumbers">0 6 0</UIShape.shadowOffset>
+              <UIShape.shadowColor _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIShape.shadowColor>
+            </components:UIShape>
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Graph" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:UIObject UIObject.minWidth="0" UIObject.minHeight="0" UIObject.maxWidth="100000" UIObject.maxHeight="100000" UIObject.marginLeft="0" UIObject.marginTop="0" UIObject.marginRight="0" UIObject.marginBottom="0" UIObject.paddingLeft="0" UIObject.paddingTop="0" UIObject.paddingRight="0" UIObject.paddingBottom="0" UIObject.layoutDirection="None" UIObject.justifyContent="Start" UIObject.alignItems="Start" UIObject.spacing="0" UIObject.flexGrow="0" UIObject.clipChildren="false" UIObject.visible="true" UIObject.zOrder="0" UIObject.blocksPointer="false">
+              <UIObject.anchorMin _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMin>
+              <UIObject.anchorMax _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMax>
+              <UIObject.pivot _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.pivot>
+              <UIObject.anchoredPosition _arrayEncoding="spaceSeparatedNumbers">1040 540 0</UIObject.anchoredPosition>
+              <UIObject.sizeDelta _arrayEncoding="spaceSeparatedNumbers">680 180 0</UIObject.sizeDelta>
+            </components:UIObject>
+            <components:UILineGraph UILineGraph.sampleCount="240" UILineGraph.minimum="0" UILineGraph.maximum="33.299999237060547" UILineGraph.autoRange="true" UILineGraph.lineWidth="1.5" UILineGraph.backgroundAlpha="0.72000002861022949" UILineGraph.guideValues="10,12.5,16.67,33.3" UILineGraph.guideAlpha="0.34999999403953552">
+              <UILineGraph.backgroundColor _arrayEncoding="spaceSeparatedNumbers">0.019999999552965164 0.02500000037252903 0.029999999329447746</UILineGraph.backgroundColor>
+              <UILineGraph.guideColor _arrayEncoding="spaceSeparatedNumbers">0.55000001192092896 0.55000001192092896 0.55000001192092896</UILineGraph.guideColor>
+            </components:UILineGraph>
+            <components:UIShape UIShape.cornerRadius="20" UIShape.corners="All" UIShape.borderWidth="2" UIShape.borderAlpha="1" UIShape.shadowSize="0" UIShape.shadowAlpha="0.5">
+              <UIShape.bottomTint _arrayEncoding="spaceSeparatedNumbers">1 1 1</UIShape.bottomTint>
+              <UIShape.borderColor _arrayEncoding="spaceSeparatedNumbers">0.20000000298023224 0.25 0.34999999403953552</UIShape.borderColor>
+              <UIShape.shadowOffset _arrayEncoding="spaceSeparatedNumbers">0 6 0</UIShape.shadowOffset>
+              <UIShape.shadowColor _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIShape.shadowColor>
+            </components:UIShape>
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Plain Button" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:UIObject UIObject.minWidth="0" UIObject.minHeight="0" UIObject.maxWidth="100000" UIObject.maxHeight="100000" UIObject.marginLeft="0" UIObject.marginTop="0" UIObject.marginRight="0" UIObject.marginBottom="0" UIObject.paddingLeft="0" UIObject.paddingTop="0" UIObject.paddingRight="0" UIObject.paddingBottom="0" UIObject.layoutDirection="None" UIObject.justifyContent="Start" UIObject.alignItems="Start" UIObject.spacing="0" UIObject.flexGrow="0" UIObject.clipChildren="false" UIObject.visible="true" UIObject.zOrder="0" UIObject.blocksPointer="false">
+              <UIObject.anchorMin _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMin>
+              <UIObject.anchorMax _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMax>
+              <UIObject.pivot _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.pivot>
+              <UIObject.anchoredPosition _arrayEncoding="spaceSeparatedNumbers">1040 780 0</UIObject.anchoredPosition>
+              <UIObject.sizeDelta _arrayEncoding="spaceSeparatedNumbers">320 72 0</UIObject.sizeDelta>
+            </components:UIObject>
+            <components:UIButton UIButton.interactable="true" UIButton.alpha="1">
+              <UIButton.normalColor _arrayEncoding="spaceSeparatedNumbers">0.10000000149011612 0.30000001192092896 0.85000002384185791</UIButton.normalColor>
+              <UIButton.hoverColor _arrayEncoding="spaceSeparatedNumbers">0.25999999046325684 0.56000000238418579 0.98000001907348633</UIButton.hoverColor>
+              <UIButton.pressedColor _arrayEncoding="spaceSeparatedNumbers">0.11999999731779099 0.34000000357627869 0.69999998807907104</UIButton.pressedColor>
+              <UIButton.disabledColor _arrayEncoding="spaceSeparatedNumbers">0.44999998807907104 0.44999998807907104 0.44999998807907104</UIButton.disabledColor>
+            </components:UIButton>
+            <components:UIText UIText.text="Without UIShape" UIText.fontPath="" UIText.fontSize="28" UIText.alpha="1" UIText.horizontalAlignment="Center" UIText.verticalAlignment="Center" UIText.wordWrap="true" UIText.overflow="Clip" UIText.lineSpacing="1">
+              <UIText.color _arrayEncoding="spaceSeparatedNumbers">0.89999997615814209 0.92000001668930054 0.95999997854232788</UIText.color>
+            </components:UIText>
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Languages" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:UIObject UIObject.minWidth="0" UIObject.minHeight="0" UIObject.maxWidth="100000" UIObject.maxHeight="100000" UIObject.marginLeft="0" UIObject.marginTop="0" UIObject.marginRight="0" UIObject.marginBottom="0" UIObject.paddingLeft="0" UIObject.paddingTop="0" UIObject.paddingRight="0" UIObject.paddingBottom="0" UIObject.layoutDirection="None" UIObject.justifyContent="Start" UIObject.alignItems="Start" UIObject.spacing="0" UIObject.flexGrow="0" UIObject.clipChildren="false" UIObject.visible="true" UIObject.zOrder="0" UIObject.blocksPointer="false">
+              <UIObject.anchorMin _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMin>
+              <UIObject.anchorMax _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.anchorMax>
+              <UIObject.pivot _arrayEncoding="spaceSeparatedNumbers">0 0 0</UIObject.pivot>
+              <UIObject.anchoredPosition _arrayEncoding="spaceSeparatedNumbers">1040 880 0</UIObject.anchoredPosition>
+              <UIObject.sizeDelta _arrayEncoding="spaceSeparatedNumbers">760 120 0</UIObject.sizeDelta>
+            </components:UIObject>
+            <components:UIText UIText.text="Ελληνικά · Русский · 한국어 · 中文 · 日本語 · ½ × 3 ≤ 5 €" UIText.fontPath="" UIText.fontSize="30" UIText.alpha="1" UIText.horizontalAlignment="Left" UIText.verticalAlignment="Center" UIText.wordWrap="true" UIText.overflow="Clip" UIText.lineSpacing="1">
+              <UIText.color _arrayEncoding="spaceSeparatedNumbers">0.89999997615814209 0.92000001668930054 0.95999997854232788</UIText.color>
+            </components:UIText>
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+      </children>
+    </item>
+  </objects>
+</Scene>

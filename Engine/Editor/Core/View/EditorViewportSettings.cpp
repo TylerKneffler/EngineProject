@@ -2,8 +2,7 @@
 #include "Editor/Core/View/EditorViewportSettings.h"
 #include "Core/Rendering/Lod/ScreenCoverage.h"
 #include "Core/Scene/Scene.h"
-#include "imgui.h"
-#include "imgui_internal.h"
+#include "Core/UI/Gui/Gui.h"
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -32,7 +31,7 @@ void SetPreference(bool& preference, bool visible)
 {
     if (preference == visible) return;
     preference = visible;
-    if (ImGui::GetCurrentContext()) ImGui::MarkIniSettingsDirty();
+    Gui::MarkSettingsDirty();
 }
 
 float InSteps(float value, float step)
@@ -43,21 +42,16 @@ float InSteps(float value, float step)
 
 void EditorViewportSettings::RegisterSettingsHandler()
 {
-    if (ImGui::FindSettingsHandler("SceneView")) return;
     preferences = {};
-    ImGuiSettingsHandler handler;
-    handler.TypeName = "SceneView";
-    handler.TypeHash = ImHashStr(handler.TypeName);
-    handler.UserData = &preferences;
-    handler.ClearAllFn = handler.ReadInitFn = [](ImGuiContext*, ImGuiSettingsHandler* settings)
-    { *static_cast<Preferences*>(settings->UserData) = {}; };
-    handler.ReadOpenFn = [](ImGuiContext*, ImGuiSettingsHandler* settings, const char* name) -> void*
-    { return std::strcmp(name, "Preferences") == 0 ? settings->UserData : nullptr; };
-    handler.ReadLineFn = [](ImGuiContext*, ImGuiSettingsHandler*, void* entry, const char* line)
+    GuiSettingsSection section;
+    section.type = "SceneView";
+    section.name = "Preferences";
+    section.clear = [] { preferences = {}; };
+    section.read = [](const char* line)
     {
         int value = -1;
         float step = 0.f;
-        auto& prefs = *static_cast<Preferences*>(entry);
+        auto& prefs = preferences;
         if (sscanf_s(line, "SnapMove=%f", &step) == 1 && step > 0.f) prefs.snap.move = step;
         else if (sscanf_s(line, "SnapRotate=%f", &step) == 1 && step > 0.f) prefs.snap.rotate = step;
         else if (sscanf_s(line, "SnapScale=%f", &step) == 1 && step > 0.f) prefs.snap.scale = step;
@@ -76,18 +70,20 @@ void EditorViewportSettings::RegisterSettingsHandler()
         else if (sscanf_s(line, "Snap=%d", &value) == 1) target = &prefs.snap.enabled;
         if (target && (value == 0 || value == 1)) *target = value != 0;
     };
-    handler.WriteAllFn = [](ImGuiContext*, ImGuiSettingsHandler* settings, ImGuiTextBuffer* output)
+    section.write = [](std::string& text)
     {
-        const auto& prefs = *static_cast<Preferences*>(settings->UserData);
-        output->appendf("[SceneView][Preferences]\nShowBones=%d\nShowControlRigs=%d\nShowColliders=%d\n"
+        const auto& prefs = preferences;
+        char lines[512];
+        std::snprintf(lines, sizeof(lines), "ShowBones=%d\nShowControlRigs=%d\nShowColliders=%d\n"
             "ShowMeshNormals=%d\nShowBounds=%d\nShowLightVolumes=%d\n"
-            "ShowCameraFrustums=%d\nShowImpostorBorders=%d\nGamePerformance=%d\nSnap=%d\nSnapMove=%g\nSnapRotate=%g\nSnapScale=%g\nFlyStep=%g\n\n",
+            "ShowCameraFrustums=%d\nShowImpostorBorders=%d\nGamePerformance=%d\nSnap=%d\nSnapMove=%g\nSnapRotate=%g\nSnapScale=%g\nFlyStep=%g\n",
             prefs.bones, prefs.controlRigs, prefs.colliders,
             prefs.meshNormals, prefs.bounds, prefs.lightVolumes, prefs.cameraFrustums,
             EditorViewportSettings::AreImpostorBordersVisible(), prefs.gamePerformance,
             prefs.snap.enabled, prefs.snap.move, prefs.snap.rotate, prefs.snap.scale, prefs.flyStep);
+        text += lines;
     };
-    ImGui::AddSettingsHandler(&handler);
+    Gui::AddSettings(std::move(section));
 }
 
 bool EditorViewportSettings::AreBonesVisible() { return preferences.bones; }
@@ -115,8 +111,8 @@ void EditorViewportSettings::SetGamePerformance(bool on) { SetPreference(prefere
 bool EditorViewportSettings::AreImpostorBordersVisible() { return Engine::Rendering::ImpostorBorders(); }
 void EditorViewportSettings::SetImpostorBordersVisible(bool value)
 {
-    if (Engine::Rendering::ImpostorBorders().exchange(value) != value && ImGui::GetCurrentContext())
-        ImGui::MarkIniSettingsDirty();
+    if (Engine::Rendering::ImpostorBorders().exchange(value) != value)
+        Gui::MarkSettingsDirty();
 }
 
 const EditorViewportSettings::Snap& EditorViewportSettings::GetSnap() { return preferences.snap; }
@@ -128,7 +124,7 @@ void EditorViewportSettings::SetSnap(const Snap& snap)
     valid.scale = std::max(valid.scale, .0001f);
     if (valid == preferences.snap) return;
     preferences.snap = valid;
-    if (ImGui::GetCurrentContext()) ImGui::MarkIniSettingsDirty();
+    Gui::MarkSettingsDirty();
 }
 float EditorViewportSettings::SnapMove(float distance) { return InSteps(distance, preferences.snap.move); }
 float EditorViewportSettings::SnapAngle(float radians)
@@ -141,7 +137,7 @@ void EditorViewportSettings::SetFlyStep(float metres)
     const float valid = std::clamp(metres, .001f, 1000.f);
     if (valid == preferences.flyStep) return;
     preferences.flyStep = valid;
-    if (ImGui::GetCurrentContext()) ImGui::MarkIniSettingsDirty();
+    Gui::MarkSettingsDirty();
 }
 
 void EditorViewportSettings::Apply(Engine::Scene::Scene& scene)

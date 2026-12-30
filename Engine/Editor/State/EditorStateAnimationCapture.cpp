@@ -11,7 +11,7 @@
 #include "Core/Renderers/IEditorRenderer.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Window.h"
-#include "imgui.h"
+#include "Core/UI/Gui/Gui.h"
 #include <commdlg.h>
 #include <cstdio>
 #include <filesystem>
@@ -240,51 +240,51 @@ void EditorState::DrawAnimationCapture(IEditorUi& ui, AnimationDocument& documen
     const HWND window = m_window ? m_window->GetHWND() : nullptr;
     const auto percent = [&](const char* label, float& value)
     {
-        ImGui::SetNextItemWidth(120.f);
-        ImGui::DragFloat(label, &value, .05f, 0.f, 20.f, "%.2f %%", ImGuiSliderFlags_AlwaysClamp);
+        Gui::SetNextItemWidth(Gui::Px(120.f));
+        Gui::DragFloat(label, &value, .05f, 0.f, 20.f, "%.2f %%", GuiSliderFlags_AlwaysClamp);
         ui.Tooltip("How far the curve may be from what was heard or seen where a key is left out; 0 keeps every key");
     };
-    if (ImGui::TreeNode("Lip sync"))
+    if (Gui::TreeNode("Lip sync"))
     {
         auto& settings = document.lipSync;
         ui.DisabledLabel("Keys the mouth from recorded speech, at the playhead.");
-        ImGui::SetNextItemWidth(-80.f);
-        ImGui::InputTextWithHint("##speech", "Audio file (.wav, .mp3, .flac, .ogg)", settings.file, sizeof(settings.file));
-        ImGui::SameLine();
+        Gui::SetNextItemWidth(-80.f);
+        Gui::InputTextWithHint("##speech", "Audio file (.wav, .mp3, .flac, .ogg)", settings.file, sizeof(settings.file));
+        Gui::SameLine();
         if (ui.Button("Browse...##speech")) Browse(window, L"Audio (*.wav;*.mp3;*.flac;*.ogg)\0*.wav;*.mp3;*.flac;*.ogg\0All Files (*.*)\0*.*\0", settings.file);
-        ImGui::SetNextItemWidth(120.f);
-        ImGui::DragFloat("Strength##speech", &settings.strength, .01f, 0.f, 3.f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-        ImGui::SetNextItemWidth(120.f);
-        ImGui::DragFloat("Smoothing##speech", &settings.smoothing, .002f, 0.f, .3f, "%.3f s", ImGuiSliderFlags_AlwaysClamp);
+        Gui::SetNextItemWidth(Gui::Px(120.f));
+        Gui::DragFloat("Strength##speech", &settings.strength, .01f, 0.f, 3.f, "%.2f", GuiSliderFlags_AlwaysClamp);
+        Gui::SetNextItemWidth(Gui::Px(120.f));
+        Gui::DragFloat("Smoothing##speech", &settings.smoothing, .002f, 0.f, .3f, "%.3f s", GuiSliderFlags_AlwaysClamp);
         percent("Key error##speech", settings.keyErrorPercent);
-        ImGui::BeginDisabled(!settings.file[0]);
+        Gui::BeginDisabled(!settings.file[0]);
         if (ui.Button("Key lip sync")) { const bool done = LipSyncAnimation(document, settings.file, message); log(done, message); }
-        ImGui::EndDisabled();
+        Gui::EndDisabled();
         ui.Tooltip("Tells vowels, hissing and closed lips apart by their sound. Replaces the mouth's keys for as long as the recording is.");
-        ImGui::TreePop();
+        Gui::TreePop();
     }
     auto& capture = document.faceCapture;
-    if (!ImGui::TreeNode("Face capture")) return;
+    if (!Gui::TreeNode("Face capture")) return;
     ui.DisabledLabel("A phone's 52 ARKit shapes move the face controls.");
     const bool listening = capture.receiver.Listening();
-    ImGui::BeginDisabled(listening);
+    Gui::BeginDisabled(listening);
     const auto app = std::find_if(FaceCapture::Apps.begin(), FaceCapture::Apps.end(), [&](const auto& item) { return item.port == capture.port; });
-    ImGui::SetNextItemWidth(160.f);
-    if (ImGui::BeginCombo("App", app == FaceCapture::Apps.end() ? "Another port" : app->name))
+    Gui::SetNextItemWidth(Gui::Px(160.f));
+    if (Gui::BeginCombo("App", app == FaceCapture::Apps.end() ? "Another port" : app->name))
     {
-        for (const auto& item : FaceCapture::Apps) if (ImGui::Selectable(item.name, item.port == capture.port)) capture.port = item.port;
-        ImGui::EndCombo();
+        for (const auto& item : FaceCapture::Apps) if (Gui::Selectable(item.name, item.port == capture.port)) capture.port = item.port;
+        Gui::EndCombo();
     }
-    ImGui::SetNextItemWidth(160.f);
-    if (ImGui::InputInt("Port", &capture.port, 0)) capture.port = std::clamp(capture.port, 1024, 65535);
+    Gui::SetNextItemWidth(Gui::Px(160.f));
+    if (Gui::InputInt("Port", &capture.port, 0)) capture.port = std::clamp(capture.port, 1024, 65535);
     ui.Tooltip("Where the app sends to. Any of the three formats is read on any port.");
-    ImGui::SetNextItemWidth(160.f);
-    ImGui::InputTextWithHint("Phone's address", "iFacialMocap only", capture.phone, sizeof(capture.phone));
+    Gui::SetNextItemWidth(Gui::Px(160.f));
+    Gui::InputTextWithHint("Phone's address", "iFacialMocap only", capture.phone, sizeof(capture.phone));
     ui.Tooltip("iFacialMocap sends once it is asked to; the other apps are given this computer's address in their own settings");
-    ImGui::SetNextItemWidth(160.f);
-    ImGui::InputTextWithHint("Listen on", "every network", capture.address, sizeof(capture.address));
+    Gui::SetNextItemWidth(Gui::Px(160.f));
+    Gui::InputTextWithHint("Listen on", "every network", capture.address, sizeof(capture.address));
     ui.Tooltip("One address of this computer, to be reached through that network only");
-    ImGui::EndDisabled();
+    Gui::EndDisabled();
     if (!listening)
     {
         if (ui.Button("Listen")) { const bool done = StartFaceCapture(document, message); log(done, message); }
@@ -294,36 +294,36 @@ void EditorState::DrawAnimationCapture(IEditorUi& ui, AnimationDocument& documen
     {
         if (!capture.recording && ui.Button("Record")) { const bool done = RecordFaceCapture(document, message); log(done, message); }
         if (capture.recording && ui.Button("Stop and key")) { const bool done = StopFaceCapture(document, message); log(done, message); }
-        ImGui::SameLine();
-        ImGui::BeginDisabled(capture.recording);
+        Gui::SameLine();
+        Gui::BeginDisabled(capture.recording);
         if (ui.Button("Stop##listening")) { const bool done = StopFaceCapture(document, message); log(done, message); }
-        ImGui::EndDisabled();
+        Gui::EndDisabled();
         const size_t count = capture.receiver.FrameCount();
         if (!count) ui.DisabledLabel(capture.receiver.Unknown() ? "Packets come, but none of a face." : "Nothing has come yet.");
         else ui.DisabledLabel((Count(count, "frame") + " from " + capture.receiver.Sender() + (capture.receiver.Now() - capture.frame.time > 1. ? ", silent now" : "") +
             (capture.recording ? ", recording" : "")).c_str());
-        ImGui::BeginDisabled(!count);
+        Gui::BeginDisabled(!count);
         if (ui.Button("Take as neutral")) capture.settings.neutral = capture.frame.shapes;
-        ImGui::EndDisabled();
+        Gui::EndDisabled();
         ui.Tooltip("The face as it is now is the one at rest");
     }
     if (std::any_of(capture.settings.neutral.begin(), capture.settings.neutral.end(), [](float value) { return value != 0.f; }))
     {
-        if (listening) ImGui::SameLine();
+        if (listening) Gui::SameLine();
         if (ui.Button("Forget neutral")) capture.settings.neutral = {};
     }
-    ImGui::SetNextItemWidth(120.f);
-    ImGui::DragFloat("Strength##face", &capture.settings.strength, .01f, 0.f, 3.f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-    ImGui::SetNextItemWidth(120.f);
-    ImGui::DragFloat("Smoothing##face", &capture.smoothing, .002f, 0.f, .5f, "%.3f s", ImGuiSliderFlags_AlwaysClamp);
+    Gui::SetNextItemWidth(Gui::Px(120.f));
+    Gui::DragFloat("Strength##face", &capture.settings.strength, .01f, 0.f, 3.f, "%.2f", GuiSliderFlags_AlwaysClamp);
+    Gui::SetNextItemWidth(Gui::Px(120.f));
+    Gui::DragFloat("Smoothing##face", &capture.smoothing, .002f, 0.f, .5f, "%.3f s", GuiSliderFlags_AlwaysClamp);
     percent("Key error##face", capture.keyErrorPercent);
-    ImGui::SetNextItemWidth(-80.f);
-    ImGui::InputTextWithHint("##recording", "Live Link Face recording (.csv)", capture.file, sizeof(capture.file));
-    ImGui::SameLine();
+    Gui::SetNextItemWidth(-80.f);
+    Gui::InputTextWithHint("##recording", "Live Link Face recording (.csv)", capture.file, sizeof(capture.file));
+    Gui::SameLine();
     if (ui.Button("Browse...##face")) Browse(window, L"Live Link Face recording (*.csv)\0*.csv\0All Files (*.*)\0*.*\0", capture.file);
-    ImGui::BeginDisabled(!capture.file[0]);
+    Gui::BeginDisabled(!capture.file[0]);
     if (ui.Button("Key recording")) { const bool done = ImportFaceCapture(document, capture.file, message); log(done, message); }
-    ImGui::EndDisabled();
-    ImGui::TreePop();
+    Gui::EndDisabled();
+    Gui::TreePop();
 }
 }

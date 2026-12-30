@@ -39,7 +39,7 @@
 #include "Core/Model/Animation/AnimationRigMapping.h"
 #include "Core/Scene/Object.h"
 #include "Core/Prefab/PrefabAsset.h"
-#include "imgui.h"
+#include "Core/UI/Gui/Gui.h"
 #include "Editor/State/EditorStateDocuments.h"
 #include <cstdio>
 #include <glm/gtc/matrix_transform.hpp>
@@ -52,7 +52,7 @@ using namespace AnimationTimelineVisuals;
 void EditorState::DrawAnimationGraph(AnimationDocument& document,
     float duration)
 {
-    if (document.clipDragging && !ImGui::IsMouseDown(ImGuiMouseButton_Left))
+    if (document.clipDragging && !Gui::IsMouseDown(GuiMouseButton_Left))
     {
         document.clipDragging = false;
         const auto track = std::find_if(document.tracks.begin(), document.tracks.end(),
@@ -77,7 +77,7 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
         unsigned nodeIndex = 0;
         bool* expanded = nullptr;
         int clipIndex = -1;
-        float height = 25.f;
+        float height = Gui::Px(25.f);
         float offset = 0.f;
         float startSeconds = 0.f;
         bool repeat = false;
@@ -106,7 +106,7 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
                 keyTimes = &cached.keyTimes;
             }
             rows.push_back({ Row::Kind::Header, &track, nullptr, clip,
-                keyTimes, mappingReady, 0, 0, &expanded, clipIndex, 44.f });
+                keyTimes, mappingReady, 0, 0, &expanded, clipIndex, Gui::Px(44.f) });
             rows.back().startSeconds = startSeconds;
             rows.back().repeat = repeat;
             rows.back().repeatCount = repeatCount;
@@ -116,7 +116,7 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
             if (!expanded) return;
             if (clip)
             {
-                const float settingsHeight = track.clipSettingsHeights.try_emplace(clipIndex, 440.f).first->second;
+                const float settingsHeight = track.clipSettingsHeights.try_emplace(clipIndex, Gui::Px(440.f)).first->second;
                 rows.push_back({Row::Kind::Settings, &track, nullptr, clip,
                     nullptr, mappingReady, 0, 0, nullptr, clipIndex, settingsHeight});
             }
@@ -180,72 +180,72 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
         row.offset = rowTotalHeight;
         rowTotalHeight += row.height;
     }
-    constexpr float labelWidth = 292.f;
-    constexpr float rulerHeight = 30.f;
+    const float labelWidth = Gui::Px(292.f);
+    const float rulerHeight = Gui::Px(30.f);
     const float pixelsPerSecond = document.timelinePixelsPerSecond;
     const float seconds = std::max({ 5.f, duration + 1.f,
         document.playheadSeconds + 1.f });
-    const float canvasWidth = std::max(ImGui::GetContentRegionAvail().x,
-        labelWidth + seconds * pixelsPerSecond + 24.f);
-    const float canvasHeight = rulerHeight + rowTotalHeight + 4.f;
+    const float canvasWidth = std::max(Gui::GetContentRegionAvail().x,
+        labelWidth + seconds * pixelsPerSecond + Gui::Px(24.f));
+    const float canvasHeight = rulerHeight + rowTotalHeight + Gui::Px(4.f);
     const float graphHeight = std::max(1.f,
-        ImGui::GetContentRegionAvail().y - ImGui::GetStyle().ItemSpacing.y);
-    if (!ImGui::BeginChild("##AnimationGraph", { 0.f, graphHeight }, true,
-            ImGuiWindowFlags_HorizontalScrollbar))
-    { ImGui::EndChild(); return; }
-    ImGui::Dummy({ canvasWidth, std::max(canvasHeight, graphHeight - 8.f) });
-    const ImVec2 origin = ImGui::GetItemRectMin();
+        Gui::GetContentRegionAvail().y - Gui::GetStyle().ItemSpacing.y);
+    if (!Gui::BeginChild("##AnimationGraph", { 0.f, graphHeight }, true,
+            GuiWindowFlags_HorizontalScrollbar))
+    { Gui::EndChild(); return; }
+    Gui::Dummy({ canvasWidth, std::max(canvasHeight, graphHeight - Gui::Px(8.f)) });
+    const GuiVec2 origin = Gui::GetItemRectMin();
     const float timeX = origin.x + labelWidth;
-    const float pinnedX = origin.x + ImGui::GetScrollX();
+    const float pinnedX = origin.x + Gui::GetScrollX();
     const float labelRight = pinnedX + labelWidth;
     const float bottomY = origin.y + canvasHeight;
-    ImDrawList* draw = ImGui::GetWindowDrawList();
+    GuiDrawList* draw = Gui::GetWindowDrawList();
     draw->AddRectFilled(origin,
         { origin.x + canvasWidth, origin.y + rulerHeight },
-        ImGui::GetColorU32(ImGuiCol_FrameBg));
+        Gui::GetColorU32(GuiCol_FrameBg));
     draw->AddLine({ timeX, origin.y }, { timeX, bottomY },
-        ImGui::GetColorU32(ImGuiCol_Border));
+        Gui::GetColorU32(GuiCol_Border));
 
     constexpr float steps[] = { .02f, .05f, .1f, .2f, .5f, 1.f, 2.f, 5.f,
         10.f, 20.f, 50.f, 100.f };
     float step = steps[std::size(steps) - 1];
     for (float candidate : steps)
-        if (candidate * pixelsPerSecond >= 72.f)
+        if (candidate * pixelsPerSecond >= Gui::Px(72.f))
         { step = candidate; break; }
     const float visibleStart = std::max(0.f,
-        (ImGui::GetScrollX() - labelWidth) / pixelsPerSecond);
+        (Gui::GetScrollX() - labelWidth) / pixelsPerSecond);
     const float visibleEnd = std::min(seconds,
-        (ImGui::GetScrollX() + ImGui::GetWindowWidth() - labelWidth) /
+        (Gui::GetScrollX() + Gui::GetWindowWidth() - labelWidth) /
             pixelsPerSecond + step);
     for (float time = std::ceil(visibleStart / step) * step;
         time <= visibleEnd + .0001f; time += step)
     {
         const float x = timeX + time * pixelsPerSecond;
-        draw->AddLine({ x, origin.y + rulerHeight - 9.f },
-            { x, bottomY }, IM_COL32(150, 160, 175, 52));
+        draw->AddLine({ x, origin.y + rulerHeight - Gui::Px(9.f) },
+            { x, bottomY }, GUI_COL32(150, 160, 175, 52));
         char label[24];
         std::snprintf(label, sizeof(label),
             step >= 1.f ? "%.0f s" : "%.2f s", time);
-        draw->AddText({ x + 4.f, origin.y + 5.f },
-            ImGui::GetColorU32(ImGuiCol_TextDisabled), label);
+        draw->AddText({ x + Gui::Px(4.f), origin.y + Gui::Px(5.f) },
+            Gui::GetColorU32(GuiCol_TextDisabled), label);
     }
     draw->AddRectFilled({ pinnedX, origin.y },
         { labelRight, origin.y + rulerHeight },
-        ImGui::GetColorU32(ImGuiCol_FrameBg));
-    draw->AddText({ pinnedX + 9.f, origin.y + 5.f },
-        ImGui::GetColorU32(ImGuiCol_TextDisabled), "Animation / bone");
+        Gui::GetColorU32(GuiCol_FrameBg));
+    draw->AddText({ pinnedX + Gui::Px(9.f), origin.y + Gui::Px(5.f) },
+        Gui::GetColorU32(GuiCol_TextDisabled), "Animation / bone");
 
-    const ImVec2 mouse = ImGui::GetIO().MousePos;
-    const bool hovered = ImGui::IsItemHovered();
+    const GuiVec2 mouse = Gui::GetIO().MousePos;
+    const bool hovered = Gui::IsItemHovered();
     const bool overSettings = std::any_of(rows.begin(), rows.end(), [&](const Row& row)
     {
         const float top = origin.y + rulerHeight + row.offset;
         return row.kind == Row::Kind::Settings && mouse.y >= top && mouse.y < top + row.height;
     });
     const bool leftClicked = hovered && !overSettings &&
-        ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+        Gui::IsMouseClicked(GuiMouseButton_Left);
     const bool rightClicked = hovered && !overSettings &&
-        ImGui::IsMouseClicked(ImGuiMouseButton_Right);
+        Gui::IsMouseClicked(GuiMouseButton_Right);
     const auto timeAt = [&](float x)
     {
         return std::clamp((x - timeX) / pixelsPerSecond, 0.f, seconds);
@@ -253,7 +253,7 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
     const bool onRuler = mouse.y >= origin.y &&
         mouse.y < origin.y + rulerHeight;
     if (hovered && mouse.x >= labelRight && onRuler)
-        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+        Gui::SetMouseCursor(GuiMouseCursor_ResizeEW);
     if (leftClicked && mouse.x >= labelRight && onRuler)
     {
         document.playheadDragging = true;
@@ -261,7 +261,7 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
     }
     if (document.playheadDragging)
     {
-        if (!ImGui::IsMouseDown(ImGuiMouseButton_Left))
+        if (!Gui::IsMouseDown(GuiMouseButton_Left))
             document.playheadDragging = false;
         else
         {
@@ -274,8 +274,8 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
         }
     }
 
-    const float visibleTop = ImGui::GetWindowPos().y;
-    const float visibleBottom = visibleTop + ImGui::GetWindowHeight();
+    const float visibleTop = Gui::GetWindowPos().y;
+    const float visibleBottom = visibleTop + Gui::GetWindowHeight();
     AnimationDocument::RigTrack* removeLayerFrom = nullptr;
     int removeTimelineClip = -1;
     AnimationDocument::RigTrack* removeLibraryFrom = nullptr;
@@ -288,53 +288,53 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
         auto& clips = row.track->sourceManager->clips;
         const int clipIndex = row.clipIndex;
         auto& clip = clips[clipIndex];
-        ImGui::TextDisabled("Animation asset");
+        Gui::TextDisabled("Animation asset");
         int rigIkOverride = static_cast<int>(clip.rigIkOverride);
         const char* ikOptions[] = {"Use model settings", "Disable rig IK (FK animation)", "Enable rig IK"};
-        ImGui::SetNextItemWidth(240.f);
-        if (ImGui::Combo("Rig IK override", &rigIkOverride, ikOptions, 3))
+        Gui::SetNextItemWidth(Gui::Px(240.f));
+        if (Gui::Combo("Rig IK override", &rigIkOverride, ikOptions, 3))
         {
             editBefore = clips;
             editedTrack = row.track;
             clip.rigIkOverride = static_cast<Engine::Model::AnimationClip::RigIkOverride>(rigIkOverride);
         }
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Saved in the .anim. Overrides imported rig IK while this animation plays. "
+        if (Gui::IsItemHovered())
+            Gui::SetTooltip("Saved in the .anim. Overrides imported rig IK while this animation plays. "
                 "The last active layer with an explicit override takes precedence.");
-        ImGui::Separator();
+        Gui::Separator();
         const bool primary = row.track->clipIndex == clipIndex;
         auto stacked = std::find_if(row.track->stackedClips.begin(),
             row.track->stackedClips.end(), [&](const auto& layer)
             { return layer.clipIndex == clipIndex; });
         const bool isStacked = stacked != row.track->stackedClips.end();
-        ImGui::TextDisabled("Preview: %s", primary ? "Primary animation"
+        Gui::TextDisabled("Preview: %s", primary ? "Primary animation"
             : isStacked ? "Stacked animation" : "Available");
         float inactiveWeight = 0.f;
         float& weight = primary ? row.track->weight
             : isStacked ? stacked->weight : inactiveWeight;
-        ImGui::BeginDisabled(!primary && !isStacked);
+        Gui::BeginDisabled(!primary && !isStacked);
         auto& settings = primary ? row.track->baseSettings : stacked->settings;
-        if (ImGui::Checkbox("Enabled", &settings.enabled))
+        if (Gui::Checkbox("Enabled", &settings.enabled))
             AnimationPlaybackChanged(document, false);
 
-        if (ImGui::SliderFloat("Weight", &weight, 0.f, 1.f, "%.2f"))
+        if (Gui::SliderFloat("Weight", &weight, 0.f, 1.f, "%.2f"))
             AnimationPlaybackChanged(document, false);
         float& start = primary ? row.track->startSeconds
             : stacked->startSeconds;
         bool& repeat = primary ? row.track->repeat : stacked->repeat;
         int& count = primary ? row.track->repeatCount : stacked->repeatCount;
-        if (ImGui::DragFloat("Start (seconds)", &start, .01f,
+        if (Gui::DragFloat("Start (seconds)", &start, .01f,
                 0.f, 3600.f, "%.2f s"))
         {
             start = std::max(0.f, start);
             AnimationPlaybackChanged(document, false);
         }
-        if (ImGui::RadioButton("Isolated (play once)", !repeat))
+        if (Gui::RadioButton("Isolated (play once)", !repeat))
         {
             repeat = false;
             AnimationPlaybackChanged(document, false);
         }
-        if (ImGui::RadioButton("Repeat", repeat))
+        if (Gui::RadioButton("Repeat", repeat))
         {
             repeat = true;
             AnimationPlaybackChanged(document, false);
@@ -342,24 +342,24 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
         if (repeat)
         {
             bool infinite = count == 0;
-            if (ImGui::Checkbox("Infinite", &infinite))
+            if (Gui::Checkbox("Infinite", &infinite))
             {
                 count = infinite ? 0 : 2;
                 AnimationPlaybackChanged(document, false);
             }
-            if (!infinite && ImGui::InputInt("Number of plays", &count))
+            if (!infinite && Gui::InputInt("Number of plays", &count))
             {
                 count = std::max(1, count);
                 AnimationPlaybackChanged(document, false);
             }
         }
-        ImGui::EndDisabled();
-        ImGui::Separator();
-        ImGui::TextDisabled("Clip timing");
+        Gui::EndDisabled();
+        Gui::Separator();
+        Gui::TextDisabled("Clip timing");
         float length = clip.duration;
-        const bool lengthChanged = ImGui::DragFloat("Length (seconds)",
+        const bool lengthChanged = Gui::DragFloat("Length (seconds)",
             &length, .01f, .01f, 3600.f, "%.2f s");
-        if (ImGui::IsItemActivated())
+        if (Gui::IsItemActivated())
         {
             document.durationDragBefore = clips;
             document.durationDragClip = clipIndex;
@@ -380,7 +380,7 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
                 refreshClipCache = true;
             }
         }
-        if (ImGui::IsItemDeactivated() &&
+        if (Gui::IsItemDeactivated() &&
             document.durationDragClip == clipIndex)
         {
             if (document.durationDragChanged)
@@ -393,7 +393,7 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
             document.durationDragChanged = false;
         }
         bool loop = clip.looping;
-        if (ImGui::Checkbox("Loop", &loop))
+        if (Gui::Checkbox("Loop", &loop))
         {
             editBefore = clips;
             editedTrack = row.track;
@@ -404,14 +404,14 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
         const float localTime = repeat
             ? std::fmod(elapsed, clipLength)
             : std::min(elapsed, clipLength);
-        ImGui::TextDisabled("Local time %.2f / %.2f s", localTime,
+        Gui::TextDisabled("Local time %.2f / %.2f s", localTime,
             clipLength);
-        if (ImGui::Button("Remove from timeline"))
+        if (Gui::Button("Remove from timeline"))
         {
             removeLayerFrom = row.track;
             removeTimelineClip = row.clipIndex;
         }
-        if (ImGui::Button("Remove from model / pack"))
+        if (Gui::Button("Remove from model / pack"))
         {
             removeLibraryFrom = row.track;
             removeLibraryClip = row.clipIndex;
@@ -467,7 +467,7 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
             { return sameKey(key, selected); });
     };
     const auto drawKey = [&](Row& row, float center, float time,
-        const std::vector<TimelineKey>& keys, ImU32 color)
+        const std::vector<TimelineKey>& keys, GuiU32 color)
     {
         const bool selected = std::any_of(keys.begin(), keys.end(), isDrawSelected);
         float shownTime = time;
@@ -476,18 +476,18 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
             shownTime += document.keyDragDelta;
         const float x = timeX +
             (row.startSeconds + shownTime) * pixelsPerSecond;
-        if (x < labelRight - 8.f || x > draw->GetClipRectMax().x + 8.f)
+        if (x < labelRight - Gui::Px(8.f) || x > draw->GetClipRectMax().x + Gui::Px(8.f))
             return;
         if (selected)
-            draw->AddCircleFilled({ x, center }, 10.f,
-                IM_COL32(255, 225, 125, 95));
-        draw->AddQuadFilled({ x, center - 6.f },
-            { x + 6.f, center }, { x, center + 6.f },
-            { x - 6.f, center }, selected
-                ? IM_COL32(255, 226, 135, 255) : color);
+            draw->AddCircleFilled({ x, center }, Gui::Px(10.f),
+                GUI_COL32(255, 225, 125, 95));
+        draw->AddQuadFilled({ x, center - Gui::Px(6.f) },
+            { x + Gui::Px(6.f), center }, { x, center + Gui::Px(6.f) },
+            { x - Gui::Px(6.f), center }, selected
+                ? GUI_COL32(255, 226, 135, 255) : color);
         if (selected)
-            draw->AddCircle({ x, center }, 8.f,
-                IM_COL32(255, 245, 195, 255), 0, 1.5f);
+            draw->AddCircle({ x, center }, Gui::Px(8.f),
+                GUI_COL32(255, 245, 195, 255), 0, Gui::Px(1.5f));
         if (collectAllKeyVisuals ||
             (collectHitRowVisuals &&
                 std::abs(mouse.y - center) <= row.height * .5f))
@@ -577,49 +577,49 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
     } pendingAssignment;
     const auto drawAssignmentPicker = [&](Row& row,
         size_t channelIndex, const std::string& boneName,
-        ImU32 textColor, float top)
+        GuiU32 textColor, float top)
     {
         if (!row.clip || channelIndex >= row.clip->channels.size()) return;
         const auto& channel = row.clip->channels[channelIndex];
-        ImGui::PushID(row.track);
-        ImGui::PushID(row.clipIndex);
-        ImGui::PushID(static_cast<int>(channelIndex));
+        Gui::PushID(row.track);
+        Gui::PushID(row.clipIndex);
+        Gui::PushID(static_cast<int>(channelIndex));
         const float nameWidth = std::min(
-            ImGui::CalcTextSize(boneName.c_str()).x + 8.f,
-            labelWidth - 20.f);
-        ImGui::SetCursorScreenPos({ pinnedX + 8.f, top + 2.f });
-        if (ImGui::InvisibleButton("##BoneName", { nameWidth, 20.f }))
+            Gui::CalcTextSize(boneName.c_str()).x + Gui::Px(8.f),
+            labelWidth - Gui::Px(20.f));
+        Gui::SetCursorScreenPos({ pinnedX + Gui::Px(8.f), top + Gui::Px(2.f) });
+        if (Gui::InvisibleButton("##BoneName", { nameWidth, Gui::Px(20.f) }))
         {
             if (document.rigIndex != row.track->index)
                 FocusAnimationRig(document, row.track->index);
             document.clipIndex = row.clipIndex;
             document.repairIssueChannel = static_cast<int>(channelIndex);
-            ImGui::OpenPopup("##AssignBone");
+            Gui::OpenPopup("##AssignBone");
         }
-        const bool nameHovered = ImGui::IsItemHovered();
-        draw->PushClipRect({ pinnedX + 12.f, top },
-            { labelRight - 8.f, top + row.height }, true);
-        draw->AddText({ pinnedX + 12.f, top + 4.f },
+        const bool nameHovered = Gui::IsItemHovered();
+        draw->PushClipRect({ pinnedX + Gui::Px(12.f), top },
+            { labelRight - Gui::Px(8.f), top + row.height }, true);
+        draw->AddText({ pinnedX + Gui::Px(12.f), top + Gui::Px(4.f) },
             textColor, boneName.c_str());
         if (nameHovered)
-            draw->AddLine({ pinnedX + 12.f, top + 20.f },
-                { pinnedX + 8.f + nameWidth, top + 20.f }, textColor);
+            draw->AddLine({ pinnedX + Gui::Px(12.f), top + Gui::Px(20.f) },
+                { pinnedX + Gui::Px(8.f) + nameWidth, top + Gui::Px(20.f) }, textColor);
         draw->PopClipRect();
         if (nameHovered)
-            ImGui::SetTooltip("%s\nClick to choose a bone",
+            Gui::SetTooltip("%s\nClick to choose a bone",
                 channel.targetPath.c_str());
-        if (ImGui::BeginPopup("##AssignBone"))
+        if (Gui::BeginPopup("##AssignBone"))
         {
-            ImGui::TextUnformatted(channel.targetPath.c_str());
+            Gui::TextUnformatted(channel.targetPath.c_str());
             const auto bones = AnimationClipMapping::RigNodes(
                 *row.track->poseSkeleton);
             for (size_t boneIndex = 0; boneIndex < bones.size(); ++boneIndex)
-                if (ImGui::Selectable(bones[boneIndex].path.c_str(),
+                if (Gui::Selectable(bones[boneIndex].path.c_str(),
                         bones[boneIndex].nodeIndex == channel.nodeIndex))
                     pendingAssignment = {row.track->index, row.clipIndex,
                         channelIndex, boneIndex, true};
-            ImGui::Separator();
-            if (ImGui::Selectable("Pick bone in 3D view"))
+            Gui::Separator();
+            if (Gui::Selectable("Pick bone in 3D view"))
             {
                 document.repairIssueChannel = static_cast<int>(channelIndex);
                 document.repairRigIndex = row.track->index;
@@ -631,11 +631,11 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
                 document.view->SetModelSelectionMode(1);
                 Engine::Editor::EditorViewState::For(*document.poseScene).bonesVisible = true;
             }
-            ImGui::EndPopup();
+            Gui::EndPopup();
         }
-        ImGui::PopID();
-        ImGui::PopID();
-        ImGui::PopID();
+        Gui::PopID();
+        Gui::PopID();
+        Gui::PopID();
     };
     for (size_t index = 0; index < rows.size(); ++index)
     {
@@ -645,40 +645,40 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
         if (row.kind != Row::Kind::Header &&
             (bottom < visibleTop || top > visibleBottom)) continue;
         const float center = top + row.height * .5f;
-        const ImVec4 rigColor = RigTimelineColor(row.track->index);
-        const ImU32 color = ImGui::GetColorU32(rigColor);
+        const GuiVec4 rigColor = RigTimelineColor(row.track->index);
+        const GuiU32 color = Gui::GetColorU32(rigColor);
         const bool mouseInRow = hovered && mouse.y >= top &&
             mouse.y < bottom;
         if (row.kind == Row::Kind::Settings)
         {
             draw->AddRectFilled({pinnedX, top}, {draw->GetClipRectMax().x, bottom},
-                ImGui::GetColorU32(ImGuiCol_FrameBg));
-            ImGui::PushID(row.track);
-            ImGui::PushID(row.clipIndex);
-            ImGui::SetCursorScreenPos({pinnedX + 8.f, top + 4.f});
-            const float width = std::max(100.f, draw->GetClipRectMax().x - pinnedX - 16.f);
-            if (ImGui::BeginChild("##AnimationSettings", {width, std::max(1.f, row.height - 8.f)},
-                    false, ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse))
+                Gui::GetColorU32(GuiCol_FrameBg));
+            Gui::PushID(row.track);
+            Gui::PushID(row.clipIndex);
+            Gui::SetCursorScreenPos({pinnedX + Gui::Px(8.f), top + Gui::Px(4.f)});
+            const float width = std::max(Gui::Px(100.f), draw->GetClipRectMax().x - pinnedX - Gui::Px(16.f));
+            if (Gui::BeginChild("##AnimationSettings", {width, std::max(Gui::Px(1.f), row.height - Gui::Px(8.f))},
+                    false, GuiWindowFlags_NoScrollbar | GuiWindowFlags_NoScrollWithMouse))
             {
-                ImGui::SetCursorPos({8.f, 8.f});
-                ImGui::PushItemWidth(std::min(240.f, width * .5f));
+                Gui::SetCursorPos({Gui::Px(8.f), Gui::Px(8.f)});
+                Gui::PushItemWidth(std::min(Gui::Px(240.f), width * .5f));
                 drawClipProperties(row);
-                ImGui::PopItemWidth();
-                row.track->clipSettingsHeights[row.clipIndex] = ImGui::GetCursorPosY() + 16.f;
+                Gui::PopItemWidth();
+                row.track->clipSettingsHeights[row.clipIndex] = Gui::GetCursorPosY() + Gui::Px(16.f);
             }
-            ImGui::EndChild();
-            ImGui::PopID();
-            ImGui::PopID();
+            Gui::EndChild();
+            Gui::PopID();
+            Gui::PopID();
             continue;
         }
         if (row.kind == Row::Kind::Header)
         {
             draw->AddRectFilled({ origin.x, top },
                 { origin.x + canvasWidth, bottom },
-                ImGui::GetColorU32(RigTimelineTint(rigColor, .42f)));
+                Gui::GetColorU32(RigTimelineTint(rigColor, .42f)));
             draw->AddRectFilled({ pinnedX, top },
                 { labelRight, bottom },
-                ImGui::GetColorU32(RigTimelineTint(rigColor,
+                Gui::GetColorU32(RigTimelineTint(rigColor,
                     row.track->clipIndex == row.clipIndex ? .72f : .42f)));
             if (row.clip)
             {
@@ -689,17 +689,17 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
                     row.startSeconds * pixelsPerSecond;
                 const float barEnd = timeX +
                     (row.startSeconds + length * plays) * pixelsPerSecond;
-                draw->AddRectFilled({ std::max(barStart, labelRight), bottom - 20.f },
-                    { barEnd, bottom - 2.f }, color, 2.f);
+                draw->AddRectFilled({ std::max(barStart, labelRight), bottom - Gui::Px(20.f) },
+                    { barEnd, bottom - Gui::Px(2.f) }, color, Gui::Px(2.f));
                 if (row.repeat && row.repeatCount == 0)
-                    draw->AddText({ barEnd + 4.f, bottom - 16.f }, color,
+                    draw->AddText({ barEnd + Gui::Px(4.f), bottom - Gui::Px(16.f) }, color,
                         "infinite");
-                if (mouseInRow && mouse.y >= bottom - 21.f &&
+                if (mouseInRow && mouse.y >= bottom - Gui::Px(21.f) &&
                     mouse.x >= barStart && mouse.x <= barEnd &&
                     mouse.x >= labelRight)
                 {
-                    ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
-                    ImGui::SetTooltip("Drag this bar to move the animation. Right-click for clip actions.");
+                    Gui::SetMouseCursor(GuiMouseCursor_ResizeEW);
+                    Gui::SetTooltip("Drag this bar to move the animation. Right-click for clip actions.");
                     if (leftClicked)
                     {
                         activateClip(row);
@@ -738,33 +738,33 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
             const std::string label = row.clip
                 ? row.clip->clipName : "No animation";
             const std::string rigLabel = row.track->name;
-            const ImVec2 rigSize = ImGui::CalcTextSize(rigLabel.c_str());
+            const GuiVec2 rigSize = Gui::CalcTextSize(rigLabel.c_str());
             const bool showRig = rigSize.x < labelWidth * .35f;
-            const float cogX = labelRight - 27.f;
-            const ImVec2 arrowCenter{ pinnedX + 12.f, center };
+            const float cogX = labelRight - Gui::Px(27.f);
+            const GuiVec2 arrowCenter{ pinnedX + Gui::Px(12.f), center };
             if (*row.expanded)
                 draw->AddTriangleFilled(
-                    { arrowCenter.x - 5.f, arrowCenter.y - 3.f },
-                    { arrowCenter.x + 5.f, arrowCenter.y - 3.f },
-                    { arrowCenter.x, arrowCenter.y + 4.f }, color);
+                    { arrowCenter.x - Gui::Px(5.f), arrowCenter.y - Gui::Px(3.f) },
+                    { arrowCenter.x + Gui::Px(5.f), arrowCenter.y - Gui::Px(3.f) },
+                    { arrowCenter.x, arrowCenter.y + Gui::Px(4.f) }, color);
             else
                 draw->AddTriangleFilled(
-                    { arrowCenter.x - 3.f, arrowCenter.y - 5.f },
-                    { arrowCenter.x - 3.f, arrowCenter.y + 5.f },
-                    { arrowCenter.x + 4.f, arrowCenter.y }, color);
-            draw->PushClipRect({ pinnedX + 24.f, top },
-                { std::max(pinnedX + 25.f,
-                    cogX - (showRig ? rigSize.x : 0.f) - 12.f),
+                    { arrowCenter.x - Gui::Px(3.f), arrowCenter.y - Gui::Px(5.f) },
+                    { arrowCenter.x - Gui::Px(3.f), arrowCenter.y + Gui::Px(5.f) },
+                    { arrowCenter.x + Gui::Px(4.f), arrowCenter.y }, color);
+            draw->PushClipRect({ pinnedX + Gui::Px(24.f), top },
+                { std::max(pinnedX + Gui::Px(25.f),
+                    cogX - (showRig ? rigSize.x : 0.f) - Gui::Px(12.f)),
                     bottom }, true);
-            draw->AddText({ pinnedX + 25.f, top + 5.f }, color,
+            draw->AddText({ pinnedX + Gui::Px(25.f), top + Gui::Px(5.f) }, color,
                 label.c_str());
             draw->PopClipRect();
             if (showRig)
-                draw->AddText({ cogX - rigSize.x - 5.f, top + 5.f },
-                    ImGui::GetColorU32(ImGuiCol_TextDisabled),
+                draw->AddText({ cogX - rigSize.x - Gui::Px(5.f), top + Gui::Px(5.f) },
+                    Gui::GetColorU32(GuiCol_TextDisabled),
                     rigLabel.c_str());
             if (mouseInRow && mouse.x < cogX)
-                ImGui::SetTooltip("%s / %s", label.c_str(),
+                Gui::SetTooltip("%s / %s", label.c_str(),
                     rigLabel.c_str());
             if (mouseInRow && leftClicked &&
                 mouse.x < cogX && !document.playheadDragging)
@@ -772,39 +772,39 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
                 activateClip(row);
                 *row.expanded = !*row.expanded;
             }
-            ImGui::PushID(row.track);
-            ImGui::PushID(row.clipIndex);
-            ImGui::SetCursorScreenPos({ cogX, top + 3.f });
-            if (ImGui::Button(Icons::Settings, { 22.f, 22.f }))
+            Gui::PushID(row.track);
+            Gui::PushID(row.clipIndex);
+            Gui::SetCursorScreenPos({ cogX, top + Gui::Px(3.f) });
+            if (Gui::Button(Icons::Settings, { Gui::Px(22.f), Gui::Px(22.f) }))
             {
                 activateClip(row);
                 *row.expanded = true;
             }
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Expand animation settings");
-            ImGui::PopID();
-            ImGui::PopID();
-            ImGui::PushID(row.track);
-            ImGui::PushID(row.clipIndex);
+            if (Gui::IsItemHovered())
+                Gui::SetTooltip("Expand animation settings");
+            Gui::PopID();
+            Gui::PopID();
+            Gui::PushID(row.track);
+            Gui::PushID(row.clipIndex);
             if (mouseInRow && rightClicked)
-                ImGui::OpenPopup("##ClipActions");
-            if (ImGui::BeginPopup("##ClipActions"))
+                Gui::OpenPopup("##ClipActions");
+            if (Gui::BeginPopup("##ClipActions"))
             {
-                if (ImGui::MenuItem("Remove from timeline"))
+                if (Gui::MenuItem("Remove from timeline"))
                 { removeLayerFrom = row.track; removeTimelineClip = row.clipIndex; }
-                if (ImGui::MenuItem("Remove from model / pack"))
+                if (Gui::MenuItem("Remove from model / pack"))
                 { removeLibraryFrom = row.track; removeLibraryClip = row.clipIndex; }
-                ImGui::EndPopup();
+                Gui::EndPopup();
             }
-            ImGui::PopID();
-            ImGui::PopID();
+            Gui::PopID();
+            Gui::PopID();
             if (row.summaryKeys && bottom >= visibleTop && top <= visibleBottom)
             {
                 const float drag = document.keyDragging ? document.keyDragDelta : 0.f;
                 const float firstTime = visibleStart - row.startSeconds -
-                    8.f / pixelsPerSecond - std::max(0.f, drag);
+                    Gui::Px(8.f) / pixelsPerSecond - std::max(0.f, drag);
                 const float lastTime = visibleEnd - row.startSeconds +
-                    8.f / pixelsPerSecond - std::min(0.f, drag);
+                    Gui::Px(8.f) / pixelsPerSecond - std::min(0.f, drag);
                 for (auto key = std::lower_bound(row.summaryKeys->begin(),
                          row.summaryKeys->end(), firstTime,
                          [](const auto& group, float time) { return group.time < time; });
@@ -823,9 +823,9 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
         {
             draw->AddRectFilled({ origin.x, top },
                 { origin.x + canvasWidth, bottom },
-                IM_COL32(170, 85, 35, 28));
+                GUI_COL32(170, 85, 35, 28));
             draw->AddRectFilled({ pinnedX, top }, { labelRight, bottom },
-                IM_COL32(65, 42, 30, 255));
+                GUI_COL32(65, 42, 30, 255));
             const auto& unresolved = *row.unresolved;
             const std::string label = "Unassigned: " + (unresolved.path.empty()
                 ? "Node " + std::to_string(unresolved.nodeIndex)
@@ -837,17 +837,17 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
                 const float x = timeX + (row.startSeconds + time) *
                     pixelsPerSecond;
                 if (x >= labelRight && x <= draw->GetClipRectMax().x)
-                    draw->AddCircleFilled({ x, center }, 3.5f,
-                        IM_COL32(255, 160, 90, 230));
+                    draw->AddCircleFilled({ x, center }, Gui::Px(3.5f),
+                        GUI_COL32(255, 160, 90, 230));
             }
             drawAssignmentPicker(row, unresolved.channelIndex, label,
-                IM_COL32(255, 170, 110, 255), top);
+                GUI_COL32(255, 170, 110, 255), top);
             continue;
         }
         if (index % 2 == 0)
             draw->AddRectFilled({ origin.x, top },
                 { origin.x + canvasWidth, bottom },
-                IM_COL32(130, 140, 160, 13));
+                GUI_COL32(130, 140, 160, 13));
         // A control rig's parameter, or a bone.
         const auto* parameter = row.kind == Row::Kind::Parameter && row.clip
             ? AnimationClipEditing::ParameterTrack(*row.clip, row.nodeIndex) : nullptr;
@@ -859,11 +859,11 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
         if (rowIsSelected || activeBone)
             draw->AddRectFilled({ origin.x, top },
                 { origin.x + canvasWidth, bottom },
-                ImGui::GetColorU32(RigTimelineTint(rigColor,
+                Gui::GetColorU32(RigTimelineTint(rigColor,
                     rowIsSelected ? .4f : .25f)));
         draw->AddLine({ origin.x, bottom },
             { origin.x + canvasWidth, bottom },
-            IM_COL32(150, 160, 175, 28));
+            GUI_COL32(150, 160, 175, 28));
 
         const auto times = row.keyTimes
             ? row.keyTimes->find(row.nodeIndex)
@@ -871,10 +871,10 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
         if (row.keyTimes && times != row.keyTimes->end())
         for (auto time = std::lower_bound(times->second.begin(),
                  times->second.end(), visibleStart - row.startSeconds -
-                     8.f / pixelsPerSecond - std::max(0.f,
+                     Gui::Px(8.f) / pixelsPerSecond - std::max(0.f,
                          document.keyDragging ? document.keyDragDelta : 0.f));
              time != times->second.end() &&
-                 *time <= visibleEnd - row.startSeconds + 8.f / pixelsPerSecond -
+                 *time <= visibleEnd - row.startSeconds + Gui::Px(8.f) / pixelsPerSecond -
                      std::min(0.f, document.keyDragging ? document.keyDragDelta : 0.f); ++time)
         {
             singleKey.clear();
@@ -885,8 +885,8 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
         draw->AddRectFilled({ pinnedX, top },
             { labelRight, bottom },
             rowIsSelected
-                ? ImGui::GetColorU32(RigTimelineTint(rigColor, .5f))
-                : ImGui::GetColorU32(ImGuiCol_WindowBg));
+                ? Gui::GetColorU32(RigTimelineTint(rigColor, .5f))
+                : Gui::GetColorU32(GuiCol_WindowBg));
         size_t assignedChannel = 0;
         if (row.clip)
             for (; assignedChannel < row.clip->channels.size();
@@ -899,16 +899,16 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
         if (canReassign)
             drawAssignmentPicker(row, assignedChannel, rowName,
                 activeBone || rowIsSelected ? color :
-                    ImGui::GetColorU32(ImGuiCol_Text), top);
+                    Gui::GetColorU32(GuiCol_Text), top);
         else
         {
-            draw->PushClipRect({ pinnedX + 12.f, top },
+            draw->PushClipRect({ pinnedX + Gui::Px(12.f), top },
                 { labelRight, bottom }, true);
             if (parameter)
-                draw->AddCircle({ pinnedX + 17.f, center }, 4.f, color, 0, 1.5f);
-            draw->AddText({ pinnedX + (parameter ? 26.f : 12.f), top + 4.f },
+                draw->AddCircle({ pinnedX + Gui::Px(17.f), center }, Gui::Px(4.f), color, 0, Gui::Px(1.5f));
+            draw->AddText({ pinnedX + (parameter ? Gui::Px(26.f) : Gui::Px(12.f)), top + Gui::Px(4.f) },
                 activeBone || rowIsSelected ? color :
-                    ImGui::GetColorU32(ImGuiCol_Text),
+                    Gui::GetColorU32(GuiCol_Text),
                 rowName.c_str());
             draw->PopClipRect();
         }
@@ -916,8 +916,8 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
             !document.playheadDragging)
         {
             activateClip(row);
-            selectRow(row, ImGui::GetIO().KeyCtrl,
-                ImGui::GetIO().KeyShift);
+            selectRow(row, Gui::GetIO().KeyCtrl,
+                Gui::GetIO().KeyShift);
             if (parameter) { document.controlSelected = rowName; continue; }
             document.selectedBone = static_cast<int>(row.boneIndex);
             Engine::Editor::EditorViewState::For(*document.poseScene).SelectObject(row.joint);
@@ -941,11 +941,11 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
     };
     KeyVisual* hit = nullptr;
     for (KeyVisual& visual : keyVisuals)
-        if (mouse.x >= labelRight && std::abs(mouse.x - visual.x) <= 8.f &&
+        if (mouse.x >= labelRight && std::abs(mouse.x - visual.x) <= Gui::Px(8.f) &&
             std::abs(mouse.y - visual.y) <= visual.row->height * .5f &&
             (!hit || std::abs(mouse.x - visual.x) <
                 std::abs(mouse.x - hit->x))) hit = &visual;
-    const bool additive = ImGui::GetIO().KeyCtrl || ImGui::GetIO().KeyShift;
+    const bool additive = Gui::GetIO().KeyCtrl || Gui::GetIO().KeyShift;
     if (rightClicked && mouse.x >= labelRight && !onRuler &&
         (!findRow(mouse.y) || findRow(mouse.y)->kind != Row::Kind::Header))
     {
@@ -960,12 +960,12 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
         const float maxX = std::max(document.marqueeStartX, mouse.x);
         const float minY = std::min(document.marqueeStartY, mouse.y);
         const float maxY = std::max(document.marqueeStartY, mouse.y);
-        if (ImGui::IsMouseDown(ImGuiMouseButton_Right))
+        if (Gui::IsMouseDown(GuiMouseButton_Right))
         {
             draw->AddRectFilled({ minX, minY }, { maxX, maxY },
-                IM_COL32(100, 160, 255, 48));
+                GUI_COL32(100, 160, 255, 48));
             draw->AddRect({ minX, minY }, { maxX, maxY },
-                IM_COL32(130, 185, 255, 220));
+                GUI_COL32(130, 185, 255, 220));
         }
         else
         {
@@ -999,7 +999,7 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
     {
         Row* row = findRow(mouse.y);
         if (hit && hit->row->mappingReady &&
-            !(ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) &&
+            !(Gui::IsMouseDoubleClicked(GuiMouseButton_Left) &&
                 hit->row->kind == Row::Kind::Header))
         {
             activateClip(*hit->row);
@@ -1042,7 +1042,7 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
             SampleAnimationDocument(document);
         }
         else if (row && row->clip && row->mappingReady &&
-            ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+            Gui::IsMouseDoubleClicked(GuiMouseButton_Left))
         {
             activateClip(*row);
             document.playheadSeconds = hit
@@ -1096,7 +1096,7 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
         else if (row && row->kind == Row::Kind::Parameter)
         {
             activateClip(*row);
-            selectRow(*row, ImGui::GetIO().KeyCtrl, ImGui::GetIO().KeyShift);
+            selectRow(*row, Gui::GetIO().KeyCtrl, Gui::GetIO().KeyShift);
             if (const auto* track = row->clip ? AnimationClipEditing::ParameterTrack(*row->clip, row->nodeIndex) : nullptr)
                 document.controlSelected = track->name;
             if (!additive) document.selectedKeys.clear();
@@ -1104,8 +1104,8 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
         else if (row && row->kind == Row::Kind::Bone)
         {
             activateClip(*row);
-            selectRow(*row, ImGui::GetIO().KeyCtrl,
-                ImGui::GetIO().KeyShift);
+            selectRow(*row, Gui::GetIO().KeyCtrl,
+                Gui::GetIO().KeyShift);
             document.selectedBone = static_cast<int>(row->boneIndex);
             Engine::Editor::EditorViewState::For(*document.poseScene).SelectObject(row->joint);
             if (m_primaryHierarchy)
@@ -1118,9 +1118,9 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
     }
     if (document.keyPressActive)
     {
-        if (ImGui::IsMouseDown(ImGuiMouseButton_Left))
+        if (Gui::IsMouseDown(GuiMouseButton_Left))
         {
-            if (std::abs(mouse.x - document.keyPressX) > 3.f)
+            if (std::abs(mouse.x - document.keyPressX) > Gui::Px(3.f))
                 document.keyDragging = true;
             if (document.keyDragging && !document.selectedKeys.empty())
             {
@@ -1129,7 +1129,7 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
                     earliest = std::min(earliest, key.time);
                 document.keyDragDelta = std::max(-earliest,
                     (mouse.x - document.keyPressX) / pixelsPerSecond);
-                ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+                Gui::SetMouseCursor(GuiMouseCursor_ResizeEW);
             }
         }
         else
@@ -1143,21 +1143,21 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
             document.keyDragDelta = 0.f;
         }
     }
-    if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
-        !ImGui::GetIO().WantTextInput && ImGui::GetIO().KeyCtrl)
+    if (Gui::IsWindowFocused(GuiFocusedFlags_RootAndChildWindows) &&
+        !Gui::GetIO().WantTextInput && Gui::GetIO().KeyCtrl)
     {
-        if (ImGui::IsKeyPressed(ImGuiKey_C) &&
+        if (Gui::IsKeyPressed(GuiKey_C) &&
             !document.selectedKeys.empty())
             CopyAnimationKeys(document);
-        if (ImGui::IsKeyPressed(ImGuiKey_V) &&
+        if (Gui::IsKeyPressed(GuiKey_V) &&
             (!document.copiedKeys.empty() || !document.copiedParameterKeys.empty()))
-            PasteAnimationKeys(document, ImGui::GetIO().KeyShift);
+            PasteAnimationKeys(document, Gui::GetIO().KeyShift);
     }
-    if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
-        !ImGui::GetIO().WantTextInput &&
+    if (Gui::IsWindowFocused(GuiFocusedFlags_RootAndChildWindows) &&
+        !Gui::GetIO().WantTextInput &&
         !document.selectedKeys.empty() &&
-        (ImGui::IsKeyPressed(ImGuiKey_Delete) ||
-            ImGui::IsKeyPressed(ImGuiKey_Backspace)))
+        (Gui::IsKeyPressed(GuiKey_Delete) ||
+            Gui::IsKeyPressed(GuiKey_Backspace)))
         DeleteAnimationKeys(document);
     if (editedTrack)
     {
@@ -1187,34 +1187,53 @@ void EditorState::DrawAnimationGraph(AnimationDocument& document,
         document.playheadSeconds * pixelsPerSecond;
     if (playheadX >= labelRight)
     {
-        draw->AddLine({ playheadX, origin.y }, { playheadX, bottomY },
-            IM_COL32(255, 225, 125, 240), 2.f);
-        draw->AddRectFilled({ playheadX - 6.f, origin.y + 1.f },
-            { playheadX + 6.f, origin.y + 14.f },
-            IM_COL32(255, 225, 125, 255), 2.f);
+        // Unfolded clip settings are no part of the time axis: the line leaves them out.
+        float lineTop = origin.y;
+        const auto drawLineTo = [&](float end)
+        {
+            if (end > lineTop)
+                draw->AddLine({ playheadX, lineTop }, { playheadX, end },
+                    GUI_COL32(255, 225, 125, 240), Gui::Px(2.f));
+        };
+        for (const Row& row : rows)
+        {
+            if (row.kind != Row::Kind::Settings) continue;
+            const float top = origin.y + rulerHeight + row.offset;
+            drawLineTo(top);
+            lineTop = top + row.height;
+        }
+        drawLineTo(bottomY);
+        draw->AddRectFilled({ playheadX - Gui::Px(6.f), origin.y + Gui::Px(1.f) },
+            { playheadX + Gui::Px(6.f), origin.y + Gui::Px(14.f) },
+            GUI_COL32(255, 225, 125, 255), Gui::Px(2.f));
         char timeLabel[32];
         std::snprintf(timeLabel, sizeof(timeLabel), "%.2f s",
             document.playheadSeconds);
-        draw->AddText({ playheadX + 9.f, origin.y + 1.f },
-            IM_COL32(255, 225, 125, 255), timeLabel);
+        // Over the times of the ruler.
+        const GuiVec2 labelAt{ playheadX + Gui::Px(9.f), origin.y + Gui::Px(5.f) }, labelSize = Gui::CalcTextSize(timeLabel);
+        draw->AddRectFilled({ labelAt.x - Gui::Px(3.f), origin.y + Gui::Px(1.f) },
+            { labelAt.x + labelSize.x + Gui::Px(3.f), labelAt.y + labelSize.y + Gui::Px(1.f) },
+            Gui::GetColorU32(GuiCol_FrameBg), Gui::Px(2.f));
+        draw->AddText(labelAt,
+            GUI_COL32(255, 225, 125, 255), timeLabel);
     }
     if (document.playing || document.playheadDragging)
     {
-        const float scroll = ImGui::GetScrollX();
-        const float viewportWidth = ImGui::GetWindowWidth();
+        const float scroll = Gui::GetScrollX();
+        const float viewportWidth = Gui::GetWindowWidth();
         const float markerLocalX = labelWidth +
             document.playheadSeconds * pixelsPerSecond;
-        if (markerLocalX > scroll + viewportWidth - 36.f)
-            ImGui::SetScrollX(markerLocalX - viewportWidth + 36.f);
-        else if (markerLocalX < scroll + labelWidth + 4.f)
-            ImGui::SetScrollX(std::max(0.f,
-                markerLocalX - labelWidth - 4.f));
+        if (markerLocalX > scroll + viewportWidth - Gui::Px(36.f))
+            Gui::SetScrollX(markerLocalX - viewportWidth + Gui::Px(36.f));
+        else if (markerLocalX < scroll + labelWidth + Gui::Px(4.f))
+            Gui::SetScrollX(std::max(0.f,
+                markerLocalX - labelWidth - Gui::Px(4.f)));
     }
     if (pendingAssignment.ready)
         AssignAnimationChannels(document, pendingAssignment.rig,
             pendingAssignment.clip, pendingAssignment.channel,
             pendingAssignment.bone);
-    ImGui::EndChild();
+    Gui::EndChild();
 }
 
 

@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Editor/Core/Paint/BrushPreset.h"
-#include <imgui.h>
+#include "Core/UI/Gui/Gui.h"
 #include <algorithm>
 #include <cmath>
 
@@ -9,12 +9,12 @@ namespace Engine::Editor::Paint
 {
 inline void DrawBrushPreview(const BrushPreset& brush, float side = 72.f)
 {
-    ImGui::PushID(&brush);
-    const ImVec2 origin = ImGui::GetCursorScreenPos();
-    ImGui::InvisibleButton("##BrushPreview", { side, side });
-    ImDrawList* draw = ImGui::GetWindowDrawList();
+    Gui::PushID(&brush);
+    const GuiVec2 origin = Gui::GetCursorScreenPos();
+    Gui::InvisibleButton("##BrushPreview", { side, side });
+    GuiDrawList* draw = Gui::GetWindowDrawList();
     draw->AddRectFilled(origin, { origin.x + side, origin.y + side },
-        IM_COL32(48, 48, 48, 255));
+        GUI_COL32(48, 48, 48, 255));
     const float radius = side * .43f;
     const float hardness = std::clamp(brush.hardness, 0.f, 1.f);
     constexpr int cells = 32;
@@ -42,13 +42,13 @@ inline void DrawBrushPreview(const BrushPreset& brush, float side = 72.f)
                 origin.y + y * cellSize },
             { origin.x + (x + 1) * cellSize,
                 origin.y + (y + 1) * cellSize },
-            IM_COL32(245, 245, 245, alpha));
+            GUI_COL32(245, 245, 245, alpha));
     }
     draw->AddRect(origin, { origin.x + side, origin.y + side },
-        IM_COL32(130, 130, 130, 255));
+        GUI_COL32(130, 130, 130, 255));
     if (!brush.tipPath.empty())
         draw->AddText({ origin.x + 5.f, origin.y + side - 17.f },
-            IM_COL32(255, 188, 80, 255), "TIP");
-    ImGui::PopID();
+            GUI_COL32(255, 188, 80, 255), "TIP");
+    Gui::PopID();
 }
 }

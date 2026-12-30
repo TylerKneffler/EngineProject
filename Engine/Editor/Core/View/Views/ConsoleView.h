@@ -47,6 +47,8 @@ public:
 
     // Defines the package-neutral Console panel.
     void DrawPanel(IEditorUi& ui) override;
+    // Commands and other panels work through it (EditorState), also while it is closed.
+    bool KeepWhenClosed() const override { return true; }
     const std::vector<Entry>& GetEntries() const { return m_entries; }
     uint64_t GetLastSequence() const { return m_lastSequence; }
     const std::shared_ptr<EditorProblemStore>& GetProblemStore() const { return m_problemStore; }

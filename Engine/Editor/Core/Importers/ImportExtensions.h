@@ -52,7 +52,7 @@ struct ImportFormat
     // The request's source is empty for the file it came from.
     std::function<Engine::Model::ModelImportResult(const ImportRequest&, const std::string& prefabPath)> update;
     std::function<Engine::Model::AssetImportSettings()> defaultSettings;
-    // Import dialog section (ImGui); edits settings in place.
+    // Import dialog section (Gui::); edits settings in place.
     std::function<void(Engine::Model::AssetImportSettings&)> drawSettings;
     // Empty when the settings are valid, otherwise the message to show.
     std::function<std::string(const Engine::Model::AssetImportSettings&)> validateSettings;

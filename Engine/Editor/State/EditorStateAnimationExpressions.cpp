@@ -7,7 +7,7 @@
 #include "Core/Components/Animation/ControlRig.h"
 #include "Core/Renderers/IEditorRenderer.h"
 #include "Core/Scene/Scene.h"
-#include "imgui.h"
+#include "Core/UI/Gui/Gui.h"
 #include <cstdio>
 
 // Named sets of control rig values: saved with the rig, blended with sliders and
@@ -95,7 +95,7 @@ bool EditorState::KeyAnimationExpression(AnimationDocument& document, const std:
 void EditorState::DrawAnimationExpressions(IEditorUi& ui, AnimationDocument& document, ControlRig& rig)
 {
     const std::string title = "Expressions" + (rig.expressions.empty() ? std::string() : " (" + std::to_string(rig.expressions.size()) + ")") + "###Expressions";
-    if (!ImGui::TreeNodeEx(title.c_str(), rig.expressions.empty() ? 0 : ImGuiTreeNodeFlags_DefaultOpen)) return;
+    if (!Gui::TreeNodeEx(title.c_str(), rig.expressions.empty() ? 0 : GuiTreeNodeFlags_DefaultOpen)) return;
     const bool clip = document.sourceManager && document.clipIndex >= 0 && document.clipIndex < static_cast<int>(document.sourceManager->clips.size());
     const auto freeName = [&](const std::string& wanted)
     {
@@ -108,41 +108,41 @@ void EditorState::DrawAnimationExpressions(IEditorUi& ui, AnimationDocument& doc
     for (const auto& expression : rig.expressions)
     {
         const std::string name = expression.name;
-        ImGui::PushID(name.c_str());
+        Gui::PushID(name.c_str());
         float amount = rig.GetExpression(name);
-        const float labelWidth = std::min(130.f, ImGui::GetContentRegionAvail().x * .4f), left = ImGui::GetCursorPosX();
-        ImGui::AlignTextToFramePadding();
-        const ImVec2 textAt = ImGui::GetCursorScreenPos();
-        ImGui::PushClipRect(textAt, { textAt.x + labelWidth - 4.f, textAt.y + ImGui::GetFrameHeight() }, true);
-        ImGui::TextUnformatted(name.c_str());
-        ImGui::PopClipRect();
-        ImGui::SameLine(left + labelWidth);
-        ImGui::SetNextItemWidth(clip ? -ImGui::CalcTextSize("Key").x - ImGui::GetStyle().FramePadding.x * 2.f - ImGui::GetStyle().ItemSpacing.x : -FLT_MIN);
+        const float labelWidth = std::min(Gui::Px(130.f), Gui::GetContentRegionAvail().x * .4f), left = Gui::GetCursorPosX();
+        Gui::AlignTextToFramePadding();
+        const GuiVec2 textAt = Gui::GetCursorScreenPos();
+        Gui::PushClipRect(textAt, { textAt.x + labelWidth - Gui::Px(4.f), textAt.y + Gui::GetFrameHeight() }, true);
+        Gui::TextUnformatted(name.c_str());
+        Gui::PopClipRect();
+        Gui::SameLine(left + labelWidth);
+        Gui::SetNextItemWidth(clip ? -Gui::CalcTextSize("Key").x - Gui::GetStyle().FramePadding.x * 2.f - Gui::GetStyle().ItemSpacing.x : -FLT_MIN);
         // Ctrl+click types a number, also one past the ends for more than was saved.
-        if (ImGui::SliderFloat("##amount", &amount, 0.f, 1.f, "%.2f")) SetAnimationExpression(document, name, amount);
-        const bool done = ImGui::IsItemDeactivatedAfterEdit();
-        if (ImGui::BeginPopupContextItem("##expression"))
+        if (Gui::SliderFloat("##amount", &amount, 0.f, 1.f, "%.2f")) SetAnimationExpression(document, name, amount);
+        const bool done = Gui::IsItemDeactivatedAfterEdit();
+        if (Gui::BeginPopupContextItem("##expression"))
         {
-            if (ImGui::MenuItem("Replace with the values of now")) edit = [&, name] { SaveAnimationExpression(document, name); };
-            if (ImGui::MenuItem("Add mirrored copy")) edit = [&, name] { MirrorAnimationExpression(document, name, freeName(name + " mirrored")); };
-            if (ImGui::MenuItem("Rename to the name below", nullptr, false, document.expressionName[0] != 0 && !rig.FindExpression(document.expressionName)))
+            if (Gui::MenuItem("Replace with the values of now")) edit = [&, name] { SaveAnimationExpression(document, name); };
+            if (Gui::MenuItem("Add mirrored copy")) edit = [&, name] { MirrorAnimationExpression(document, name, freeName(name + " mirrored")); };
+            if (Gui::MenuItem("Rename to the name below", nullptr, false, document.expressionName[0] != 0 && !rig.FindExpression(document.expressionName)))
                 edit = [&, name] { if (RenameAnimationExpression(document, name, document.expressionName)) document.expressionName[0] = 0; };
-            ImGui::Separator();
-            if (ImGui::MenuItem("Delete")) edit = [&, name] { RemoveAnimationExpression(document, name); };
-            ImGui::EndPopup();
+            Gui::Separator();
+            if (Gui::MenuItem("Delete")) edit = [&, name] { RemoveAnimationExpression(document, name); };
+            Gui::EndPopup();
         }
-        else if (ImGui::IsItemHovered(ImGuiHoveredFlags_DelayNormal)) ImGui::SetTooltip("%zu values. Amounts of several expressions add up.\nRight-click: replace, mirror, rename, delete", expression.values.size());
+        else if (Gui::IsItemHovered(GuiHoveredFlags_DelayNormal)) Gui::SetTooltip("%zu values. Amounts of several expressions add up.\nRight-click: replace, mirror, rename, delete", expression.values.size());
         if (clip)
         {
-            ImGui::SameLine();
-            if (ImGui::Button("Key") || (done && document.autoKey)) edit = [&, name] { KeyAnimationExpression(document, name); };
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Keys this expression's parameters at the playhead");
+            Gui::SameLine();
+            if (Gui::Button("Key") || (done && document.autoKey)) edit = [&, name] { KeyAnimationExpression(document, name); };
+            if (Gui::IsItemHovered()) Gui::SetTooltip("Keys this expression's parameters at the playhead");
         }
-        ImGui::PopID();
+        Gui::PopID();
     }
-    ImGui::SetNextItemWidth(-ImGui::CalcTextSize("Save expression").x - ImGui::GetStyle().FramePadding.x * 2.f - ImGui::GetStyle().ItemSpacing.x);
-    ImGui::InputTextWithHint("##expressionName", "Name", document.expressionName, sizeof(document.expressionName));
-    ImGui::SameLine();
+    Gui::SetNextItemWidth(-Gui::CalcTextSize("Save expression").x - Gui::GetStyle().FramePadding.x * 2.f - Gui::GetStyle().ItemSpacing.x);
+    Gui::InputTextWithHint("##expressionName", "Name", document.expressionName, sizeof(document.expressionName));
+    Gui::SameLine();
     if (ui.Button("Save expression"))
         edit = [&]
         {
@@ -153,7 +153,7 @@ void EditorState::DrawAnimationExpressions(IEditorUi& ui, AnimationDocument& doc
                 console->AddLog(saved ? ConsoleView::Level::Info : ConsoleView::Level::Warning, "[Animation] " + (saved ? "Saved the expression '" + name + "'." : document.error));
         };
     ui.Tooltip("Saves every value that is not at rest. An expression of the same name is replaced");
-    ImGui::TreePop();
+    Gui::TreePop();
     if (edit) edit();
 }
 }

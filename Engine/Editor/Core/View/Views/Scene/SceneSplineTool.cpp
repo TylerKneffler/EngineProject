@@ -8,7 +8,7 @@
 #include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Scene/Object.h"
 #include "Editor/UI/IEditorUi.h"
-#include "imgui.h"
+#include "Core/UI/Gui/Gui.h"
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -115,20 +115,20 @@ SceneSplineTool::Result SceneSplineTool::Update(IEditorUi& ui, Engine::Scene::Sc
         m_dragPoint = 0;
         return result;
     }
-    const ImGuiIO& io = ImGui::GetIO();
-    if (input.hovered && !io.WantTextInput && ImGui::IsKeyPressed(ImGuiKey_P, false))
+    const GuiIO& io = Gui::GetIO();
+    if (input.hovered && !io.WantTextInput && Gui::IsKeyPressed(GuiKey_P, false))
         m_enabled = !m_enabled;
-    if (m_enabled && input.hovered && ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+    if (m_enabled && input.hovered && Gui::IsKeyPressed(GuiKey_Escape, false))
         m_enabled = false;
 
     // Toggle button in the viewport's lower left corner.
-    const ImVec2 cursor = ImGui::GetCursorScreenPos();
-    ImGui::SetCursorScreenPos({input.screenMin.x + 10.f, input.screenMax.y - 34.f});
-    if (m_enabled) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(.85f, .55f, .1f, .9f));
-    const bool toggled = ImGui::Button(m_enabled ? "Editing path (P)" : "Edit path (P)");
-    const bool buttonHovered = ImGui::IsItemHovered() || ImGui::IsItemActive();
-    if (m_enabled) ImGui::PopStyleColor();
-    ImGui::SetCursorScreenPos(cursor);
+    const GuiVec2 cursor = Gui::GetCursorScreenPos();
+    Gui::SetCursorScreenPos({input.screenMin.x + 10.f, input.screenMax.y - 34.f});
+    if (m_enabled) Gui::PushStyleColor(GuiCol_Button, GuiVec4(.85f, .55f, .1f, .9f));
+    const bool toggled = Gui::Button(m_enabled ? "Editing path (P)" : "Edit path (P)");
+    const bool buttonHovered = Gui::IsItemHovered() || Gui::IsItemActive();
+    if (m_enabled) Gui::PopStyleColor();
+    Gui::SetCursorScreenPos(cursor);
     if (toggled) m_enabled = !m_enabled;
     if (!m_enabled)
     {
@@ -154,7 +154,7 @@ SceneSplineTool::Result SceneSplineTool::Update(IEditorUi& ui, Engine::Scene::Sc
     const auto points = path->GetControlPointObjects();
 
     // The curve and its points.
-    auto* draw = ImGui::GetWindowDrawList();
+    auto* draw = Gui::GetWindowDrawList();
     draw->PushClipRect({input.screenMin.x, input.screenMin.y}, {input.screenMax.x, input.screenMax.y}, true);
     int hovered = -1;
     if (projector.valid && points.size() >= 2)
@@ -167,7 +167,7 @@ SceneSplineTool::Result SceneSplineTool::Update(IEditorUi& ui, Engine::Scene::Sc
             glm::vec2 screen{};
             const bool valid = projector.Project(glm::dvec3(sample), screen);
             if (valid && previousValid)
-                draw->AddLine({previous.x, previous.y}, {screen.x, screen.y}, IM_COL32(255, 190, 60, 220), 2.f);
+                draw->AddLine({previous.x, previous.y}, {screen.x, screen.y}, GUI_COL32(255, 190, 60, 220), 2.f);
             previous = screen;
             previousValid = valid;
         }
@@ -190,11 +190,11 @@ SceneSplineTool::Result SceneSplineTool::Update(IEditorUi& ui, Engine::Scene::Sc
             if (!projector.Project(points[i]->transform.GetWorldPositionD(), screen)) continue;
             const bool isSelected = points[i] == selectedPoint;
             const bool isHovered = static_cast<int>(i) == hovered;
-            const ImU32 fill = isSelected ? IM_COL32(255, 240, 120, 255)
-                : (isHovered ? IM_COL32(255, 210, 90, 255) : IM_COL32(40, 30, 10, 230));
+            const GuiU32 fill = isSelected ? GUI_COL32(255, 240, 120, 255)
+                : (isHovered ? GUI_COL32(255, 210, 90, 255) : GUI_COL32(40, 30, 10, 230));
             draw->AddCircleFilled({screen.x, screen.y}, isHovered ? MarkerRadius + 2.f : MarkerRadius, fill);
             draw->AddCircle({screen.x, screen.y}, isHovered ? MarkerRadius + 2.f : MarkerRadius,
-                IM_COL32(255, 190, 60, 255), 0, 1.5f);
+                GUI_COL32(255, 190, 60, 255), 0, 1.5f);
         }
     }
     // The next point (or the end being dragged) joining another path.
@@ -211,8 +211,8 @@ SceneSplineTool::Result SceneSplineTool::Update(IEditorUi& ui, Engine::Scene::Sc
             glm::vec2 screen{};
             if (projector.Project(hit, screen))
             {
-                draw->AddCircle({screen.x, screen.y}, 9.f, IM_COL32(90, 220, 255, 255), 0, 2.f);
-                draw->AddCircleFilled({screen.x, screen.y}, 3.f, IM_COL32(90, 220, 255, 255));
+                draw->AddCircle({screen.x, screen.y}, 9.f, GUI_COL32(90, 220, 255, 255), 0, 2.f);
+                draw->AddCircleFilled({screen.x, screen.y}, 3.f, GUI_COL32(90, 220, 255, 255));
             }
         }
     }

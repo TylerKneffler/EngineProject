@@ -1,6 +1,7 @@
 #pragma once
 #if defined(ENGINE_VULKAN_ENABLED)
 #include "Core/Renderers/Vulkan/VulkanCommon.h"
+#include "Core/Renderers/Vulkan/VulkanWindowPicture.h"
 #include <Windows.h>
 #include <atomic>
 #include <vector>
@@ -56,6 +57,8 @@ public:
     uint32_t GetMinImageCount() const { return m_minImageCount; }
     VkFormat GetSwapchainFormat() const { return m_surfaceFormat.format; }
     uint32_t GetFrameIndex() const { return m_frameIndex; }
+    HWND GetWindow() const { return m_hwnd; }
+    VulkanWindowPicture& Picture() { return m_picture; }
 
 private:
     void CreateInstance();
@@ -68,6 +71,7 @@ private:
     VkRenderPass CreateRenderPass(VkFormat colorFormat, bool depth, VkImageLayout finalLayout);
 
     HWND m_hwnd = nullptr;
+    VulkanWindowPicture m_picture;
     uint32_t m_requestedWidth = 0;
     uint32_t m_requestedHeight = 0;
     bool m_mainDepth = false;

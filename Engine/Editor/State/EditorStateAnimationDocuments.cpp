@@ -43,7 +43,7 @@
 #include "Core/Model/Animation/AnimationRigMapping.h"
 #include "Core/Scene/Object.h"
 #include "Core/Prefab/PrefabAsset.h"
-#include "imgui.h"
+#include "Core/UI/Gui/Gui.h"
 #include "Editor/State/EditorStateDocuments.h"
 #include <cstdio>
 #include <glm/gtc/matrix_transform.hpp>
@@ -717,7 +717,7 @@ void EditorState::HandleAnimationDocumentClosures()
                     break;
                 }
         // UI drawing can close this viewport after its rendering commands and
-        // ImGui texture references have already been recorded for this frame.
+        // texture references have already been recorded for this frame.
         retired.document = std::move(*it);
         m_retiredAnimationDocuments.push_back(std::move(retired));
         it = m_animationDocuments.erase(it);

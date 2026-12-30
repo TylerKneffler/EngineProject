@@ -861,7 +861,7 @@ void VulkanUiTextures::Collect(const std::function<bool(uint64_t)>& complete)
 
 void* VulkanGraphicsTexture::GetUiHandle() const
 {
-    // ImGui samples a 2D colour view in shader-read layout: not depth targets, arrays, or
+    // The UI samples a 2D colour view in shader-read layout: not depth targets, arrays, or
     // images still uploading.
     if (!m_system || !m_image.view || IsDepthTarget() || m_arrayView || !IsUploadComplete())
         return nullptr;

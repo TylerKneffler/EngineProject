@@ -8,7 +8,7 @@
 #include "Editor/Core/Animation/ControlRigPreview.h"
 #include "Editor/Core/View/Views/Scene/SceneControlRigTool.h"
 #include "Editor/UI/IEditorUi.h"
-#include "imgui.h"
+#include "Core/UI/Gui/Gui.h"
 
 #include <algorithm>
 #include <cmath>
@@ -47,43 +47,43 @@ ISceneObjectTool::Result SceneWarpTool::Update(IEditorUi& ui, Engine::Scene::Sce
     bool overPanel = false;
     // At the bottom left, away from a control board beside the head.
     const float width = 230.f, height = m_editing ? 128.f : 36.f;
-    ImGui::SetCursorScreenPos({ input.screenMin.x + 10.f, input.screenMax.y - height - 10.f });
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(.08f, .1f, .09f, .92f));
-    if (ImGui::BeginChild("##WarpPanel", { width, height }, true, ImGuiWindowFlags_NoScrollbar))
+    Gui::SetCursorScreenPos({ input.screenMin.x + 10.f, input.screenMax.y - height - 10.f });
+    Gui::PushStyleColor(GuiCol_ChildBg, GuiVec4(.08f, .1f, .09f, .92f));
+    if (Gui::BeginChild("##WarpPanel", { width, height }, true, GuiWindowFlags_NoScrollbar))
     {
-        if (ImGui::Checkbox("Edit warp", &m_editing)) m_grabbed = -1;
+        if (Gui::Checkbox("Edit warp", &m_editing)) m_grabbed = -1;
         if (m_editing)
         {
             if (!warp->FindShape(m_shape)) m_shape = warp->shapes.empty() ? std::string() : warp->shapes.front().name;
-            ImGui::SetNextItemWidth(-1.f);
-            if (ImGui::BeginCombo("##WarpShape", m_shape.empty() ? "No shapes" : m_shape.c_str()))
+            Gui::SetNextItemWidth(-1.f);
+            if (Gui::BeginCombo("##WarpShape", m_shape.empty() ? "No shapes" : m_shape.c_str()))
             {
                 for (const auto& shape : warp->shapes)
-                    if (ImGui::Selectable(shape.name.c_str(), shape.name == m_shape)) { m_shape = shape.name; m_grabbed = -1; }
-                ImGui::EndCombo();
+                    if (Gui::Selectable(shape.name.c_str(), shape.name == m_shape)) { m_shape = shape.name; m_grabbed = -1; }
+                Gui::EndCombo();
             }
             ui.Tooltip("The shape whose points are moved. The sprite shows it alone and fully meanwhile.");
-            if (ImGui::Button("Add shape"))
+            if (Gui::Button("Add shape"))
             {
                 m_shape = "Shape";
                 for (int number = 2; warp->FindShape(m_shape); ++number) m_shape = "Shape " + std::to_string(number);
                 warp->SetShape(m_shape, {});
                 result.editActive = true;
             }
-            ImGui::SameLine();
-            ImGui::BeginDisabled(m_shape.empty());
-            if (ImGui::Button("Flatten")) { warp->SetShape(m_shape, {}); result.editActive = true; }
+            Gui::SameLine();
+            Gui::BeginDisabled(m_shape.empty());
+            if (Gui::Button("Flatten")) { warp->SetShape(m_shape, {}); result.editActive = true; }
             ui.Tooltip("Puts all points of this shape back to rest");
-            ImGui::EndDisabled();
-            ImGui::SetNextItemWidth(110.f);
-            ImGui::SliderFloat("Reach", &m_reach, 0.f, 6.f, "%.1f cells");
+            Gui::EndDisabled();
+            Gui::SetNextItemWidth(Gui::Px(110.f));
+            Gui::SliderFloat("Reach", &m_reach, 0.f, 6.f, "%.1f cells");
             ui.Tooltip("How far around the grabbed point others follow it");
         }
     }
-    overPanel = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
-    ImGui::EndChild();
-    ImGui::PopStyleColor();
-    overPanel = overPanel || ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
+    overPanel = Gui::IsWindowHovered(GuiHoveredFlags_ChildWindows | GuiHoveredFlags_AllowWhenBlockedByActiveItem);
+    Gui::EndChild();
+    Gui::PopStyleColor();
+    overPanel = overPanel || Gui::IsPopupOpen("", GuiPopupFlags_AnyPopupId);
     if (overPanel) result.consumedClick = true;
     auto* shape = m_editing ? warp->FindShape(m_shape) : nullptr;
     Show(scene, shape ? scene.GetObjectId(selected) : 0, shape ? m_shape : std::string());

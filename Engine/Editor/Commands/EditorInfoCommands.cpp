@@ -84,6 +84,8 @@ CommandOutcome Status(EditorCommandContext& context, const CommandArguments&)
     data.Set("projectFile", JsonValue(context.projectFile));
     data.Set("directory", JsonValue(std::filesystem::current_path().u8string()));
     data.Set("renderer", JsonValue(context.rendererName));
+    data.Set("ui", JsonValue(context.uiName));
+    data.Set("uiOption", JsonValue(context.uiOption));
     const std::string device = state.GetRenderer() ? state.GetRenderer()->GetGraphicsDeviceName() : std::string();
     data.Set("device", JsonValue(device));
     data.Set("deviceOption", JsonValue(context.deviceOption));

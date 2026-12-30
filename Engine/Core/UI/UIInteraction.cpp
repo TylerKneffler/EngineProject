@@ -2,17 +2,22 @@
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/UI/Canvas.h"
 #include "Core/Components/UI/UIButton.h"
+#include "Core/Components/UI/UIDropdown.h"
+#include "Core/Components/UI/UIList.h"
 #include "Core/Components/UI/UIObject.h"
 #include "Core/Components/UI/UIScrollView.h"
 #include "Core/Components/UI/UISlider.h"
+#include "Core/Components/UI/UITabs.h"
 #include "Core/Components/UI/UITextField.h"
 #include "Core/Input/NativeInputSnapshot.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
+#include "Core/UI/Kit/FontAtlas.h"
 #include <Xinput.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <limits>
 #include <unordered_map>
 #include <vector>
 
@@ -86,6 +91,21 @@ PointerWidgets FindPointerWidgets(Engine::Scene::Scene& scene, const glm::vec2& 
 {
     PointerWidgets found;
     int topOrder = 0;
+    for (auto* dropdown : scene.GetComponents<Engine::Components::UIDropdown>())
+    {
+        Object* object = dropdown && dropdown->IsOpen() ? dropdown->Owner : nullptr;
+        const auto* layout = object && IsShown(object) ? object->GetComponent<UIObject>() : nullptr;
+        Canvas* canvas = layout ? FindCanvas(object) : nullptr;
+        if (!canvas) continue;
+        const CanvasMapping mapping = MapCanvas(scene, *canvas, viewportAspect, 0.f);
+        glm::vec2 point(-1e9f);
+        if (!mapping.PointerToCanvas(client, point)) continue;
+        const auto rect = dropdown->ListRect(layout->GetComputedRect(), mapping.size);
+        if (point.x < rect.x || point.x > rect.x + rect.width || point.y < rect.y || point.y > rect.y + rect.height) continue;
+        found.top = found.blocker = object;
+        found.blockerOrder = std::numeric_limits<int>::max();
+        return found;
+    }
     std::unordered_map<Canvas*, CanvasMapping> mappings;
     for (auto* layout : scene.GetComponents<UIObject>())
     {
@@ -93,11 +113,7 @@ PointerWidgets FindPointerWidgets(Engine::Scene::Scene& scene, const glm::vec2& 
         if (!object || !object->IsEnabledInHierarchy()) continue;
         const auto* button = object->GetComponent<UIButton>();
         if (!layout->blocksPointer && !(button && button->interactable)) continue;
-        // Under a hidden parent the rect is from an older layout.
-        bool shown = true;
-        for (Object* current = object; current && shown; current = current->Parent)
-            if (const auto* parent = current->GetComponent<UIObject>()) shown = parent->visible;
-        if (!shown) continue;
+        if (!IsShown(object)) continue;
         Canvas* canvas = FindCanvas(object);
         if (!canvas) continue;
         auto mapping = mappings.find(canvas);
@@ -168,7 +184,21 @@ bool Inside(const Engine::Model::UIRect& rect, const glm::vec2& point)
 UIFocus& UIFocus::For(Engine::Scene::Scene& scene)
 {
     static std::unordered_map<const Engine::Scene::Scene*, UIFocus> states;
-    return states[&scene];
+    UIFocus& state = states[&scene];
+    // Stopping the game deletes the scene's objects but not this state. What is no longer in the scene is forgotten here,
+    // before anyone reads it (the outline was drawn from a deleted button, which closed the editor).
+    const auto holds = [](const auto& components, const Object* object)
+    {
+        return std::any_of(components.begin(), components.end(),
+            [&](const auto* component) { return component && component->Owner == object; });
+    };
+    if (state.m_focused && !holds(scene.GetComponents<UIButton>(), state.m_focused))
+    {
+        state.m_focused = nullptr;
+        state.m_outline = false;
+    }
+    if (state.m_dragging && !holds(scene.GetComponents<UIScrollView>(), state.m_dragging)) state.m_dragging = nullptr;
+    return state;
 }
 
 void UIFocus::SetFocus(Object* object, bool showOutline)
@@ -251,7 +281,7 @@ void UIFocus::Type(Engine::Scene::Scene& scene, const Engine::Core::NativeInputS
         const int count = ToUnicode(static_cast<UINT>(key), MapVirtualKeyW(static_cast<UINT>(key), MAPVK_VK_TO_VSC), state,
             buffer, 4, 0);
         for (int index = 0; index < count; ++index)
-            if (buffer[index] >= 32 && buffer[index] < 127) typed += static_cast<char>(buffer[index]);
+            if (buffer[index] >= 32 && (buffer[index] < 0xD800 || buffer[index] > 0xDFFF)) UiKit::AppendUtf8(typed, buffer[index]);
     }
     if (!typed.empty()) field->Type(typed);
 }
@@ -278,12 +308,17 @@ void UIFocus::Update(Engine::Scene::Scene& scene, const Engine::Core::NativeInpu
         else if (auto* field = m_focused ? m_focused->GetComponent<UITextField>() : nullptr) field->EndEditing(true);
     }
 
+    const float wheel = UpdateOptions(scene, input);
+
     // Keyboard and gamepad.
     const auto& pad = input.gamepads[0];
     const unsigned short buttons = pad.connected ? pad.buttons : 0;
     const auto padPressed = [&](unsigned short bit) { return (buttons & bit) && !(m_previousPad & bit); };
     auto* field = m_focused ? m_focused->GetComponent<UITextField>() : nullptr;
     auto* slider = m_focused ? m_focused->GetComponent<UISlider>() : nullptr;
+    auto* list = m_focused ? m_focused->GetComponent<Engine::Components::UIList>() : nullptr;
+    auto* dropdown = m_focused ? m_focused->GetComponent<Engine::Components::UIDropdown>() : nullptr;
+    const bool open = dropdown && dropdown->IsOpen();
     const bool typing = field && field->IsEditing();
     const bool submit = (!typing && Pressed(input, m_previousKeys, VK_RETURN)) || padPressed(XINPUT_GAMEPAD_A) ||
         (typing && Pressed(input, m_previousKeys, VK_RETURN));
@@ -310,7 +345,19 @@ void UIFocus::Update(Engine::Scene::Scene& scene, const Engine::Core::NativeInpu
         {
             // A focused slider takes the direction along its track.
             const bool alongSlider = slider && (slider->Vertical() ? direction.y != 0.f : direction.x != 0.f);
-            if (alongSlider)
+            // An open drop-down and a focused list take up and down for their rows; at a list's end the focus goes on.
+            const int rows = direction.y > 0.f ? -1 : direction.y < 0.f ? 1 : 0;
+            const int row = list ? std::clamp(list->selected + rows, 0, std::max(static_cast<int>(list->Items().size()) - 1, 0)) : 0;
+            if (open)
+            {
+                if (rows) dropdown->MoveHover(rows);
+            }
+            else if (list && rows && !list->Items().empty() && row != list->selected)
+            {
+                list->Select(row);
+                m_outline = true;
+            }
+            else if (alongSlider)
             {
                 const float sign = slider->Vertical() ? direction.y : direction.x;
                 const bool reversed = slider->direction == "RightToLeft" || slider->direction == "TopToBottom";
@@ -323,9 +370,18 @@ void UIFocus::Update(Engine::Scene::Scene& scene, const Engine::Core::NativeInpu
         if (submit && m_focused)
         {
             m_outline = true;
+            if (open)
+            {
+                if (dropdown->HoveredRow() >= 0) dropdown->Select(dropdown->HoveredRow());
+                dropdown->SetOpen(false);
+            }
+            else if (dropdown) dropdown->SetOpen(true);
+            if (auto* tabs = m_focused->Parent ? m_focused->Parent->GetComponent<Engine::Components::UITabs>() : nullptr)
+                tabs->SelectTab(m_focused->GetComponent<UIButton>());
             if (field) field->BeginEditing();
             else if (auto* button = m_focused->GetComponent<UIButton>()) button->Submit();
         }
+        else if (cancel && open) dropdown->SetOpen(false);
         else if (cancel && m_focused) SetFocus(nullptr, false);
     }
 
@@ -369,9 +425,9 @@ void UIFocus::Update(Engine::Scene::Scene& scene, const Engine::Core::NativeInpu
     if (under)
     {
         auto* view = under->GetComponent<UIScrollView>();
-        if (input.wheel != 0.f)
-            view->ScrollBy(view->vertical ? glm::vec2(0.f, -input.wheel * view->wheelStep)
-                : glm::vec2(-input.wheel * view->wheelStep, 0.f));
+        if (wheel != 0.f)
+            view->ScrollBy(view->vertical ? glm::vec2(0.f, -wheel * view->wheelStep)
+                : glm::vec2(-wheel * view->wheelStep, 0.f));
         const auto allButtons = scene.GetComponents<UIButton>();
         const bool onButton = std::any_of(allButtons.begin(), allButtons.end(),
             [](UIButton* button) { return button && button->IsHovered(); });
@@ -390,6 +446,8 @@ std::string UIFocus::Describe() const
     if (!m_focused) return "no focus";
     std::string text = "focus on " + m_focused->name + (m_outline ? " (outlined)" : "");
     if (auto* field = m_focused->GetComponent<UITextField>(); field && field->IsEditing()) text += ", typing";
+    if (auto* dropdown = m_focused->GetComponent<Engine::Components::UIDropdown>(); dropdown && dropdown->IsOpen())
+        text += ", open at row " + std::to_string(dropdown->HoveredRow());
     return text;
 }
 }

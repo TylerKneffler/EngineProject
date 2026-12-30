@@ -478,6 +478,7 @@ CommandOutcome OpenEditor(CommandContext& context, const CommandArguments& argum
     const std::string scene = arguments.String("scene", options.scene);
     if (!scene.empty() && !AddScene(scene, project, line, problem)) return CommandResult::Failure(problem);
     if (arguments.Has("renderer")) line += L" --editor-renderer " + fs::path(arguments.String("renderer")).wstring();
+    if (arguments.Has("ui")) line += L" --editor-ui " + QuotedArgument(arguments.String("ui"));
     if (arguments.Has("device")) line += L" --editor-device " + QuotedArgument(arguments.String("device"));
     if (options.headless) line += L" --headless";
     StartedEditor editor;
@@ -513,7 +514,7 @@ CommandOutcome RestartEditor(CommandContext& context, const CommandArguments& ar
     Options options = static_cast<CliContext&>(context).options;
     const bool build = arguments.Flag("build");
     const auto status = [&](const std::string& text) { if (!options.quiet) PrintLine(stderr, text); };
-    std::string error, project, scene = arguments.String("scene", options.scene), renderer, device;
+    std::string error, project, scene = arguments.String("scene", options.scene), renderer, device, ui;
     fs::path executable;
     const bool running = !FindCommandPipes().empty() || !options.instance.empty();
     std::optional<Instance> instance;
@@ -530,6 +531,7 @@ CommandOutcome RestartEditor(CommandContext& context, const CommandArguments& ar
         project = values["projectFile"].AsString();
         renderer = values["renderer"].AsString();
         device = values["deviceOption"].AsString();
+        ui = values["uiOption"].AsString();
         if (scene.empty()) scene = values["scene"].AsString();
         options.headless = Ask(instance->processId).headless;
         executable = Engine::Tools::ProcessExecutable(instance->processId);
@@ -542,6 +544,7 @@ CommandOutcome RestartEditor(CommandContext& context, const CommandArguments& ar
     std::wstring line;
     if (!scene.empty() && !AddScene(scene, project, line, error)) return CommandResult::Failure(error);
     if (!renderer.empty()) line += L" --editor-renderer " + fs::path(renderer).wstring();
+    if (!ui.empty()) line += L" --editor-ui " + QuotedArgument(ui);
     if (!device.empty()) line += L" --editor-device " + QuotedArgument(device);
     if (options.headless) line += L" --headless";
 
@@ -650,6 +653,7 @@ void RegisterLocalCommands()
     const std::vector<CommandArgument> openOptions = {
         { "scene", ArgumentType::Path, "open this scene instead of the last one" },
         { "renderer", ArgumentType::String, "DirectX11, DirectX12 or Vulkan for this run" },
+        { "ui", ArgumentType::String, "the UI package that draws the editor in this run (Base)" },
         { "device", ArgumentType::String, "the graphics device for this run, or a part of its name (intel)" },
         { "background", ArgumentType::Boolean, "start without taking the focus" },
         { "new", ArgumentType::Boolean, "start another even if it is already open" } };

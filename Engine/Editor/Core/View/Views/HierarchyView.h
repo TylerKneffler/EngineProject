@@ -50,6 +50,8 @@ public:
     }
 
     void DrawPanel(IEditorUi& ui) override;
+    // Commands and other panels work through it (EditorState), also while it is closed.
+    bool KeepWhenClosed() const override { return true; }
 
     Engine::Core::Object* GetSelectedObject() const  { return m_selectedObject; }
     const std::vector<Engine::Core::Object*>& GetSelectedObjects() const { return m_selectedObjects; }

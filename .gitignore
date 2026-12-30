@@ -65,4 +65,7 @@ __pycache__/
 !.local/tests/CommandRegistryTests.cpp
 !.local/tests/CommandJobsTests.cpp
 !.local/tests/UiQueryTests.cpp
+!.local/tests/UiKitTests.cpp
+!.local/tests/UiLayerTests.cpp
+!.local/tests/UiWindowTests.cpp
 

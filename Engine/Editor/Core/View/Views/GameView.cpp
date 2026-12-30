@@ -55,7 +55,8 @@ void GameView::DrawPanel(IEditorUi& ui)
     const bool focused = ui.IsWindowFocused();
     if (m_scene && (!windowVisible || !m_open || !focused))
         m_scene->SetGameplayInputEnabled(false);
-    if (ui.IsWindowFocused() && OnFocused) OnFocused();
+    if (windowVisible && focused && OnFocused) OnFocused();
+    if (!windowVisible && OnHidden) OnHidden();
     if (windowVisible)
     {
         const float targetAspect = m_aspectRatioMode == Engine::Model::ProjectSettings::AspectRatioMode::Free ? 0.f :

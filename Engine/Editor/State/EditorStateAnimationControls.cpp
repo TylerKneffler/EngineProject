@@ -19,7 +19,7 @@
 #include "Core/Components/Animation/ControlRigBuilder.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Renderers/IEditorRenderer.h"
-#include "imgui.h"
+#include "Core/UI/Gui/Gui.h"
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -141,7 +141,7 @@ void EditorState::AnimationControlsChanged(AnimationDocument& document)
     {
         RecordAnimationEdit(document, document.sourceManager->clips);
         if (!document.undo.empty()) document.undo.back().controlRig = std::move(before);
-        document.controlSetupEditing = ImGui::GetCurrentContext() && ImGui::IsAnyItemActive();
+        document.controlSetupEditing = Gui::IsAvailable() && Gui::IsAnyItemActive();
     }
     else
     {
@@ -318,9 +318,9 @@ bool EditorState::DrawAnimationControlShapes(IEditorUi& ui, const EditorUiViewpo
 // ---- The panel -------------------------------------------------------------------
 void EditorState::DrawAnimationControls(IEditorUi& ui, AnimationDocument& document)
 {
-    if (!document.poseSkeleton || !AnimationPropertiesHeader(document, "Control rig", ImGuiTreeNodeFlags_DefaultOpen)) return;
-    ImGui::PushID("AnimationControls");
-    if (!ImGui::IsAnyItemActive()) document.controlSetupEditing = false;
+    if (!document.poseSkeleton || !AnimationPropertiesHeader(document, "Control rig", GuiTreeNodeFlags_DefaultOpen)) return;
+    Gui::PushID("AnimationControls");
+    if (!Gui::IsAnyItemActive()) document.controlSetupEditing = false;
     const auto log = [&](bool done, const std::string& message)
     { if (auto* console = GetConsole()) console->AddLog(done ? ConsoleView::Level::Info : ConsoleView::Level::Warning, "[Animation] " + message); };
     const auto buildButtons = [&]
@@ -343,7 +343,7 @@ void EditorState::DrawAnimationControls(IEditorUi& ui, AnimationDocument& docume
     {
         ui.DisabledLabel("Sliders, boards and shapes that pose the face and body.");
         buildButtons();
-        ImGui::PopID();
+        Gui::PopID();
         return;
     }
     ui.Checkbox("Show in view", &document.controlsVisible);
@@ -369,14 +369,14 @@ void EditorState::DrawAnimationControls(IEditorUi& ui, AnimationDocument& docume
     if (rig->OwnRig() && document.sourceManager && document.clipIndex >= 0 && document.clipIndex < static_cast<int>(document.sourceManager->clips.size()))
     {
         bool controls = document.sourceManager->clips[document.clipIndex].LeavesBonesToRig();
-        if (!controls) ImGui::TextWrapped("%s", "This clip moves the bones themselves, so the character's own controls do nothing in it.");
+        if (!controls) Gui::TextWrapped("%s", "This clip moves the bones themselves, so the character's own controls do nothing in it.");
         if (!document.sourceManager->clips[document.clipIndex].channels.empty() && ui.Checkbox("Clip moves the rig's controls", &controls))
         {
             auto before = document.sourceManager->clips;
             document.sourceManager->clips[document.clipIndex].movesRigControls = controls;
             RecordAnimationEdit(document, std::move(before));
             rig = AnimationControls(document);
-            if (!rig) { ImGui::PopID(); return; }
+            if (!rig) { Gui::PopID(); return; }
         }
         ui.Tooltip("The rig then poses the character from the controls' keys; keys of other bones wait unused");
     }
@@ -385,12 +385,12 @@ void EditorState::DrawAnimationControls(IEditorUi& ui, AnimationDocument& docume
     DrawAnimationControlParameters(ui, document, *rig);
     DrawAnimationCapture(ui, document);
     rig = AnimationControls(document);
-    if (!rig) { ImGui::PopID(); return; }
-    if (ImGui::TreeNode("Bake controls"))
+    if (!rig) { Gui::PopID(); return; }
+    if (Gui::TreeNode("Bake controls"))
     {
         ui.DisabledLabel("Turns the clip's control keys into bone, morph and IK switch keys.");
-        ImGui::SetNextItemWidth(120.f);
-        ImGui::DragFloat("Samples per second", &document.controlBakeRate, .5f, 1.f, 240.f, "%.0f", ImGuiSliderFlags_AlwaysClamp);
+        Gui::SetNextItemWidth(Gui::Px(120.f));
+        Gui::DragFloat("Samples per second", &document.controlBakeRate, .5f, 1.f, 240.f, "%.0f", GuiSliderFlags_AlwaysClamp);
         ui.Tooltip("Keys the motion does not need are left out, within the errors under Key editing");
         if (ui.Button("Bake controls to keys"))
         {
@@ -398,12 +398,12 @@ void EditorState::DrawAnimationControls(IEditorUi& ui, AnimationDocument& docume
             const bool done = BakeAnimationControls(document, message);
             log(done, message);
         }
-        ImGui::TreePop();
+        Gui::TreePop();
         // The rig may have gone with the edit.
         rig = AnimationControls(document);
-        if (!rig) { ImGui::PopID(); return; }
+        if (!rig) { Gui::PopID(); return; }
     }
-    if (ImGui::TreeNode("Set up control rig"))
+    if (Gui::TreeNode("Set up control rig"))
     {
         if (!document.standaloneAssetPath.empty())
             ui.DisabledLabel("This is an animation file. Open the character's prefab to save the rig itself.");
@@ -439,9 +439,9 @@ void EditorState::DrawAnimationControls(IEditorUi& ui, AnimationDocument& docume
             ui.Tooltip("Bend the bone first: a new driver then brings a morph or bone in fully at that angle");
         }
         if (rig->DrawProperties(ui)) AnimationControlsChanged(document);
-        ImGui::TreePop();
+        Gui::TreePop();
     }
-    ImGui::PopID();
+    Gui::PopID();
 }
 
 void EditorState::DrawAnimationControlPicker(AnimationDocument& document, ControlRig& rig)
@@ -449,28 +449,28 @@ void EditorState::DrawAnimationControlPicker(AnimationDocument& document, Contro
     std::vector<size_t> boards;
     for (size_t i = 0; i < rig.panels.size(); ++i) if (rig.panels[i].floating) boards.push_back(i);
     if (boards.empty()) return;
-    if (boards.size() > 1 && ImGui::BeginTabBar("##boards"))
+    if (boards.size() > 1 && Gui::BeginTabBar("##boards"))
     {
         for (size_t i = 0; i < boards.size(); ++i)
-            if (ImGui::BeginTabItem((rig.panels[boards[i]].name + "###board" + std::to_string(i)).c_str()))
-            { document.controlPanelTab = static_cast<int>(i); ImGui::EndTabItem(); }
-        ImGui::EndTabBar();
+            if (Gui::BeginTabItem((rig.panels[boards[i]].name + "###board" + std::to_string(i)).c_str()))
+            { document.controlPanelTab = static_cast<int>(i); Gui::EndTabItem(); }
+        Gui::EndTabBar();
     }
     document.controlPanelTab = std::clamp(document.controlPanelTab, 0, static_cast<int>(boards.size()) - 1);
     const auto& panel = rig.panels[boards[document.controlPanelTab]];
     const glm::vec2 extent = glm::max(glm::vec2(panel.extent), glm::vec2(.01f));
-    const float width = std::max(80.f, std::min(ImGui::GetContentRegionAvail().x, 420.f));
+    const float width = std::max(Gui::Px(80.f), std::min(Gui::GetContentRegionAvail().x, Gui::Px(420.f)));
     const float unit = width / (extent.x * 2.f);
-    const ImVec2 size(width, extent.y * 2.f * unit);
-    ImGui::InvisibleButton("##board", size);
-    const ImVec2 minimum = ImGui::GetItemRectMin(), maximum = ImGui::GetItemRectMax();
+    const GuiVec2 size(width, extent.y * 2.f * unit);
+    Gui::InvisibleButton("##board", size);
+    const GuiVec2 minimum = Gui::GetItemRectMin(), maximum = Gui::GetItemRectMax();
     const glm::vec2 middle((minimum.x + maximum.x) * .5f, (minimum.y + maximum.y) * .5f);
-    const auto at = [&](const glm::vec2& place) { return ImVec2(middle.x + place.x * unit, middle.y - place.y * unit); };
-    auto* draw = ImGui::GetWindowDrawList();
+    const auto at = [&](const glm::vec2& place) { return GuiVec2(middle.x + place.x * unit, middle.y - place.y * unit); };
+    auto* draw = Gui::GetWindowDrawList();
     draw->PushClipRect(minimum, maximum, true);
-    draw->AddRectFilled(minimum, maximum, IM_COL32(24, 27, 33, 255), 5.f);
-    draw->AddRect(minimum, maximum, ImGui::ColorConvertFloat4ToU32({ panel.color.r, panel.color.g, panel.color.b, .8f }), 5.f);
-    const ImVec2 cursor = ImGui::GetIO().MousePos;
+    draw->AddRectFilled(minimum, maximum, GUI_COL32(24, 27, 33, 255), Gui::Px(5.f));
+    draw->AddRect(minimum, maximum, Gui::ColorConvertFloat4ToU32({ panel.color.r, panel.color.g, panel.color.b, .8f }), Gui::Px(5.f));
+    const GuiVec2 cursor = Gui::GetIO().MousePos;
     const glm::vec2 mouse((cursor.x - middle.x) / unit, (middle.y - cursor.y) / unit);
     int hovered = -1;
     float closest = 1e9f;
@@ -479,11 +479,11 @@ void EditorState::DrawAnimationControlPicker(AnimationDocument& document, Contro
         const auto& control = rig.controls[i];
         if (control.panel != panel.name || control.kind == Kind::Bone) continue;
         const float distance = glm::distance(mouse, glm::vec2(control.anchor.offset) + rig.HandlePlace(control));
-        if (distance < std::max(control.size * 1.25f, 9.f / unit) && distance < closest) { closest = distance; hovered = static_cast<int>(i); }
+        if (distance < std::max(control.size * 1.25f, Gui::Px(9.f) / unit) && distance < closest) { closest = distance; hovered = static_cast<int>(i); }
     }
-    const bool active = ImGui::IsItemActive();
+    const bool active = Gui::IsItemActive();
     const int dragged = document.controlPickerDrag.control;
-    if (!ImGui::IsItemHovered() && !active) hovered = -1;
+    if (!Gui::IsItemHovered() && !active) hovered = -1;
     if (active && dragged >= 0) hovered = dragged;
     Engine::Components::ControlStrokes own;
     for (size_t i = 0; i < rig.controls.size(); ++i)
@@ -493,35 +493,35 @@ void EditorState::DrawAnimationControlPicker(AnimationDocument& document, Contro
         const glm::vec2 place(control.anchor.offset), travel(control.travel), handle = place + rig.HandlePlace(control);
         const bool selected = document.controlSelected == control.name, under = static_cast<int>(i) == hovered;
         const glm::vec3 tint = selected ? ControlRigShapes::SelectedColor : under ? glm::mix(control.color, glm::vec3(1.f), .55f) : control.color;
-        const ImU32 color = ImGui::ColorConvertFloat4ToU32({ tint.r, tint.g, tint.b, 1.f }), track = IM_COL32(150, 160, 178, 120);
+        const GuiU32 color = Gui::ColorConvertFloat4ToU32({ tint.r, tint.g, tint.b, 1.f }), track = GUI_COL32(150, 160, 178, 120);
         const bool x = !control.xParameter.empty(), y = !control.yParameter.empty();
         if (control.kind == Kind::Slider)
         {
-            if (x && y) draw->AddRect(at(place + glm::vec2(-travel.x, travel.y)), at(place + glm::vec2(travel.x, -travel.y)), track, 3.f);
-            else if (x) draw->AddLine(at(place - glm::vec2(travel.x, 0.f)), at(place + glm::vec2(travel.x, 0.f)), track, 1.5f);
-            else if (y) draw->AddLine(at(place - glm::vec2(0.f, travel.y)), at(place + glm::vec2(0.f, travel.y)), track, 1.5f);
+            if (x && y) draw->AddRect(at(place + glm::vec2(-travel.x, travel.y)), at(place + glm::vec2(travel.x, -travel.y)), track, Gui::Px(3.f));
+            else if (x) draw->AddLine(at(place - glm::vec2(travel.x, 0.f)), at(place + glm::vec2(travel.x, 0.f)), track, Gui::Px(1.5f));
+            else if (y) draw->AddLine(at(place - glm::vec2(0.f, travel.y)), at(place + glm::vec2(0.f, travel.y)), track, Gui::Px(1.5f));
         }
         const float turn = glm::radians(control.anchor.rotation.z);
-        std::vector<ImVec2> points;
+        std::vector<GuiVec2> points;
         for (const auto& stroke : ControlRigShapes::Strokes(control, own))
         {
             points.clear();
             for (const auto& point : stroke)
                 points.push_back(at(handle + glm::vec2(point.x * std::cos(turn) - point.y * std::sin(turn), point.x * std::sin(turn) + point.y * std::cos(turn)) * control.size));
             // Lines, since a polyline draws spikes at sharp corners.
-            for (size_t p = 1; p < points.size(); ++p) draw->AddLine(points[p - 1], points[p], color, selected || under ? 2.6f : 1.8f);
+            for (size_t p = 1; p < points.size(); ++p) draw->AddLine(points[p - 1], points[p], color, selected || under ? Gui::Px(2.6f) : Gui::Px(1.8f));
         }
         if (control.kind == Kind::Toggle)
             if (const auto* parameter = rig.FindParameter(control.xParameter); parameter && rig.GetValue(parameter->name) > parameter->minimum)
                 draw->AddCircleFilled(at(handle), control.size * unit * .45f, color);
-        const ImVec2 text = ImGui::CalcTextSize(control.name.c_str());
+        const GuiVec2 text = Gui::CalcTextSize(control.name.c_str());
         // Below the shape where it is lowest, so that the name never lies on it.
         float lowest = 0.f;
         for (const auto& stroke : ControlRigShapes::Strokes(control, own)) for (const auto& point : stroke) lowest = std::min(lowest, point.y);
-        const ImVec2 below = at(place + glm::vec2(0.f, lowest * control.size - (control.kind == Kind::Slider && y ? travel.y : 0.f)));
-        const float shrink = 12.f / ImGui::GetFontSize();
-        draw->AddText(ImGui::GetFont(), 12.f, { below.x - text.x * shrink * .5f, below.y + 2.f },
-            under || selected ? color : IM_COL32(170, 176, 188, 220), control.name.c_str());
+        const GuiVec2 below = at(place + glm::vec2(0.f, lowest * control.size - (control.kind == Kind::Slider && y ? travel.y : 0.f)));
+        const float shrink = Gui::Px(12.f) / Gui::GetFontSize();
+        draw->AddText(Gui::GetFont(), Gui::Px(12.f), { below.x - text.x * shrink * .5f, below.y + Gui::Px(2.f) },
+            under || selected ? color : GUI_COL32(170, 176, 188, 220), control.name.c_str());
     }
     draw->PopClipRect();
     if (hovered >= 0 && !active)
@@ -530,15 +530,15 @@ void EditorState::DrawAnimationControlPicker(AnimationDocument& document, Contro
         std::string text = control.name;
         for (const auto* name : { &control.xParameter, &control.yParameter })
             if (const auto* parameter = rig.FindParameter(*name)) text += "\n" + parameter->name + ": " + ControlRigShapes::ValueLabel(rig, *parameter);
-        ImGui::SetTooltip("%s\nDouble-click: back to rest", text.c_str());
+        Gui::SetTooltip("%s\nDouble-click: back to rest", text.c_str());
     }
-    if (ImGui::IsItemClicked() && hovered >= 0)
+    if (Gui::IsItemClicked() && hovered >= 0)
     {
         const auto control = rig.controls[hovered];
         document.controlSelected = control.name;
         std::vector<std::pair<std::string, float>> values;
         if (control.kind == Kind::Toggle) values = ControlRigShapes::Switched(rig, control);
-        else if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) values = ControlRigShapes::AtRest(rig, control);
+        else if (Gui::IsMouseDoubleClicked(GuiMouseButton_Left)) values = ControlRigShapes::AtRest(rig, control);
         if (!values.empty())
         {
             SetAnimationControls(document, values);
@@ -556,7 +556,7 @@ void EditorState::DrawAnimationControlPicker(AnimationDocument& document, Contro
     else if (active && dragged >= 0 && dragged < static_cast<int>(rig.controls.size()))
     {
         const auto& control = rig.controls[dragged];
-        const ImVec2 delta = ImGui::GetIO().MouseDelta;
+        const GuiVec2 delta = Gui::GetIO().MouseDelta;
         if (delta.x != 0.f || delta.y != 0.f)
         {
             document.controlPickerDrag.place += glm::vec2(delta.x, -delta.y) / unit;
@@ -564,7 +564,7 @@ void EditorState::DrawAnimationControlPicker(AnimationDocument& document, Contro
             SetAnimationControls(document, ControlRigShapes::ValuesAt(rig, control, glm::clamp(document.controlPickerDrag.place, -glm::vec2(control.travel), glm::vec2(control.travel))));
         }
     }
-    if (ImGui::IsItemDeactivated() && dragged >= 0 && dragged < static_cast<int>(rig.controls.size()))
+    if (Gui::IsItemDeactivated() && dragged >= 0 && dragged < static_cast<int>(rig.controls.size()))
     {
         document.controlPickerDrag.control = -1;
         if (document.controlPickerDrag.moved && document.autoKey)
@@ -656,80 +656,80 @@ void EditorState::DrawAnimationControlParameters(IEditorUi& ui, AnimationDocumen
     std::string focus;
     const auto row = [&](const ControlRig::Parameter& parameter)
     {
-        ImGui::PushID(parameter.name.c_str());
+        Gui::PushID(parameter.name.c_str());
         const Engine::Model::AnimationClip::ComponentMorphTrack* track = nullptr;
         if (clip)
             for (const auto& item : clip->rigParameters) if (item.name == parameter.name && !item.times.empty()) track = &item;
         const bool keyed = track && std::any_of(track->times.begin(), track->times.end(), [&](float at) { return std::abs(at - time) <= 1e-4f; });
         // A diamond: filled on a key, an outline in an animated parameter.
-        const float side = ImGui::GetFrameHeight();
-        if (ImGui::InvisibleButton("##key", { side, side }) && clip) (keyed ? unkey : key).push_back(parameter.name);
-        const ImVec2 low = ImGui::GetItemRectMin();
-        const ImVec2 middle(low.x + side * .5f, low.y + side * .5f);
+        const float side = Gui::GetFrameHeight();
+        if (Gui::InvisibleButton("##key", { side, side }) && clip) (keyed ? unkey : key).push_back(parameter.name);
+        const GuiVec2 low = Gui::GetItemRectMin();
+        const GuiVec2 middle(low.x + side * .5f, low.y + side * .5f);
         const float radius = side * .26f;
-        const ImU32 color = ImGui::GetColorU32(rig.IsSet(parameter.name) ? ImVec4(1.f, .62f, .3f, 1.f) : track ? ImVec4(1.f, .85f, .45f, 1.f) : ImVec4(.6f, .63f, .7f, .8f));
-        const ImVec2 points[]{ { middle.x, middle.y - radius }, { middle.x + radius, middle.y }, { middle.x, middle.y + radius }, { middle.x - radius, middle.y } };
-        if (keyed) ImGui::GetWindowDrawList()->AddConvexPolyFilled(points, 4, color);
-        else ImGui::GetWindowDrawList()->AddPolyline(points, 4, color, ImDrawFlags_Closed, 1.4f);
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", !clip ? "Choose a clip to key this parameter" : keyed ? "Remove the key here" : rig.IsSet(parameter.name) ? "Changed, not keyed: click to key it" : "Key it here");
-        ImGui::SameLine(0.f, 4.f);
+        const GuiU32 color = Gui::GetColorU32(rig.IsSet(parameter.name) ? GuiVec4(1.f, .62f, .3f, 1.f) : track ? GuiVec4(1.f, .85f, .45f, 1.f) : GuiVec4(.6f, .63f, .7f, .8f));
+        const GuiVec2 points[]{ { middle.x, middle.y - radius }, { middle.x + radius, middle.y }, { middle.x, middle.y + radius }, { middle.x - radius, middle.y } };
+        if (keyed) Gui::GetWindowDrawList()->AddConvexPolyFilled(points, 4, color);
+        else Gui::GetWindowDrawList()->AddPolyline(points, 4, color, GuiDrawFlags_Closed, 1.4f);
+        if (Gui::IsItemHovered())
+            Gui::SetTooltip("%s", !clip ? "Choose a clip to key this parameter" : keyed ? "Remove the key here" : rig.IsSet(parameter.name) ? "Changed, not keyed: click to key it" : "Key it here");
+        Gui::SameLine(0.f, Gui::Px(4.f));
         float value = rig.GetValue(parameter.name);
         const float before = value;
-        const float labelWidth = std::min(130.f, ImGui::GetContentRegionAvail().x * .4f);
-        const float left = ImGui::GetCursorPosX();
-        const ImVec2 textAt = ImGui::GetCursorScreenPos();
-        ImGui::AlignTextToFramePadding();
-        ImGui::PushClipRect(textAt, { textAt.x + labelWidth - 4.f, textAt.y + side }, true);
-        ImGui::TextUnformatted(parameter.name.c_str());
-        ImGui::PopClipRect();
-        ImGui::SameLine(left + labelWidth);
-        ImGui::SetNextItemWidth(-FLT_MIN);
+        const float labelWidth = std::min(Gui::Px(130.f), Gui::GetContentRegionAvail().x * .4f);
+        const float left = Gui::GetCursorPosX();
+        const GuiVec2 textAt = Gui::GetCursorScreenPos();
+        Gui::AlignTextToFramePadding();
+        Gui::PushClipRect(textAt, { textAt.x + labelWidth - Gui::Px(4.f), textAt.y + side }, true);
+        Gui::TextUnformatted(parameter.name.c_str());
+        Gui::PopClipRect();
+        Gui::SameLine(left + labelWidth);
+        Gui::SetNextItemWidth(-FLT_MIN);
         if (parameter.kind == ControlRig::ParameterKind::Toggle)
         {
             bool on = value > (parameter.minimum + parameter.maximum) * .5f;
-            if (ImGui::Checkbox("##value", &on)) value = on ? parameter.maximum : parameter.minimum;
+            if (Gui::Checkbox("##value", &on)) value = on ? parameter.maximum : parameter.minimum;
         }
         else if (parameter.kind == ControlRig::ParameterKind::Choice && !parameter.choices.empty())
         {
             const int selected = std::clamp(static_cast<int>(value - parameter.minimum + .5f), 0, static_cast<int>(parameter.choices.size()) - 1);
-            if (ImGui::BeginCombo("##value", parameter.choices[selected].c_str()))
+            if (Gui::BeginCombo("##value", parameter.choices[selected].c_str()))
             {
                 for (size_t i = 0; i < parameter.choices.size(); ++i)
-                    if (ImGui::Selectable((parameter.choices[i] + "###" + std::to_string(i)).c_str(), static_cast<int>(i) == selected))
+                    if (Gui::Selectable((parameter.choices[i] + "###" + std::to_string(i)).c_str(), static_cast<int>(i) == selected))
                         value = parameter.minimum + static_cast<float>(i);
-                ImGui::EndCombo();
+                Gui::EndCombo();
             }
         }
-        else ImGui::SliderFloat("##value", &value, parameter.minimum, parameter.maximum, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        else Gui::SliderFloat("##value", &value, parameter.minimum, parameter.maximum, "%.2f", GuiSliderFlags_AlwaysClamp);
         if (value != before) { changed.emplace_back(parameter.name, value); document.controlSelected = parameter.name; }
-        if (ImGui::IsItemDeactivatedAfterEdit() && document.autoKey && clip)
+        if (Gui::IsItemDeactivatedAfterEdit() && document.autoKey && clip)
         {
             key.push_back(parameter.name);
             if (document.controlsMirrored && !parameter.mirror.empty()) key.push_back(parameter.mirror);
         }
         else if (value != before && document.autoKey && clip && parameter.kind != ControlRig::ParameterKind::Slider) key.push_back(parameter.name);
-        if (ImGui::BeginPopupContextItem("##parameter"))
+        if (Gui::BeginPopupContextItem("##parameter"))
         {
-            if (ImGui::MenuItem("Back to rest")) changed.emplace_back(parameter.name, parameter.value);
-            if (track && ImGui::MenuItem("Show curve"))
+            if (Gui::MenuItem("Back to rest")) changed.emplace_back(parameter.name, parameter.value);
+            if (track && Gui::MenuItem("Show curve"))
             {
                 document.controlSelected = parameter.name;
                 document.propertiesJumpTarget = "Curves";
             }
-            if (track && ImGui::MenuItem("Previous key"))
+            if (track && Gui::MenuItem("Previous key"))
             {
                 const auto found = std::lower_bound(track->times.begin(), track->times.end(), time - 1e-4f);
                 if (found != track->times.begin()) { document.playheadSeconds += *(found - 1) - time; document.playing = false; SampleAnimationDocument(document); }
             }
-            if (track && ImGui::MenuItem("Next key"))
+            if (track && Gui::MenuItem("Next key"))
             {
                 const auto found = std::upper_bound(track->times.begin(), track->times.end(), time + 1e-4f);
                 if (found != track->times.end()) { document.playheadSeconds += *found - time; document.playing = false; SampleAnimationDocument(document); }
             }
-            ImGui::EndPopup();
+            Gui::EndPopup();
         }
-        ImGui::PopID();
+        Gui::PopID();
     };
     const auto group = [&](const std::string& name, bool known, ControlRig::Panel* panel)
     {
@@ -742,46 +742,46 @@ void EditorState::DrawAnimationControlParameters(IEditorUi& ui, AnimationDocumen
         { const auto& in = bone.control.collections; return bone.isControl && std::find(in.begin(), in.end(), name) != in.end(); });
         const bool shapes = panel && std::any_of(rig.controls.begin(), rig.controls.end(), [&](const auto& control) { return control.panel == name; });
         if (members.empty() && ((!shapes && !ownShapes) || !filter.empty())) return;
-        ImGui::PushID(name.c_str());
+        Gui::PushID(name.c_str());
         if (panel && (shapes || ownShapes || panel->floating))
         {
             // Shown or hidden is part of the rig, like a layer.
-            if (ImGui::Checkbox("##shown", &panel->visible)) AnimationControlsChanged(document);
-            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Show these controls in the view");
-            ImGui::SameLine();
+            if (Gui::Checkbox("##shown", &panel->visible)) AnimationControlsChanged(document);
+            if (Gui::IsItemHovered()) Gui::SetTooltip("Show these controls in the view");
+            Gui::SameLine();
             if (shapes)
             {
-                if (ImGui::SmallButton("View")) focus = name;
-                if (ImGui::IsItemHovered()) ImGui::SetTooltip("Look at these controls from the front");
-                ImGui::SameLine();
+                if (Gui::SmallButton("View")) focus = name;
+                if (Gui::IsItemHovered()) Gui::SetTooltip("Look at these controls from the front");
+                Gui::SameLine();
             }
         }
         const std::string title = (name.empty() ? "Parameters" : name) + (members.empty() ? "" : " (" + std::to_string(members.size()) + ")") + "###group";
-        if (!filter.empty()) ImGui::SetNextItemOpen(true, ImGuiCond_Always);
-        if (members.empty()) ImGui::TextUnformatted(name.c_str());
-        else if (ImGui::TreeNodeEx(title.c_str(), members.size() <= 24 ? ImGuiTreeNodeFlags_DefaultOpen : 0))
+        if (!filter.empty()) Gui::SetNextItemOpen(true, GuiCond_Always);
+        if (members.empty()) Gui::TextUnformatted(name.c_str());
+        else if (Gui::TreeNodeEx(title.c_str(), members.size() <= 24 ? GuiTreeNodeFlags_DefaultOpen : 0))
         {
             for (const auto* parameter : members) row(*parameter);
-            if (clip && ImGui::SmallButton("Key all of these")) for (const auto* parameter : members) key.push_back(parameter->name);
-            ImGui::TreePop();
+            if (clip && Gui::SmallButton("Key all of these")) for (const auto* parameter : members) key.push_back(parameter->name);
+            Gui::TreePop();
         }
-        ImGui::PopID();
+        Gui::PopID();
     };
     // The selected control's own properties first, as Blender shows them.
     const auto& joints = document.poseSkeleton->ResolveJoints();
     if (const auto* joint = document.selectedBone >= 0 && document.selectedBone < static_cast<int>(joints.size()) ? joints[document.selectedBone] : nullptr; joint && filter.empty())
     {
-        ImGui::PushID("ofSelected");
+        Gui::PushID("ofSelected");
         bool any = false;
         for (const auto& parameter : rig.parameters)
             if (!parameter.rigProperty.empty() && parameter.rigBone == joint->name)
             {
-                if (!any) ImGui::TextDisabled("%s", ("Of " + joint->name).c_str());
+                if (!any) Gui::TextDisabled("%s", ("Of " + joint->name).c_str());
                 any = true;
                 row(parameter);
             }
-        if (any) ImGui::Separator();
-        ImGui::PopID();
+        if (any) Gui::Separator();
+        Gui::PopID();
     }
     for (size_t i = 0; i < rig.panels.size(); ++i) group(std::string(rig.panels[i].name), true, &rig.panels[i]);
     group("", false, nullptr);

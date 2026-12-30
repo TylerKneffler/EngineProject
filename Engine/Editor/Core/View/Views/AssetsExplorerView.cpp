@@ -2,6 +2,7 @@
 #include "Editor/Core/View/Views/AssetsExplorerView.h"
 #include "Editor/CodeEditorLink.h"
 #include "Editor/Core/View/Templates/Common/AssetPathTemplate.h"
+#include "Core/UI/Gui/Gui.h"
 #include "Editor/UI/IEditorUi.h"
 #include "Editor/UI/EditorIcons.h"
 #include "Editor/Core/Paint/BrushPreset.h"
@@ -406,7 +407,7 @@ void AssetsExplorerView::DrawPanel(IEditorUi& ui)
     DrawBreadcrumbs(ui);
     AcceptSceneObject(ui, m_currentDirectory);
 
-    ui.SameLineRight(51.f);
+    ui.SameLineRight(Gui::Px(51.f));
     if (ui.Button(Icons::List))
         m_gridView = false;
     ui.Tooltip("List view");
@@ -669,7 +670,7 @@ void AssetsExplorerView::DrawGridDirectory(IEditorUi& ui)
         if(!snapshot->error.empty()) { m_error="Error reading directory: "+snapshot->error; return; }
         const auto& entries=snapshot->entries;
 
-        const float tileSize = AssetThumbnailSize;
+        const float tileSize = Gui::Px(AssetThumbnailSize);
         const int columns = std::max(1, static_cast<int>(
             ui.AvailableContentWidth() / (tileSize + 18.f)));
         int column = 0;
