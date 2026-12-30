@@ -249,6 +249,7 @@ bool EditorState::AddAnimationToDocument(AnimationDocument& document,
         const auto* asset = &prepared;
         auto rig = Engine::Model::RigAsset::Capture(*document.sourceScene, *track->sourceSkeleton);
         rig.humanoid = track->humanoid;
+        if (!rig.bindNodes.empty()) rig.bindNodes = Engine::Model::AnimationClipAsset::CaptureBindSkeleton(*model);
         if (auto stored = Engine::Model::RigAsset::Load(track->path, track->sourceSkeleton->skinIndex);
             stored && !stored->bindNodes.empty()) rig.bindNodes = std::move(stored->bindNodes);
         const auto mapped = Engine::Model::AnimationRigMapping::Map(*asset, *model, rig);

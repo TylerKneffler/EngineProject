@@ -34,6 +34,10 @@ struct AnimationClipAsset
     static std::optional<AnimationClipAsset> Load(const std::string& path);
     static std::vector<BaseNode> CaptureBaseSkeleton(
         const Engine::Components::Model& model);
+    // The same nodes where the mesh was bound to them, whatever pose the model is in. What no
+    // skeleton of the model binds keeps its place below its parent.
+    static std::vector<BaseNode> CaptureBindSkeleton(
+        const Engine::Components::Model& model);
     bool Save(const std::string& path) const;
 };
 }

@@ -18,6 +18,8 @@
 #include "Core/Inspection/ComponentInspector.h"
 #include <filesystem>
 #include <fstream>
+#include "Core/Model/Animation/AnimationClipAsset.h"
+#include "Core/Model/Animation/AnimationRigMapping.h"
 #include "Core/Model/Animation/RigAsset.h"
 #include "Core/Model/Animation/AnimationCurve.h"
 #include "Editor/Core/Animation/AnimationClipEditing.h"
@@ -850,6 +852,88 @@ void OldFiles()
     }
 }
 
+// A prefab may be saved in any pose; the bind pose comes from the skin, and clips are carried over by it.
+void BindPoses()
+{
+    using Clip = Engine::Model::AnimationClipAsset;
+    using Engine::Model::AnimationChannel;
+    struct Arm
+    {
+        Engine::Scene::Scene scene;
+        Object *root, *upper, *lower;
+        Model* model;
+        Skeleton* skeleton;
+        explicit Arm(float bend = 0.f)
+        {
+            root = scene.AddObject("Arm"); upper = scene.AddObject("Upper"); lower = scene.AddObject("Lower");
+            scene.SetParentLocal(upper, root); scene.SetParentLocal(lower, upper);
+            upper->transform.position = { 0.f, 1.f, 0.f };
+            upper->transform.rotation = { 0.f, 0.f, bend };
+            lower->transform.position = { 0.f, .5f, 0.f };
+            model = root->AddComponent<Model>();
+            model->BindNode(0, upper); model->BindNode(1, lower);
+            skeleton = root->AddComponent<Skeleton>();
+            skeleton->jointNodes = { 0, 1 };
+            for (auto* joint : { upper, lower }) skeleton->inverseBindMatrices.push_back(glm::inverse(joint->transform.GetWorldMatrix()));
+        }
+        void Pose()
+        {
+            root->transform.position = { 5.f, 0.f, 0.f };
+            root->transform.rotation = { 0.f, 2.f, 0.f };
+            upper->transform.rotation = { .4f, .3f, -.6f };
+            lower->transform.rotation = { 1.f, 0.f, 0.f };
+            lower->transform.position = { 0.f, .7f, 0.f };
+        }
+    };
+    const auto same = [](const std::vector<Clip::BaseNode>& a, const std::vector<Clip::BaseNode>& b)
+    {
+        bool result = a.size() == b.size();
+        for (size_t i = 0; result && i < a.size(); ++i)
+            result = a[i].path == b[i].path && a[i].parent == b[i].parent && Near(a[i].position, b[i].position) && Near(a[i].rotation, b[i].rotation) && Near(a[i].scale, b[i].scale);
+        return result;
+    };
+    Arm source, target, bent(.5f);
+    const auto bound = Clip::CaptureBaseSkeleton(*source.model), boundBent = Clip::CaptureBaseSkeleton(*bent.model);
+    source.Pose(); target.Pose(); bent.Pose();
+    CHECK(bound.size() == 2 && !same(bound, Clip::CaptureBaseSkeleton(*source.model)) && same(bound, Clip::CaptureBindSkeleton(*source.model)) && same(boundBent, Clip::CaptureBindSkeleton(*bent.model)));
+
+    Clip clip;
+    clip.previewPrefab = "Source.prefab";
+    clip.bindSkeleton = clip.baseSkeleton = Clip::CaptureBindSkeleton(*source.model);
+    AnimationChannel turn, move;
+    turn.targetPath = "Upper"; turn.path = AnimationChannel::Path::Rotation; turn.valueWidth = 4; turn.times = { 0.f };
+    const glm::quat key = glm::angleAxis(.8f, glm::vec3(1.f, 0.f, 0.f));
+    turn.values = { key.x, key.y, key.z, key.w };
+    move.targetPath = "Upper"; move.path = AnimationChannel::Path::Translation; move.valueWidth = 3; move.times = { 0.f }; move.values = { 0.f, 1.2f, .3f };
+    clip.clip.channels = { turn, move };
+    const auto mapped = [&](Arm& arm, bool stored)
+    {
+        auto rig = Engine::Model::RigAsset::Capture(arm.scene, *arm.skeleton);
+        rig.prefabPath = "Target.prefab";
+        rig.bindNodes = stored ? Clip::CaptureBindSkeleton(*arm.model) : std::vector<Clip::BaseNode>();
+        return Engine::Model::AnimationRigMapping::Map(clip, *arm.model, rig).clip;
+    };
+    for (const bool stored : { true, false })
+    {
+        // The same skeleton in another pose, moved and turned: the keys stay as they are.
+        const auto plain = mapped(target, stored);
+        CHECK(plain.channels[0].values == turn.values && plain.channels[1].values == move.values);
+        // Another bind pose: the same turn away from it.
+        const auto values = mapped(bent, stored).channels[0].values;
+        const glm::quat expected = key * glm::angleAxis(.5f, glm::vec3(0.f, 0.f, 1.f));
+        CHECK(std::abs(glm::dot(glm::quat(values[3], values[0], values[1], values[2]), expected)) > .99999f);
+    }
+    // A rig file keeps its bind pose while the skeleton is the same, and only then.
+    auto stored = Engine::Model::RigAsset::Capture(target.scene, *target.skeleton);
+    stored.bindNodes = bound;
+    auto rig = Engine::Model::RigAsset::Capture(target.scene, *target.skeleton);
+    rig.KeepBindPose(stored);
+    CHECK(same(rig.bindNodes, bound));
+    auto other = Engine::Model::RigAsset::Capture(bent.scene, *bent.skeleton);
+    other.KeepBindPose(stored);
+    CHECK(!same(other.bindNodes, bound));
+}
+
 // Rig types: found by the bones, whichever way the animal stands and whatever its bones are called.
 void Types()
 {
@@ -1058,7 +1142,7 @@ void Sets()
 
 int main()
 {
-    Values(); Morphs(); MaterialMorphs(); Bones(); BelowConstraints(); Places(); Saving(); Clips(); Eases(); Expressions(); Correctives(); Baking(); Hands(); Splitting(); Faces(); Bodies(); OldFiles(); Types(); Sets();
+    Values(); Morphs(); MaterialMorphs(); Bones(); BelowConstraints(); Places(); Saving(); Clips(); Eases(); Expressions(); Correctives(); Baking(); Hands(); Splitting(); Faces(); Bodies(); OldFiles(); BindPoses(); Types(); Sets();
     if (failures) { std::fprintf(stderr, "%d checks failed\n", failures); return 1; }
     std::puts("Control rig tests passed");
     return 0;

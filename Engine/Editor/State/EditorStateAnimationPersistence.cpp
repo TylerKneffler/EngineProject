@@ -161,6 +161,14 @@ bool EditorState::SaveAnimationDocument(AnimationDocument& document)
             {
                 auto rig = Engine::Model::RigAsset::Capture(*document.sourceScene,
                     *RigAt(*document.sourceScene, document.rigIndex));
+                if (const auto* model = RigAt(*document.sourceScene, document.rigIndex)->ResolveModel(); model && !rig.bindNodes.empty())
+                    rig.bindNodes = Engine::Model::AnimationClipAsset::CaptureBindSkeleton(*model);
+                if (auto stored = Engine::Model::RigAsset::Load(track.path, rig.skinIndex))
+                {
+                    rig.KeepBindPose(*stored);
+                    rig.prefabPath = std::move(stored->prefabPath);
+                    rig.animationPaths = std::move(stored->animationPaths);
+                }
                 rig.controls = track.controls; rig.humanoid = track.humanoid;
                 rig.poses = track.poses; rig.symmetryPairs = track.symmetryPairs;
                 if (track.path.empty() || !rig.Save(StateSupport::AssetFileToWrite(track.path)))
@@ -232,7 +240,7 @@ bool EditorState::SaveAnimationDocument(AnimationDocument& document)
                 asset.baseSkeleton = Engine::Model::AnimationClipAsset::CaptureBaseSkeleton(
                     *RigAt(*document.sourceScene, document.rigIndex)->ResolveModel());
             if (asset.bindSkeleton.empty())
-                asset.bindSkeleton = Engine::Model::AnimationClipAsset::CaptureBaseSkeleton(
+                asset.bindSkeleton = Engine::Model::AnimationClipAsset::CaptureBindSkeleton(
                     *RigAt(*document.sourceScene, document.rigIndex)->ResolveModel());
             if (!asset.Save(path)) { document.error = "Could not save animation: " + path; return false; }
             document.clipAssetPaths[clip.clipName] = path;
@@ -300,6 +308,9 @@ bool EditorState::SaveAnimationDocument(AnimationDocument& document)
     rig.prefabPath = document.path;
     const auto previousRig = Engine::Model::RigAsset::Load(
         rigPath, latestSkeleton->skinIndex);
+    // The prefab may have been saved in the middle of a clip: that pose is not the bind pose.
+    if (!rig.bindNodes.empty()) rig.bindNodes = Engine::Model::AnimationClipAsset::CaptureBindSkeleton(*latestModel);
+    if (previousRig) rig.KeepBindPose(*previousRig);
     for (const auto& track : document.tracks)
         if (track.index == document.rigIndex)
         {
@@ -355,7 +366,7 @@ bool EditorState::SaveAnimationDocument(AnimationDocument& document)
         asset.previewRig = document.rigIndex;
         asset.baseSkeleton = Engine::Model::AnimationClipAsset::
             CaptureBaseSkeleton(*latestModel);
-        asset.bindSkeleton = rig.bindNodes.empty() ? asset.baseSkeleton : rig.bindNodes;
+        asset.bindSkeleton = rig.bindNodes.empty() ? Engine::Model::AnimationClipAsset::CaptureBindSkeleton(*latestModel) : rig.bindNodes;
         if (!asset.Save(StateSupport::AssetFileToWrite(animationPath)))
         {
             document.error = "Could not save animation asset: " + animationPath;

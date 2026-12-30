@@ -67,6 +67,9 @@ bool CaptureRigAssets(const Engine::Core::Object& object,
             const auto* scene = object.GetScene();
             if (!scene) return false;
             auto rig = Engine::Model::RigAsset::Capture(*scene, *skeleton);
+            // The prefab may be saved in any pose.
+            if (const auto* model = skeleton->ResolveModel(); model && !rig.bindNodes.empty())
+                rig.bindNodes = Engine::Model::AnimationClipAsset::CaptureBindSkeleton(*model);
             rigs.emplace_back(skeleton->rigPath, std::move(rig));
         }
     for (const auto* child : object.Children)
@@ -82,8 +85,7 @@ bool SaveRigAssets(std::vector<RigSave>& rigs, const std::string& prefabPath)
         if (auto existing = Engine::Model::RigAsset::Load(path, rig.skinIndex))
         {
             rig.animationPaths = std::move(existing->animationPaths);
-            if (!existing->bindNodes.empty())
-                rig.bindNodes = std::move(existing->bindNodes);
+            rig.KeepBindPose(*existing);
             rig.controls = existing->controls;
             rig.humanoid = existing->humanoid;
             rig.poses = existing->poses;

@@ -161,7 +161,7 @@ std::vector<Engine::Model::HumanoidRig::Node> RestNodes(const std::string& rigPa
 {
     const auto stored = Engine::Model::RigAsset::Load(rigPath, skeleton.skinIndex);
     return Engine::Model::HumanoidRig::Nodes(stored && !stored->bindNodes.empty() ? stored->bindNodes :
-        Engine::Model::AnimationClipAsset::CaptureBaseSkeleton(model), skeleton.jointNodes);
+        Engine::Model::AnimationClipAsset::CaptureBindSkeleton(model), skeleton.jointNodes);
 }
 }
 

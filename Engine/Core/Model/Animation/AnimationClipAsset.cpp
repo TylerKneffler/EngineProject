@@ -1,6 +1,7 @@
 #include "Core/Model/Animation/AnimationClipAsset.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Animation/Model.h"
+#include "Core/Components/Animation/Skeleton.h"
 #include "Core/Scene/Object.h"
 #include "Core/Serialization/Json.h"
 #include <algorithm>
@@ -10,6 +11,8 @@
 #include <fstream>
 #include <unordered_map>
 #include <glm/gtc/quaternion.hpp>
+#define GLM_ENABLE_EXPERIMENTAL
+#include <glm/gtx/matrix_decompose.hpp>
 #ifdef _WIN32
 #define NOMINMAX
 #include <Windows.h>
@@ -127,6 +130,55 @@ AnimationClipAsset::CaptureBaseSkeleton(
         node.rotation = object->transform.rotation;
         node.scale = object->transform.scale;
         result.push_back(std::move(node));
+    }
+    return result;
+}
+
+std::vector<AnimationClipAsset::BaseNode>
+AnimationClipAsset::CaptureBindSkeleton(const Engine::Components::Model& model)
+{
+    auto result = CaptureBaseSkeleton(model);
+    const auto& nodes = model.ResolveNodes();
+    if (!model.Owner || result.size() != nodes.size()) return result;
+    // A joint's place in the model at the time of binding is the inverse of its matrix.
+    std::unordered_map<const Engine::Core::Object*, glm::mat4> places{ { model.Owner, glm::mat4(1.f) }, { nullptr, glm::mat4(1.f) } };
+    for (const auto* skeleton : model.Owner->GetComponentsInChildren<Engine::Components::Skeleton>(true))
+    {
+        if (skeleton->ResolveModel() != &model) continue;
+        const auto& joints = skeleton->ResolveJoints();
+        for (size_t i = 0; i < std::min(joints.size(), skeleton->inverseBindMatrices.size()); ++i)
+            if (joints[i] && std::abs(glm::determinant(skeleton->inverseBindMatrices[i])) > 1e-12f)
+                places.emplace(joints[i], glm::inverse(skeleton->inverseBindMatrices[i]));
+    }
+    const auto place = [&](auto&& self, const Engine::Core::Object* object) -> glm::mat4
+    {
+        if (const auto found = places.find(object); found != places.end()) return found->second;
+        const glm::mat4 value = self(self, object->Parent) * object->transform.GetLocalMatrix();
+        places.emplace(object, value);
+        return value;
+    };
+    for (size_t i = 0; i < nodes.size(); ++i)
+    {
+        if (nodes[i] == model.Owner) continue;
+        const glm::mat4 current = nodes[i]->transform.GetLocalMatrix();
+        const glm::mat4 above = place(place, nodes[i]->Parent);
+        if (std::abs(glm::determinant(above)) < 1e-12f) continue;
+        const glm::mat4 local = glm::inverse(above) * place(place, nodes[i]);
+        // The way through matrices and back changes the last digits.
+        float difference = 0.f, size = 1e-3f;
+        for (int column = 0; column < 4; ++column)
+            for (int row = 0; row < 3; ++row)
+            {
+                difference = std::max(difference, std::abs(current[column][row] - local[column][row]));
+                size = std::max(size, std::abs(local[column][row]));
+            }
+        glm::vec3 scale, translation, skew;
+        glm::vec4 perspective;
+        glm::quat rotation;
+        if (difference <= 1e-4f * size || !glm::decompose(local, scale, rotation, translation, skew, perspective)) continue;
+        result[i].position = translation;
+        result[i].rotation = glm::eulerAngles(glm::normalize(rotation));
+        result[i].scale = scale;
     }
     return result;
 }

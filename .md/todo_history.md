@@ -2378,3 +2378,6 @@ What it is and how it works: `base_ui.md`.
   files with such values load as before.
 - [x] How bones give way to contacts, and the ragdoll of the mesh collider mode, left `Skeleton` for a component of their own, `BoneContactResponse`. Old files get it where it did something.
 - [x] Saving a prefab, or importing a glTF model again, no longer forgets the body mapping in the rig file: bones assigned by hand and the rig type.
+- [x] Clips are carried from one rig to another by the bind poses of both, taken from the skin when the rig file has none, instead of by the pose the bones
+  happen to be in (`CaptureBindSkeleton`). After saving `Fox.prefab`, the fox of `fox_procedural_walk.scene`, which shares its clips, had walked nose down.
+- [x] A rig file keeps its bind pose while its skeleton stays the same, and its clips when only the rig of an object in a scene is saved.

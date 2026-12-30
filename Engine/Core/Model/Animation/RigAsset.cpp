@@ -104,6 +104,7 @@ RigAsset RigAsset::ForModel(Engine::Components::Model& model)
     if (selected)
     {
         result=Capture(*model.Owner->GetScene(),*selected);
+        result.bindNodes=AnimationClipAsset::CaptureBindSkeleton(model);
         if (selectedAsset)
         {
             result.humanoid=selectedAsset->humanoid;
@@ -111,8 +112,22 @@ RigAsset RigAsset::ForModel(Engine::Components::Model& model)
             if (!selectedAsset->bindNodes.empty()) result.bindNodes=std::move(selectedAsset->bindNodes);
         }
     }
-    if (result.bindNodes.empty()) result.bindNodes=AnimationClipAsset::CaptureBaseSkeleton(model);
+    if (result.bindNodes.empty()) result.bindNodes=AnimationClipAsset::CaptureBindSkeleton(model);
     return result;
+}
+
+void RigAsset::KeepBindPose(const RigAsset& stored)
+{
+    if (stored.bindNodes.size() != bindNodes.size() || stored.joints.size() != joints.size()) return;
+    for (size_t i = 0; i < bindNodes.size(); ++i)
+        if (stored.bindNodes[i].path != bindNodes[i].path) return;
+    for (size_t i = 0; i < joints.size(); ++i)
+        for (int column = 0; column < 4; ++column)
+        {
+            const auto& a = stored.joints[i].inverseBind[column], & b = joints[i].inverseBind[column];
+            if (glm::length(a - b) > 1e-4f * std::max(1.f, glm::length(b))) return;
+        }
+    bindNodes = stored.bindNodes;
 }
 
 Engine::Serialization::JsonValue RigAsset::Serialize() const

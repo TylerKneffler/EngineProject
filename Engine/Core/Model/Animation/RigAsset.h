@@ -73,6 +73,8 @@ struct RigAsset
     // Prefer the explicitly mapped humanoid, then the largest armature, when
     // one imported model contains body, hair, and accessory skeletons.
     static RigAsset ForModel(Engine::Components::Model& model);
+    // Takes over the bind pose of the file this rig is saved to, if that is still the same skeleton.
+    void KeepBindPose(const RigAsset& stored);
     bool Save(const std::string& path) const;
     static bool SaveBundle(const std::string& path,
         const std::vector<RigAsset>& skins);

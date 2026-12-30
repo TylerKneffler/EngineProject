@@ -19,9 +19,6 @@ Characters rigged in Blender keep their own controls (2026-12-29, README and tod
 - [ ] Keys on a bendy bone's own curve values (`bbone_curveinx` and so on). Drivers on them work.
 - [ ] IK chains with angle limits or stretch whose bones are also scaled unevenly: up to 0.25 m off in random stress poses. No
   character tried so far does this.
-- [ ] A clip saved in the Animation Editor stores the pose its prefab was saved in as the bind pose, if the rig file has none. Another rig that plays the
-  same clip is then turned wrongly: after saving Fox.prefab unchanged, the fox of `fox_procedural_walk.scene`, which shares its clips, walks nose down.
-  First step: take bind poses from the skeleton's inverse bind matrices, as the rig types do (`BindPose` in `ControlSet.cpp`).
 
 ## Rig types
 

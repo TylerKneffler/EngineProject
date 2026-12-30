@@ -222,58 +222,49 @@ inline glm::quat LocalRotation(const glm::vec3& euler)
         glm::angleAxis(euler.x, glm::vec3(1.f, 0.f, 0.f)));
 }
 
-inline glm::quat ObjectWorldRotation(const Engine::Core::Object* object)
+using BindNodes = std::unordered_map<std::string, const AnimationClipAsset::BaseNode*>;
+
+// Where a node was turned to in its model when the mesh was bound to it. Where the model stands in a scene is not part of it.
+inline glm::quat BindRotation(const BindNodes& nodes, const std::string& path)
 {
     glm::quat rotation(1.f, 0.f, 0.f, 0.f);
-    std::vector<const Engine::Core::Object*> parents;
-    for (auto* current = object; current; current = current->Parent)
-        parents.push_back(current);
-    for (auto it = parents.rbegin(); it != parents.rend(); ++it)
-        rotation = glm::normalize(rotation * LocalRotation((*it)->transform.rotation));
+    for (auto node = nodes.find(path); node != nodes.end() && node->first != "."; node = nodes.find(node->second->parent))
+        rotation = glm::normalize(LocalRotation(node->second->rotation) * rotation);
     return rotation;
 }
 
-inline bool SameBindPose(const std::string& path,
-    const Engine::Core::Object* target,
-    const std::unordered_map<std::string,
-        const AnimationClipAsset::BaseNode*>& sourceNodes)
+// Whether two nodes and all above them were bound in the same places: keys of one then fit the other as they are.
+inline bool SameBindPose(const BindNodes& sources, std::string source, const BindNodes& targets, std::string target)
 {
-    const auto closeVectors = [](const glm::vec3& a, const glm::vec3& b)
-    { return glm::length(a - b) < 1e-3f; };
-    const auto same = [&](const AnimationClipAsset::BaseNode& source,
-        const Engine::Core::Object* object)
+    const auto close = [](const glm::vec3& a, const glm::vec3& b)
+    { return glm::length(a - b) < 1e-3f * std::max(1.f, glm::length(a)); };
+    while (!source.empty() && source != "." && !target.empty() && target != ".")
     {
-        return object && closeVectors(source.position, object->transform.position) &&
-            closeVectors(source.scale, object->transform.scale) &&
-            std::abs(glm::dot(LocalRotation(source.rotation),
-                LocalRotation(object->transform.rotation))) >= .9999f;
-    };
-    std::string currentPath = path;
-    while (!currentPath.empty() && target)
-    {
-        const auto found = sourceNodes.find(currentPath);
-        if (found == sourceNodes.end()) return false;
-        const auto& source = *found->second;
-        if (!same(source, target)) return false;
-        currentPath = source.parent;
-        target = target->Parent;
+        const auto a = sources.find(source), b = targets.find(target);
+        if (a == sources.end() || b == targets.end() || !close(a->second->position, b->second->position) ||
+            !close(a->second->scale, b->second->scale) || std::abs(glm::dot(LocalRotation(a->second->rotation),
+                LocalRotation(b->second->rotation))) < .99999f) return false;
+        source = a->second->parent;
+        target = b->second->parent;
     }
-    if (!currentPath.empty()) return false;
-    if (const auto root = sourceNodes.find("."); root != sourceNodes.end())
-        return same(*root->second, target);
-    return true;
+    return (source.empty() || source == ".") && (target.empty() || target == ".");
 }
 
 inline Result Map(const AnimationClipAsset& source,
     const Engine::Components::Model& model, const RigAsset& rig,
     bool preserveLocalKeys = false)
 {
-    std::unordered_map<std::string, const AnimationClipAsset::BaseNode*> bindNodes;
+    BindNodes bindNodes, targetNodes;
     for (const auto& node : source.bindSkeleton)
         bindNodes.emplace(node.path, &node);
     std::unordered_map<std::string, const AnimationClipAsset::BaseNode*> poseNodes;
     for (const auto& node : source.baseSkeleton)
         poseNodes.emplace(node.path, &node);
+    // The bones may be in any pose now, so the target's bind pose comes from its rig, or else from its skin.
+    const auto targetRest = rig.bindNodes.size() == model.GetNodeCount() ? rig.bindNodes : AnimationClipAsset::CaptureBindSkeleton(model);
+    for (const auto& node : targetRest) targetNodes.emplace(node.path, &node);
+    // A clip of the character itself, whose rig file is from before bind poses were saved.
+    const bool ownClip = rig.bindNodes.empty() && !source.previewPrefab.empty() && source.previewPrefab == rig.prefabPath;
     const auto& sourceRestNodes = source.bindSkeleton.empty() ? source.baseSkeleton : source.bindSkeleton;
     auto sourceHumanoid = source.humanoid;
     auto targetHumanoid = rig.humanoid;
@@ -306,32 +297,10 @@ inline Result Map(const AnimationClipAsset& source,
         fillMissing(sourceHumanoid, HumanoidRig::Nodes(sourceRestNodes));
         std::vector<unsigned> jointIndices;
         for (const auto& joint : rig.joints) jointIndices.push_back(joint.nodeIndex);
-        const auto rest = rig.bindNodes.empty() ? AnimationClipAsset::CaptureBaseSkeleton(model) : rig.bindNodes;
-        fillMissing(targetHumanoid, HumanoidRig::Nodes(rest, jointIndices));
+        fillMissing(targetHumanoid, HumanoidRig::Nodes(targetRest, jointIndices));
         for (size_t role = 0; role < HumanoidRig::Count; ++role)
             if (const int node = sourceHumanoid.bones[role]; node >= 0 && size_t(node) < sourceRestNodes.size())
                 sourceRoles.emplace(sourceRestNodes[node].path, role);
-    };
-    std::unordered_map<std::string, glm::quat> sourceWorldRotations;
-    const auto sourceWorldRotation = [&](auto&& self,
-        const std::string& path) -> glm::quat
-    {
-        if (path.empty())
-        {
-            const auto root = bindNodes.find(".");
-            return root != bindNodes.end()
-                ? LocalRotation(root->second->rotation)
-                : glm::quat(1.f, 0.f, 0.f, 0.f);
-        }
-        if (const auto found = sourceWorldRotations.find(path);
-            found != sourceWorldRotations.end()) return found->second;
-        const auto node = bindNodes.find(path);
-        if (node == bindNodes.end()) return glm::quat(1.f, 0.f, 0.f, 0.f);
-        const glm::quat value = glm::normalize(
-            self(self, node->second->parent) *
-            LocalRotation(node->second->rotation));
-        sourceWorldRotations.emplace(path, value);
-        return value;
     };
     struct Target { unsigned index; std::string path, role, parentRole; bool joint; };
     std::vector<Target> targets;
@@ -455,29 +424,24 @@ inline Result Map(const AnimationClipAsset& source,
         // FBX helper nodes bake axis corrections into the source bone's parent.
         // Copying its local quaternion or centimeters directly onto a different
         // rig destroys that rig's bind pose even when the bone names agree.
-        if (!preserveLocalKeys &&
+        if (!preserveLocalKeys && !ownClip &&
             channel.interpolation != AnimationChannel::Interpolation::CubicSpline &&
-            (source.previewPrefab.empty() ||
-                source.previewPrefab != rig.prefabPath ||
-                !SameBindPose(path, model.ResolveNode(match->index), bindNodes)))
+            !SameBindPose(bindNodes, path, targetNodes, match->path))
             if (const auto sourceNode = bindNodes.find(path);
                 sourceNode != bindNodes.end())
             {
-                const auto* targetNode = model.ResolveNode(match->index);
-                if (targetNode)
+                if (const auto targetFound = targetNodes.find(match->path); targetFound != targetNodes.end())
                 {
-                    const glm::quat sourceParent = sourceWorldRotation(
-                        sourceWorldRotation, sourceNode->second->parent);
-                    const glm::quat targetParent = ObjectWorldRotation(
-                        targetNode->Parent);
+                    const auto& targetNode = *targetFound->second;
+                    const glm::quat sourceParent = BindRotation(bindNodes, sourceNode->second->parent);
+                    const glm::quat targetParent = BindRotation(targetNodes, targetNode.parent);
                     const glm::quat conversion = glm::normalize(
                         glm::inverse(targetParent) * sourceParent);
                     if (channel.path == AnimationChannel::Path::Rotation &&
                         channel.valueWidth == 4)
                     {
                         const glm::quat sourceRest = LocalRotation(sourceNode->second->rotation);
-                        const glm::quat targetRest = LocalRotation(
-                            targetNode->transform.rotation);
+                        const glm::quat targetRest = LocalRotation(targetNode.rotation);
                         for (size_t key = 0; key + 3 < mapped.values.size(); key += 4)
                         {
                             const glm::quat animated = glm::normalize(glm::quat(
@@ -495,7 +459,7 @@ inline Result Map(const AnimationClipAsset& source,
                     else if (channel.path == AnimationChannel::Path::Translation &&
                         channel.valueWidth == 3 && mapped.values.size() >= 3)
                     {
-                        const glm::vec3 rest = targetNode->transform.position;
+                        const glm::vec3 rest = targetNode.position;
                         for (size_t key = 0; key + 2 < mapped.values.size(); key += 3)
                         {
                             mapped.values[key] = rest.x;
@@ -507,7 +471,7 @@ inline Result Map(const AnimationClipAsset& source,
                         channel.valueWidth == 3)
                     {
                         const glm::vec3 sourceRest = sourceNode->second->scale;
-                        const glm::vec3 targetRest = targetNode->transform.scale;
+                        const glm::vec3 targetRest = targetNode.scale;
                         for (size_t key = 0; key + 2 < mapped.values.size(); key += 3)
                             for (glm::length_t axis = 0; axis < 3; ++axis)
                                 mapped.values[key + axis] = targetRest[axis] *
