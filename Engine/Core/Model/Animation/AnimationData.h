@@ -13,7 +13,9 @@ enum class KeyEase { Linear, Smooth, Flat, Hold, Free };
 
 struct AnimationChannel
 {
-    enum class Path { Translation, Rotation, Scale, Weights };
+    // Skew: what a bone's translation, rotation and scale cannot hold of its pose, as three columns that the
+    // skin's bind pose is multiplied by (Skeleton::jointSkews). The bones below do not inherit it.
+    enum class Path { Translation, Rotation, Scale, Weights, Skew };
     enum class Interpolation { Linear, Step, CubicSpline };
     unsigned nodeIndex = 0;
     // Name path from the model root. Numeric indices alone are not a

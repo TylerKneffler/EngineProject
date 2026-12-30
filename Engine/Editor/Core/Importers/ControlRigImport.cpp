@@ -2,6 +2,7 @@
 #include "Core/AssetRecord.h"
 #include "Core/Components/Animation/AnimationManager.h"
 #include "Core/Components/Animation/ControlRig.h"
+#include "Core/Components/Animation/ControlRigBake.h"
 #include "Core/Components/Animation/ControlRigBones.h"
 #include "Core/Components/Animation/ControlRigBuilder.h"
 #include "Core/Components/Animation/Model.h"
@@ -10,6 +11,7 @@
 #include "Core/Scene/Object.h"
 #include "Core/Serialization/Json.h"
 #include <algorithm>
+#include <cstdio>
 #include <stdexcept>
 #include <string>
 
@@ -62,7 +64,7 @@ std::vector<Engine::Model::AnimationClip> ControlRigImport::Clips(const Engine::
     {
         const auto& from = list.ArrayAt(i);
         Engine::Model::AnimationClip clip;
-        clip.clipName = from["name"].AsString() + " (controls)";
+        clip.clipName = from["name"].AsString() + Suffix;
         clip.movesRigControls = true;
         const auto times = numbers(from["times"]);
         auto authored = numbers(from["authored"]);
@@ -138,6 +140,55 @@ std::vector<Engine::Model::AnimationClip> ControlRigImport::Clips(const Engine::
     return clips;
 }
 
+namespace
+{
+// The model's own clip of an action, or null. FBX names have the armature before it.
+Engine::Model::AnimationClip* ClipOf(std::vector<Engine::Model::AnimationClip>& clips, const std::string& action)
+{
+    const auto named = [&](const auto& clip)
+    {
+        const std::string& name = clip.clipName;
+        return name == action || (name.size() > action.size() && name[name.size() - action.size() - 1] == '|' && name.compare(name.size() - action.size(), action.size(), action) == 0);
+    };
+    const auto found = std::find_if(clips.begin(), clips.end(), named);
+    return found == clips.end() ? nullptr : &*found;
+}
+
+std::string Millimetres(float metres)
+{
+    char text[32];
+    std::snprintf(text, sizeof(text), "%.1f mm", metres * 1000.f);
+    return text;
+}
+
+// Puts back into the model's own clips what the file could not hold. What it did, a line for each clip.
+std::string Restore(const Engine::Components::ControlRig& rig, std::vector<Engine::Model::AnimationClip>& clips, const std::vector<Engine::Model::AnimationClip>& controls)
+{
+    namespace Bake = Engine::Components::ControlRigBake;
+    std::string message;
+    for (const auto& clip : controls)
+    {
+        const std::string action = clip.clipName.substr(0, clip.clipName.size() - std::string(ControlRigImport::Suffix).size());
+        auto* own = ClipOf(clips, action);
+        if (!own) continue;
+        const auto found = Bake::Compare(rig, clip, *own);
+        if (found.lost <= 1e-4f) continue;
+        const std::string off = "\n'" + own->clipName + "': bones skew, which the model's file cannot hold. '" + found.bone + "' was up to " + Millimetres(found.lost) + " off";
+        if (!found.IsWorse())
+        {
+            message += off + ". It was left as it is: the engine's rig differs from it by up to " + Millimetres(found.differs) + ", at '" + found.differing + "'.";
+            continue;
+        }
+        auto baked = clip;
+        const auto result = Bake::BakeOwnRig(rig, baked, 60.f);
+        if (!result.done) { message += off + ". It could not be baked again: " + result.message; continue; }
+        Bake::TakeBones(rig, baked, *own);
+        message += off + ", so its bones were baked again from the rig.";
+    }
+    return message;
+}
+}
+
 std::string ControlRigImport::Add(Engine::Core::Object& root, const fs::path& model, const fs::path& folder)
 {
     const auto file = Beside(model);
@@ -159,16 +210,18 @@ std::string ControlRigImport::Add(Engine::Core::Object& root, const fs::path& mo
         hide(hide, root);
     }
     size_t added = 0;
+    std::string restored;
     if (built.found)
         if (auto clips = Clips(*rig, copy); !clips.empty())
         {
             auto* manager = root.GetComponent<Engine::Components::AnimationManager>();
             if (!manager) manager = root.AddComponent<Engine::Components::AnimationManager>();
+            restored = Restore(*rig, manager->clips, clips);
             for (auto& clip : clips) { manager->clips.push_back(std::move(clip)); ++added; }
             if (manager->clip.empty()) manager->clip = manager->clips.front().clipName;
         }
     if (added)
-        return built.message + "\n" + std::to_string(added) + (added == 1 ? " clip" : " clips") + " of the controls, named \"... (controls)\", beside the baked ones.";
+        return built.message + "\n" + std::to_string(added) + (added == 1 ? " clip" : " clips") + " of the controls, named \"... (controls)\", beside the baked ones." + restored;
     return (built.found ? "" : "The control rig was not used: ") + built.message;
 }
 }

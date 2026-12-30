@@ -1,5 +1,6 @@
 #pragma once
 #include "Core/Model/Animation/BoneRig.h"
+#include "Core/Model/Animation/BoneRigSurface.h"
 
 namespace Engine::Model
 {
@@ -46,6 +47,9 @@ private:
     glm::dmat4 FromSpace(const glm::dmat4& matrix, int bone, BoneRig::Space space, const BoneRig::Constraint& constraint) const;
     glm::dmat4 Target(const BoneRig::Constraint& constraint, int owner) const;
     void Constrain(int bone, size_t index);
+    // BoneRigWrap.cpp
+    glm::dmat4 Wrapped(int bone, const BoneRig::Constraint& constraint, double distance, const glm::dmat4& own);
+    const BoneRigSurface::Shape& Shaped(int surface);
     void EvaluateBone(int bone);
     void EvaluateDriver(size_t driver);
     void EvaluateChain(const BoneRig::Chain& chain);
@@ -74,6 +78,10 @@ private:
     void RestSegments(int bone);
     std::vector<std::vector<glm::dmat4>> m_segments, m_fromRestSegments;
     std::vector<double> m_variables;
+    // The meshes of Shrinkwrap constraints that bones move, as they are in this evaluation.
+    struct Surface { BoneRigSurface::Shape shape; bool ready = false; };
+    std::vector<Surface> m_surfaces;
+    std::vector<glm::dmat4> m_surfaceMoves;
 };
 // Blender's angles: "XYZ" turns about X first.
 glm::dmat3 AnglesToMatrix(const glm::dvec3& angles, BoneRig::RotationMode order);

@@ -2381,3 +2381,24 @@ What it is and how it works: `base_ui.md`.
 - [x] Clips are carried from one rig to another by the bind poses of both, taken from the skin when the rig file has none, instead of by the pose the bones
   happen to be in (`CaptureBindSkeleton`). After saving `Fox.prefab`, the fox of `fox_procedural_walk.scene`, which shares its clips, had walked nose down.
 - [x] A rig file keeps its bind pose while its skeleton stays the same, and its clips when only the rig of an object in a scene is saved.
+
+## Control rigs from other programs: what was still left out (2026-12-30)
+
+- [x] **Shrinkwrap constraints** (`BoneRigSurface`, `BoneRigWrap`). The `.controlrig` file holds the target mesh with what each bone does to a vertex, subdivision
+  included; the solver poses it and finds the nearest surface, nearest vertex, projection or target projection. 88 made-up cases in 16 poses match Blender within
+  0.06 mm, but for ties between equally near faces, where Blender's own answer jumps when the mesh moves by 0.01 mm. CloudRig's Ellie with all 82 of hers on: skin bones
+  within 0.03 mm in 20 of 21 poses, 0.27 mm in the other; one helper bone 10 mm. A pose takes 4 to 10 ms instead of 1.2 ms while they are on, and nothing more when off.
+- [x] **Clips baked to bones keep skew**: `AnimationChannel::Path::Skew`, nine numbers a key, played, faded and layered by `AnimationManager` into `Skeleton::jointSkews`.
+  Bake controls on a bendy Rigify character: 31 mm off before, now 1.1 mm. On import the model's own clip is compared with the rig (`ControlRigBake::Compare`): what skew lost, and
+  what else differs. Where skew is the reason, its bones are baked again (398 mm off before, now 1.7 mm, 0.5 on average; glTF and FBX). Clips without skew stay as they are.
+- [x] **Keys on a bendy bone's own curve values** become properties of the bone with a slider, and a driver each. All 63 bendy bones of the test file with keys on every value match Blender
+  within 0.01 mm, but for the relative handles (below). Found with it and fixed: scale easing also scales the curve's sideways offsets, and a relative handle works from the smallest move on instead of from 1 mm. A relative
+  handle that has not moved at all gets a random direction from rounding in Blender; here it is straight.
+- [x] **IK chains with limits or stretch and unevenly scaled bones**: up to 0.36 m off before; now as Blender, but for poses where Blender's own answer jumps, and 4 mm on a bone exactly at its limit.
+- `BoneRigTests` has these as the parts "uneven", "wraps", "keys" and "ends", and a clip with skew baked, saved, played and faded out.
+- Checked with whole characters: Blender Studio's Snow with all 56 of its clips, 246 poses of 2695 bones within 0.2 mm; Snow and Ellie with a made-up motion on every control, in the editor: at most 3 mm off, with the
+  mean at 0 to 1.5 mm, for the clip of the controls and the model's own. That found, and fixed:
+  - the ends of a bend whose handle is short were turned wrong (joint axes up to 1.0 off; now 0.001);
+  - Blender's glTF and FBX exporters split a skewed bone in two different ways, and `Compare` knew only FBX's, so Snow's clip was left as it was, up to 113 mm off;
+  - the export script gave channels an action has no keys for (one axis of a location) what the action before it had left there: 4 of Snow's clips, up to 16 mm;
+  - actions that the rig's own Action constraints play are no longer exported to glTF as clips of the model (32 for Snow). FBX still gets them.

@@ -87,6 +87,9 @@ JsonValue DescribeKey(const AnimationEditing& target, const Clip& clip, unsigned
     if (const auto value = KeyValue(clip, node, Channel::Path::Rotation, time))
         key.Set("rotation", Degrees(glm::eulerAngles(glm::normalize(glm::quat(value->w, value->x, value->y, value->z)))));
     if (const auto value = KeyValue(clip, node, Channel::Path::Scale, time)) key.Set("scale", Rounded(glm::dvec3(*value)));
+    for (const auto& channel : clip.channels)
+        if (channel.nodeIndex == node && channel.path == Channel::Path::Skew)
+            if (std::any_of(channel.times.begin(), channel.times.end(), [&](float at) { return std::abs(at - time) <= 1e-4f; })) key.Set("skew", JsonValue(true));
     return key;
 }
 

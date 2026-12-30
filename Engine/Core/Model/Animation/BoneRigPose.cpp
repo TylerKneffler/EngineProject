@@ -121,22 +121,6 @@ Axes AxesOf(Mode order)
     }
 }
 
-// The turn that points one of a matrix's axes along a direction, the short way.
-dmat3 Point(const dmat3& m, int axis, const dvec3& direction)
-{
-    const dvec3 from = Normalized(m[axis % 3] * (axis < 3 ? 1. : -1.)), to = Normalized(direction);
-    if (from == dvec3(0.) || to == dvec3(0.)) return m;
-    dvec3 about = glm::cross(from, to);
-    const double sine = glm::length(about), cosine = glm::dot(from, to);
-    if (sine < 1e-12)
-    {
-        if (cosine > 0.) return m;
-        about = glm::cross(from, dvec3(1, 0, 0));
-        if (glm::length(about) < 1e-6) about = glm::cross(from, dvec3(0, 1, 0));
-    }
-    return dmat3(glm::rotate(dmat4(1.), std::atan2(sine, cosine), glm::normalize(about))) * m;
-}
-
 double Bulged(const std::array<double, BoneRig::Constraint::StretchCount>& values, double bulge)
 {
     using C = BoneRig::Constraint;
@@ -206,6 +190,7 @@ BoneRigPose::BoneRigPose(std::shared_ptr<const BoneRig> rig) : m_rig(std::move(r
     m_constraints.resize(m_rig->bones.size());
     m_hidden.assign(m_rig->bones.size(), 0);
     m_chainStretch.assign(m_rig->bones.size(), 0.);
+    m_surfaces.resize(m_rig->surfaces.size());
     m_moved = moved;
     m_properties = properties;
     m_bends.resize(m_rig->bones.size());
@@ -605,6 +590,7 @@ void BoneRigPose::Constrain(int bone, size_t index)
         for (int axis = 0; axis < 3; ++axis) if (axis != free) own[axis] *= std::sqrt(std::abs(c.power / whole));
         break;
     }
+    case Type::Shrinkwrap: own = Wrapped(bone, c, state.distance, own); break;
     default: break;
     }
     own = FromSpace(own, bone, c.ownerSpace, c);
@@ -748,6 +734,7 @@ void BoneRigPose::Evaluate()
 {
     m_moved = moved;
     m_properties = properties;
+    for (auto& surface : m_surfaces) surface.ready = false;
     for (size_t bone = 0; bone < m_rig->bones.size(); ++bone)
     {
         m_pose[bone] = m_rig->bones[bone].rest;

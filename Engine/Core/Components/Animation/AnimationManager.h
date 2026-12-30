@@ -18,6 +18,7 @@ class Model;
 class Mesh;
 class MaterialPropertyMorph;
 class SpriteWarp;
+class Skeleton;
 struct AnimationManagerScratch;
 class AnimationManager : public Engine::Core::Component
 {
@@ -71,6 +72,7 @@ public:
 private:
     Model* ResolveModel() const;
     void RefreshSceneBindings(Model* model);
+    void WriteSkews();
     struct RestTransform
     {
         glm::vec3 translation{};
@@ -95,6 +97,8 @@ private:
     std::vector<Mesh*> m_visibleMeshes;
     std::vector<MaterialPropertyMorph*> m_materialMorphs;
     std::vector<SpriteWarp*> m_spriteWarps;
+    std::vector<Skeleton*> m_skeletons;
+    bool m_wroteSkews = false;
     std::unique_ptr<AnimationManagerScratch> m_scratch;
     std::unordered_set<std::string> m_externalClipNames;
     bool m_editorPreviewRunning = false;

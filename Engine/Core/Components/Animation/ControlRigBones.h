@@ -60,6 +60,10 @@ public:
     void SetInput(int bone, const Local& local);
     void Evaluate(float weight = 1.f);  // when something changed
     const Local& Output(int bone) const { return m_bones[bone].output; }
+    // Of the pose, what the output cannot hold; identity mostly.
+    const glm::mat4& Skew(int bone) const { return m_bones[bone].skew; }
+    // Where the rig has the bone, in the space of the object above the first ones.
+    glm::dmat4 Wanted(int bone) const { return m_space * m_pose.Matrix(bone); }
 
     // Works out the way the rig lies in the model from the bones' rest, as imported.
     // False with the reason: the bones do not fit the rig.

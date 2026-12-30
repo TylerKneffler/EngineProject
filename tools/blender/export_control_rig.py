@@ -41,6 +41,8 @@ CONSTRAINT_FIELDS = {
                     'min_x', 'min_y', 'min_z', 'max_x', 'max_y', 'max_z', 'use_transform_limit'),
     'LIMIT_DISTANCE': ('head_tail', 'use_bbone_shape', 'distance', 'limit_mode', 'use_transform_limit'),
     'FLOOR': ('floor_location', 'offset', 'use_rotation'),
+    'SHRINKWRAP': ('shrinkwrap_type', 'wrap_mode', 'distance', 'project_axis_space', 'project_limit', 'use_project_opposite', 'cull_face',
+                   'use_invert_cull', 'use_track_normal', 'track_axis'),
     'DAMPED_TRACK': ('head_tail', 'use_bbone_shape', 'track_axis'),
     'LOCKED_TRACK': ('head_tail', 'use_bbone_shape', 'track_axis', 'lock_axis'),
     'TRACK_TO': ('head_tail', 'use_bbone_shape', 'track_axis', 'up_axis', 'use_target_z'),
@@ -82,6 +84,7 @@ class Exporter:
         self.properties = []
         self.actions = {}  # those that Action constraints play: name -> bone -> its keys
         self.played = set()  # the names of these actions in Blender
+        self.surfaces = []  # the meshes that Shrinkwrap constraints put bones on
 
     def note(self, what, where):
         self.notes.setdefault(what, []).append(where)
@@ -186,6 +189,19 @@ class Exporter:
                 found = self.target(target.target, target.subtarget, where)
                 # Kept in its place: drivers name targets by number.
                 out['targets'].append({'bone': found if found is not None else -1, 'weight': plain(target.weight) if found is not None else 0.0})
+        elif kind == 'SHRINKWRAP':
+            mesh = constraint.target
+            if mesh is None:
+                return None
+            if mesh.type != 'MESH':
+                self.note('Shrinkwrap constraints on something else than a mesh', f'{where} -> {mesh.name}')
+                return None
+            out['surface'] = next((i for i, surface in enumerate(self.surfaces) if surface.item == mesh), len(self.surfaces))
+            if out['surface'] == len(self.surfaces):
+                self.surfaces.append(Surface(self, mesh))
+            self.surfaces[out['surface']].normals |= constraint.use_track_normal or constraint.wrap_mode == 'ABOVE_SURFACE'
+            axis = Vector([(-1.0 if 'NEG' in constraint.project_axis else 1.0) * (constraint.project_axis[-1] == name) for name in 'XYZ'])
+            out['rayAxis'] = plain(self.rig.matrix_world.to_3x3().inverted() @ axis if constraint.project_axis_space == 'WORLD' else axis)
         elif kind not in TARGETLESS:
             found = self.target(constraint.target, constraint.subtarget, where)
             if found is None and kind == 'ACTION' and constraint.use_eval_time:
@@ -478,6 +494,33 @@ class Exporter:
                 out.append(written)
         return out
 
+    def bend_name(self, key):
+        """What the slider of a keyed curve value is called: 'Curve In X', 'Scale Out Y'."""
+        words = {'curveinx': 'Curve In X', 'curveinz': 'Curve In Z', 'curveoutx': 'Curve Out X', 'curveoutz': 'Curve Out Z', 'rollin': 'Roll In', 'rollout': 'Roll Out',
+                 'easein': 'Ease In', 'easeout': 'Ease Out', 'scalein': 'Scale In', 'scaleout': 'Scale Out'}[key[1][6:]]
+        name = f'{words} {"XYZ"[key[2]]}' if 'scale' in key[1] else words
+        return f'{name} (bend)' if name in self.rig.pose.bones[key[0]] else name
+
+    def bend_property(self, key, value, curve):
+        """A curve value that an action keys becomes a slider of the bone that drives it, so clips and people can move it.
+        False where a driver of the file sets it: that wins over keys in Blender as well."""
+        bone, what, axis = key
+        at = BEND_VALUES.index(what[6:])
+        target = {'bone': self.index[bone], 'value': 'bend', 'index': at if at < 8 else 8 + 3 * (at - 8) + axis}
+        name = self.bend_name(key)
+        own = next((item for item in self.properties if item['bone'] == bone and item['name'] == name), None)
+        if own is None:
+            if any(driver['set'] == target for driver in self.driven):
+                return False
+            reach = math.pi if 'roll' in what else 2.0
+            own = {'bone': bone, 'name': name, 'type': 'float', 'value': plain(value), 'minimum': 0.0 if 'scale' in what else -reach, 'maximum': plain(reach),
+                   'description': 'How the bendy bone curves'}
+            self.properties.append(own)
+            self.driven.append({'set': target, 'type': 'SUM', 'variables': [{'name': 'value', 'property': [bone, name]}]})
+        points = [point.co[1] for point in curve.keyframe_points]
+        own['minimum'], own['maximum'] = plain(min(own['minimum'], *points)), plain(max(own['maximum'], *points))
+        return True
+
     # ---- Clips: what the keys of each action do to bones and properties --------------------
     def curves(self, action, wanted=None):
         """The action's curves for this armature, with the slot that holds them."""
@@ -501,8 +544,19 @@ class Exporter:
                               tuple(pose.rotation_axis_angle), pose.scale.copy()) for pose in pose_bones}
         properties = {(item['bone'], item['name']): item for item in self.properties if item['bone']}
         values = {key: pose_bones[key[0]][key[1]] for key in properties}
+        bends = {}  # (bone, name in Blender, which number of it) -> its value now
         current = (holder.action, getattr(holder, 'action_slot', None), holder.use_nla) if holder else None
         rate = scene.render.fps / scene.render.fps_base
+
+        def put_back():
+            for key, value in values.items():
+                pose_bones[key[0]][key[1]] = value
+            for (name, what, axis), value in bends.items():
+                if hasattr(getattr(pose_bones[name], what), '__len__'):
+                    getattr(pose_bones[name], what)[axis] = value
+                else:
+                    setattr(pose_bones[name], what, value)
+
         for action in bpy.data.actions:
             if action.name in self.played:
                 continue  # a part of the rig, not a motion
@@ -522,11 +576,21 @@ class Exporter:
                     keyed.add(key)
                 elif what in ('.location', '.scale') or what.startswith('.rotation'):
                     channels.setdefault(name, set()).add('rotation' if 'rotation' in what else what[1:])
-                else:
-                    # Keying everything keys these too: only what they change is missed.
-                    usual = 1.0 if 'bbone_scale' in what else 0.0
-                    if what.startswith('.bbone_') and all(abs(key.co[1] - usual) < 1e-5 for key in curve.keyframe_points):
+                elif what[7:] in BEND_VALUES and what.startswith('.bbone_'):
+                    owner = pose_bones[name]
+                    if owner.bone.bbone_segments < 2:
                         continue
+                    key = (name, what[1:], curve.array_index)
+                    value = getattr(owner, key[1])
+                    # Keying everything keys these too: a value that stays as it is needs no keys.
+                    usual = value[curve.array_index] if hasattr(value, '__len__') else value
+                    if key not in bends and all(abs(point.co[1] - usual) < 1e-5 for point in curve.keyframe_points):
+                        continue
+                    if not self.bend_property(key, usual, curve):
+                        continue
+                    bends.setdefault(key, usual)
+                    keyed.add(key)
+                else:
                     self.note('keys of something else than bones and their properties', f'{action.name}: {curve.data_path}')
                     continue
                 authored.update(key.co[0] for key in curve.keyframe_points)
@@ -537,6 +601,12 @@ class Exporter:
             if holder is None:
                 holder = self.rig.animation_data_create()
             holder.use_nla = False
+            holder.action = None
+            # What this action has no keys for, one axis of a location for example, is not what the last one left.
+            for pose in pose_bones:
+                pose.location, pose.scale, pose.rotation_euler = (0, 0, 0), (1, 1, 1), (0, 0, 0)
+                pose.rotation_quaternion, pose.rotation_axis_angle = (1, 0, 0, 0), (0, 0, 1, 0)
+            put_back()
             holder.action = action
             if slot is not None:
                 holder.action_slot = slot
@@ -554,9 +624,10 @@ class Exporter:
                         samples.extend(plain(pose.location if what == 'location' else pose.scale if what == 'scale' else
                                              (rotation.x, rotation.y, rotation.z, rotation.w)))
                 for key, samples in tracks.items():
-                    samples.append(plain(float(pose_bones[key[0]][key[1]])))
+                    value = pose_bones[key[0]][key[1]] if len(key) == 2 else getattr(pose_bones[key[0]], key[1])
+                    samples.append(plain(float(value[key[2]] if hasattr(value, '__len__') else value)))
             clip['bones'] = [{'bone': self.index[name], **kinds} for name, kinds in bones.items()]
-            clip['properties'] = [{'bone': key[0], 'name': key[1], 'values': samples} for key, samples in tracks.items()]
+            clip['properties'] = [{'bone': key[0], 'name': key[1] if len(key) == 2 else self.bend_name(key), 'values': samples} for key, samples in tracks.items()]
             self.keyed.update(bones)
             out.append(clip)
         if current:
@@ -568,8 +639,7 @@ class Exporter:
             pose = pose_bones[name]
             pose.location, pose.rotation_quaternion, pose.rotation_euler, pose.scale = location, quaternion, euler, scale
             pose.rotation_axis_angle = axis_angle
-        for key, value in values.items():
-            pose_bones[key[0]][key[1]] = value
+        put_back()
         scene.frame_set(frame)
         return out
 
@@ -579,14 +649,15 @@ class Exporter:
         bones = [self.bone(bone) for bone in self.data.bones]
         collections = [{'name': collection.name, 'parent': collection.parent.name if collection.parent else '',
                         'visible': bool(collection.is_visible)} for collection in self.data.collections_all]
-        drivers = self.drivers()
+        self.driven = drivers = self.drivers()
+        surfaces = [surface.write() for surface in self.surfaces]
         self.keyed = set()
         made = self.clips() if clips else []
         for bone in bones:
             if bone['name'] in self.keyed and 'control' not in bone:
                 bone['keyed'] = True
         return {'format': 'controlrig', 'version': VERSION, 'source': f'Blender {bpy.app.version_string}', 'armature': self.rig.name,
-                'bones': bones, 'actions': {name: list(moved.values()) for name, moved in self.actions.items()}, 'shapes': self.shapes, 'collections': collections, 'properties': self.properties,
+                'bones': bones, 'actions': {name: list(moved.values()) for name, moved in self.actions.items()}, 'surfaces': surfaces, 'shapes': self.shapes, 'collections': collections, 'properties': self.properties,
                 'drivers': drivers, 'clips': made, 'notes': self.noted()}
 
     def noted(self):
@@ -600,6 +671,230 @@ def find_armature(name):
     if not armatures:
         raise SystemExit(f'No armature named "{name}" in the scene.' if name else 'The scene has no armature.')
     return max(armatures, key=lambda item: (sum(1 for pose in item.pose.bones if pose.custom_shape), len(item.data.bones)))
+
+
+class Surface:
+    """A mesh that Shrinkwrap constraints put bones on, at rest and with what moves it: one bone, or each vertex by several.
+    A subdivision after the armature adds up vertices that bones have moved, so what each bone makes of a vertex is
+    subdivided by itself, and the engine gets exactly Blender's surface without subdividing."""
+    MOVING = {'ARMATURE', 'HOOK', 'MESH_DEFORM', 'SURFACE_DEFORM', 'LATTICE', 'CURVE', 'SHRINKWRAP', 'CLOTH', 'SOFT_BODY', 'NODES'}
+
+    def __init__(self, exporter, item):
+        self.item, self.rig, self.note, self.index, self.normals = item, exporter.rig, exporter.note, exporter.index, False
+
+    def carrier(self):
+        """The bone that the mesh as a whole goes with."""
+        item = self.item
+        while item and item != self.rig:
+            for constraint in item.constraints:
+                if constraint.mute or constraint.influence == 0.0:
+                    continue
+                targets = list(constraint.targets) if constraint.type == 'ARMATURE' else [constraint] if hasattr(constraint, 'target') else []
+                if not any(target.target == self.rig for target in targets):
+                    continue
+                if constraint.type in {'ARMATURE', 'CHILD_OF', 'COPY_TRANSFORMS'} and len(targets) == 1 and targets[0].subtarget in self.index:
+                    return self.index[targets[0].subtarget]
+                self.note('meshes of Shrinkwrap constraints that move in a way that is not written (they stand still)', f'{self.item.name}: {constraint.name}')
+            if item.parent == self.rig and item.parent_type == 'BONE':
+                return self.index[item.parent_bone]
+            if item.parent == self.rig and item.parent_type.startswith('VERTEX'):
+                break
+            item = item.parent
+        return -1
+
+    def evaluated(self, modifiers, mesh=None):
+        """The mesh with only some of its modifiers: a new one."""
+        copy = self.item.copy()
+        try:
+            copy.animation_data_clear()
+            copy.parent = None  # it could bring an armature of its own
+            if mesh:
+                copy.data = mesh
+            for modifier in list(copy.modifiers):
+                if modifier.name not in modifiers:
+                    copy.modifiers.remove(modifier)
+            bpy.context.scene.collection.objects.link(copy)
+            graph = bpy.context.evaluated_depsgraph_get()
+            return bpy.data.meshes.new_from_object(copy.evaluated_get(graph), preserve_all_data_layers=True, depsgraph=graph)
+        finally:
+            bpy.data.objects.remove(copy)
+
+    @staticmethod
+    def places(mesh):
+        numbers = [0.0] * (3 * len(mesh.vertices))
+        mesh.vertices.foreach_get('co', numbers)
+        return numbers
+
+    def write(self):
+        position, self.rig.data.pose_position = self.rig.data.pose_position, 'REST'
+        try:
+            bpy.context.view_layer.update()
+            return self.at_rest()
+        finally:
+            self.rig.data.pose_position = position
+            bpy.context.view_layer.update()
+
+    def at_rest(self):
+        item, shown = self.item, [modifier for modifier in self.item.modifiers if modifier.show_viewport]
+        for driver in item.animation_data.drivers if item.animation_data else []:
+            if driver.data_path.startswith('modifiers['):
+                self.note('drivers of modifiers on a mesh of Shrinkwrap constraints (they keep their present value)', f'{item.name}: {driver.data_path}')
+        graph = bpy.context.evaluated_depsgraph_get()
+        place = self.rig.matrix_world.inverted() @ item.evaluated_get(graph).matrix_world
+        bone = self.carrier()
+        out = {'name': item.name, 'place': None}
+        if bone >= 0:
+            out['bone'] = bone
+        carried = self.rig.data.bones[bone].matrix_local.inverted() @ place if bone >= 0 else place
+        out['place'] = [plain(carried[row][column]) for column in range(4) for row in range(3)]
+        armature = next((modifier for modifier in shown if modifier.type == 'ARMATURE' and modifier.object == self.rig), None)
+        whole = bpy.data.meshes.new_from_object(item.evaluated_get(graph), preserve_all_data_layers=True, depsgraph=graph)
+        try:
+            self.describe(whole, out)
+            inherits = item.parent == self.rig and item.parent_type == 'ARMATURE'
+            if armature or inherits:
+                at = shown.index(armature) if armature else -1
+                self.skin(place, armature, [modifier.name for modifier in shown[:max(at, 0)]], shown[at + 1:], whole, out)
+            for modifier in shown:
+                if modifier.type in self.MOVING and modifier != armature:
+                    self.note('modifiers that move a mesh of Shrinkwrap constraints (it keeps the shape they give it at rest)', f'{item.name}: {modifier.name}')
+            keys = item.data.shape_keys
+            if keys and keys.animation_data and (keys.animation_data.action or len(keys.animation_data.drivers)):
+                self.note('shape keys that move on a mesh of Shrinkwrap constraints (they stay as they are)', item.name)
+        finally:
+            bpy.data.meshes.remove(whole)
+        return out
+
+    def describe(self, mesh, out):
+        mesh.calc_loop_triangles()
+        out['vertices'] = plain(self.places(mesh))
+        out['faces'] = [list(face.vertices) for face in mesh.polygons]
+        out['triangles'] = [number for triangle in mesh.loop_triangles for number in (*triangle.vertices, triangle.polygon_index)]
+        if self.normals:
+            # As Blender's constraint has it: once any face is marked, only the marked ones count as smooth.
+            marks = mesh.attributes.get('sharp_face')
+            flat = [i for i, mark in enumerate(marks.data) if not mark.value] if marks else []
+            if flat:
+                out['flat'] = flat
+        custom = mesh.attributes.get('custom_normal')
+        if custom and custom.data_type != 'INT16_2D':
+            self.note('custom normals that do not follow the faces, on a mesh of Shrinkwrap constraints (its own are used)', self.item.name)
+            custom = None
+        if custom or (self.normals and mesh.normals_domain == 'CORNER'):
+            out['fans'] = self.fans(mesh, custom)
+            if custom:
+                out['customNormals'] = True
+
+    @staticmethod
+    def fans(mesh, custom):
+        """Which corners around a vertex have one normal: those between two hard edges, or all of them. Each is written as
+        whether it goes all around, how a normal made by hand leans from the one that the faces give, and its corners in
+        order. That is how Blender keeps such normals, so they follow the faces when the mesh moves."""
+        corners, uses, hard = [], {}, {tuple(sorted(edge.vertices)) for edge in mesh.edges if edge.use_edge_sharp}
+        for face in mesh.polygons:
+            around = list(face.vertices)
+            for i, vertex in enumerate(around):
+                following = around[(i + 1) % len(around)]
+                edge = tuple(sorted((vertex, following)))
+                uses[edge] = uses.get(edge, 0) + 1
+                if not face.use_smooth:
+                    hard.add(edge)
+                corners.append((vertex, following, around[i - 1]))
+        loops = [loop for face in mesh.polygons for loop in face.loop_indices]
+        ahead = {(vertex, following): i for i, (vertex, following, _) in enumerate(corners)}
+
+        def across(corner):
+            vertex, _, before = corners[corner]
+            edge = tuple(sorted((vertex, before)))
+            return ahead.get((vertex, before)) if uses[edge] == 2 and edge not in hard else None
+        follows = [across(corner) for corner in range(len(corners))]
+        inner, seen, out = {corner for corner in follows if corner is not None}, set(), []
+        for corner in [*(i for i in range(len(corners)) if i not in inner), *range(len(corners))]:
+            if corner in seen:
+                continue
+            fan = []
+            while corner is not None and corner not in seen:
+                seen.add(corner)
+                fan.append(corner)
+                corner = follows[corner]
+            leans = [tuple(custom.data[loops[i]].value) for i in fan] if custom else [(0, 0)]
+            out.append([int(corner is not None), *(plain(sum(lean[i] for lean in leans) / len(leans) / 32767) for i in (0, 1)), *fan])
+        return out
+
+    def skin(self, place, armature, before, after, whole, out):
+        """Splits every vertex into what each bone makes of it."""
+        item, rig = self.item, self.rig
+        if armature and (armature.use_deform_preserve_volume or armature.use_bone_envelopes or armature.vertex_group or not armature.use_vertex_groups):
+            self.note('armature modifiers with other settings than the usual on a mesh of Shrinkwrap constraints', item.name)
+        base = self.evaluated(before)
+        made = []
+        try:
+            pose = rig.evaluated_get(bpy.context.evaluated_depsgraph_get()).pose.bones
+            groups = {group.index: group.name for group in item.vertex_groups if group.name in self.index and rig.data.bones[group.name].use_deform}
+            cage, movers = self.places(base), {}  # (bone, joint) -> vertex -> weight
+            for vertex in base.vertices:
+                weights = [(groups[element.group], element.weight) for element in vertex.groups if element.group in groups and element.weight > 0.0]
+                total = sum(weight for _, weight in weights)
+                if total <= 1e-4:
+                    movers.setdefault((-1, -1), {})[vertex.index] = 1.0
+                    continue
+                for name, weight in weights:
+                    if rig.data.bones[name].bbone_segments > 1:
+                        joint, following = pose[name].bbone_segment_index(place @ vertex.co)
+                        shares = ((joint, 1.0 - following), (joint + 1, following))
+                    else:
+                        shares = ((-1, 1.0),)
+                    for joint, share in shares:
+                        of = movers.setdefault((self.index[name], joint), {})
+                        of[vertex.index] = of.get(vertex.index, 0.0) + share * weight / total
+            keys = sorted(movers)
+            parts = []
+            if after:
+                names, positions = [modifier.name for modifier in after], base.copy()
+                made.append(positions)
+
+                def through(numbers):
+                    positions.vertices.foreach_set('co', numbers)
+                    positions.update()
+                    mesh = self.evaluated(names, positions)
+                    try:
+                        return self.places(mesh)
+                    finally:
+                        bpy.data.meshes.remove(mesh)
+            else:
+                def through(numbers):
+                    return numbers
+            places, shares = {}, {}
+            for key in keys:
+                numbers = [0.0] * len(cage)
+                for vertex, weight in movers[key].items():
+                    numbers[3 * vertex:3 * vertex + 3] = [weight * value for value in cage[3 * vertex:3 * vertex + 3]]
+                places[key] = through(numbers)
+            for first in range(0, len(keys), 3):
+                numbers = [0.0] * len(cage)
+                for axis, key in enumerate(keys[first:first + 3]):
+                    for vertex, weight in movers[key].items():
+                        numbers[3 * vertex + axis] = weight
+                numbers = through(numbers)
+                for axis, key in enumerate(keys[first:first + 3]):
+                    shares[key] = numbers[axis::3]
+            # It only holds for modifiers that add up vertices: then the parts give the mesh at rest.
+            rest = self.places(whole)
+            size = max(max(rest[axis::3]) - min(rest[axis::3]) for axis in range(3)) or 1.0
+            count = len(whole.vertices)
+            if any(len(numbers) != len(rest) for numbers in places.values()) or \
+                    any(abs(sum(places[key][i] for key in keys) - rest[i]) > 1e-4 * size for i in range(len(rest))) or \
+                    any(abs(sum(shares[key][i] for key in keys) - 1.0) > 1e-3 for i in range(count)):
+                self.note('modifiers after the armature that cannot be followed on a mesh of Shrinkwrap constraints (it keeps its shape)', item.name)
+                return
+            for number, key in enumerate(keys):
+                for i in range(count):
+                    if shares[key][i] > 1e-6 or max(abs(value) for value in places[key][3 * i:3 * i + 3]) > 1e-6 * size:
+                        parts.extend((i, number, *plain(places[key][3 * i:3 * i + 3]), plain(shares[key][i])))
+            out['movers'], out['parts'] = [list(key) for key in keys], parts
+        finally:
+            for mesh in [base, *made]:
+                bpy.data.meshes.remove(mesh)
 
 
 def moved_meshes(rig):
@@ -847,7 +1142,45 @@ class Shaped:
         return False
 
 
-def export_model(rig, path, animation, note):
+class OnlyMotions:
+    """Actions that the rig's own constraints play are parts of it, such as an open mouth, and no motions. Blender's glTF
+    exporter would bake each as a clip, one for every slot."""
+    def __init__(self, parts):
+        self.parts = [action for action in bpy.data.actions if action.name in parts]
+        self.made, self.changed = False, []
+
+    def __enter__(self):
+        item = getattr(sys.modules.get('io_scene_gltf2'), 'GLTF2_filter_action', None)
+        if not self.parts or not item:
+            return
+        scene = bpy.data.scenes[0]  # where the exporter looks
+        if not hasattr(scene, 'gltf_action_filter'):
+            bpy.types.Scene.gltf_action_filter = bpy.props.CollectionProperty(type=item)
+            bpy.types.Scene.gltf_action_filter_active = bpy.props.IntProperty()
+            self.made = True
+        for action in self.parts:
+            entry = next((entry for entry in scene.gltf_action_filter if entry.action == action), None)
+            if entry is None:
+                entry = scene.gltf_action_filter.add()
+                entry.action, entry.keep = action, True
+            self.changed.append((action, entry.keep))
+            entry.keep = False
+
+    def __exit__(self, *_):
+        scene = bpy.data.scenes[0]
+        if self.made:
+            scene.gltf_action_filter.clear()
+            del bpy.types.Scene.gltf_action_filter
+            del bpy.types.Scene.gltf_action_filter_active
+            return False
+        for action, keep in self.changed:
+            for entry in scene.gltf_action_filter:
+                if entry.action == action:
+                    entry.keep = keep
+        return False
+
+
+def export_model(rig, path, animation, note, parts=()):
     """The model with all its bones, and the meshes that the armature moves."""
     moved = []
     for item in moved_meshes(rig):
@@ -873,9 +1206,10 @@ def export_model(rig, path, animation, note):
             slots = [slot.material for slot in item.material_slots if slot.material and slot.material.node_tree]
             if len(slots) > 1 and any(node.type == 'TEX_IMAGE' and node.image and node.image.source == 'TILED' for material in slots for node in material.node_tree.nodes):
                 note('parts of meshes with several materials and tiled (UDIM) images may be missing, as Blender\'s glTF exporter loses them; FBX keeps them', item.name)
-        bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_format='GLTF_SEPARATE' if path.lower().endswith('.gltf') else 'GLB',
-                                  export_animations=animation, export_force_sampling=True, export_morph=True, export_influence_nb=8,
-                                  export_anim_slide_to_zero=True)
+        with OnlyMotions(parts):
+            bpy.ops.export_scene.gltf(filepath=path, use_selection=True, export_format='GLTF_SEPARATE' if path.lower().endswith('.gltf') else 'GLB',
+                                      export_animations=animation, export_force_sampling=True, export_morph=True, export_influence_nb=8,
+                                      export_anim_slide_to_zero=True)
     return moved
 
 
@@ -906,7 +1240,7 @@ def main():
     else:
         with Shown(rig), Shaped(rig, exporter.note), BendJoints(exporter) as joints:
             written['bones'] += joints.bones
-            moved = export_model(rig, path, not options.no_animation, exporter.note)
+            moved = export_model(rig, path, not options.no_animation, exporter.note, exporter.played)
             write()
         print(f'[Control rig] {path}: {len(moved)} meshes on "{rig.name}"' +
               (f', {len(joints.bones)} joints for its bendy bones.' if joints.bones else '.'))

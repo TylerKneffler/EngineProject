@@ -42,8 +42,9 @@ double RollAbout(const dvec3& direction, const dmat3& axes)
 // The curve's direction at an end. A handle much shorter than the rest of the curve says little about it.
 dvec3 EndDirection(const dvec3& handle, const dvec3& middle)
 {
-    const double part = glm::length(handle) / std::max(glm::length(middle), 1e-12);
-    return part < .1 ? handle + middle * (.1 - part) : handle;
+    const dvec3 bend = middle - handle;
+    const double part = glm::length(handle) / std::max(glm::length(bend), 1e-12);
+    return part < .1 ? handle + bend * (.1 - part) : handle;
 }
 
 // How long the handles of an arc are, as a part of the line between its ends: a third for a straight one.
@@ -83,7 +84,13 @@ void BoneRigPose::Curve(int index, bool rest, std::vector<dmat4>& segments) cons
     {
         const Handle& handle = bend.handles[end];
         double* size = &v[end ? BoneRig::Bend::ScaleOut : BoneRig::Bend::ScaleIn];
-        if (bend.easeWithScale) ease[end] *= size[1];
+        if (bend.easeWithScale)
+        {
+            // The lengthwise scale takes the end's whole handle along, moved sideways or not.
+            ease[end] *= size[1];
+            v[end ? BoneRig::Bend::CurveOutX : BoneRig::Bend::CurveInX] *= size[1];
+            v[end ? BoneRig::Bend::CurveOutZ : BoneRig::Bend::CurveInZ] *= size[1];
+        }
         if (handle.bone < 0) continue;
         if (!rest && (handle.ease || handle.scale[0] || handle.scale[1] || handle.scale[2]))
         {
@@ -100,7 +107,8 @@ void BoneRigPose::Curve(int index, bool rest, std::vector<dmat4>& segments) cons
         // Two bending bones in a row share a direction at their joint: along the line past it.
         const bool shared = handle.kind == Handle::Kind::Place && bones[handle.bone].bend.segments > 1;
         if (shared) toward.y += length;
-        directions[end] = glm::length(toward) < 1e-3 ? dvec3(0, 1, 0) : glm::normalize(toward);
+        // A bone that gives the direction by how it moved does so from the smallest move on.
+        directions[end] = glm::length(toward) < (handle.kind == Handle::Kind::Moved ? 1e-5 : 1e-3) ? dvec3(0, 1, 0) : glm::normalize(toward);
         // The one before has already turned its end to this bone.
         if (end || !shared) rolls[end] = RollAbout(directions[end], dmat3(toBone) * dmat3(matrix(handle.bone)));
     }

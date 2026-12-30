@@ -12,13 +12,6 @@ The editor's only UI since 2026-12-29. Parts and how to check it: `base_ui.md`.
 Characters rigged in Blender keep their own controls (2026-12-29, README and todo_history.md). Still open:
 
 - [ ] Maya, through a script of its own that writes the same `.controlrig` file. Needs a PC with Maya to test on; this one has none.
-- [ ] Clips baked to bones lose skew, as a bone's key holds only place, turn and size. With strong squash and stretch the skin of a
-  clip from **Bake controls** was up to 31 mm off (1.7 mm on average), the model's own clip from Blender's exporter up to 0.4 m.
-  Clips on the controls are not affected. First step: replace the model's own clip by the engine's bake on import.
-- [ ] Shrinkwrap constraints. They need the shape of a mesh, which the solver does not have.
-- [ ] Keys on a bendy bone's own curve values (`bbone_curveinx` and so on). Drivers on them work.
-- [ ] IK chains with angle limits or stretch whose bones are also scaled unevenly: up to 0.25 m off in random stress poses. No
-  character tried so far does this.
 
 ## Rig types
 

@@ -332,7 +332,7 @@ inline Result Map(const AnimationClipAsset& source,
         // Legacy FBX packs contain mesh-object scale tracks (often 100 for
         // centimeters). Without a source rest transform or other transform
         // keys, a matching leaf name is insufficient to identify a target bone.
-        const bool inferJoint = channel.path != AnimationChannel::Path::Scale ||
+        const bool inferJoint = (channel.path != AnimationChannel::Path::Scale && channel.path != AnimationChannel::Path::Skew) ||
             bindNodes.count(path) || poseNodes.count(path) || transformRows.count(path);
         const Target* match = nullptr;
         const auto humanoidTarget = [&]() -> const Target*
@@ -479,6 +479,10 @@ inline Result Map(const AnimationClipAsset& source,
                                         ? mapped.values[key + axis] /
                                             sourceRest[axis] : 1.f);
                     }
+                    // Belongs to the other bone's axes and size.
+                    else if (channel.path == AnimationChannel::Path::Skew)
+                        for (size_t value = 0; value < mapped.values.size(); ++value)
+                            mapped.values[value] = value % 9 % 4 == 0 ? 1.f : 0.f;
                 }
             }
         if (match->path != path) ++result.inferredChannels;

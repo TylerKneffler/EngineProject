@@ -11,7 +11,7 @@ using namespace BoneRigMath;
 namespace
 {
 constexpr double LargestTurn = Pi / 4., Stiffest = .01;
-// Lengths are measured in whole chains; a stretch then counts this much more than a turn.
+// Lengths are measured in whole chains, the shortest a bone may get too; a stretch then counts this much more than a turn.
 constexpr double StretchCounts = 100., ShortestBone = .001;
 
 // ---- How far Y leans, as half-angle sines about X and Z, and the twist about it. ----
@@ -410,9 +410,9 @@ void BoneRigPose::EvaluateChain(const BoneRig::Chain& chain)
                 if (!joint.stopped[3])
                 {
                     joint.nextExtended = joint.extended + change[first] * total;
-                    if (joint.length + joint.nextExtended < ShortestBone)
+                    if (joint.length + joint.nextExtended < ShortestBone * total)
                     {
-                        joint.nextExtended = ShortestBone - joint.length;
+                        joint.nextExtended = ShortestBone * total - joint.length;
                         const double reachedBy = (joint.nextExtended - joint.extended) / total, by = std::abs(reachedBy);
                         if (by < 1e-20) { joint.stopped[3] = true; stop(first, reachedBy); }
                         else if (by < least) { least = by; nearest = { &joint, first, 3, dvec3(reachedBy) }; }

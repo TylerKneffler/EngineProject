@@ -10,6 +10,7 @@
 namespace Engine::Serialization { class JsonValue; }
 namespace Engine::Model
 {
+class BoneRigSurface;
 // A character's own rig, as the program it was made in has it: bones with
 // constraints and drivers, custom properties, and what its controls look like.
 // Read from the .controlrig file that tools/blender/export_control_rig.py writes
@@ -24,10 +25,13 @@ struct BoneRig
     enum class ConstraintType
     {
         CopyLocation, CopyRotation, CopyScale, CopyTransforms, LimitLocation, LimitRotation, LimitScale, LimitDistance,
-        DampedTrack, TrackTo, StretchTo, Armature, InverseKinematics, ChildOf, MaintainVolume, LockedTrack, Transformation, Action, Floor, Count
+        DampedTrack, TrackTo, StretchTo, Armature, InverseKinematics, ChildOf, MaintainVolume, LockedTrack, Transformation, Action, Floor, Shrinkwrap, Count
     };
     enum class Mix { Replace, Add, Offset, Before, After, BeforeFull, AfterFull, BeforeSplit, AfterSplit };
     enum class DistanceLimit { Inside, Outside, OnSurface };
+    // Shrinkwrap: how the place on the surface is found, and where the bone goes from there.
+    enum class Wrap { NearestSurface, NearestVertex, Project, TargetProject };
+    enum class WrapMode { OnSurface, Inside, Outside, OutsideSurface, AboveSurface };
     enum class Volume { XZ, X, Z, None };
     enum class VolumeMode { Strict, Uniform, SingleAxis };
     enum class StretchAxis { X, Z, SwingY };
@@ -49,7 +53,7 @@ struct BoneRig
         int eulerOrder = -1;                // RotationMode, or -1: the bone's own
         bool offset = false, uniform = false, additive = false;
         double power = 1.;
-        double distance = 0.;               // Limit Distance; Floor: from the target, along trackAxis
+        double distance = 0.;               // Limit Distance; Floor: from the target, along trackAxis; Shrinkwrap: from the surface
         bool turnsWithTarget = false;       // Floor: its axis is the target's
         DistanceLimit limit = DistanceLimit::Inside;
         bool targetUp = false;              // Track To: up is the target's Z axis, not the armature's
@@ -83,6 +87,15 @@ struct BoneRig
         int action = -1;
         double firstFrame = 0., lastFrame = 0., slider = 0.;
         bool usesSlider = false;
+        // Shrinkwrap. With turnsToSurface its trackAxis points as the surface does.
+        int surface = -1;
+        Wrap wrap = Wrap::NearestSurface;
+        WrapMode wrapMode = WrapMode::OnSurface;
+        glm::dvec3 rayAxis { 0., 0., 1. };
+        Space raySpace = Space::Local;      // World: the armature
+        double rayLimit = 0.;               // 0: none
+        bool rayBothWays = false, flipCull = false, turnsToSurface = false;
+        int cull = 0;                       // 1: not the surface's front, 2: not its back
     };
     // A bone that bends between its head and its tail ("bendy bone").
     struct Bend
@@ -206,6 +219,7 @@ struct BoneRig
     std::vector<Bone> bones;
     std::vector<Shape> shapes;
     std::vector<Action> actions;
+    std::vector<std::shared_ptr<const BoneRigSurface>> surfaces;
     std::vector<Collection> collections;
     std::vector<Property> properties;
     std::vector<Driver> drivers;

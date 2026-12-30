@@ -1,6 +1,7 @@
 // A character's own rig (.controlrig): the solver against poses Blender made of the same rig
 // (BoneRigFixture.json: every constraint type with its spaces and ways of mixing, every way to
-// inherit, four IK chains; BoneRigFeatures.json: every option of IK and of bending bones), and ControlRig running one on a character's bones.
+// inherit, four IK chains; BoneRigFeatures.json: every option of IK and of bending bones, IK of unevenly
+// scaled bones, bones that keep to a surface, keys on a bend, bends with short handles), and ControlRig running one on a character's bones.
 #include "Core/Components/Animation/AnimationManager.h"
 #include "Core/Components/Animation/ControlRig.h"
 #include "Core/Components/Animation/ControlRigBake.h"
@@ -8,6 +9,7 @@
 #include "Core/Components/Animation/ControlRigBuilder.h"
 #include "Core/Components/Animation/Model.h"
 #include "Core/Components/Animation/Skeleton.h"
+#include "Core/Model/Animation/BoneRigMath.h"
 #include "Core/Model/Animation/BoneRigPose.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
@@ -94,7 +96,7 @@ void FeaturesMatchBlender()
         for (int i = 0; i < 12; ++i) out[i / 3][i % 3] = numbers.ArrayAt(i).AsDouble();
         return out;
     };
-    for (const char* part : { "chains", "bends", "more", "floors" })
+    for (const char* part : { "chains", "bends", "more", "floors", "uneven", "wraps", "keys", "ends" })
     {
         std::string error;
         const auto rig = BoneRig::Read(file[part]["rig"], error);
@@ -108,6 +110,13 @@ void FeaturesMatchBlender()
             const auto& pose = poses.ArrayAt(p);
             BoneRigPose solver(rig);
             for (size_t i = 0; i < pose["basis"].ObjectSize(); ++i) SetMoved(solver, rig->FindBone(pose["basis"].ObjectKey(i)), pose["basis"].ObjectValue(i));
+            for (size_t i = 0; i < pose["properties"].ArraySize(); ++i)
+            {
+                const auto& value = pose["properties"].ArrayAt(i);
+                const int property = rig->FindProperty(rig->FindBone(value.ArrayAt(0).AsString()), value.ArrayAt(1).AsString());
+                CHECK(property >= 0);
+                if (property >= 0) solver.properties[property] = value.ArrayAt(2).AsDouble();
+            }
             solver.Evaluate();
             const auto compare = [&](const std::string& name, const glm::dmat4& wanted, const glm::dmat4& is, double length, double& most)
             {
@@ -132,7 +141,7 @@ void FeaturesMatchBlender()
             }
         }
         std::printf("%s: %zu poses of %zu bones, at most %.6f off; %zu joints of curves, at most %.6f off\n", part, poses.ArraySize(), rig->bones.size(), worst, joints, worstJoint);
-        CHECK(poses.ArraySize() == 3 && (joints > 0) == (std::string(part) == "bends"));
+        CHECK(poses.ArraySize() == 3 && (joints > 0) == (std::string(part) == "bends" || std::string(part) == "keys" || std::string(part) == "ends"));
     }
 }
 
@@ -375,6 +384,94 @@ void SkinIsSkewedToo(const std::string& file)
     CHECK(glm::distance(skin(rest), { side, 1.f + side, 0.f }) < 1e-5f);
     CHECK(glm::distance(skin({ 0.f, 2.f, 0.f, 1.f }), { -side, 1.f + side, 0.f }) < 1e-5f);
     rig->RemoveOffsets();
+    CHECK(skeleton->jointSkews.empty());
+
+    // ---- The same in a clip that is baked: played without the rig ----
+    using Channel = Engine::Model::AnimationChannel;
+    bones[0]->transform.scale = { 1.f, 1.f, 1.f };
+    bones[1]->transform.rotation = {};
+    Engine::Model::AnimationClip clip;
+    clip.clipName = "Widen";
+    clip.duration = 1.f;
+    clip.movesRigControls = true;
+    const auto key = [&](unsigned node, Channel::Path path, unsigned width, std::vector<float> values)
+    {
+        Channel channel;
+        channel.nodeIndex = node;
+        channel.path = path;
+        channel.valueWidth = width;
+        channel.times = { 0.f, 1.f };
+        channel.values = std::move(values);
+        clip.channels.push_back(std::move(channel));
+    };
+    const float half = glm::radians(22.5f);
+    key(0, Channel::Path::Scale, 3, { 1.f, 1.f, 1.f, 2.f, 1.f, 1.f });
+    key(1, Channel::Path::Rotation, 4, { 0.f, 0.f, 0.f, 1.f, 0.f, 0.f, std::sin(half), std::cos(half) });
+    auto baked = clip;
+    CHECK(ControlRigBake::BakeOwnRig(*rig, baked, 30.f).done);
+    const auto isSkew = [](const Channel& channel) { return channel.path == Channel::Path::Skew; };
+    CHECK(std::count_if(baked.channels.begin(), baked.channels.end(), isSkew) == 1);
+
+    // Another program's bake has no skew: worse than the engine's, unless the motion is another one.
+    auto theirs = baked;
+    theirs.channels.erase(std::remove_if(theirs.channels.begin(), theirs.channels.end(), [](const Channel& channel) { return channel.nodeIndex == 1; }), theirs.channels.end());
+    Channel turn, size;
+    turn.nodeIndex = size.nodeIndex = 1;
+    turn.path = Channel::Path::Rotation;
+    turn.valueWidth = 4;
+    size.path = Channel::Path::Scale;
+    for (int step = 0; step <= 60; ++step)
+    {
+        const double at = step / 60.;
+        glm::dmat3 axes(glm::rotate(glm::dmat4(1.), glm::radians(45.) * at, glm::dvec3(0., 0., 1.)));
+        for (int axis = 0; axis < 3; ++axis) axes[axis].x /= 1. + at;
+        const glm::dquat split = Engine::Model::BoneRigMath::Quat(axes); // as Blender does
+        for (const double value : { split.x, split.y, split.z, split.w }) turn.values.push_back(static_cast<float>(value));
+        for (int axis = 0; axis < 3; ++axis) size.values.push_back(static_cast<float>(glm::length(axes[axis])));
+        turn.times.push_back(static_cast<float>(at));
+    }
+    size.times = turn.times;
+    theirs.channels.push_back(turn);
+    theirs.channels.push_back(size);
+    const auto same = ControlRigBake::Compare(*rig, clip, theirs);
+    CHECK(same.lost > .05f && same.differs < 3e-3f && same.IsWorse() && same.bone == "turned");
+    std::printf("a clip without skew: %.4f off, %.6f of it not explained\n", same.lost, same.differs);
+    auto another = theirs;
+    for (auto& channel : another.channels) if (channel.path == Channel::Path::Scale) for (float& value : channel.values) value += 1.f;
+    CHECK(!ControlRigBake::Compare(*rig, clip, another).IsWorse());
+    Channel morph;
+    morph.path = Channel::Path::Weights;
+    morph.targetMesh = "face";
+    morph.valueWidth = 1;
+    morph.times = { 0.f };
+    morph.values = { .5f };
+    theirs.channels.push_back(morph);
+    ControlRigBake::TakeBones(*rig, baked, theirs);
+    CHECK(theirs.channels.size() == baked.channels.size() + 1 && theirs.channels.front().targetMesh == "face");
+
+    rig->rigUse = ControlRig::RigUse::Never;
+    auto* manager = root->AddComponent<AnimationManager>();
+    Engine::Model::AnimationClip loaded, still;
+    loaded.Deserialize(theirs.Serialize()); // as saved with the model
+    still.clipName = "Still";
+    still.duration = 1.f;
+    manager->clips = { loaded, still };
+    manager->clip = "Widen";
+    manager->looping = false;
+    manager->playing = false;
+    manager->time = 1.f;
+    manager->Tick(0.f);
+    CHECK(skeleton->jointSkews.size() == 2);
+    CHECK(glm::distance(skin(rest), { side, 1.f + side, 0.f }) < 1e-4f);
+    CHECK(glm::distance(skin({ 0.f, 2.f, 0.f, 1.f }), { -side, 1.f + side, 0.f }) < 1e-4f);
+    // Half faded out it is half there, and then gone.
+    const glm::mat4 full = skeleton->jointSkews.empty() ? glm::mat4(1.f) : skeleton->jointSkews[1];
+    manager->speed = 0.f;
+    manager->Play("Still", 1.f);
+    manager->Tick(.5f);
+    CHECK(skeleton->jointSkews.size() == 2 && std::abs(skeleton->jointSkews[1][0][1] - full[0][1] * .5f) < 1e-4f && std::abs(full[0][1]) > .01f);
+    manager->Tick(1.f);
+    manager->Tick(.1f);
     CHECK(skeleton->jointSkews.empty());
 }
 

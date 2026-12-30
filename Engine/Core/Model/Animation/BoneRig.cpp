@@ -1,4 +1,5 @@
 #include "Core/Model/Animation/BoneRig.h"
+#include "Core/Model/Animation/BoneRigSurface.h"
 #include "Core/Serialization/Json.h"
 #include <algorithm>
 #include <cmath>
@@ -75,7 +76,7 @@ struct Reader
         const std::string type = Text(value["type"]);
         c.name = Text(value["name"]);
         c.type = Named(type, { "COPY_LOCATION", "COPY_ROTATION", "COPY_SCALE", "COPY_TRANSFORMS", "LIMIT_LOCATION", "LIMIT_ROTATION", "LIMIT_SCALE",
-            "LIMIT_DISTANCE", "DAMPED_TRACK", "TRACK_TO", "STRETCH_TO", "ARMATURE", "IK", "CHILD_OF", "MAINTAIN_VOLUME", "LOCKED_TRACK", "TRANSFORM", "ACTION", "FLOOR" }, Type::Count);
+            "LIMIT_DISTANCE", "DAMPED_TRACK", "TRACK_TO", "STRETCH_TO", "ARMATURE", "IK", "CHILD_OF", "MAINTAIN_VOLUME", "LOCKED_TRACK", "TRANSFORM", "ACTION", "FLOOR", "SHRINKWRAP" }, Type::Count);
         if (c.type == Type::Count) { notes["Constraints of type " + type].push_back(owner + ": " + c.name); return false; }
         c.influence = Number(value["influence"], 1.);
         c.mute = Flag(value["mute"], false);
@@ -126,6 +127,21 @@ struct Reader
             c.trackAxis = Named(Text(value["floorLocation"]), { "FLOOR_X", "FLOOR_Y", "FLOOR_Z", "FLOOR_NEGATIVE_X", "FLOOR_NEGATIVE_Y", "FLOOR_NEGATIVE_Z" }, 2);
             c.distance = Number(value["offset"], 0.);
             c.turnsWithTarget = Flag(value["useRotation"], false);
+        }
+        if (c.type == Type::Shrinkwrap)
+        {
+            c.surface = static_cast<int>(Number(value["surface"], -1.));
+            if (c.surface < 0 || c.surface >= static_cast<int>(rig.surfaces.size()) || !rig.surfaces[c.surface])
+            { notes["Shrinkwrap constraints without their mesh"].push_back(owner + ": " + c.name); return false; }
+            c.wrap = Named(Text(value["shrinkwrapType"]), { "NEAREST_SURFACE", "NEAREST_VERTEX", "PROJECT", "TARGET_PROJECT" }, BoneRig::Wrap::NearestSurface);
+            c.wrapMode = Named(Text(value["wrapMode"]), { "ON_SURFACE", "INSIDE", "OUTSIDE", "OUTSIDE_SURFACE", "ABOVE_SURFACE" }, BoneRig::WrapMode::OnSurface);
+            c.rayAxis = Vector(value["rayAxis"], c.rayAxis);
+            c.raySpace = ReadSpace(Text(value["projectAxisSpace"]));
+            c.rayLimit = Number(value["projectLimit"], 0.);
+            c.rayBothWays = Flag(value["useProjectOpposite"], false);
+            c.flipCull = Flag(value["useInvertCull"], false);
+            c.cull = Named(Text(value["cullFace"]), { "OFF", "FRONT", "BACK" }, 0);
+            c.turnsToSurface = Flag(value["useTrackNormal"], false);
         }
         if (c.type == Type::LockedTrack)
         {
@@ -379,7 +395,17 @@ struct Reader
         const auto bendNode = [&](int bone) { return bones + drivers + chains + bone; };
         const auto shapesBend = [](const BoneRig::Driver& driver) { return driver.target == BoneRig::Driver::Target::Bend || driver.target == BoneRig::Driver::Target::BendRest; };
         const auto bends = [&](int bone) { return bone >= 0 && rig.bones[bone].bend.segments > 1; };
-        std::vector<std::vector<int>> needs(bones + drivers + chains + bones);
+        // A surface is shaped when a constraint first asks for it, but the bones that move it come before that.
+        const auto surfaceNode = [&](int surface) { return bendNode(0) + bones + surface; };
+        std::vector<std::vector<int>> needs(surfaceNode(static_cast<int>(rig.surfaces.size())));
+        for (size_t i = 0; i < rig.surfaces.size(); ++i)
+        {
+            if (!rig.surfaces[i]) continue;
+            auto& list = needs[surfaceNode(static_cast<int>(i))];
+            if (rig.surfaces[i]->bone >= 0) list.push_back(boneNode(rig.surfaces[i]->bone));
+            for (const auto& [bone, joint] : rig.surfaces[i]->Movers())
+                if (bone >= 0) list.push_back(joint < 0 ? boneNode(bone) : bendNode(bone));
+        }
         std::unordered_map<int, std::vector<int>> channelDrivers, propertyDrivers; // by bone, by property
         for (int i = 0; i < drivers; ++i)
         {
@@ -416,6 +442,7 @@ struct Reader
                                 if (other >= 0 && boneNode(other) != bones + drivers + chain) needs[bones + drivers + chain].push_back(boneNode(other));
                 need(constraint.target);
                 need(constraint.pole);
+                if (constraint.surface >= 0) list.push_back(surfaceNode(constraint.surface));
                 if (constraint.onCurve && bends(constraint.target)) list.push_back(bendNode(constraint.target));
                 for (const auto& [target, weight] : constraint.targets) { need(target); if (bends(target)) list.push_back(bendNode(target)); }
                 for (const auto space : { constraint.ownerSpace, constraint.targetSpace }) if (space == BoneRig::Space::Custom) need(constraint.spaceBone);
@@ -440,11 +467,12 @@ struct Reader
         std::vector<char> state(needs.size(), 0);
         const auto nameOf = [&](int node)
         { return node < bones ? rig.bones[node].name : node < bones + drivers ? "a driver" :
-            node < bones + drivers + chains ? rig.bones[rig.chains[node - bones - drivers].tip].name : rig.bones[node - bones - drivers - chains].name; };
+            node < bones + drivers + chains ? rig.bones[rig.chains[node - bones - drivers].tip].name :
+            node < surfaceNode(0) ? rig.bones[node - bendNode(0)].name : rig.surfaces[node - surfaceNode(0)]->name; };
         std::vector<std::pair<int, size_t>> stack;
         for (int start = 0; start < static_cast<int>(needs.size()); ++start)
         {
-            if (state[start] || (start < bones && chainOf[start] >= 0) || (start >= bendNode(0) && !bends(start - bendNode(0)))) continue;
+            if (state[start] || (start < bones && chainOf[start] >= 0) || (start >= bendNode(0) && (start >= surfaceNode(0) || !bends(start - bendNode(0))))) continue;
             stack.emplace_back(start, 0);
             state[start] = 1;
             while (!stack.empty())
@@ -458,7 +486,7 @@ struct Reader
                     continue;
                 }
                 state[node] = 2;
-                rig.order.push_back(node < bones ? BoneRig::Step { BoneRig::Step::Kind::Bone, node } :
+                if (node < surfaceNode(0)) rig.order.push_back(node < bones ? BoneRig::Step { BoneRig::Step::Kind::Bone, node } :
                     node < bones + drivers ? BoneRig::Step { BoneRig::Step::Kind::Driver, node - bones } :
                     node < bones + drivers + chains ? BoneRig::Step { BoneRig::Step::Kind::Chain, node - bones - drivers } :
                     BoneRig::Step { BoneRig::Step::Kind::Bend, node - bendNode(0) });
@@ -494,6 +522,17 @@ struct Reader
         for (size_t i = 0; i < actions.ObjectSize(); ++i) rig.actions.push_back({ actions.ObjectKey(i), {} });
         const JsonValue& bones = file["bones"];
         rig.bones.resize(bones.ArraySize());
+        for (size_t i = 0; i < file["surfaces"].ArraySize(); ++i)
+        {
+            const JsonValue& value = file["surfaces"].ArrayAt(i);
+            std::string problem;
+            rig.surfaces.push_back(BoneRigSurface::Read(value, static_cast<int>(rig.bones.size()), problem));
+            const auto missing = [&](const BoneRigSurface::Mover& mover)
+            { return mover.joint >= 0 && (mover.bone < 0 || mover.joint > Number(bones.ArrayAt(mover.bone)["bend"]["segments"], 0.)); };
+            if (auto& read = rig.surfaces.back(); read && std::any_of(read->Movers().begin(), read->Movers().end(), missing))
+            { read = nullptr; problem = "it is moved by a joint that is not there"; }
+            if (!rig.surfaces.back()) notes["Meshes of Shrinkwrap constraints that cannot be read"].push_back(Text(value["name"]) + ": " + problem);
+        }
         for (size_t i = 0; i < rig.bones.size(); ++i)
         {
             const JsonValue& value = bones.ArrayAt(i);

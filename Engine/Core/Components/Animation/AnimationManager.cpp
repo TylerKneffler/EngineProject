@@ -26,6 +26,7 @@
 #include <cstring>
 #include <filesystem>
 #include <sstream>
+#include <glm/gtc/type_ptr.hpp>
 
 namespace Engine::Components
 {
@@ -78,9 +79,11 @@ struct NodePose
     bool hasRotation = false;
     bool hasScale = false;
     bool hasWeights = false;
+    bool hasSkew = false;
     glm::vec3 translation{};
     glm::quat rotation { 1.f, 0.f, 0.f, 0.f };
     glm::vec3 scale { 1.f };
+    glm::mat3 skew { 1.f };             // identity without hasSkew
     std::vector<float> weights;
 };
 struct ReusablePose
@@ -98,6 +101,8 @@ struct ReusablePose
             node.hasRotation = false;
             node.hasScale = false;
             node.hasWeights = false;
+            node.hasSkew = false;
+            node.skew = glm::mat3(1.f);
         }
         activeNodes.clear();
     }
@@ -150,6 +155,9 @@ void SampleAnimation(const Engine::Model::AnimationClip* animation, float time,
             break;
         case Engine::Model::AnimationChannel::Path::Weights:
             node.weights = sampled; node.hasWeights = true; break;
+        case Engine::Model::AnimationChannel::Path::Skew:
+            if (sampled.size() >= 9) { node.hasSkew = true; node.skew = glm::make_mat3(sampled.data()); }
+            break;
         }
     };
     // Sampling channels is independent, but duplicate channels must still be
@@ -175,6 +183,8 @@ void SampleAnimation(const Engine::Model::AnimationClip* animation, float time,
         applySample(channel, channelValues);
     }
 }
+
+glm::mat3 Mixed(const glm::mat3& from, const glm::mat3& to, float amount) { return from * (1.f - amount) + to * amount; }
 
 float AdvanceTime(float value, float delta, float speed, bool looping,
     const Engine::Model::AnimationClip* animation)
@@ -438,6 +448,7 @@ void AnimationManager::RefreshSceneBindings(Model* model)
     m_visibleMeshes.clear();
     m_materialMorphs.clear();
     m_spriteWarps.clear();
+    m_skeletons.clear();
     const auto collect = [&](auto&& self, Engine::Core::Object* object,
         const std::string& path) -> void
     {
@@ -452,11 +463,28 @@ void AnimationManager::RefreshSceneBindings(Model* model)
         if (auto* material = object->GetComponent<MaterialPropertyMorph>())
             m_materialMorphs.push_back(material);
         if (auto* warp = object->GetComponent<SpriteWarp>()) m_spriteWarps.push_back(warp);
+        if (auto* skeleton = object->GetComponent<Skeleton>()) m_skeletons.push_back(skeleton);
         for (auto* child : object->Children)
             self(self, child, path.empty() ? child->name :
                 path + "/" + child->name);
     };
     collect(collect, root, "");
+}
+
+// The skeletons get what the bones' objects cannot hold. A control rig that poses the bones after
+// this writes its own.
+void AnimationManager::WriteSkews()
+{
+    const auto& pose = m_scratch->finalPose;
+    const bool any = std::any_of(pose.activeNodes.begin(), pose.activeNodes.end(), [&](unsigned node) { return pose.nodes[node].hasSkew; });
+    if (!any && !m_wroteSkews) return;
+    m_wroteSkews = any;
+    for (auto* skeleton : m_skeletons)
+    {
+        skeleton->jointSkews.assign(any ? skeleton->jointNodes.size() : 0, glm::mat4(1.f));
+        for (size_t joint = 0; joint < skeleton->jointSkews.size(); ++joint)
+            if (const auto* node = pose.Find(skeleton->jointNodes[joint]); node && node->hasSkew) skeleton->jointSkews[joint] = glm::mat4(node->skew);
+    }
 }
 
 void AnimationManager::Start()
@@ -468,6 +496,7 @@ void AnimationManager::Start()
     m_visibleMeshes.clear();
     m_materialMorphs.clear();
     m_spriteWarps.clear();
+    m_skeletons.clear();
     m_restPose.clear();
     m_restMorphs.clear();
     m_restMorphsByMesh.clear();
@@ -638,6 +667,11 @@ void AnimationManager::Tick(float frameDelta)
             output.scale = glm::mix(old && old->hasScale ? old->scale : rest.scale,
                 output.hasScale ? output.scale : rest.scale, blend);
             output.hasTranslation = output.hasRotation = output.hasScale = true;
+            if (output.hasSkew || (old && old->hasSkew))
+            {
+                output.skew = Mixed(old ? old->skew : glm::mat3(1.f), output.skew, blend);
+                output.hasSkew = true;
+            }
         }
         for (const auto& [nodeIndex, restWeights] : m_restMorphs)
         {
@@ -679,6 +713,8 @@ void AnimationManager::Tick(float frameDelta)
             if (found->hasTranslation) result.translation = found->translation;
             if (found->hasRotation) result.rotation = found->rotation;
             if (found->hasScale) result.scale = found->scale;
+            result.hasSkew = found->hasSkew;
+            result.skew = found->skew;
         }
     }
     for (const auto& [nodeIndex, restWeights] : m_restMorphs)
@@ -743,6 +779,12 @@ void AnimationManager::Tick(float frameDelta)
                         ? result.scale * glm::mix(glm::vec3(1.f), sampled.scale /
                             glm::max(glm::abs(rest.scale), glm::vec3(0.00001f)), layerWeight)
                         : glm::mix(result.scale, sampled.scale, layerWeight);
+                // A layer that poses a bone takes away what the one below it could not hold.
+                if (sampled.hasSkew || (result.hasSkew && !layer.additive && (sampled.hasRotation || sampled.hasScale)))
+                {
+                    result.skew = layer.additive ? result.skew * Mixed(glm::mat3(1.f), sampled.skew, layerWeight) : Mixed(result.skew, sampled.skew, layerWeight);
+                    result.hasSkew = true;
+                }
             }
             if (sampled.hasWeights)
             {
@@ -781,6 +823,7 @@ void AnimationManager::Tick(float frameDelta)
                 target->transform.scale = pose.scale;
         }
     }
+    WriteSkews();
     // Limb controls are evaluated after ordinary FK channels have populated the
     // transforms. Their result can therefore be baked to those same channels.
     if (model->Owner)
