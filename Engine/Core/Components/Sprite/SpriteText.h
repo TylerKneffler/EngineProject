@@ -53,6 +53,7 @@ public:
     bool RequiresUpdate() const override { return true; }
     void Update() override { RefreshIfChanged(); }
     void Start() override { Refresh(); }
+    void Deserialize(const JsonValue& value) override;
     void OnAfterDeserialize(Engine::Graphics::IGraphicsProvider* graphicsProvider) override;
     bool DrawProperties(Engine::Core::IInspectorUi& ui) override;
 

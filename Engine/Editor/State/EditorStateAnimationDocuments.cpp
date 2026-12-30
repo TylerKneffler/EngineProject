@@ -313,7 +313,7 @@ void EditorState::ProcessPendingAnimationDocumentOpens()
         // A character made of drawn layers is seen from the front, flat, without its bones over it.
         const bool layered = document->poseScene->GetComponents<Engine::Components::Mesh>().empty() &&
             !document->poseScene->GetComponents<Engine::Components::Sprite>().empty();
-        if (layered) document->poseScene->SetMode2D(true);
+        if (layered) ShowFlat(*document->poseScene, m_scene.get(), true);
         Engine::Editor::EditorViewState::For(*document->poseScene).FocusCamera(poseRoot);
         Engine::Editor::EditorViewState::For(*document->poseScene).StopCameraFollow();
         if (layered) FrameSprites(*document->poseScene);

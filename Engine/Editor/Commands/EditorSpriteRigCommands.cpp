@@ -4,6 +4,7 @@
 #include "Core/Components/Animation/ControlRig.h"
 #include "Core/Components/Animation/SpriteRigBuilder.h"
 #include "Core/Components/Sprite/Sprite.h"
+#include "Core/Components/Sprite/SpriteClip.h"
 #include "Core/Components/Sprite/SpriteWarp.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
@@ -17,6 +18,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <functional>
 
 // Control rigs where they stand in the scene, and characters made of drawn layers:
 // what the Scene View's control and warp tools do with the mouse.
@@ -98,14 +100,84 @@ CommandOutcome RigLayers(EditorCommandContext& context, const CommandArguments& 
     if (made) rig = object->AddComponent<ControlRig>();
     if (arguments.Has("degrees")) rig->turnDegrees = std::clamp(static_cast<float>(arguments.Number("degrees")), 1.f, 80.f);
     if (arguments.Has("roundness")) rig->turnRoundness = std::clamp(static_cast<float>(arguments.Number("roundness")), 0.f, 1.f);
-    const Engine::Components::SpriteRigBuilder::Settings settings { rig->turnDegrees, rig->turnRoundness };
+    const Engine::Components::SpriteRigBuilder::Settings settings { rig->turnDegrees, rig->turnRoundness, {} };
+    std::string grouped;
+    if (arguments.Flag("head"))
+    {
+        const auto head = Engine::Components::SpriteRigBuilder::GroupHead(*rig, settings);
+        if (!head.found)
+        {
+            if (auto* properties = context.state.GetProperties(); made && properties) properties->RemoveComponent(*object, *rig);
+            return CommandResult::Failure(ObjectPath(*object) + ": " + head.message);
+        }
+        grouped = head.message + " ";
+    }
     const auto result = arguments.Flag("turn-only") ? Engine::Components::SpriteRigBuilder::RebuildTurn(*rig, settings) : Engine::Components::SpriteRigBuilder::Build(*rig, settings);
     if (!result.found)
     {
         if (auto* properties = context.state.GetProperties(); made && properties) properties->RemoveComponent(*object, *rig);
         return CommandResult::Failure(ObjectPath(*object) + ": " + result.message);
     }
-    return Finish(context, *object, result.message);
+    return Finish(context, *object, grouped + result.message);
+}
+
+// "inside Eye White L", or how many masks one in another.
+std::string ClipText(const Engine::Components::Sprite& sprite)
+{
+    if (!sprite.clipTo.IsAssigned()) return "not clipped";
+    const auto clip = Engine::Components::SpriteClip::Of(sprite);
+    if (!clip) return "clipped to " + sprite.clipTo.objectName + ", which is not there: shown whole";
+    size_t shapes = 0;
+    for (const auto* mask : clip->masks.back()) shapes += mask->Owner && mask->Owner->IsEnabledInHierarchy();
+    std::string text = (clip->inverted ? "outside " : "inside ") + ObjectPath(*const_cast<Object*>(clip->target));
+    if (clip->masks.size() > 1) text += ", itself inside " + Counted(clip->masks.size() - 1, "more mask");
+    return shapes ? text : text + ", which has no sprite that is switched on, so " + (clip->inverted ? "it is shown whole" : "nothing is shown");
+}
+
+CommandOutcome Clip(EditorCommandContext& context, const CommandArguments& arguments)
+{
+    using Engine::Components::Sprite;
+    std::string error;
+    auto* object = FindTarget(context, arguments, error);
+    if (!object) return CommandResult::Failure(error);
+    if (arguments.Has("to") && arguments.Flag("none")) return CommandResult::Failure("Choose --to or --none.", UsageError);
+    const bool edits = arguments.Has("to") || arguments.Flag("none") || arguments.Has("inverted");
+    std::vector<Sprite*> sprites;
+    if (edits && !arguments.Flag("below")) { if (auto* sprite = object->GetComponent<Sprite>()) sprites.push_back(sprite); }
+    else sprites = object->GetComponentsInChildren<Sprite>();
+    if (sprites.empty())
+        return CommandResult::Failure(ObjectPath(*object) + (edits && !arguments.Flag("below") ? " has no Sprite. --below clips the ones below it." : " and what is below it have no Sprite."));
+    Object* mask = nullptr;
+    if (arguments.Has("to"))
+    {
+        mask = FindObject(*object->GetScene(), arguments.String("to"), error);
+        if (!mask) return CommandResult::Failure(error);
+        if (mask->GetComponentsInChildren<Sprite>().empty()) return CommandResult::Failure(ObjectPath(*mask) + " and what is below it have no Sprite to clip to.");
+        if (mask == object && !arguments.Flag("below")) return CommandResult::Failure("A sprite cannot be clipped to itself.");
+    }
+    size_t changed = 0;
+    if (edits)
+        for (auto* sprite : sprites)
+        {
+            if (mask && sprite->Owner == mask) continue;
+            if (mask || arguments.Flag("none")) sprite->SetClip(mask, arguments.Has("inverted") ? arguments.Flag("inverted") : sprite->clipInverted);
+            else if (!sprite->clipTo.IsAssigned()) return CommandResult::Failure(ObjectPath(*sprite->Owner) + " is not clipped. --to names its mask.");
+            else { sprite->clipInverted = arguments.Flag("inverted"); sprite->MarkConfigurationDirty(); }
+            ++changed;
+        }
+    std::string text;
+    JsonValue data = JsonValue::MakeObject(), list = JsonValue::MakeArray();
+    for (const auto* sprite : sprites)
+    {
+        if (!edits && sprites.size() > 1 && !sprite->clipTo.IsAssigned()) continue;
+        text += "\n" + ObjectPath(*sprite->Owner) + ": " + ClipText(*sprite);
+        JsonValue item = JsonValue::MakeObject();
+        item.Set("object", JsonValue(ObjectPath(*sprite->Owner))).Set("to", JsonValue(sprite->clipTo.objectName)).Set("inverted", JsonValue(sprite->clipInverted));
+        list.Push(std::move(item));
+    }
+    data.Set("sprites", std::move(list));
+    if (!edits) return CommandResult::Success(text.empty() ? "None of the " + Counted(sprites.size(), "sprite") + " is clipped." : text.substr(1), std::move(data));
+    return Finish(context, *object, (mask ? "clipped " : arguments.Flag("none") ? "unclipped " : "changed ") + Counted(changed, "sprite") + text, std::move(data));
 }
 
 CommandOutcome Warp(EditorCommandContext& context, const CommandArguments& arguments)
@@ -197,10 +269,22 @@ void RegisterSpriteRigCommands()
         "bones, Sprite Warps and a board that turns the head. Keeps what is there.";
     command.arguments = { object, { "degrees", ArgumentType::Number, "the head turns this far to each side (30)" },
         { "roundness", ArgumentType::Number, "0: like a card, 1: like a ball (0.6)" },
+        { "head", ArgumentType::Boolean, "first put the parts of the head below an object named Head, for a control that tilts it" },
         { "turn-only", ArgumentType::Boolean, "only make the turning head's shapes again, after a part moved or its Turn Depth changed" } };
-    command.examples = { "sprite rig Hero", "sprite rig Hero --degrees 25 --turn-only" };
+    command.examples = { "sprite rig Hero --head", "sprite rig Hero --degrees 25 --turn-only" };
     command.changesData = true;
     RegisterEditorCommand(command, RigLayers);
+
+    command = {};
+    command.name = "sprite.clip";
+    command.help = "Clipping masks: shows a sprite only inside another object's sprites, like a pupil inside the white of an eye. Without options it lists what is clipped, "
+        "with all below the object.";
+    command.arguments = { object, { "to", ArgumentType::String, "the mask: an object with a Sprite, or with several below it" },
+        { "inverted", ArgumentType::Boolean, "show it only outside of the mask (--no-inverted: inside)" }, { "none", ArgumentType::Boolean, "show it whole again" },
+        { "below", ArgumentType::Boolean, "all sprites below the object too" } };
+    command.examples = { "sprite clip \"Pupil L\" --to \"Eye White L\"", "sprite clip \"Inside Mouth\" --below --to \"Mouth Opening\"", "sprite clip Hero", "sprite clip \"Pupil L\" --none" };
+    command.changesData = true;
+    RegisterEditorCommand(command, Clip);
 
     command = {};
     command.name = "sprite.warp";

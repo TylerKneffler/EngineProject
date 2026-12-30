@@ -13,8 +13,16 @@ namespace
 {
 using Engine::Model::BoneRig;
 
-std::string ParameterName(const BoneRig& rig, const BoneRig::Property& property)
-{ return property.bone < 0 ? property.name : property.name + " (" + rig.bones[property.bone].name + ")"; }
+// CloudRig names its action sliders "Snow_Actions \xE2\x9E\x94 LipsWide.R"; the editor's font has no such arrow.
+std::string Shown(std::string name)
+{
+    const std::string arrow = "\xE2\x9E\x94";
+    for (size_t at = name.find(arrow); at != std::string::npos; at = name.find(arrow, at)) name.replace(at, arrow.size(), "->");
+    return name;
+}
+
+std::string ParameterName(const std::string& property, const std::string& bone)
+{ return Shown(bone.empty() ? property : property + " (" + bone + ")"); }
 
 // "hand_ik.L.001" and "hand_ik.R.001"; empty: it has no other side.
 std::string OtherSide(const std::string& name)
@@ -69,8 +77,8 @@ Result BuildFromFile(ControlRig& rig, const std::string& path)
     for (const auto& bone : file->bones) { controls += bone.isControl; whole += bone.segment < 0; }
     for (const auto& property : file->properties)
     {
-        const std::string name = ParameterName(*file, property);
         const auto* bone = property.bone >= 0 ? &file->bones[property.bone] : nullptr;
+        const std::string name = ParameterName(property.name, bone ? bone->name : std::string());
         const std::string panel = bone && !bone->control.collections.empty() ? bone->control.collections.front() : "Rig";
         float minimum = static_cast<float>(property.minimum), maximum = static_cast<float>(property.maximum);
         for (const auto& [value, label] : property.items) maximum = std::max(maximum, static_cast<float>(value));
@@ -94,7 +102,8 @@ Result BuildFromFile(ControlRig& rig, const std::string& path)
     for (auto& parameter : rig.parameters)
         if (parameter.mirror.empty() && !parameter.rigProperty.empty())
             if (const std::string other = OtherSide(parameter.rigBone); !other.empty())
-                if (const std::string name = parameter.rigProperty + " (" + other + ")"; rig.FindParameter(name)) parameter.mirror = name;
+                for (const std::string& property : { parameter.rigProperty, OtherSide(parameter.rigProperty) })
+                    if (const std::string name = ParameterName(property, other); parameter.mirror.empty() && rig.FindParameter(name)) parameter.mirror = name;
     rig.MarkConfigurationDirty();
     result.found = true;
     result.added = build.added + controls;

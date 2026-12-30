@@ -76,6 +76,7 @@ std::shared_ptr<const SceneRenderer::NativeRenderPacket> SceneRenderer::TakeNati
             owned->meshStates.clear();
             owned->materialRecords.clear();
             owned->textureOwners.clear();
+            owned->spriteClips.clear();
             owned->terrainRecords.clear();
             owned->occluders.clear();
             owned->constants.sky = {};
@@ -157,6 +158,8 @@ std::shared_ptr<const SceneRenderer::NativeRenderPacket> SceneRenderer::TakeNati
     m_frameMaterialRecords.clear();
     packet->textureOwners.swap(m_frameTextureOwners);
     m_frameTextureOwners.clear();
+    packet->spriteClips.swap(m_frameSpriteClips);
+    m_frameSpriteClips.clear();
     // The terrain items' draw records (A6), likewise.
     packet->terrainRecords.swap(m_frameTerrainRecords);
     m_frameTerrainRecords.clear();
@@ -616,6 +619,7 @@ void SceneRenderer::PrepareRenderFrame(bool publishSnapshot)
     }
     m_frameMaterialRecords.clear();
     m_frameTextureOwners.clear();
+    m_frameSpriteClips.clear();
     m_frameTerrainRecords.clear();
     m_frameOccluders.clear();
     // Shader errors the last recording found: set on the materials this

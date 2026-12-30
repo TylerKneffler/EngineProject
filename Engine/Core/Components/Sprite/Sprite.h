@@ -43,8 +43,12 @@ public:
         const Texture* normalTexture = nullptr;   // normalMap, loaded
         bool lit = true;
     };
-    // SceneRenderer::m_spritePipelines is in this order.
-    enum class BlendMode { Alpha, Additive, Multiply, Premultiplied, Count };
+    // As drawing programs have them. From Screen on the shader works out the colour from the picture below, which is
+    // copied for each such sprite; without that copy (multisampling) they are drawn as Alpha.
+    enum class BlendMode { Alpha, Additive, Multiply, Premultiplied, Screen, Overlay, SoftLight, HardLight, Darken, Lighten, ColorDodge, ColorBurn, Difference, Count };
+    static constexpr BlendMode FirstOverPicture = BlendMode::Screen;
+    static constexpr const char* BlendNames[] { "Alpha", "Additive", "Multiply", "Premultiplied", "Screen", "Overlay", "Soft Light", "Hard Light", "Darken", "Lighten", "Color Dodge", "Color Burn", "Difference" };
+    static int BlendIndex(const std::string& name);     // Alpha for one it does not know
     // Sprite.hlsl reads these.
     enum ShaderFlags { NearestFilter = 1, FlippedX = 2, FlippedY = 4, TiledMiddle = 8 };
 
@@ -80,9 +84,19 @@ public:
     // Smooth, or Nearest: hard pixels, for pixel art.
     PROPERTY(Inspector, EditAnywhere, Category = "Sprite")
     std::string filter = "Smooth";
-    // Alpha, Additive, Multiply or Premultiplied.
+    // One of BlendNames.
     PROPERTY(Inspector, EditAnywhere, Category = "Sprite")
     std::string blend = "Alpha";
+    // Shown only inside another object: where its sprites and those below it are, as opaque as their images are.
+    // Their Alpha does not count, so a mask can be invisible, and a mask can be clipped itself (SpriteClip).
+    // Of several objects with the name, the one nearest in the hierarchy.
+    PROPERTY(Inspector, EditAnywhere, Category = "Sprite | Clip")
+    ComponentReference clipTo { "Transform" };
+    // Shown only outside of it instead.
+    PROPERTY(Inspector, EditAnywhere, Category = "Sprite | Clip")
+    bool clipInverted = false;
+    // Null clears it.
+    void SetClip(const Engine::Core::Object* mask, bool inverted = false);
     PROPERTY(Inspector, EditAnywhere, Category = "Sprite | Shape")
     bool flipX = false;
     PROPERTY(Inspector, EditAnywhere, Category = "Sprite | Shape")

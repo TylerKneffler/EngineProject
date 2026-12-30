@@ -31,6 +31,13 @@
 // EditorState's edit sessions and open documents.
 namespace Engine::Editor
 {
+// What is opened by itself shows as it does in the open scene: flat there, flat here, and in the same colours.
+inline void ShowFlat(Engine::Scene::Scene& scene, const Engine::Scene::Scene* open, bool flat)
+{
+    scene.SetMode2D(flat);
+    if (flat) scene.settings.toneMapping = open && open->IsMode2D() ? open->settings.toneMapping : Engine::Model::ToneMappingOperator::None;
+}
+
 struct EditorState::MeshEditSession
 {
     struct EdgeCache

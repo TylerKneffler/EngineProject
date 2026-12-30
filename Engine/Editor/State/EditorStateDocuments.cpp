@@ -77,7 +77,7 @@ void EditorState::OpenPrefabStageWithDocument(const std::string& path,
     Engine::Core::Object* root = nullptr;
     try
     {
-        prefabScene->SetMode2D(m_scene->IsMode2D());
+        ShowFlat(*prefabScene, m_scene.get(), m_scene->IsMode2D());
         prefabScene->Init(m_renderer->GetGraphicsProvider());
         Engine::Rendering::RenderSystem::For(*prefabScene).SetRealtimeShadowSettings(
             m_projectSettings.realtimeShadows);
@@ -423,7 +423,7 @@ void EditorState::ProcessPendingSceneAssetDocumentOpens()
             document->meshSavePath = nativePath.string();
         }
         document->scene = std::make_unique<Engine::Scene::Scene>();
-        document->scene->SetMode2D(m_scene && m_scene->IsMode2D());
+        ShowFlat(*document->scene, m_scene.get(), m_scene && m_scene->IsMode2D());
         document->scene->Init(m_renderer->GetGraphicsProvider());
         Engine::Rendering::RenderSystem::For(*document->scene).SetRealtimeShadowSettings(m_projectSettings.realtimeShadows);
         Engine::Rendering::RenderSystem::For(*document->scene).SetDistanceLightingSettings(m_projectSettings.distanceLighting);

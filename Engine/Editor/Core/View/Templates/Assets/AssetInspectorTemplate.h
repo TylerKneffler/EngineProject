@@ -35,6 +35,7 @@ public:
     std::function<void(const std::string&, const std::string&)> OnRenamed;
     std::function<void(const std::string&)> OnContentsChanged;
     std::function<void(const std::string&)> OnOpenAnimation;
+    std::function<void(const std::string&)> OnImportAgain;
 
 private:
     // Slice: cuts `image` into frames written as an animation of `sheet` (SpriteSheetSlicer).

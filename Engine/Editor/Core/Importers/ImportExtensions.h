@@ -48,6 +48,9 @@ struct ImportFormat
     std::string options;         // what parseArgument reads, for 'engine import formats'
 
     std::function<Engine::Model::ModelImportResult(const ImportRequest&)> import;
+    // Takes later changes of the source file over into a prefab that import made, keeping what was done to the prefab.
+    // The request's source is empty for the file it came from.
+    std::function<Engine::Model::ModelImportResult(const ImportRequest&, const std::string& prefabPath)> update;
     std::function<Engine::Model::AssetImportSettings()> defaultSettings;
     // Import dialog section (ImGui); edits settings in place.
     std::function<void(Engine::Model::AssetImportSettings&)> drawSettings;

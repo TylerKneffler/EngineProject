@@ -1,6 +1,7 @@
 #include "Editor/Core/Importers/ImportExtensions.h"
 #include "Editor/Core/Importers/AnimationKeySettings.h"
 #include "Editor/Core/Importers/MmdImportFormats.h"
+#include "Editor/Core/Importers/PsdImporter.h"
 #include <algorithm>
 #include <cctype>
 
@@ -104,6 +105,7 @@ void ImportExtensions::EnsureRegistered()
     {
         RegisterFbxImportFormat();
         RegisterMmdImportFormats();
+        RegisterPsdImportFormats();
         RegisterProjectEditorExtensions();
         return true;
     }();

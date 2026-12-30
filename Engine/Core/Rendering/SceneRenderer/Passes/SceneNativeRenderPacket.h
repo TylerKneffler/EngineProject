@@ -21,6 +21,7 @@ struct NativeRenderPacket
     // (todo.md A5).
     std::vector<std::shared_ptr<const MaterialRenderRecord>> materialRecords;
     std::vector<std::shared_ptr<Engine::Graphics::IGraphicsTexture>> textureOwners;
+    std::vector<std::shared_ptr<const Engine::Components::SpriteClip>> spriteClips;    // the items' clips
     // The terrain items' TerrainDrawRecords, each once (m_frameTerrainRecords),
     // with their layer arrays and paint maps (todo.md A6).
     std::vector<std::shared_ptr<const TerrainDrawRecord>> terrainRecords;

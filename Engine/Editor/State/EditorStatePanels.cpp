@@ -334,6 +334,11 @@ void EditorState::WireupCallbacks()
             m_primaryAssets->SetSelectedPath(assetPath);
         MarkHistorySelectionChanged();
     };
+    m_viewFactory->OnImportAgain = [this](const std::string& path)
+    {
+        std::string error;
+        if (!ImportAgain(path, {}, error) && m_primaryConsole) m_primaryConsole->AddLog(ConsoleView::Level::Error, "[Import] " + error);
+    };
     m_viewFactory->OnOpenAnimation = [this](const std::string& path)
     { QueueAnimationAssetOpen(path); };
     m_viewFactory->OnEditObjectAnimation = [this](Engine::Core::Object* object,

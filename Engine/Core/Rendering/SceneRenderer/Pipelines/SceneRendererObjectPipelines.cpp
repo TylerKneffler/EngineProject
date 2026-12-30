@@ -170,7 +170,7 @@ void SceneRendererObjectPipelines::BuildObjectPipeline(SceneRenderer& renderer)
                 .SetDestBlend(blendMode == "Additive" ? 1 : 5)
                 .SetBlendOp(0)
                 .SetSrcBlendAlpha(1)
-                .SetDestBlendAlpha(0)
+                .SetDestBlendAlpha(5)     // the picture stays opaque
                 .SetBlendOpAlpha(0);
         }
 

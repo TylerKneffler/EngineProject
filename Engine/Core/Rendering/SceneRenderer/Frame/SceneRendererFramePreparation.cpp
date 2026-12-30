@@ -12,6 +12,7 @@
 #include "Core/Components/Animation/SkinnedMesh.h"
 #include "Core/Components/Animation/Skeleton.h"
 #include "Core/Components/Sprite/Sprite.h"
+#include "Core/Components/Sprite/SpriteClip.h"
 #include "Core/Components/Sprite/Tilemap.h"
 #include "Core/Components/Particles/ParticleEmitter.h"
 #include "Core/Components/SpatialUpdate.h"
@@ -450,6 +451,11 @@ void SceneRendererFramePreparation::PrepareFrameItems(
             item.spritePixels = spriteData.pixels;
             item.spriteBlend = spriteData.blend;
             item.spriteLit = spriteData.lit;
+            if (auto clip = Engine::Components::SpriteClip::Of(*sprite))
+            {
+                item.spriteClip = clip.get();
+                renderer.m_frameSpriteClips.push_back(std::move(clip));
+            }
             item.spriteNormalTexture = spriteData.normalTexture;
             item.sortingLayer = sprite->GetSortingOrder();
         }

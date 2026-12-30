@@ -74,7 +74,7 @@ struct ObjectData
     uint4 terrainTrailKeys;
     float4 terrainTrailOffset;
     float4 terrainSteep;
-    float4 terrainTrailReserved;
+    float4 pictureSize; // blend modes from SpriteScreen on: the view's pixels, the copy's row pitch (Object.hlsl: terrainTrailReserved)
     float4 viewTextureParams;
     float4 shadowAtlasTiles;
     float4 shadowRefreshBlend[2];
@@ -107,6 +107,7 @@ static const uint Light2DMaxLights = 32u;
 [[vk::binding(4, 0)]] Texture2D emissiveMap;
 [[vk::binding(6, 0)]] SamplerState materialSampler;
 [[vk::binding(46, 1)]] StructuredBuffer<uint4> spriteBatch;
+[[vk::binding(48, 0)]] StructuredBuffer<uint> pictureBelow;
 #else
 cbuffer DrawBuffer : register(b0) { DrawConstants draw; };
 StructuredBuffer<SpriteLight> sceneLights : register(t6);
@@ -118,6 +119,7 @@ Texture2D occlusionMap         : register(t3);
 Texture2D emissiveMap          : register(t4);
 SamplerState materialSampler   : register(s0);
 StructuredBuffer<uint4> spriteBatch : register(t45);
+StructuredBuffer<uint> pictureBelow : register(t47);
 #endif
 
 #include "../AtmosphereFog.hlsli"
@@ -130,6 +132,9 @@ StructuredBuffer<uint4> spriteBatch : register(t45);
 //   textureUvSets1  the size drawn, the frame's size (image pixels)
 static const uint SpriteNearest = 1u, SpriteFlippedX = 2u, SpriteFlippedY = 4u, SpriteTiled = 8u;
 static const uint SpriteAdditive = 1u, SpriteMultiply = 2u, SpritePremultiplied = 3u;
+// These read the picture below (SceneRendering.cpp copyPicture).
+static const uint SpriteScreen = 4u, SpriteOverlay = 5u, SpriteSoftLight = 6u, SpriteHardLight = 7u, SpriteDarken = 8u,
+    SpriteLighten = 9u, SpriteColorDodge = 10u, SpriteColorBurn = 11u, SpriteDifference = 12u;
 
 // A batch of sprites is one instanced draw (SceneRendering): spriteBatch (the mesh-instance
 // binding, unused by sprites) holds the number of sprites in its first word, then their object
@@ -311,6 +316,45 @@ float3 SpriteNormal(ObjectData sprite, float2 uv)
     return normalize(float3(normal.x * axisX + normal.y * axisY, max(normal.z, 0.0)));
 }
 
+float3 SpriteEncode(float3 color)
+{
+    color = max(color, 0.0);
+    return lerp(1.055 * pow(color, 1.0 / 2.4) - 0.055, color * 12.92, step(color, 0.0031308));
+}
+
+float3 SpriteDecode(float3 color)
+{
+    color = max(color, 0.0);
+    return lerp(pow((color + 0.055) / 1.055, 2.4), color / 12.92, step(color, 0.04045));
+}
+
+// What was drawn before this sprite.
+float3 SpritePicture(ObjectData sprite, float3 worldPos)
+{
+    const float4 place = mul(sprite.viewProjection, float4(worldPos, 1.0));
+    const float2 size = sprite.pictureSize.xy;
+    const int2 pixel = clamp((int2)floor(float2(0.5 + 0.5 * place.x / place.w, 0.5 - 0.5 * place.y / place.w) * size), 0, (int2)size - 1);
+    const uint index = ((uint)pixel.y * (uint)sprite.pictureSize.z + (uint)pixel.x) * 2u;
+    const uint low = pictureBelow[index], high = pictureBelow[index + 1u];
+    return float3(f16tof32(low & 0xFFFFu), f16tof32(low >> 16), f16tof32(high & 0xFFFFu));
+}
+
+// The blend modes of drawing programs, on colours as these keep them (sRGB).
+float3 SpriteOver(uint blend, float3 below, float3 above)
+{
+    const float3 multiplied = 2.0 * below * above, screened = 1.0 - 2.0 * (1.0 - below) * (1.0 - above);
+    if (blend == SpriteScreen) return below + above - below * above;
+    if (blend == SpriteOverlay) return lerp(multiplied, screened, step(0.5, below));
+    if (blend == SpriteHardLight) return lerp(multiplied, screened, step(0.5, above));
+    if (blend == SpriteSoftLight)
+        return below + (2.0 * above - 1.0) * lerp(below - below * below, sqrt(below) - below, step(0.5, above));
+    if (blend == SpriteDarken) return min(below, above);
+    if (blend == SpriteLighten) return max(below, above);
+    if (blend == SpriteColorDodge) return lerp(saturate(below / max(1.0 - above, 1e-4)), 0.0, step(below, 0.0));
+    if (blend == SpriteColorBurn) return lerp(1.0 - saturate((1.0 - below) / max(above, 1e-4)), 1.0, step(1.0, below));
+    return abs(below - above);
+}
+
 // The final colour for the sprite's blend mode, with the scene's fog. `color` is not multiplied
 // by its alpha, but for Premultiplied, whose image already is.
 float4 SpriteOutput(ObjectData sprite, float4 color, float3 worldPos)
@@ -319,10 +363,16 @@ float4 SpriteOutput(ObjectData sprite, float4 color, float3 worldPos)
     const float3 camera = sprite.viewPositionAlphaCutoff.xyz;
     if (blend != SpritePremultiplied)
         clip(color.a - sprite.viewPositionAlphaCutoff.w);
-    if (blend == SpriteAdditive || blend == SpriteMultiply)
+    if (blend == SpriteAdditive || blend == SpriteMultiply || blend >= SpriteScreen)
     {
         color.a *= AtmosphereFogTransmittance(worldPos, camera, sprite.atmosphereFog[0],
             sprite.atmosphereFog[1], sprite.atmosphereFog[2], sprite.atmosphereFog[3]);
+        [branch] if (blend >= SpriteScreen)
+        {
+            const float3 below = SpriteEncode(SpritePicture(sprite, worldPos));
+            const float3 over = SpriteOver(blend, saturate(below), saturate(SpriteEncode(color.rgb)));
+            return float4(SpriteDecode(lerp(below, over, color.a)), 1.0);
+        }
         return blend == SpriteMultiply ? float4(color.rgb * color.a, color.a) : color;
     }
     [branch] if (sprite.atmosphereFog[0].w >= 0.5)
@@ -338,6 +388,20 @@ float4 SpriteTint(ObjectData sprite, float4 texel)
 {
     const bool premultiplied = (uint)sprite.parallaxParams.z == SpritePremultiplied;
     return texel * float4(sprite.baseColor.rgb * (premultiplied ? sprite.baseColor.a : 1.0), sprite.baseColor.a);
+}
+
+// The shape of a mask (Sprite::clipTo) for the stencil: no colour, only the samples its image covers.
+// Without multisampling that is half opaque or more; with it the samples follow the soft edge.
+void PSMask(float4 pos : SV_POSITION, float3 worldPos : TEXCOORD1, float2 uv : TEXCOORD0,
+    nointerpolation uint object : TEXCOORD2, nointerpolation float4 tile : TEXCOORD3,
+    float2 chunkUv : TEXCOORD4, out uint coverage : SV_Coverage)
+{
+    static const float needed[8] = { 0.5, 0.25, 0.75, 0.125, 0.625, 0.375, 0.875, 0.0625 };
+    const float alpha = SpriteTexel(objects[object], uv, 0.0).a;
+    coverage = 0u;
+    for (uint index = 0u; index < 8u; ++index)
+        if (alpha >= needed[index]) coverage |= 1u << index;
+    if (coverage == 0u) discard;
 }
 
 float4 PSMain(float4 pos : SV_POSITION, float3 worldPos : TEXCOORD1, float2 uv : TEXCOORD0,

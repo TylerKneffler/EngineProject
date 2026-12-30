@@ -41,6 +41,9 @@ public:
     glm::vec2 PointPlace(size_t point) const;
     // Keeps the shapes: their curves are read at the new points.
     void SetGrid(int columns, int rows);
+    // The image shows another part now, `low` and `size` in fractions of what it showed: more was drawn, or less.
+    // Everything that was there goes on moving as it did.
+    void SetFrame(glm::vec2 low, glm::vec2 size);
     Shape* FindShape(const std::string& name);
     const Shape* FindShape(const std::string& name) const;
     // Replaces or adds one. Missing offsets are 0.

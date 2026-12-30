@@ -16,6 +16,8 @@
     </physicalSky>
     <autoExposure enabled="false" minEv="-8" maxEv="4" speedUp="3" speedDown="1" lowPercent="0.5" highPercent="0.94999998807907104" groundWeight="0" />
     <ambientOcclusion enabled="false" radius="1.5" intensity="1" temporalBlend="0.15000000596046448" specularOcclusion="0" />
+    <physics2D gravityX="0" gravityY="-9.8100004196166992" rate="60" subSteps="4" maximumStepsPerFrame="8" />
+    <input actions="" />
     <contactShadows enabled="false" length="0.60000002384185791" thickness="0.25" steps="12" intensity="1" />
     <screenSpaceReflections enabled="false" intensity="1" maxRoughness="0.5" maxDistance="40" thickness="0.5" steps="24" edgeFade="0.10000000149011612" />
     <screenSpaceGI enabled="false" intensity="1" radius="4" thickness="0.5" steps="8" temporalBlend="0.079999998211860657" maxBrightness="10" />
@@ -26,14 +28,15 @@
   <objects>
     <item name="Layer 3 (front)" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-4.5999999999999996 6.2 0</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-4.5999999999999996 6.2000000000000002 0</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
       </transform>
       <components>
-        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" />
-        <components:Sprite Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="3" Sprite.pixelsPerUnit="10" Sprite.alpha="1">
+        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" SpriteAnimationManager.clip="" SpriteAnimationManager.speed="1" SpriteAnimationManager.loopMode="Default" />
+        <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="3" Sprite.sortingLayerName="" Sprite.lit="true" Sprite.normalMap="" Sprite.pixelsPerUnit="10" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
           <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
           <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 0.34999999403953552 0.34999999403953552</Sprite.tint>
         </components:Sprite>
       </components>
@@ -41,14 +44,15 @@
     </item>
     <item name="Layer 2 (middle)" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-5.7000000000000002 6.2 0</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-5.7000000000000002 6.2000000000000002 0</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
       </transform>
       <components>
-        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" />
-        <components:Sprite Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="2" Sprite.pixelsPerUnit="10" Sprite.alpha="1">
+        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" SpriteAnimationManager.clip="" SpriteAnimationManager.speed="1" SpriteAnimationManager.loopMode="Default" />
+        <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="2" Sprite.sortingLayerName="" Sprite.lit="true" Sprite.normalMap="" Sprite.pixelsPerUnit="10" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
           <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
           <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.34999999403953552 1 0.34999999403953552</Sprite.tint>
         </components:Sprite>
       </components>
@@ -56,14 +60,15 @@
     </item>
     <item name="Layer 1 (back)" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-6.7999999999999998 6.2 0</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-6.7999999999999998 6.2000000000000002 0</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
       </transform>
       <components>
-        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" />
-        <components:Sprite Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1">
+        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" SpriteAnimationManager.clip="" SpriteAnimationManager.speed="1" SpriteAnimationManager.loopMode="Default" />
+        <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.sortingLayerName="" Sprite.lit="true" Sprite.normalMap="" Sprite.pixelsPerUnit="10" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
           <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
           <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.40000000596046448 0.5 1</Sprite.tint>
         </components:Sprite>
       </components>
@@ -71,14 +76,15 @@
     </item>
     <item name="Depth 0 (front)" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">1.1000000000000001 6.2 0</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">1.1000000000000001 6.2000000000000002 0</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
       </transform>
       <components>
-        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" />
-        <components:Sprite Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1">
+        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" SpriteAnimationManager.clip="" SpriteAnimationManager.speed="1" SpriteAnimationManager.loopMode="Default" />
+        <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.sortingLayerName="" Sprite.lit="true" Sprite.normalMap="" Sprite.pixelsPerUnit="10" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
           <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
           <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 0.34999999403953552 0.34999999403953552</Sprite.tint>
         </components:Sprite>
       </components>
@@ -86,14 +92,15 @@
     </item>
     <item name="Depth 1 (middle)" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 6.2 1</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 6.2000000000000002 1</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
       </transform>
       <components>
-        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" />
-        <components:Sprite Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1">
+        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" SpriteAnimationManager.clip="" SpriteAnimationManager.speed="1" SpriteAnimationManager.loopMode="Default" />
+        <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.sortingLayerName="" Sprite.lit="true" Sprite.normalMap="" Sprite.pixelsPerUnit="10" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
           <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
           <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.34999999403953552 1 0.34999999403953552</Sprite.tint>
         </components:Sprite>
       </components>
@@ -101,14 +108,15 @@
     </item>
     <item name="Depth 2 (back)" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-1.1000000000000001 6.2 2</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-1.1000000000000001 6.2000000000000002 2</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
       </transform>
       <components>
-        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" />
-        <components:Sprite Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1">
+        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" SpriteAnimationManager.clip="" SpriteAnimationManager.speed="1" SpriteAnimationManager.loopMode="Default" />
+        <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.sortingLayerName="" Sprite.lit="true" Sprite.normalMap="" Sprite.pixelsPerUnit="10" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
           <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
           <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.40000000596046448 0.5 1</Sprite.tint>
         </components:Sprite>
       </components>
@@ -116,14 +124,15 @@
     </item>
     <item name="Over mesh" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">5.7000000000000002 6.2 0</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">5.7000000000000002 6.2000000000000002 0</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
       </transform>
       <components>
-        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" />
-        <components:Sprite Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1">
+        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" SpriteAnimationManager.clip="" SpriteAnimationManager.speed="1" SpriteAnimationManager.loopMode="Default" />
+        <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.sortingLayerName="" Sprite.lit="true" Sprite.normalMap="" Sprite.pixelsPerUnit="10" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
           <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
           <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
         </components:Sprite>
       </components>
@@ -131,18 +140,18 @@
     </item>
     <item name="Mesh backdrop" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">5.7000000000000002 6.2 0.80000000000000004</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">5.7000000000000002 6.2000000000000002 0.80000000000000004</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">4 3 0.10000000149011612</Transform.scale>
       </transform>
       <components>
         <components:Mesh Mesh.file="Assets/Mesh/cube.obj" Mesh.foliageWindStrength="0" Mesh.foliageWindTree="false" Mesh.deformationBoundsPadding="0" Mesh.useLightProbes="false" Mesh.shadowUpdates="0" Mesh.gpuLodSelection="false" Mesh.gpuLod1Distance="8" Mesh.ownLodDistances="false" Mesh.screenLodSelection="false" Mesh.distanceLodOverride="false" Mesh.screenLod1Pixels="300" Mesh.screenLod2Pixels="80" Mesh.screenLodHysteresis="0.10000000149011612" Mesh.gpuLod2Distance="16" />
-        <components:Material Material.useVertexColors="true" Material.shininess="32" Material.specularModel="MetallicRoughness" Material.emissiveColorAlpha="1" Material.emissiveColorTextureTintAlpha="1" Material.edgeWidth="0" Material.edgeEnabled="false" Material.sphereMode="0" Material.builtinToon="-1" Material.alphaMode="Opaque" Material.alphaCutoff="0.5" Material.alphaCoverageTransmission="0" Material.alphaEdgeFade="0" Material.triplanarScale="0" Material.facadeBays="0" Material.facadeStoreys="0" Material.facadeTintVariation="0" Material.vertexAlphaMasksTextures="false" Material.weathering="0" Material.groundOverlayPaint="false" Material.foliageColorVariation="0" Material.foliageTranslucency="0" Material.foliageCrownScatter="1" Material.foliageSpecular="1" Material.impostorBillboard="false" Material.doubleSided="false" Material.shaderUsesTime="false" Material.overrideTextureLod="false" Material.textureLodEnabled="false" Material.textureLodNearDistance="20" Material.textureLodFarDistance="80" Material.textureLodMipBias="4" Material.textureLodSimplifyShading="false" Material.textureLodDisableAlphaAtFar="false" Material.textureLodAlphaMipBias="0" Material.castsShadows="true" Material.shadowCasterOnly="false" Material.unlit="true" Material.lightingChannels="-1" Material.metallicFactor="0" Material.roughnessFactor="1" Material.subsurfaceEnabled="false" Material.subsurfaceWeight="0" Material.subsurfaceThickness="0" Material.subsurfaceTransmission="0" Material.environmentDiffuseStrength="1" Material.occlusionStrength="1" Material.reflectionStrength="1" Material.glassFresnel="false" Material.interiorEnabled="false" Material.interiorRoomDepth="4" Material.interiorLitShare="0.20000000298023224" Material.interiorLightBrightness="1.5" Material.interiorDaylight="0.34999999403953552" Material.interiorBlur="0.30000001192092896" Material.interiorBlindShare="0.40000000596046448" Material.interiorFurniture="0.60000002384185791" Material.interiorTransmission="0.80000001192092896" Material.useCustomReflectionEnvironment="false" Material.reflectionEnvironmentTexture="" Material.reflectionEnvironmentExposure="0" Material.reflectionEnvironmentRotation="0" Material.normalScale="1" Material.heightScale="0.05000000074505806" Material.heightIsDepth="false" Material.parallaxSelfShadow="false" Material.parallaxShadowStrength="1" Material.parallaxClampUv="false" Material.parallaxDepthOffset="false" Material.terrainHeightBlendStrength="0" Material.terrainUvScale="1" Material.terrainRegularTiling="false" Material.lushStrength="1" Material.heightMinSteps="8" Material.heightMaxSteps="32" Material.emissiveColorUvSet="0" Material.metallicRoughnessUvSet="0" Material.normalUvSet="0" Material.occlusionUvSet="0" Material.emissiveUvSet="0" Material.heightUvSet="0" Material.materialAsset="" Material.shader="" Material.sphereTexture="" Material.toonTexture="" Material.emissiveColorTexture="" Material.metallicRoughnessTexture="" Material.normalTexture="" Material.heightTexture="" Material.occlusionTexture="" Material.emissiveTexture="" Material.subsurfaceThicknessTexture="">
+        <components:Material Material.useVertexColors="true" Material.textureFilter="Smooth" Material.shininess="32" Material.specularModel="MetallicRoughness" Material.baseColorAlpha="1" Material.baseColorTextureTintAlpha="1" Material.edgeWidth="0" Material.edgeEnabled="false" Material.sphereMode="0" Material.builtinToon="-1" Material.alphaMode="Opaque" Material.alphaCutoff="0.5" Material.alphaCoverageTransmission="0" Material.alphaEdgeFade="0" Material.triplanarScale="0" Material.facadeBays="0" Material.facadeStoreys="0" Material.facadeTintVariation="0" Material.vertexAlphaMasksTextures="false" Material.weathering="0" Material.groundOverlayPaint="false" Material.foliageColorVariation="0" Material.foliageTranslucency="0" Material.foliageCrownScatter="1" Material.foliageSpecular="1" Material.impostorBillboard="false" Material.doubleSided="false" Material.shaderUsesTime="false" Material.overrideTextureLod="false" Material.textureLodEnabled="false" Material.textureLodNearDistance="20" Material.textureLodFarDistance="80" Material.textureLodMipBias="4" Material.textureLodSimplifyShading="false" Material.textureLodDisableAlphaAtFar="false" Material.textureLodAlphaMipBias="0" Material.castsShadows="true" Material.shadowCasterOnly="false" Material.unlit="true" Material.lightingChannels="-1" Material.metallicFactor="0" Material.roughnessFactor="1" Material.subsurfaceEnabled="false" Material.subsurfaceWeight="0" Material.subsurfaceThickness="0" Material.subsurfaceTransmission="0" Material.environmentDiffuseStrength="1" Material.occlusionStrength="1" Material.reflectionStrength="1" Material.glassFresnel="false" Material.interiorEnabled="false" Material.interiorRoomDepth="4" Material.interiorLitShare="0.20000000298023224" Material.interiorLightBrightness="1.5" Material.interiorDaylight="0.34999999403953552" Material.interiorBlur="0.30000001192092896" Material.interiorBlindShare="0.40000000596046448" Material.interiorFurniture="0.60000002384185791" Material.interiorTransmission="0.80000001192092896" Material.useCustomReflectionEnvironment="false" Material.reflectionEnvironmentTexture="" Material.reflectionEnvironmentExposure="0" Material.reflectionEnvironmentRotation="0" Material.normalScale="1" Material.heightScale="0.05000000074505806" Material.heightIsDepth="false" Material.parallaxSelfShadow="false" Material.parallaxShadowStrength="1" Material.parallaxClampUv="false" Material.parallaxDepthOffset="false" Material.terrainHeightBlendStrength="0" Material.terrainUvScale="1" Material.terrainRegularTiling="false" Material.lushStrength="1" Material.heightMinSteps="8" Material.heightMaxSteps="32" Material.baseColorUvSet="0" Material.metallicRoughnessUvSet="0" Material.normalUvSet="0" Material.occlusionUvSet="0" Material.emissiveUvSet="0" Material.heightUvSet="0" Material.materialAsset="" Material.shader="" Material.sphereTexture="" Material.toonTexture="" Material.baseColorTexture="" Material.metallicRoughnessTexture="" Material.normalTexture="" Material.heightTexture="" Material.occlusionTexture="" Material.emissiveTexture="" Material.subsurfaceThicknessTexture="">
           <Material.diffuse _arrayEncoding="spaceSeparatedNumbers">0.15000000596046448 0.34999999403953552 0.30000001192092896</Material.diffuse>
           <Material.ambient _arrayEncoding="spaceSeparatedNumbers">0.10000000149011612 0.10000000149011612 0.10000000149011612</Material.ambient>
           <Material.specular _arrayEncoding="spaceSeparatedNumbers">1 1 1</Material.specular>
           <Material.emissiveColor _arrayEncoding="spaceSeparatedNumbers">0 0 0</Material.emissiveColor>
-          <Material.emissiveColorTextureTint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Material.emissiveColorTextureTint>
+          <Material.baseColorTextureTint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Material.baseColorTextureTint>
           <Material.subsurfaceRadius _arrayEncoding="spaceSeparatedNumbers">0.0040000001899898052 0.0020000000949949026 0.0010000000474974513</Material.subsurfaceRadius>
           <Material.subsurfaceColor _arrayEncoding="spaceSeparatedNumbers">1 0.44999998807907104 0.34999999403953552</Material.subsurfaceColor>
           <Material.terrainMacroColor _arrayEncoding="spaceSeparatedNumbers">0 0 0</Material.terrainMacroColor>
@@ -156,14 +165,15 @@
     </item>
     <item name="Still" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-6.7999999999999998 2.4 0</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-6.7999999999999998 2.3999999999999999 0</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
       </transform>
       <components>
-        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" />
-        <components:Sprite Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1">
+        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" SpriteAnimationManager.clip="" SpriteAnimationManager.speed="1" SpriteAnimationManager.loopMode="Default" />
+        <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.sortingLayerName="" Sprite.lit="true" Sprite.normalMap="" Sprite.pixelsPerUnit="10" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
           <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
           <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
         </components:Sprite>
       </components>
@@ -171,14 +181,15 @@
     </item>
     <item name="Animated" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-3.3999999999999999 2.4 0</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-3.3999999999999999 2.3999999999999999 0</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
       </transform>
       <components>
-        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="true" SpriteAnimationManager.frame="0" />
-        <components:Sprite Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1">
+        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="true" SpriteAnimationManager.frame="0" SpriteAnimationManager.clip="" SpriteAnimationManager.speed="1" SpriteAnimationManager.loopMode="Default" />
+        <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.sortingLayerName="" Sprite.lit="true" Sprite.normalMap="" Sprite.pixelsPerUnit="10" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
           <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
           <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
         </components:Sprite>
       </components>
@@ -186,14 +197,15 @@
     </item>
     <item name="Rotated 45" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 2.4 0</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 2.3999999999999999 0</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0.78539818525314331</Transform.rotation>
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
       </transform>
       <components>
-        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" />
-        <components:Sprite Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1">
+        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" SpriteAnimationManager.clip="" SpriteAnimationManager.speed="1" SpriteAnimationManager.loopMode="Default" />
+        <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.sortingLayerName="" Sprite.lit="true" Sprite.normalMap="" Sprite.pixelsPerUnit="10" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
           <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
           <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
         </components:Sprite>
       </components>
@@ -201,14 +213,15 @@
     </item>
     <item name="Scaled" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">3.3999999999999999 2.4 0</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">3.3999999999999999 2.3999999999999999 0</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1.3999999761581421 0.69999998807907104 1</Transform.scale>
       </transform>
       <components>
-        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" />
-        <components:Sprite Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1">
+        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" SpriteAnimationManager.clip="" SpriteAnimationManager.speed="1" SpriteAnimationManager.loopMode="Default" />
+        <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.sortingLayerName="" Sprite.lit="true" Sprite.normalMap="" Sprite.pixelsPerUnit="10" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
           <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
           <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
         </components:Sprite>
       </components>
@@ -216,14 +229,15 @@
     </item>
     <item name="Half transparent" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">6.7999999999999998 2.4 0</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">6.7999999999999998 2.3999999999999999 0</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
       </transform>
       <components>
-        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" />
-        <components:Sprite Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="0.5">
+        <components:SpriteAnimationManager SpriteAnimationManager.animationFile="Assets/Textures/Sprites/Slime/slime_idle.spriteanim" SpriteAnimationManager.playing="false" SpriteAnimationManager.frame="0" SpriteAnimationManager.clip="" SpriteAnimationManager.speed="1" SpriteAnimationManager.loopMode="Default" />
+        <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.sortingLayerName="" Sprite.lit="true" Sprite.normalMap="" Sprite.pixelsPerUnit="10" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="0.5">
           <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
           <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
         </components:Sprite>
       </components>
@@ -231,113 +245,137 @@
     </item>
     <item name="Smooth frame" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-13 -1.6 0</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-13 -1.6000000000000001 0</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
       </transform>
       <components>
-        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/atlas.spritesheet" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Smooth" Sprite.sheetFrame="1">
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/atlas.spritesheet" Sprite.sheetAnimation="" Sprite.sheetFrame="1" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.sortingLayerName="" Sprite.lit="true" Sprite.normalMap="" Sprite.pixelsPerUnit="10" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
           <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
         </components:Sprite>
       </components>
-      <children />
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
     </item>
     <item name="Sharp pixels" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-11 -1.6 0</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-11 -1.6000000000000001 0</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
       </transform>
       <components>
-        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/atlas.spritesheet" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest" Sprite.sheetFrame="1">
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/atlas.spritesheet" Sprite.sheetAnimation="" Sprite.sheetFrame="1" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.sortingLayerName="" Sprite.lit="true" Sprite.normalMap="" Sprite.pixelsPerUnit="10" Sprite.filter="Nearest" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
           <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
         </components:Sprite>
       </components>
-      <children />
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
     </item>
     <item name="Small smooth frame" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-9.4 -1.6 0</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-9.4000000000000004 -1.6000000000000001 0</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">0.2 0.2 1</Transform.scale>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">0.20000000298023224 0.20000000298023224 1</Transform.scale>
       </transform>
       <components>
-        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/atlas.spritesheet" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Smooth" Sprite.sheetFrame="1">
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/atlas.spritesheet" Sprite.sheetAnimation="" Sprite.sheetFrame="1" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.sortingLayerName="" Sprite.lit="true" Sprite.normalMap="" Sprite.pixelsPerUnit="10" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
           <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
         </components:Sprite>
       </components>
-      <children />
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
     </item>
     <item name="Flip X" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-7.6 -1.6 0</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-7.5999999999999996 -1.6000000000000001 0</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
       </transform>
       <components>
-        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/atlas.spritesheet" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest" Sprite.sheetFrame="2" Sprite.flipX="true">
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/atlas.spritesheet" Sprite.sheetAnimation="" Sprite.sheetFrame="2" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.sortingLayerName="" Sprite.lit="true" Sprite.normalMap="" Sprite.pixelsPerUnit="10" Sprite.filter="Nearest" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="true" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
           <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
         </components:Sprite>
       </components>
-      <children />
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
     </item>
     <item name="Flip Y" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-5.6 -1.6 0</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-5.5999999999999996 -1.6000000000000001 0</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
       </transform>
       <components>
-        <components:Sprite Sprite.image="Assets/Textures/Sprites/Slime/slime_idle.spritesheet" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest" Sprite.flipY="true">
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Slime/slime_idle.spritesheet" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.sortingLayerName="" Sprite.lit="true" Sprite.normalMap="" Sprite.pixelsPerUnit="10" Sprite.filter="Nearest" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="true" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
           <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
         </components:Sprite>
       </components>
-      <children />
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
     </item>
     <item name="Pivot bottom left, turned" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-3 -1.6 0</Transform.position>
-        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0.5235988</Transform.rotation>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-3 -1.6000000000000001 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0.52359879016876221</Transform.rotation>
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
       </transform>
       <components>
-        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/atlas.spritesheet" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest" Sprite.sheetFrame="3" Sprite.pivotX="0" Sprite.pivotY="0">
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/atlas.spritesheet" Sprite.sheetAnimation="" Sprite.sheetFrame="3" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.sortingLayerName="" Sprite.lit="true" Sprite.normalMap="" Sprite.pixelsPerUnit="10" Sprite.filter="Nearest" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0" Sprite.pivotY="0" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
           <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
         </components:Sprite>
       </components>
-      <children />
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
     </item>
     <item name="Outline shader" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0.6 -1.6 0</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0.59999999999999998 -1.6000000000000001 0</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
       </transform>
       <components>
-        <components:Sprite Sprite.image="Assets/Textures/Sprites/Slime/slime_idle.spritesheet" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest">
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Slime/slime_idle.spritesheet" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.sortingLayerName="" Sprite.lit="true" Sprite.normalMap="" Sprite.pixelsPerUnit="10" Sprite.filter="Nearest" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
           <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
         </components:Sprite>
-        <components:Material Material.shader="Assets/Shaders/SpriteOutline.hlsl">
-          <Material.emissiveColor _arrayEncoding="spaceSeparatedNumbers">1 0.8 0.1</Material.emissiveColor>
+        <components:Material Material.useVertexColors="true" Material.textureFilter="Smooth" Material.shininess="32" Material.specularModel="MetallicRoughness" Material.baseColorAlpha="1" Material.baseColorTextureTintAlpha="1" Material.edgeWidth="0" Material.edgeEnabled="false" Material.sphereMode="0" Material.builtinToon="-1" Material.alphaMode="Opaque" Material.alphaCutoff="0.5" Material.alphaCoverageTransmission="0" Material.alphaEdgeFade="0" Material.triplanarScale="0" Material.facadeBays="0" Material.facadeStoreys="0" Material.facadeTintVariation="0" Material.vertexAlphaMasksTextures="false" Material.weathering="0" Material.groundOverlayPaint="false" Material.foliageColorVariation="0" Material.foliageTranslucency="0" Material.foliageCrownScatter="1" Material.foliageSpecular="1" Material.impostorBillboard="false" Material.doubleSided="false" Material.shaderUsesTime="false" Material.overrideTextureLod="false" Material.textureLodEnabled="false" Material.textureLodNearDistance="20" Material.textureLodFarDistance="80" Material.textureLodMipBias="4" Material.textureLodSimplifyShading="false" Material.textureLodDisableAlphaAtFar="false" Material.textureLodAlphaMipBias="0" Material.castsShadows="true" Material.shadowCasterOnly="false" Material.unlit="false" Material.lightingChannels="-1" Material.metallicFactor="0" Material.roughnessFactor="1" Material.subsurfaceEnabled="false" Material.subsurfaceWeight="0" Material.subsurfaceThickness="0" Material.subsurfaceTransmission="0" Material.environmentDiffuseStrength="1" Material.occlusionStrength="1" Material.reflectionStrength="1" Material.glassFresnel="false" Material.interiorEnabled="false" Material.interiorRoomDepth="4" Material.interiorLitShare="0.20000000298023224" Material.interiorLightBrightness="1.5" Material.interiorDaylight="0.34999999403953552" Material.interiorBlur="0.30000001192092896" Material.interiorBlindShare="0.40000000596046448" Material.interiorFurniture="0.60000002384185791" Material.interiorTransmission="0.80000001192092896" Material.useCustomReflectionEnvironment="false" Material.reflectionEnvironmentTexture="" Material.reflectionEnvironmentExposure="0" Material.reflectionEnvironmentRotation="0" Material.normalScale="1" Material.heightScale="0.05000000074505806" Material.heightIsDepth="false" Material.parallaxSelfShadow="false" Material.parallaxShadowStrength="1" Material.parallaxClampUv="false" Material.parallaxDepthOffset="false" Material.terrainHeightBlendStrength="0" Material.terrainUvScale="1" Material.terrainRegularTiling="false" Material.lushStrength="1" Material.heightMinSteps="8" Material.heightMaxSteps="32" Material.baseColorUvSet="0" Material.metallicRoughnessUvSet="0" Material.normalUvSet="0" Material.occlusionUvSet="0" Material.emissiveUvSet="0" Material.heightUvSet="0" Material.materialAsset="" Material.shader="Assets/Shaders/SpriteOutline.hlsl" Material.sphereTexture="" Material.toonTexture="" Material.baseColorTexture="" Material.metallicRoughnessTexture="" Material.normalTexture="" Material.heightTexture="" Material.occlusionTexture="" Material.emissiveTexture="" Material.subsurfaceThicknessTexture="">
           <Material.diffuse _arrayEncoding="spaceSeparatedNumbers">1 1 1</Material.diffuse>
+          <Material.ambient _arrayEncoding="spaceSeparatedNumbers">0.10000000149011612 0.10000000149011612 0.10000000149011612</Material.ambient>
+          <Material.specular _arrayEncoding="spaceSeparatedNumbers">1 1 1</Material.specular>
+          <Material.emissiveColor _arrayEncoding="spaceSeparatedNumbers">1 0.80000001192092896 0.10000000149011612</Material.emissiveColor>
+          <Material.baseColorTextureTint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Material.baseColorTextureTint>
+          <Material.subsurfaceRadius _arrayEncoding="spaceSeparatedNumbers">0.0040000001899898052 0.0020000000949949026 0.0010000000474974513</Material.subsurfaceRadius>
+          <Material.subsurfaceColor _arrayEncoding="spaceSeparatedNumbers">1 0.44999998807907104 0.34999999403953552</Material.subsurfaceColor>
+          <Material.terrainMacroColor _arrayEncoding="spaceSeparatedNumbers">0 0 0</Material.terrainMacroColor>
+          <Material.lushTint _arrayEncoding="spaceSeparatedNumbers">0.72000002861022949 0.92000001668930054 0.55000001192092896</Material.lushTint>
+          <Material.edgeColor _arrayEncoding="spaceSeparatedNumbers">0 0 0 0</Material.edgeColor>
+          <Material.sphereTint _arrayEncoding="spaceSeparatedNumbers">1 1 1 1</Material.sphereTint>
+          <Material.toonTint _arrayEncoding="spaceSeparatedNumbers">1 1 1 1</Material.toonTint>
         </components:Material>
       </components>
-      <children />
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
     </item>
     <item name="Depth mesh" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">8 -1.6 0</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">8 -1.6000000000000001 0</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">9.5 1.2 0.1</Transform.scale>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">9.5 1.2000000476837158 0.10000000149011612</Transform.scale>
       </transform>
       <components>
         <components:Mesh Mesh.file="Assets/Mesh/cube.obj" Mesh.foliageWindStrength="0" Mesh.foliageWindTree="false" Mesh.deformationBoundsPadding="0" Mesh.useLightProbes="false" Mesh.shadowUpdates="0" Mesh.gpuLodSelection="false" Mesh.gpuLod1Distance="8" Mesh.ownLodDistances="false" Mesh.screenLodSelection="false" Mesh.distanceLodOverride="false" Mesh.screenLod1Pixels="300" Mesh.screenLod2Pixels="80" Mesh.screenLodHysteresis="0.10000000149011612" Mesh.gpuLod2Distance="16" />
-        <components:Material Material.useVertexColors="true" Material.shininess="32" Material.specularModel="MetallicRoughness" Material.emissiveColorAlpha="1" Material.emissiveColorTextureTintAlpha="1" Material.edgeWidth="0" Material.edgeEnabled="false" Material.sphereMode="0" Material.builtinToon="-1" Material.alphaMode="Opaque" Material.alphaCutoff="0.5" Material.alphaCoverageTransmission="0" Material.alphaEdgeFade="0" Material.triplanarScale="0" Material.facadeBays="0" Material.facadeStoreys="0" Material.facadeTintVariation="0" Material.vertexAlphaMasksTextures="false" Material.weathering="0" Material.groundOverlayPaint="false" Material.foliageColorVariation="0" Material.foliageTranslucency="0" Material.foliageCrownScatter="1" Material.foliageSpecular="1" Material.impostorBillboard="false" Material.doubleSided="false" Material.shaderUsesTime="false" Material.overrideTextureLod="false" Material.textureLodEnabled="false" Material.textureLodNearDistance="20" Material.textureLodFarDistance="80" Material.textureLodMipBias="4" Material.textureLodSimplifyShading="false" Material.textureLodDisableAlphaAtFar="false" Material.textureLodAlphaMipBias="0" Material.castsShadows="true" Material.shadowCasterOnly="false" Material.unlit="true" Material.lightingChannels="-1" Material.metallicFactor="0" Material.roughnessFactor="1" Material.subsurfaceEnabled="false" Material.subsurfaceWeight="0" Material.subsurfaceThickness="0" Material.subsurfaceTransmission="0" Material.environmentDiffuseStrength="1" Material.occlusionStrength="1" Material.reflectionStrength="1" Material.glassFresnel="false" Material.interiorEnabled="false" Material.interiorRoomDepth="4" Material.interiorLitShare="0.20000000298023224" Material.interiorLightBrightness="1.5" Material.interiorDaylight="0.34999999403953552" Material.interiorBlur="0.30000001192092896" Material.interiorBlindShare="0.40000000596046448" Material.interiorFurniture="0.60000002384185791" Material.interiorTransmission="0.80000001192092896" Material.useCustomReflectionEnvironment="false" Material.reflectionEnvironmentTexture="" Material.reflectionEnvironmentExposure="0" Material.reflectionEnvironmentRotation="0" Material.normalScale="1" Material.heightScale="0.05000000074505806" Material.heightIsDepth="false" Material.parallaxSelfShadow="false" Material.parallaxShadowStrength="1" Material.parallaxClampUv="false" Material.parallaxDepthOffset="false" Material.terrainHeightBlendStrength="0" Material.terrainUvScale="1" Material.terrainRegularTiling="false" Material.lushStrength="1" Material.heightMinSteps="8" Material.heightMaxSteps="32" Material.emissiveColorUvSet="0" Material.metallicRoughnessUvSet="0" Material.normalUvSet="0" Material.occlusionUvSet="0" Material.emissiveUvSet="0" Material.heightUvSet="0" Material.materialAsset="" Material.shader="" Material.sphereTexture="" Material.toonTexture="" Material.emissiveColorTexture="" Material.metallicRoughnessTexture="" Material.normalTexture="" Material.heightTexture="" Material.occlusionTexture="" Material.emissiveTexture="" Material.subsurfaceThicknessTexture="">
+        <components:Material Material.useVertexColors="true" Material.textureFilter="Smooth" Material.shininess="32" Material.specularModel="MetallicRoughness" Material.baseColorAlpha="1" Material.baseColorTextureTintAlpha="1" Material.edgeWidth="0" Material.edgeEnabled="false" Material.sphereMode="0" Material.builtinToon="-1" Material.alphaMode="Opaque" Material.alphaCutoff="0.5" Material.alphaCoverageTransmission="0" Material.alphaEdgeFade="0" Material.triplanarScale="0" Material.facadeBays="0" Material.facadeStoreys="0" Material.facadeTintVariation="0" Material.vertexAlphaMasksTextures="false" Material.weathering="0" Material.groundOverlayPaint="false" Material.foliageColorVariation="0" Material.foliageTranslucency="0" Material.foliageCrownScatter="1" Material.foliageSpecular="1" Material.impostorBillboard="false" Material.doubleSided="false" Material.shaderUsesTime="false" Material.overrideTextureLod="false" Material.textureLodEnabled="false" Material.textureLodNearDistance="20" Material.textureLodFarDistance="80" Material.textureLodMipBias="4" Material.textureLodSimplifyShading="false" Material.textureLodDisableAlphaAtFar="false" Material.textureLodAlphaMipBias="0" Material.castsShadows="true" Material.shadowCasterOnly="false" Material.unlit="true" Material.lightingChannels="-1" Material.metallicFactor="0" Material.roughnessFactor="1" Material.subsurfaceEnabled="false" Material.subsurfaceWeight="0" Material.subsurfaceThickness="0" Material.subsurfaceTransmission="0" Material.environmentDiffuseStrength="1" Material.occlusionStrength="1" Material.reflectionStrength="1" Material.glassFresnel="false" Material.interiorEnabled="false" Material.interiorRoomDepth="4" Material.interiorLitShare="0.20000000298023224" Material.interiorLightBrightness="1.5" Material.interiorDaylight="0.34999999403953552" Material.interiorBlur="0.30000001192092896" Material.interiorBlindShare="0.40000000596046448" Material.interiorFurniture="0.60000002384185791" Material.interiorTransmission="0.80000001192092896" Material.useCustomReflectionEnvironment="false" Material.reflectionEnvironmentTexture="" Material.reflectionEnvironmentExposure="0" Material.reflectionEnvironmentRotation="0" Material.normalScale="1" Material.heightScale="0.05000000074505806" Material.heightIsDepth="false" Material.parallaxSelfShadow="false" Material.parallaxShadowStrength="1" Material.parallaxClampUv="false" Material.parallaxDepthOffset="false" Material.terrainHeightBlendStrength="0" Material.terrainUvScale="1" Material.terrainRegularTiling="false" Material.lushStrength="1" Material.heightMinSteps="8" Material.heightMaxSteps="32" Material.baseColorUvSet="0" Material.metallicRoughnessUvSet="0" Material.normalUvSet="0" Material.occlusionUvSet="0" Material.emissiveUvSet="0" Material.heightUvSet="0" Material.materialAsset="" Material.shader="" Material.sphereTexture="" Material.toonTexture="" Material.baseColorTexture="" Material.metallicRoughnessTexture="" Material.normalTexture="" Material.heightTexture="" Material.occlusionTexture="" Material.emissiveTexture="" Material.subsurfaceThicknessTexture="">
           <Material.diffuse _arrayEncoding="spaceSeparatedNumbers">0.15000000596046448 0.34999999403953552 0.30000001192092896</Material.diffuse>
           <Material.ambient _arrayEncoding="spaceSeparatedNumbers">0.10000000149011612 0.10000000149011612 0.10000000149011612</Material.ambient>
           <Material.specular _arrayEncoding="spaceSeparatedNumbers">1 1 1</Material.specular>
           <Material.emissiveColor _arrayEncoding="spaceSeparatedNumbers">0 0 0</Material.emissiveColor>
-          <Material.emissiveColorTextureTint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Material.emissiveColorTextureTint>
+          <Material.baseColorTextureTint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Material.baseColorTextureTint>
           <Material.subsurfaceRadius _arrayEncoding="spaceSeparatedNumbers">0.0040000001899898052 0.0020000000949949026 0.0010000000474974513</Material.subsurfaceRadius>
           <Material.subsurfaceColor _arrayEncoding="spaceSeparatedNumbers">1 0.44999998807907104 0.34999999403953552</Material.subsurfaceColor>
           <Material.terrainMacroColor _arrayEncoding="spaceSeparatedNumbers">0 0 0</Material.terrainMacroColor>
@@ -351,109 +389,123 @@
     </item>
     <item name="Layer 0, behind the mesh" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">4.4 -1.6 5</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">4.4000000000000004 -1.6000000000000001 5</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
       </transform>
       <components>
-        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/atlas.spritesheet" Sprite.sortingLayer="0" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest">
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/atlas.spritesheet" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="true" Sprite.normalMap="" Sprite.pixelsPerUnit="10" Sprite.filter="Nearest" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
           <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
         </components:Sprite>
       </components>
-      <children />
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
     </item>
     <item name="Layer 0, before the mesh" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">6.8 -1.6 -5</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">6.7999999999999998 -1.6000000000000001 -5</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
       </transform>
       <components>
-        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/atlas.spritesheet" Sprite.sortingLayer="0" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest" Sprite.sheetFrame="1">
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/atlas.spritesheet" Sprite.sheetAnimation="" Sprite.sheetFrame="1" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="true" Sprite.normalMap="" Sprite.pixelsPerUnit="10" Sprite.filter="Nearest" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
           <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
         </components:Sprite>
       </components>
-      <children />
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
     </item>
     <item name="Layer 1, farther than the mesh" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">9.2 -1.6 5</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">9.1999999999999993 -1.6000000000000001 5</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
       </transform>
       <components>
-        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/atlas.spritesheet" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest" Sprite.sheetFrame="2">
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/atlas.spritesheet" Sprite.sheetAnimation="" Sprite.sheetFrame="2" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.sortingLayerName="" Sprite.lit="true" Sprite.normalMap="" Sprite.pixelsPerUnit="10" Sprite.filter="Nearest" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
           <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
         </components:Sprite>
       </components>
-      <children />
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
     </item>
     <item name="Layer -1, nearer than the mesh" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">11.6 -1.6 -5</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">11.6 -1.6000000000000001 -5</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
       </transform>
       <components>
-        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/atlas.spritesheet" Sprite.sortingLayer="-1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest" Sprite.sheetFrame="3">
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/atlas.spritesheet" Sprite.sheetAnimation="" Sprite.sheetFrame="3" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="-1" Sprite.sortingLayerName="" Sprite.lit="true" Sprite.normalMap="" Sprite.pixelsPerUnit="10" Sprite.filter="Nearest" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
           <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
         </components:Sprite>
       </components>
-      <children />
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
     </item>
     <item name="Simple panel" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-12.6 -5.8 0</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-12.6 -5.7999999999999998 0</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
       </transform>
       <components>
-        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/panel.png" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest">
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/panel.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.sortingLayerName="" Sprite.lit="true" Sprite.normalMap="" Sprite.pixelsPerUnit="10" Sprite.filter="Nearest" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
           <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
         </components:Sprite>
       </components>
-      <children />
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
     </item>
     <item name="Sliced panel" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-8.4 -5.8 0</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-8.4000000000000004 -5.7999999999999998 0</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
       </transform>
       <components>
-        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/panel.png" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest" Sprite.drawMode="Sliced" Sprite.width="5" Sprite.height="3.2" Sprite.borderLeft="8" Sprite.borderTop="8" Sprite.borderRight="8" Sprite.borderBottom="8">
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/panel.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.sortingLayerName="" Sprite.lit="true" Sprite.normalMap="" Sprite.pixelsPerUnit="10" Sprite.filter="Nearest" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Sliced" Sprite.width="5" Sprite.height="3.2000000476837158" Sprite.borderLeft="8" Sprite.borderTop="8" Sprite.borderRight="8" Sprite.borderBottom="8" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
           <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
         </components:Sprite>
       </components>
-      <children />
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
     </item>
     <item name="Tiled panel" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-2.8 -5.8 0</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">-2.7999999999999998 -5.7999999999999998 0</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
       </transform>
       <components>
-        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/panel.png" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest" Sprite.drawMode="Tiled" Sprite.width="5" Sprite.height="3.2" Sprite.borderLeft="8" Sprite.borderTop="8" Sprite.borderRight="8" Sprite.borderBottom="8">
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/panel.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.sortingLayerName="" Sprite.lit="true" Sprite.normalMap="" Sprite.pixelsPerUnit="10" Sprite.filter="Nearest" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Tiled" Sprite.width="5" Sprite.height="3.2000000476837158" Sprite.borderLeft="8" Sprite.borderTop="8" Sprite.borderRight="8" Sprite.borderBottom="8" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
           <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
         </components:Sprite>
       </components>
-      <children />
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
     </item>
     <item name="Blend backdrop" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">7.6 -5.8 1</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">7.5999999999999996 -5.7999999999999998 1</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
-        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">12 3 0.1</Transform.scale>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">12 3 0.10000000149011612</Transform.scale>
       </transform>
       <components>
         <components:Mesh Mesh.file="Assets/Mesh/cube.obj" Mesh.foliageWindStrength="0" Mesh.foliageWindTree="false" Mesh.deformationBoundsPadding="0" Mesh.useLightProbes="false" Mesh.shadowUpdates="0" Mesh.gpuLodSelection="false" Mesh.gpuLod1Distance="8" Mesh.ownLodDistances="false" Mesh.screenLodSelection="false" Mesh.distanceLodOverride="false" Mesh.screenLod1Pixels="300" Mesh.screenLod2Pixels="80" Mesh.screenLodHysteresis="0.10000000149011612" Mesh.gpuLod2Distance="16" />
-        <components:Material Material.useVertexColors="true" Material.shininess="32" Material.specularModel="MetallicRoughness" Material.emissiveColorAlpha="1" Material.emissiveColorTextureTintAlpha="1" Material.edgeWidth="0" Material.edgeEnabled="false" Material.sphereMode="0" Material.builtinToon="-1" Material.alphaMode="Opaque" Material.alphaCutoff="0.5" Material.alphaCoverageTransmission="0" Material.alphaEdgeFade="0" Material.triplanarScale="0" Material.facadeBays="0" Material.facadeStoreys="0" Material.facadeTintVariation="0" Material.vertexAlphaMasksTextures="false" Material.weathering="0" Material.groundOverlayPaint="false" Material.foliageColorVariation="0" Material.foliageTranslucency="0" Material.foliageCrownScatter="1" Material.foliageSpecular="1" Material.impostorBillboard="false" Material.doubleSided="false" Material.shaderUsesTime="false" Material.overrideTextureLod="false" Material.textureLodEnabled="false" Material.textureLodNearDistance="20" Material.textureLodFarDistance="80" Material.textureLodMipBias="4" Material.textureLodSimplifyShading="false" Material.textureLodDisableAlphaAtFar="false" Material.textureLodAlphaMipBias="0" Material.castsShadows="true" Material.shadowCasterOnly="false" Material.unlit="true" Material.lightingChannels="-1" Material.metallicFactor="0" Material.roughnessFactor="1" Material.subsurfaceEnabled="false" Material.subsurfaceWeight="0" Material.subsurfaceThickness="0" Material.subsurfaceTransmission="0" Material.environmentDiffuseStrength="1" Material.occlusionStrength="1" Material.reflectionStrength="1" Material.glassFresnel="false" Material.interiorEnabled="false" Material.interiorRoomDepth="4" Material.interiorLitShare="0.20000000298023224" Material.interiorLightBrightness="1.5" Material.interiorDaylight="0.34999999403953552" Material.interiorBlur="0.30000001192092896" Material.interiorBlindShare="0.40000000596046448" Material.interiorFurniture="0.60000002384185791" Material.interiorTransmission="0.80000001192092896" Material.useCustomReflectionEnvironment="false" Material.reflectionEnvironmentTexture="" Material.reflectionEnvironmentExposure="0" Material.reflectionEnvironmentRotation="0" Material.normalScale="1" Material.heightScale="0.05000000074505806" Material.heightIsDepth="false" Material.parallaxSelfShadow="false" Material.parallaxShadowStrength="1" Material.parallaxClampUv="false" Material.parallaxDepthOffset="false" Material.terrainHeightBlendStrength="0" Material.terrainUvScale="1" Material.terrainRegularTiling="false" Material.lushStrength="1" Material.heightMinSteps="8" Material.heightMaxSteps="32" Material.emissiveColorUvSet="0" Material.metallicRoughnessUvSet="0" Material.normalUvSet="0" Material.occlusionUvSet="0" Material.emissiveUvSet="0" Material.heightUvSet="0" Material.materialAsset="" Material.shader="" Material.sphereTexture="" Material.toonTexture="" Material.emissiveColorTexture="" Material.metallicRoughnessTexture="" Material.normalTexture="" Material.heightTexture="" Material.occlusionTexture="" Material.emissiveTexture="" Material.subsurfaceThicknessTexture="">
+        <components:Material Material.useVertexColors="true" Material.textureFilter="Smooth" Material.shininess="32" Material.specularModel="MetallicRoughness" Material.baseColorAlpha="1" Material.baseColorTextureTintAlpha="1" Material.edgeWidth="0" Material.edgeEnabled="false" Material.sphereMode="0" Material.builtinToon="-1" Material.alphaMode="Opaque" Material.alphaCutoff="0.5" Material.alphaCoverageTransmission="0" Material.alphaEdgeFade="0" Material.triplanarScale="0" Material.facadeBays="0" Material.facadeStoreys="0" Material.facadeTintVariation="0" Material.vertexAlphaMasksTextures="false" Material.weathering="0" Material.groundOverlayPaint="false" Material.foliageColorVariation="0" Material.foliageTranslucency="0" Material.foliageCrownScatter="1" Material.foliageSpecular="1" Material.impostorBillboard="false" Material.doubleSided="false" Material.shaderUsesTime="false" Material.overrideTextureLod="false" Material.textureLodEnabled="false" Material.textureLodNearDistance="20" Material.textureLodFarDistance="80" Material.textureLodMipBias="4" Material.textureLodSimplifyShading="false" Material.textureLodDisableAlphaAtFar="false" Material.textureLodAlphaMipBias="0" Material.castsShadows="true" Material.shadowCasterOnly="false" Material.unlit="true" Material.lightingChannels="-1" Material.metallicFactor="0" Material.roughnessFactor="1" Material.subsurfaceEnabled="false" Material.subsurfaceWeight="0" Material.subsurfaceThickness="0" Material.subsurfaceTransmission="0" Material.environmentDiffuseStrength="1" Material.occlusionStrength="1" Material.reflectionStrength="1" Material.glassFresnel="false" Material.interiorEnabled="false" Material.interiorRoomDepth="4" Material.interiorLitShare="0.20000000298023224" Material.interiorLightBrightness="1.5" Material.interiorDaylight="0.34999999403953552" Material.interiorBlur="0.30000001192092896" Material.interiorBlindShare="0.40000000596046448" Material.interiorFurniture="0.60000002384185791" Material.interiorTransmission="0.80000001192092896" Material.useCustomReflectionEnvironment="false" Material.reflectionEnvironmentTexture="" Material.reflectionEnvironmentExposure="0" Material.reflectionEnvironmentRotation="0" Material.normalScale="1" Material.heightScale="0.05000000074505806" Material.heightIsDepth="false" Material.parallaxSelfShadow="false" Material.parallaxShadowStrength="1" Material.parallaxClampUv="false" Material.parallaxDepthOffset="false" Material.terrainHeightBlendStrength="0" Material.terrainUvScale="1" Material.terrainRegularTiling="false" Material.lushStrength="1" Material.heightMinSteps="8" Material.heightMaxSteps="32" Material.baseColorUvSet="0" Material.metallicRoughnessUvSet="0" Material.normalUvSet="0" Material.occlusionUvSet="0" Material.emissiveUvSet="0" Material.heightUvSet="0" Material.materialAsset="" Material.shader="" Material.sphereTexture="" Material.toonTexture="" Material.baseColorTexture="" Material.metallicRoughnessTexture="" Material.normalTexture="" Material.heightTexture="" Material.occlusionTexture="" Material.emissiveTexture="" Material.subsurfaceThicknessTexture="">
           <Material.diffuse _arrayEncoding="spaceSeparatedNumbers">0.15000000596046448 0.34999999403953552 0.30000001192092896</Material.diffuse>
           <Material.ambient _arrayEncoding="spaceSeparatedNumbers">0.10000000149011612 0.10000000149011612 0.10000000149011612</Material.ambient>
           <Material.specular _arrayEncoding="spaceSeparatedNumbers">1 1 1</Material.specular>
           <Material.emissiveColor _arrayEncoding="spaceSeparatedNumbers">0 0 0</Material.emissiveColor>
-          <Material.emissiveColorTextureTint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Material.emissiveColorTextureTint>
+          <Material.baseColorTextureTint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Material.baseColorTextureTint>
           <Material.subsurfaceRadius _arrayEncoding="spaceSeparatedNumbers">0.0040000001899898052 0.0020000000949949026 0.0010000000474974513</Material.subsurfaceRadius>
           <Material.subsurfaceColor _arrayEncoding="spaceSeparatedNumbers">1 0.44999998807907104 0.34999999403953552</Material.subsurfaceColor>
           <Material.terrainMacroColor _arrayEncoding="spaceSeparatedNumbers">0 0 0</Material.terrainMacroColor>
@@ -467,55 +519,63 @@
     </item>
     <item name="Alpha" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">3.4 -5.8 0</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">3.3999999999999999 -5.7999999999999998 0</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
       </transform>
       <components>
-        <components:Sprite Sprite.image="Assets/Textures/Sprites/Slime/slime_idle.spritesheet" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest" Sprite.blend="Alpha">
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Slime/slime_idle.spritesheet" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.sortingLayerName="" Sprite.lit="true" Sprite.normalMap="" Sprite.pixelsPerUnit="10" Sprite.filter="Nearest" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
           <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
         </components:Sprite>
       </components>
-      <children />
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
     </item>
     <item name="Additive" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">6.199999999999999 -5.8 0</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">6.1999999999999993 -5.7999999999999998 0</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
       </transform>
       <components>
-        <components:Sprite Sprite.image="Assets/Textures/Sprites/Slime/slime_idle.spritesheet" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest" Sprite.blend="Additive">
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Slime/slime_idle.spritesheet" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.sortingLayerName="" Sprite.lit="true" Sprite.normalMap="" Sprite.pixelsPerUnit="10" Sprite.filter="Nearest" Sprite.blend="Additive" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
           <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
         </components:Sprite>
       </components>
-      <children />
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
     </item>
     <item name="Multiply" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">9.0 -5.8 0</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">9 -5.7999999999999998 0</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
       </transform>
       <components>
-        <components:Sprite Sprite.image="Assets/Textures/Sprites/Slime/slime_idle.spritesheet" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest" Sprite.blend="Multiply">
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Slime/slime_idle.spritesheet" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.sortingLayerName="" Sprite.lit="true" Sprite.normalMap="" Sprite.pixelsPerUnit="10" Sprite.filter="Nearest" Sprite.blend="Multiply" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
           <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
         </components:Sprite>
       </components>
-      <children />
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
     </item>
     <item name="Premultiplied" enabled="true">
       <transform>
-        <Transform.position _arrayEncoding="spaceSeparatedNumbers">11.799999999999999 -5.8 0</Transform.position>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">11.799999999999999 -5.7999999999999998 0</Transform.position>
         <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
         <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
       </transform>
       <components>
-        <components:Sprite Sprite.image="Assets/Textures/Sprites/Slime/slime_idle.spritesheet" Sprite.sortingLayer="1" Sprite.pixelsPerUnit="10" Sprite.alpha="1" Sprite.filter="Nearest" Sprite.blend="Premultiplied">
+        <components:Sprite Sprite.image="Assets/Textures/Sprites/Slime/slime_idle.spritesheet" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="1" Sprite.sortingLayerName="" Sprite.lit="true" Sprite.normalMap="" Sprite.pixelsPerUnit="10" Sprite.filter="Nearest" Sprite.blend="Premultiplied" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+          <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+          <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
           <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
         </components:Sprite>
       </components>
-      <children />
+      <children _arrayEncoding="spaceSeparatedNumbers"></children>
     </item>
     <item name="Camera" enabled="true">
       <transform>
@@ -530,6 +590,479 @@
         </components:Camera>
       </components>
       <children _arrayEncoding="spaceSeparatedNumbers"></children>
+    </item>
+    <item name="Labels" enabled="true">
+      <transform>
+        <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.position>
+        <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+        <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+      </transform>
+      <components _arrayEncoding="spaceSeparatedNumbers"></components>
+      <children>
+        <item name="Background" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 0 50</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1000 600 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Sprite Sprite.image="Assets/Textures/Sprites/Basics/white.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="-20" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.029999999329447746 0.039999999105930328 0.070000000298023224</Sprite.tint>
+            </components:Sprite>
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Title" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-15.300000000000001 8.0999999999999996 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="5" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="120" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 0.81999999284744263 0.44999998807907104</Sprite.tint>
+            </components:Sprite>
+            <components:SpriteText SpriteText.text="Sprites" SpriteText.font="" SpriteText.fontSize="96" SpriteText.lineHeight="0.80000001192092896" SpriteText.wrapWidth="0" SpriteText.maxLines="0" SpriteText.lineSpacing="1" SpriteText.strength="1" SpriteText.horizontalAlignment="Left" SpriteText.verticalAlignment="Center" />
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Label Sorting Layer 1, 2, 3" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-5.7000000000000002 5.2000000000000002 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="5" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="152.38095092773438" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="1" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.80000001192092896 0.85000002384185791 0.94999998807907104</Sprite.tint>
+            </components:Sprite>
+            <components:SpriteText SpriteText.text="Sorting Layer 1, 2, 3" SpriteText.font="" SpriteText.fontSize="64" SpriteText.lineHeight="0.41999998688697815" SpriteText.wrapWidth="0" SpriteText.maxLines="0" SpriteText.lineSpacing="1" SpriteText.strength="1" SpriteText.horizontalAlignment="Center" SpriteText.verticalAlignment="Top" />
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Label Same layer: the nearest in front" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 5.2000000000000002 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="5" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="152.38095092773438" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="1" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.80000001192092896 0.85000002384185791 0.94999998807907104</Sprite.tint>
+            </components:Sprite>
+            <components:SpriteText SpriteText.text="Same layer: the nearest in front" SpriteText.font="" SpriteText.fontSize="64" SpriteText.lineHeight="0.41999998688697815" SpriteText.wrapWidth="0" SpriteText.maxLines="0" SpriteText.lineSpacing="1" SpriteText.strength="1" SpriteText.horizontalAlignment="Center" SpriteText.verticalAlignment="Top" />
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Label Over a mesh" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">5.7000000000000002 4.5499999999999998 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="5" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="152.38095092773438" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="1" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.80000001192092896 0.85000002384185791 0.94999998807907104</Sprite.tint>
+            </components:Sprite>
+            <components:SpriteText SpriteText.text="Over a mesh" SpriteText.font="" SpriteText.fontSize="64" SpriteText.lineHeight="0.41999998688697815" SpriteText.wrapWidth="0" SpriteText.maxLines="0" SpriteText.lineSpacing="1" SpriteText.strength="1" SpriteText.horizontalAlignment="Center" SpriteText.verticalAlignment="Top" />
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Label Still" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-6.7999999999999998 1.2 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="5" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="152.38095092773438" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="1" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.80000001192092896 0.85000002384185791 0.94999998807907104</Sprite.tint>
+            </components:Sprite>
+            <components:SpriteText SpriteText.text="Still" SpriteText.font="" SpriteText.fontSize="64" SpriteText.lineHeight="0.41999998688697815" SpriteText.wrapWidth="0" SpriteText.maxLines="0" SpriteText.lineSpacing="1" SpriteText.strength="1" SpriteText.horizontalAlignment="Center" SpriteText.verticalAlignment="Top" />
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Label Animated" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-3.3999999999999999 1.2 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="5" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="152.38095092773438" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="1" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.80000001192092896 0.85000002384185791 0.94999998807907104</Sprite.tint>
+            </components:Sprite>
+            <components:SpriteText SpriteText.text="Animated" SpriteText.font="" SpriteText.fontSize="64" SpriteText.lineHeight="0.41999998688697815" SpriteText.wrapWidth="0" SpriteText.maxLines="0" SpriteText.lineSpacing="1" SpriteText.strength="1" SpriteText.horizontalAlignment="Center" SpriteText.verticalAlignment="Top" />
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Label Rotated 45°" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">0 1.2 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="5" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="152.38095092773438" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="1" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.80000001192092896 0.85000002384185791 0.94999998807907104</Sprite.tint>
+            </components:Sprite>
+            <components:SpriteText SpriteText.text="Rotated 45°" SpriteText.font="" SpriteText.fontSize="64" SpriteText.lineHeight="0.41999998688697815" SpriteText.wrapWidth="0" SpriteText.maxLines="0" SpriteText.lineSpacing="1" SpriteText.strength="1" SpriteText.horizontalAlignment="Center" SpriteText.verticalAlignment="Top" />
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Label Scaled" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">3.3999999999999999 1.2 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="5" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="152.38095092773438" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="1" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.80000001192092896 0.85000002384185791 0.94999998807907104</Sprite.tint>
+            </components:Sprite>
+            <components:SpriteText SpriteText.text="Scaled" SpriteText.font="" SpriteText.fontSize="64" SpriteText.lineHeight="0.41999998688697815" SpriteText.wrapWidth="0" SpriteText.maxLines="0" SpriteText.lineSpacing="1" SpriteText.strength="1" SpriteText.horizontalAlignment="Center" SpriteText.verticalAlignment="Top" />
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Label Alpha 0.5" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">6.7999999999999998 1.2 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="5" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="152.38095092773438" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="1" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.80000001192092896 0.85000002384185791 0.94999998807907104</Sprite.tint>
+            </components:Sprite>
+            <components:SpriteText SpriteText.text="Alpha 0.5" SpriteText.font="" SpriteText.fontSize="64" SpriteText.lineHeight="0.41999998688697815" SpriteText.wrapWidth="0" SpriteText.maxLines="0" SpriteText.lineSpacing="1" SpriteText.strength="1" SpriteText.horizontalAlignment="Center" SpriteText.verticalAlignment="Top" />
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Label Filter Smooth" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-13.199999999999999 -2.75 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="5" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="152.38095092773438" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="1" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.80000001192092896 0.85000002384185791 0.94999998807907104</Sprite.tint>
+            </components:Sprite>
+            <components:SpriteText SpriteText.text="Filter Smooth" SpriteText.font="" SpriteText.fontSize="64" SpriteText.lineHeight="0.41999998688697815" SpriteText.wrapWidth="2" SpriteText.maxLines="0" SpriteText.lineSpacing="1" SpriteText.strength="1" SpriteText.horizontalAlignment="Center" SpriteText.verticalAlignment="Top" />
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Label Filter Nearest" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-10.949999999999999 -2.75 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="5" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="152.38095092773438" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="1" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.80000001192092896 0.85000002384185791 0.94999998807907104</Sprite.tint>
+            </components:Sprite>
+            <components:SpriteText SpriteText.text="Filter Nearest" SpriteText.font="" SpriteText.fontSize="64" SpriteText.lineHeight="0.41999998688697815" SpriteText.wrapWidth="2" SpriteText.maxLines="0" SpriteText.lineSpacing="1" SpriteText.strength="1" SpriteText.horizontalAlignment="Center" SpriteText.verticalAlignment="Top" />
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Label Small" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-9.0500000000000007 -2.75 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="5" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="152.38095092773438" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="1" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.80000001192092896 0.85000002384185791 0.94999998807907104</Sprite.tint>
+            </components:Sprite>
+            <components:SpriteText SpriteText.text="Small" SpriteText.font="" SpriteText.fontSize="64" SpriteText.lineHeight="0.41999998688697815" SpriteText.wrapWidth="2" SpriteText.maxLines="0" SpriteText.lineSpacing="1" SpriteText.strength="1" SpriteText.horizontalAlignment="Center" SpriteText.verticalAlignment="Top" />
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Label Flip X" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-7.5999999999999996 -2.75 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="5" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="152.38095092773438" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="1" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.80000001192092896 0.85000002384185791 0.94999998807907104</Sprite.tint>
+            </components:Sprite>
+            <components:SpriteText SpriteText.text="Flip X" SpriteText.font="" SpriteText.fontSize="64" SpriteText.lineHeight="0.41999998688697815" SpriteText.wrapWidth="2" SpriteText.maxLines="0" SpriteText.lineSpacing="1" SpriteText.strength="1" SpriteText.horizontalAlignment="Center" SpriteText.verticalAlignment="Top" />
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Label Flip Y" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-5.5999999999999996 -2.75 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="5" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="152.38095092773438" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="1" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.80000001192092896 0.85000002384185791 0.94999998807907104</Sprite.tint>
+            </components:Sprite>
+            <components:SpriteText SpriteText.text="Flip Y" SpriteText.font="" SpriteText.fontSize="64" SpriteText.lineHeight="0.41999998688697815" SpriteText.wrapWidth="2" SpriteText.maxLines="0" SpriteText.lineSpacing="1" SpriteText.strength="1" SpriteText.horizontalAlignment="Center" SpriteText.verticalAlignment="Top" />
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Label Pivot in the corner" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-2.75 -2.75 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="5" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="152.38095092773438" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="1" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.80000001192092896 0.85000002384185791 0.94999998807907104</Sprite.tint>
+            </components:Sprite>
+            <components:SpriteText SpriteText.text="Pivot in the corner" SpriteText.font="" SpriteText.fontSize="64" SpriteText.lineHeight="0.41999998688697815" SpriteText.wrapWidth="2" SpriteText.maxLines="0" SpriteText.lineSpacing="1" SpriteText.strength="1" SpriteText.horizontalAlignment="Center" SpriteText.verticalAlignment="Top" />
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Label Outline shader" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">0.59999999999999998 -2.75 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="5" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="152.38095092773438" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="1" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.80000001192092896 0.85000002384185791 0.94999998807907104</Sprite.tint>
+            </components:Sprite>
+            <components:SpriteText SpriteText.text="Outline shader" SpriteText.font="" SpriteText.fontSize="64" SpriteText.lineHeight="0.41999998688697815" SpriteText.wrapWidth="2" SpriteText.maxLines="0" SpriteText.lineSpacing="1" SpriteText.strength="1" SpriteText.horizontalAlignment="Center" SpriteText.verticalAlignment="Top" />
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Label A sorting layer counts more than depth, for the mesh too" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">8 -0.050000000000000003 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="5" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="152.38095092773438" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="1" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.80000001192092896 0.85000002384185791 0.94999998807907104</Sprite.tint>
+            </components:Sprite>
+            <components:SpriteText SpriteText.text="A sorting layer counts more than depth, for the mesh too" SpriteText.font="" SpriteText.fontSize="64" SpriteText.lineHeight="0.41999998688697815" SpriteText.wrapWidth="0" SpriteText.maxLines="0" SpriteText.lineSpacing="1" SpriteText.strength="1" SpriteText.horizontalAlignment="Center" SpriteText.verticalAlignment="Top" />
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Label Layer 0, behind" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">4.4000000000000004 -2.75 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="5" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="152.38095092773438" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="1" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.80000001192092896 0.85000002384185791 0.94999998807907104</Sprite.tint>
+            </components:Sprite>
+            <components:SpriteText SpriteText.text="Layer 0, behind" SpriteText.font="" SpriteText.fontSize="64" SpriteText.lineHeight="0.41999998688697815" SpriteText.wrapWidth="2.2999999523162842" SpriteText.maxLines="0" SpriteText.lineSpacing="1" SpriteText.strength="1" SpriteText.horizontalAlignment="Center" SpriteText.verticalAlignment="Top" />
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Label Layer 0, in front" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">6.7999999999999998 -2.75 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="5" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="152.38095092773438" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="1" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.80000001192092896 0.85000002384185791 0.94999998807907104</Sprite.tint>
+            </components:Sprite>
+            <components:SpriteText SpriteText.text="Layer 0, in front" SpriteText.font="" SpriteText.fontSize="64" SpriteText.lineHeight="0.41999998688697815" SpriteText.wrapWidth="2.2999999523162842" SpriteText.maxLines="0" SpriteText.lineSpacing="1" SpriteText.strength="1" SpriteText.horizontalAlignment="Center" SpriteText.verticalAlignment="Top" />
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Label Layer 1, behind" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">9.1999999999999993 -2.75 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="5" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="152.38095092773438" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="1" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.80000001192092896 0.85000002384185791 0.94999998807907104</Sprite.tint>
+            </components:Sprite>
+            <components:SpriteText SpriteText.text="Layer 1, behind" SpriteText.font="" SpriteText.fontSize="64" SpriteText.lineHeight="0.41999998688697815" SpriteText.wrapWidth="2.2999999523162842" SpriteText.maxLines="0" SpriteText.lineSpacing="1" SpriteText.strength="1" SpriteText.horizontalAlignment="Center" SpriteText.verticalAlignment="Top" />
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Label Layer -1, in front" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">11.6 -2.75 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="5" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="152.38095092773438" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="1" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.80000001192092896 0.85000002384185791 0.94999998807907104</Sprite.tint>
+            </components:Sprite>
+            <components:SpriteText SpriteText.text="Layer -1, in front" SpriteText.font="" SpriteText.fontSize="64" SpriteText.lineHeight="0.41999998688697815" SpriteText.wrapWidth="2.2999999523162842" SpriteText.maxLines="0" SpriteText.lineSpacing="1" SpriteText.strength="1" SpriteText.horizontalAlignment="Center" SpriteText.verticalAlignment="Top" />
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Label Draw Mode Simple" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-12.6 -7.5 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="5" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="152.38095092773438" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="1" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.80000001192092896 0.85000002384185791 0.94999998807907104</Sprite.tint>
+            </components:Sprite>
+            <components:SpriteText SpriteText.text="Draw Mode Simple" SpriteText.font="" SpriteText.fontSize="64" SpriteText.lineHeight="0.41999998688697815" SpriteText.wrapWidth="0" SpriteText.maxLines="0" SpriteText.lineSpacing="1" SpriteText.strength="1" SpriteText.horizontalAlignment="Center" SpriteText.verticalAlignment="Top" />
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Label Draw Mode Sliced" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-8.4000000000000004 -7.5 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="5" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="152.38095092773438" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="1" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.80000001192092896 0.85000002384185791 0.94999998807907104</Sprite.tint>
+            </components:Sprite>
+            <components:SpriteText SpriteText.text="Draw Mode Sliced" SpriteText.font="" SpriteText.fontSize="64" SpriteText.lineHeight="0.41999998688697815" SpriteText.wrapWidth="0" SpriteText.maxLines="0" SpriteText.lineSpacing="1" SpriteText.strength="1" SpriteText.horizontalAlignment="Center" SpriteText.verticalAlignment="Top" />
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Label Draw Mode Tiled" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">-2.7999999999999998 -7.5 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="5" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="152.38095092773438" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="1" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.80000001192092896 0.85000002384185791 0.94999998807907104</Sprite.tint>
+            </components:Sprite>
+            <components:SpriteText SpriteText.text="Draw Mode Tiled" SpriteText.font="" SpriteText.fontSize="64" SpriteText.lineHeight="0.41999998688697815" SpriteText.wrapWidth="0" SpriteText.maxLines="0" SpriteText.lineSpacing="1" SpriteText.strength="1" SpriteText.horizontalAlignment="Center" SpriteText.verticalAlignment="Top" />
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Label Blend Alpha" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">3.3999999999999999 -7.5 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="5" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="152.38095092773438" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="1" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.80000001192092896 0.85000002384185791 0.94999998807907104</Sprite.tint>
+            </components:Sprite>
+            <components:SpriteText SpriteText.text="Blend Alpha" SpriteText.font="" SpriteText.fontSize="64" SpriteText.lineHeight="0.41999998688697815" SpriteText.wrapWidth="2.7000000476837158" SpriteText.maxLines="0" SpriteText.lineSpacing="1" SpriteText.strength="1" SpriteText.horizontalAlignment="Center" SpriteText.verticalAlignment="Top" />
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Label Blend Additive" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">6.2000000000000002 -7.5 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="5" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="152.38095092773438" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="1" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.80000001192092896 0.85000002384185791 0.94999998807907104</Sprite.tint>
+            </components:Sprite>
+            <components:SpriteText SpriteText.text="Blend Additive" SpriteText.font="" SpriteText.fontSize="64" SpriteText.lineHeight="0.41999998688697815" SpriteText.wrapWidth="2.7000000476837158" SpriteText.maxLines="0" SpriteText.lineSpacing="1" SpriteText.strength="1" SpriteText.horizontalAlignment="Center" SpriteText.verticalAlignment="Top" />
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Label Blend Multiply" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">9 -7.5 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="5" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="152.38095092773438" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="1" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.80000001192092896 0.85000002384185791 0.94999998807907104</Sprite.tint>
+            </components:Sprite>
+            <components:SpriteText SpriteText.text="Blend Multiply" SpriteText.font="" SpriteText.fontSize="64" SpriteText.lineHeight="0.41999998688697815" SpriteText.wrapWidth="2.7000000476837158" SpriteText.maxLines="0" SpriteText.lineSpacing="1" SpriteText.strength="1" SpriteText.horizontalAlignment="Center" SpriteText.verticalAlignment="Top" />
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+        <item name="Label Blend Premultiplied" enabled="true">
+          <transform>
+            <Transform.position _arrayEncoding="spaceSeparatedNumbers">11.800000000000001 -7.5 0</Transform.position>
+            <Transform.rotation _arrayEncoding="spaceSeparatedNumbers">0 0 0</Transform.rotation>
+            <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
+          </transform>
+          <components>
+            <components:Sprite Sprite.image="" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="5" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="152.38095092773438" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="1" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
+              <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">0.80000001192092896 0.85000002384185791 0.94999998807907104</Sprite.tint>
+            </components:Sprite>
+            <components:SpriteText SpriteText.text="Blend Premultiplied" SpriteText.font="" SpriteText.fontSize="64" SpriteText.lineHeight="0.41999998688697815" SpriteText.wrapWidth="2.7000000476837158" SpriteText.maxLines="0" SpriteText.lineSpacing="1" SpriteText.strength="1" SpriteText.horizontalAlignment="Center" SpriteText.verticalAlignment="Top" />
+          </components>
+          <children _arrayEncoding="spaceSeparatedNumbers"></children>
+        </item>
+      </children>
     </item>
   </objects>
 </Scene>

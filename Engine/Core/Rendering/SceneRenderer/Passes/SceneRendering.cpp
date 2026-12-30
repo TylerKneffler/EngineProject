@@ -6,6 +6,7 @@
 #include "Core/Rendering/Lod/DetailBudget.h"
 #include "Core/Rendering/Lod/ScreenCoverage.h"
 #include "Core/Rendering/Visibility/OcclusionBuffer.h"
+#include "Core/Diagnostics/EngineLog.h"
 #include "Core/Rendering/Diagnostics/HardwareSimulation.h"
 #include "pch.h"
 #include "Core/Rendering/Visibility/ShadowReceiverCulling.h"
@@ -39,6 +40,7 @@
 #include "Core/Components/Terrain/Objects/TerrainObjectLayer.h"
 #include "Core/Components/Terrain/Objects/TerrainBatchAppearance.h"
 #include "Core/Components/Sprite/Sprite.h"
+#include "Core/Components/Sprite/SpriteClip.h"
 #include "Core/Components/Animation/SkinnedMesh.h"
 #include "Core/Components/Animation/Skeleton.h"
 #include "Core/Components/Materials/Texture.h"
@@ -2862,7 +2864,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         {
             Engine::Graphics::IPipelineState* materialPipeline = nullptr;
             if (sprite && !wireframeMode)
-                    materialPipeline = m_spritePipelines[renderItem->spriteBlend].get();
+                    materialPipeline = (renderItem->spriteClip ? m_clippedSpritePipelines : m_spritePipelines)[std::min<size_t>(renderItem->spriteBlend, SpritePipelineOverPicture)].get();
             else if (isPreview)
                     materialPipeline = wireframeMode
                         ? (doubleSided
@@ -3081,6 +3083,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         const bool spriteShader = sprite && mat && record && !record->shader.empty() && !wireframeMode;
         // Only a sprite's quad batches: a tilemap chunk and a bent sprite have their own vertices.
         preparedDraw.sprite = renderItem->sprite != nullptr && renderItem->spriteVertexCount == 6;
+        preparedDraw.spriteClip = wireframeMode ? nullptr : renderItem->spriteClip;
         preparedDraw.sortingLayer = sortedItem.sortingLayer;
         preparedDraw.sortDepth = sortedItem.worldDepth;
         preparedDraw.material = sprite && !spriteShader ? nullptr : mat;
@@ -3340,6 +3343,19 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             {
                 objectData.parallaxParams = renderItem->spriteParameters;
                 objectData.parallaxParams.z = static_cast<float>(renderItem->spriteBlend);
+                if (renderItem->spriteBlend >= static_cast<int>(Engine::Components::Sprite::FirstOverPicture))
+                {
+                    preparedDraw.overPicture = !shadowOnly && context->SupportsSceneColorCopy();
+                    if (preparedDraw.overPicture)
+                        objectData.terrainTrailReserved = glm::vec4(viewportWidth, viewportHeight, Engine::Graphics::SceneColorRowPitch(viewportWidth), 0.f);
+                    else
+                    {
+                        objectData.parallaxParams.z = 0.f;
+                        if (!shadowOnly)
+                            Engine::Core::EngineLogOnce(Engine::Core::EngineLogLevel::Warning, "sprite-over-picture",
+                                "[Sprites] Screen, Overlay and the blend modes after them cannot read the picture below with multisampling: drawn as Alpha.");
+                    }
+                }
                 objectData.textureUvSets0 = renderItem->spriteBorder;
                 objectData.textureUvSets1 = renderItem->spritePixels;
                 // 2D lights (Sprite.hlsl Lighting2D): lit, normal map, the sprite's own shadow caster.
@@ -6056,15 +6072,76 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     static const bool spriteBatching = ReadEnvFlag("ENGINE_SPRITE_BATCHING", true);
     const auto spriteBatchable = [&](const PreparedDraw& draw)
     {
-        if (!draw.sprite || draw.materialRecord || draw.occlusionCandidate || !draw.vertexBuffer ||
+        if (!draw.sprite || draw.overPicture || draw.materialRecord || draw.occlusionCandidate || !draw.vertexBuffer ||
             draw.automaticGroup != UINT32_MAX || !lodSelection.IsSelected(draw))
             return false;
         // The selection's outline is drawn after its own draw.
         if (includeEditorVisuals && GetViewOverlays().selectedMesh == nullptr &&
             draw.object == GetViewOverlays().selectedObject)
             return false;
-        return std::any_of(m_spritePipelines.begin(), m_spritePipelines.end(),
+        const auto& pipelines = draw.spriteClip ? m_clippedSpritePipelines : m_spritePipelines;
+        return std::any_of(pipelines.begin(), pipelines.end(),
             [&](const auto& pipeline) { return pipeline.get() == draw.pipeline; });
+    };
+    // Clipped sprites (Sprite::clipTo): before one is drawn, the shapes of its masks are counted into the
+    // stencil, and taken out again before the next draw that has others.
+    using Engine::Components::SpriteClip;
+    const SpriteClip* activeClip = nullptr;
+    std::unordered_map<const Engine::Components::Sprite*, const PreparedDraw*> maskDraws;
+    const auto drawMask = [&](const std::vector<const Engine::Components::Sprite*>& sprites, Engine::Graphics::IPipelineState* pipeline)
+    {
+        for (const auto* sprite : sprites)
+        {
+            const auto found = maskDraws.find(sprite);
+            // Not there: outside the view, switched off or still loading.
+            if (found == maskDraws.end() || !found->second->vertexBuffer) continue;
+            const PreparedDraw& shape = *found->second;
+            context->SetPipeline(geometrySubmission.GeometryPipeline(shape, pipeline));
+            context->SetConstantBuffer(0, m_objectConstantBuffer.get(), shape.constantBufferOffset);
+            context->SetTexture(0, shape.textures[0]);
+            texturesBound = false;
+            geometrySubmission.SubmitGeometry(shape);
+            ++PassOrdinaryDraws();
+        }
+    };
+    const auto useClip = [&](const SpriteClip* clip)
+    {
+        if (SpriteClip::Same(activeClip, clip)) return;
+        ensureRecordsUploaded();
+        if (activeClip) drawMask(activeClip->masks.front(), m_spriteMaskErasePipeline.get());   // the others lie inside it
+        activeClip = clip;
+        if (!clip) return;
+        if (maskDraws.empty())
+            for (const PreparedDraw& candidate : preparedDraws)
+                if (candidate.frameItemIndex < frameRenderItems.size())
+                    if (const auto* sprite = frameRenderItems[candidate.frameItemIndex].sprite) maskDraws.emplace(sprite, &candidate);
+        uint32_t depth = 0;
+        for (const auto& mask : clip->masks)
+        {
+            context->SetStencilReference(depth++);
+            drawMask(mask, m_spriteMaskPipeline.get());
+        }
+        context->SetStencilReference(clip->inverted ? depth - 1u : depth);
+    };
+    // Overlay, Soft Light and the like (Sprite::FirstOverPicture) read what has been drawn so far.
+    const auto copyPicture = [&]
+    {
+        const uint64_t bytes = uint64_t(Engine::Graphics::SceneColorRowPitch(viewportWidth)) * viewportHeight * 8u;
+        if (!m_spritePicture || m_spritePictureBytes < bytes)
+        {
+            if (m_spritePicture) RetireSceneBuffer(std::move(m_spritePicture));
+            const std::vector<uint8_t> zeros(size_t(bytes), 0u);
+            m_spritePicture = m_graphicsProvider->GetBufferFactory()->CreateBuffer(Engine::Graphics::IGraphicsBuffer::Usage::StorageBuffer,
+                Engine::Graphics::IGraphicsBuffer::AccessMode::Default, bytes, zeros.data(), sizeof(uint32_t));
+            m_spritePictureBytes = m_spritePicture ? bytes : 0;
+        }
+        if (activeGpuStage) { context->EndGpuTiming(*activeGpuStage); activeGpuStage.reset(); }
+        if (m_spritePicture && context->BeginComputePass())
+        {
+            context->CopySceneColor(m_spritePicture.get(), viewportWidth, viewportHeight);
+            context->EndComputePass();
+        }
+        context->SetStructuredBuffer(47, m_spritePicture ? m_spritePicture.get() : m_emptyMorphDeltaBuffer.get());
     };
     size_t skipBatchedSprites = 0;
     std::vector<uint32_t> spriteBatchWords;
@@ -6099,6 +6176,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             {
                 const PreparedDraw& next = preparedDraws[first + count];
                 if (!spriteBatchable(next) || next.pipeline != draw.pipeline || next.textures != draw.textures ||
+                    !SpriteClip::Same(draw.spriteClip, next.spriteClip) ||
                     (interleaveParticles && particleWindow.Pending(next.sortingLayer, next.sortDepth)) ||
                     next.textureSlotCount != draw.textureSlotCount || next.vertexStride != draw.vertexStride ||
                     next.vertexCount != draw.vertexCount)
@@ -6119,6 +6197,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 {
                     ensureRecordsUploaded();
                     switchGpuStage(colorGpuStage(draw));
+                    useClip(draw.spriteClip);
                     if (drawTags) tagDraw("sprites", draw.object, "instances " + std::to_string(count));
                     context->SetPipeline(geometrySubmission.GeometryPipeline(draw, draw.pipeline));
                     context->SetConstantBuffer(0, m_objectConstantBuffer.get(), draw.constantBufferOffset);
@@ -6244,6 +6323,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         if (drawTags)
             tagDraw("object", draw.object, "elements " + std::to_string(draw.indexBuffer ? draw.indexCount : draw.vertexCount) +
                 (draw.mesh && draw.meshState->geometry.instanced ? " instanced" : ""));
+        if (draw.overPicture) copyPicture();
+        useClip(draw.spriteClip);
         if (draw.occlusionCandidate)
             context->BeginOcclusionQuery(draw.occlusionId);
         if (draw.pmxOutline && m_pmxOutlinePipeline)
@@ -6289,6 +6370,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         geometrySubmission.SubmitMaterialGeometry(draw, geometrySubmission.GeometryPipeline(draw, draw.pipeline));
         if (draw.occlusionCandidate)
             context->EndOcclusionQuery();
+        if (draw.overPicture) context->SetStructuredBuffer(47, SceneRendererLighting::AmbientOcclusionBuffer(*this));
 
         // Draw selected object outline overlay. Structured buffers remain
         // bound across the pipeline change and do not need rebinding.
@@ -6321,6 +6403,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         }
     }
     for (const auto& [draw, placementId] : impostorOutlines) drawOutline(*draw, placementId);
+    useClip(nullptr);
     runRetests();   // no transparent draw this view
     slowRenderLog.Sub("c.drawn");
     PassTimings().submissionMs=std::max(0.,std::chrono::duration<double,std::milli>(RenderClock::now()-submissionStart).count()-(PassTimings().uploadMs-uploadBeforeSubmission));

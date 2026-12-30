@@ -14,17 +14,12 @@ Runs the whole editor beside Dear ImGui since 2026-12-29 (`--ui Custom`). Parts,
   overrides are stale. FPS's own `UIInteraction.cpp` has a fix that is now in the engine.
 - [ ] Make it the default once the points above are settled.
 
-## Layered (2.5D) and cut-out (2D) characters
+## Layered (2.5D) characters
 
-From tests with free models (2026-12-29, todo_history.md). In this order:
+Clipping masks, PSD import and importing again, blend modes and mouths that open work (2026-12-29, README and todo_history.md). Still open:
 
-- [ ] **Clipping masks**: a `Sprite` that only shows inside another one. VTuber models need them: the inside of the mouth is drawn
-  whole and shows only between the lips, the iris only in the eye white, a shadow only on the face. Without them such a model
-  has dark shapes around its mouth.
-- [ ] **PSD import**: each layer a Sprite where it was drawn, groups as objects, hidden layers off. Free VTuber models are PSD files;
-  in the tests a script outside the repository made 61 and 51 layers. Names have to differ, as clips find parts by name.
-- [ ] Multiply as a blend mode of `Sprite`, for shadow layers.
-- [ ] Mouth shapes that close lips over what is behind them (needs the masks).
+- [ ] Blend modes that read the picture below (Screen, Overlay...) on DX12 and Vulkan with MSAA: the picture has to be resolved for the copy.
+- [ ] The same modes for `Tilemap`.
 
 ## Control rigs from other programs
 

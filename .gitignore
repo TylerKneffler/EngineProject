@@ -26,6 +26,7 @@ imgui.ini
 !.local/tests/BoneRigFeatures.json
 !.local/tests/FaceInputTests.cpp
 !.local/tests/SpriteWarpTests.cpp
+!.local/tests/PsdFileTests.cpp
 !.local/tests/AnimationKeyReductionTests.cpp
 !.local/tests/DeformBonesTests.cpp
 !.local/tests/MeshEditToolsTests.cpp

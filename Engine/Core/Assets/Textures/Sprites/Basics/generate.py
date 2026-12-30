@@ -1,7 +1,9 @@
-"""Writes the images of sprite_showcase.scene: panel.png (24x24, 8 pixel borders, for Sliced and Tiled)
+"""Writes white.png (a mask, or a plain square to tint) and the images of sprite_showcase.scene: panel.png (24x24, 8 pixel borders, for Sliced and Tiled)
 and atlas.png (four 16x16 frames with no gap between them: any bleeding shows as a wrong colour at an edge).
 Run it from this folder."""
 from PIL import Image, ImageDraw
+
+Image.new("RGBA", (4, 4), (255, 255, 255, 255)).save("white.png")
 
 panel = Image.new("RGBA", (24, 24), (0, 0, 0, 0))
 draw = ImageDraw.Draw(panel)

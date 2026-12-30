@@ -163,6 +163,13 @@ ControlRigShapes::Result ControlRigShapes::Update(IEditorUi& ui, const EditorUiV
         return true;
     };
     const auto color = [](const glm::vec3& value, float alpha) { return EditorUiColor{ value.r, value.g, value.b, alpha }; };
+    // Names stay readable over the character and past the edge of their board.
+    const auto write = [&](const EditorUiVec2& at, const char* text, const EditorUiColor& tint)
+    {
+        for (const glm::vec2 edge : { glm::vec2(-1.f, 0.f), glm::vec2(1.f, 0.f), glm::vec2(0.f, -1.f), glm::vec2(0.f, 1.f), glm::vec2(1.f, 1.f) })
+            ui.DrawViewportText({ at.x + edge.x, at.y + edge.y }, text, { .03f, .04f, .06f, .8f });
+        ui.DrawViewportText(at, text, tint);
+    };
     const auto line = [&](const glm::mat4& matrix, const glm::vec3& a, const glm::vec3& b, const EditorUiColor& tint, float width)
     {
         glm::vec2 from, to;
@@ -186,7 +193,7 @@ ControlRigShapes::Result ControlRigShapes::Update(IEditorUi& ui, const EditorUiV
             const EditorUiColor back{ .05f, .06f, .08f, .45f };
             const auto point = [&](int i) { return EditorUiVec2{ corner[i].x, corner[i].y }; };
             ui.DrawViewportQuad({ point(0), point(1), point(2), point(3) }, back);
-            ui.DrawViewportText({ corner[3].x + 4.f, corner[3].y - 18.f }, panel.name.c_str(), color(panel.color, 1.f));
+            write({ corner[3].x + 4.f, corner[3].y - 18.f }, panel.name.c_str(), color(panel.color, 1.f));
         }
         box(matrix, x, y, color(panel.color, .9f), 1.5f);
     }
@@ -286,7 +293,7 @@ ControlRigShapes::Result ControlRigShapes::Update(IEditorUi& ui, const EditorUiV
                         edge ? EditorUiColor{ .03f, .04f, .06f, .7f } : color(tint, 1.f), edge ? width + 2.f : width);
             }
             if ((under || rig.showNames) && !outline.ends.empty())
-                ui.DrawViewportText(under ? EditorUiVec2{ mouse.x + 14.f, mouse.y - 20.f } : EditorUiVec2{ outline.ends[0].x + 6.f, outline.ends[0].y - 16.f },
+                write(under ? EditorUiVec2{ mouse.x + 14.f, mouse.y - 20.f } : EditorUiVec2{ outline.ends[0].x + 6.f, outline.ends[0].y - 16.f },
                     bone.name.c_str(), color(tint, 1.f));
         }
     }
@@ -325,7 +332,7 @@ ControlRigShapes::Result ControlRigShapes::Update(IEditorUi& ui, const EditorUiV
             if (under)
                 for (const auto* name : { &control.xParameter, &control.yParameter })
                     if (const auto* parameter = rig.FindParameter(*name)) label += "  " + ValueLabel(rig, *parameter);
-            ui.DrawViewportText({ item.screen.x + 12.f, item.screen.y - 20.f }, label.c_str(), color(tint, 1.f));
+            write({ item.screen.x + 12.f, item.screen.y - 20.f }, label.c_str(), color(tint, 1.f));
         }
     }
 

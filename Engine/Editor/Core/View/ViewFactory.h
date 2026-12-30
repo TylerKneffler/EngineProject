@@ -108,6 +108,7 @@ public:
     std::function<void()>                  OnPropertiesChanged;
     std::function<void(const std::string&, bool)> OnPropertiesAssetDropLog;
     std::function<void(const std::string&, const std::string&)> OnAssetRenamed;
+    std::function<void(const std::string&)> OnImportAgain;      // a prefab whose source file changed (ImportFormat::update)
     std::function<void(const std::string&)> OnAssetContentsChanged;
     std::function<void(Engine::Core::Object*, const std::string&)> OnPrefabCreated;
 

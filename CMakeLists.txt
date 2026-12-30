@@ -575,16 +575,20 @@ if(ENGINE_VULKAN_ENABLED)
     # Bloom mip-chain and auto exposure passes share PostProcess.hlsl with the
     # compose shader.
     # UI drawn on the presented image after post-processing (sRGB-encoded).
-    foreach(SHADER_NAME UI UIFont)
+    # Sprite:PSMask draws the masks of clipped sprites into the stencil.
+    foreach(SHADER_SPEC "UI:PSOutput" "UIFont:PSOutput" "Sprite:PSMask")
+        string(REPLACE ":" ";" SHADER_PARTS "${SHADER_SPEC}")
+        list(GET SHADER_PARTS 0 SHADER_NAME)
+        list(GET SHADER_PARTS 1 SHADER_ENTRY)
         set(SHADER_SOURCE "${ENGINE_SHADER_ROOT}/${SHADER_NAME}/${SHADER_NAME}.hlsl")
-        set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/${SHADER_NAME}.PSOutput.PS.spv")
+        set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/${SHADER_NAME}.${SHADER_ENTRY}.PS.spv")
         add_custom_command(OUTPUT "${SHADER_OUTPUT}"
             COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
             COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
                 -fvk-use-dx-layout -fspv-entrypoint-name=PSMain -D VULKAN=1 -T ps_6_0
-                -E PSOutput -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
+                -E ${SHADER_ENTRY} -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
             DEPENDS "${SHADER_SOURCE}" VERBATIM
-            COMMENT "Compiling ${SHADER_NAME}.PSOutput.PS for Vulkan")
+            COMMENT "Compiling ${SHADER_NAME}.${SHADER_ENTRY}.PS for Vulkan")
         list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
     endforeach()
     foreach(SHADER_SPEC "BloomDown:BloomDownsamplePS" "BloomUp:BloomUpsamplePS"
@@ -1520,6 +1524,23 @@ if(NOT ENGINE_PROJECT_DIR AND
     add_test(NAME SpriteWarp COMMAND SpriteWarpTests)
     set_tests_properties(SpriteWarp PROPERTIES
         WORKING_DIRECTORY "${ENGINE_ROOT}")
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/PsdFileTests.cpp")
+    enable_testing()
+    add_executable(PsdFileTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/PsdFileTests.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/Importers/PsdFile.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/Importers/PsdImporter.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/Importers/PsdLayerWriter.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/Importers/PsdUpdate.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/Importers/ModelAssetWriterSupport.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/Paint/PngPaintWriter.cpp")
+    target_link_libraries(PsdFileTests PRIVATE Engine windowscodecs ole32)
+    target_include_directories(PsdFileTests PRIVATE
+        "${ENGINE_ROOT}/Engine")
+    add_test(NAME PsdFile COMMAND PsdFileTests)
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND

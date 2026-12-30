@@ -813,6 +813,13 @@ void AssetInspectorTemplate::Draw(IEditorUi& ui, Engine::Scene::Scene* scene)
         if (const auto record = Engine::Core::AssetRecord::Load(m_selectedPath))
         {
             ui.Separator();
+            const auto* format = ImportExtensions::FindFormat(fs::path(record->sourcePath).extension().string());
+            if (format && format->update && extension == ".prefab" && OnImportAgain)
+            {
+                if (ui.Button("Import Again")) OnImportAgain(m_selectedPath);
+                ui.Tooltip("Takes over what has changed in the source file since. What was done to this prefab stays: rig, clips, own settings.\n"
+                    "'engine import again' does the same, also from another file.");
+            }
             if (ui.PropertyGroupHeader("Asset Record", false))
             {
                 ui.Indent(12.f);
@@ -820,7 +827,7 @@ void AssetInspectorTemplate::Draw(IEditorUi& ui, Engine::Scene::Scene* scene)
                 ui.ValueLabel("Source", record->sourcePath.c_str());
                 for (const auto& [name, setting] : record->importSettings)
                 {
-                    if (name == "pmxWarnings" || name == "pmxImportedGroups" ||
+                    if (name == "psdLayers" || name == "pmxWarnings" || name == "pmxImportedGroups" ||
                         name == "pmxKinematicRigidBodies" || name == "pmxAppendRules" ||
                         name == "pmxIkChains" || name == "pmxBoneMorphs" ||
                         name == "pmxMaterialMorphs" || name == "pmxUnitScaleToMeters" ||

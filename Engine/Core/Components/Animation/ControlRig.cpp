@@ -1113,7 +1113,10 @@ std::vector<ControlRig::Action> ControlRig::GetActions()
             if (file.empty()) return ControlRigBuilder::Result{ false, 0, "Set the rig file first: the model's folder has none, or more than one." };
             return ControlRigBuilder::BuildFromFile(rig, file);
         });
-    const auto turn = [](const ControlRig& rig) { return SpriteRigBuilder::Settings{ rig.turnDegrees, rig.turnRoundness }; };
+    const auto turn = [](const ControlRig& rig) { return SpriteRigBuilder::Settings{ rig.turnDegrees, rig.turnRoundness, {} }; };
+    add("Group Head", "For a layered character, before it is rigged: puts the parts of its head below an object named Head, so a control can tilt it. "
+        "Nothing moves, and the order stays.",
+        [turn](ControlRig& rig) { return SpriteRigBuilder::GroupHead(rig, turn(rig)); }, false);
     add("Build Layered Character", "Rigs a character made of Sprites below this object, named by what they show (Face, Eye L, Hair Front): "
         "bones, Sprite Warps and a board that turns the head. Keeps what is there.",
         [turn](ControlRig& rig) { return SpriteRigBuilder::Build(rig, turn(rig)); }, false);

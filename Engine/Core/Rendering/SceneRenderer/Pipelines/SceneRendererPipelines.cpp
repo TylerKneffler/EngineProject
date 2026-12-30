@@ -207,29 +207,45 @@ void SceneRendererPipelines::BuildSpritePipelines(SceneRenderer& renderer,
         Engine::Graphics::IShaderCompiler::CompileProfile::PS_5_0);
     if (!pixel)
         throw std::runtime_error("Failed to compile sprite pixel shader: " + compiler->GetLastError());
+    auto mask = compiler->CompileFromFile(path, "PSMask",
+        Engine::Graphics::IShaderCompiler::CompileProfile::PS_5_0);
+    if (!mask)
+        throw std::runtime_error("Failed to compile sprite mask shader: " + compiler->GetLastError());
+    // Stencil: what clips a sprite (Sprite::clipTo). The masks are counted into it, each only inside
+    // the one before; a clipped sprite is drawn where the count is the reference.
+    enum class Stencil { None, Inside, Mask, Erase };
     const auto build = [factory, layout](const Engine::Graphics::IShader* vertexShader,
-        const Engine::Graphics::IShader* pixelShader, BlendMode blend)
+        const Engine::Graphics::IShader* pixelShader, BlendMode blend, Stencil stencil)
     {
         auto builder = factory->CreateBuilder();
         if (!builder)
             throw std::runtime_error("Failed to create sprite pipeline state builder");
+        const bool shape = stencil == Stencil::Mask || stencil == Stencil::Erase;
         // Factors: 1 one, 4 source alpha, 5 one minus source alpha, 8 destination colour.
+        // Stencil operations: 0 keep, 1 zero, 3 count up.
         auto pipeline = builder->SetVertexShader(vertexShader)
             .SetPixelShader(pixelShader)
             .SetFillMode(false)
             .SetCullMode(false)
             .SetFrontCounterClockwise(false)
             .SetDepthClipEnable(true)
-            .SetBlendEnable(true)
-            .SetColorWriteMask(0x0F)
+            .SetBlendEnable(!shape)
+            .SetColorWriteMask(shape ? 0x00 : 0x0F)
             .SetSrcBlend(blend == BlendMode::Multiply ? 8 : blend == BlendMode::Premultiplied ? 1 : 4)
             .SetDestBlend(blend == BlendMode::Additive ? 1 : 5)
             .SetBlendOp(0)
+            // The picture stays opaque: the editor draws it with its alpha, and soft edges came out black.
             .SetSrcBlendAlpha(1)
-            .SetDestBlendAlpha(0)
+            .SetDestBlendAlpha(5)
             .SetBlendOpAlpha(0)
-            .SetStencilEnable(false)
-            .SetDepthEnable(true)
+            .SetStencilEnable(stencil != Stencil::None)
+            .SetStencilReadMask(0xFF)
+            .SetStencilWriteMask(shape ? 0xFF : 0x00)
+            .SetStencilFunc(stencil == Stencil::Erase ? Engine::Graphics::Depth::CompareAlways : Engine::Graphics::Depth::CompareEqual)
+            .SetStencilFailOp(0)
+            .SetStencilDepthFailOp(0)
+            .SetStencilPassOp(stencil == Stencil::Mask ? 3 : stencil == Stencil::Erase ? 1 : 0)
+            .SetDepthEnable(!shape)     // what hides a mask does not cut a hole into it
             .SetDepthWriteEnable(false)
             .SetDepthFunc(Engine::Graphics::Depth::CompareNearerOrEqual)
             .SetInputLayout(layout.data(), static_cast<uint32_t>(layout.size()))
@@ -240,17 +256,20 @@ void SceneRendererPipelines::BuildSpritePipelines(SceneRenderer& renderer,
             throw std::runtime_error("Failed to build sprite pipeline: " + builder->GetLastError());
         return pipeline;
     };
-    static_assert(std::tuple_size_v<decltype(renderer.m_spritePipelines)> == static_cast<size_t>(BlendMode::Count));
-    for (size_t index = 0; index < renderer.m_spritePipelines.size(); ++index)
-    {
-        const auto blend = static_cast<BlendMode>(index);
-        renderer.m_spritePipelines[index] = build(vertex.get(), pixel.get(), blend);
-        // A material's own shader keeps the sprite's blend mode.
-        renderer.m_materialShaderBuilders.emplace(renderer.m_spritePipelines[index].get(),
-            [build, blend](const Engine::Graphics::IShader* vertexShader,
-                const Engine::Graphics::IShader* pixelShader, bool, const std::string&)
-            { return build(vertexShader, pixelShader, blend); });
-    }
+    for (const auto stencil : { Stencil::None, Stencil::Inside })
+        for (size_t index = 0; index < renderer.m_spritePipelines.size(); ++index)
+        {
+            const auto blend = index < static_cast<size_t>(Engine::Components::Sprite::FirstOverPicture) ? static_cast<BlendMode>(index) : BlendMode::Alpha;
+            auto& pipeline = (stencil == Stencil::Inside ? renderer.m_clippedSpritePipelines : renderer.m_spritePipelines)[index];
+            pipeline = build(vertex.get(), pixel.get(), blend, stencil);
+            // A material's own shader keeps the sprite's blend mode and clipping.
+            renderer.m_materialShaderBuilders.emplace(pipeline.get(),
+                [build, blend, stencil](const Engine::Graphics::IShader* vertexShader,
+                    const Engine::Graphics::IShader* pixelShader, bool, const std::string&)
+                { return build(vertexShader, pixelShader, blend, stencil); });
+        }
+    renderer.m_spriteMaskPipeline = build(vertex.get(), mask.get(), BlendMode::Alpha, Stencil::Mask);
+    renderer.m_spriteMaskErasePipeline = build(vertex.get(), mask.get(), BlendMode::Alpha, Stencil::Erase);
 }
 
 void SceneRendererPipelines::BuildParticlePipeline(SceneRenderer& renderer)

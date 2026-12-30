@@ -87,6 +87,7 @@ public:
     std::function<void()> OnComponentsChanged;
     std::function<void(const std::string&, bool)> OnAssetDropLog;
     std::function<void(const std::string&, const std::string&)> OnAssetRenamed;
+    std::function<void(const std::string&)> OnImportAgain;
     std::function<void(const std::string&)> OnAssetContentsChanged;
     std::function<void(const std::string&)> OnOpenAnimation;
     std::function<void(Engine::Core::Object*, const std::string&)> OnEditObjectAnimation;

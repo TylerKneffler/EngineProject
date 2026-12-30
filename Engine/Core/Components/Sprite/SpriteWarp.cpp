@@ -44,6 +44,29 @@ void SpriteWarp::SetGrid(int newColumns, int newRows)
     MarkConfigurationDirty();
 }
 
+void SpriteWarp::SetFrame(glm::vec2 low, glm::vec2 size)
+{
+    size = glm::max(size, glm::vec2(1e-6f));
+    constexpr float Step = .05f, Furthest = .25f;
+    for (auto& shape : shapes)
+    {
+        const auto at = [&](const glm::vec2& place) { return Sample(shape.offsets, columns, rows, place); };
+        std::vector<glm::vec2> moved(PointCount());
+        for (size_t i = 0; i < moved.size(); ++i)
+        {
+            // Beyond the old edge it goes on straight for a while: no kink there.
+            const glm::vec2 place = low + PointPlace(i) * size, edge = glm::clamp(place, glm::vec2(0.f), glm::vec2(1.f));
+            const glm::vec2 past = glm::clamp(place - edge, glm::vec2(-Furthest), glm::vec2(Furthest));
+            moved[i] = at(edge);
+            if (past.x != 0.f) moved[i] += (at(edge) - at(edge - glm::vec2(std::copysign(Step, past.x), 0.f))) * (std::abs(past.x) / Step);
+            if (past.y != 0.f) moved[i] += (at(edge) - at(edge - glm::vec2(0.f, std::copysign(Step, past.y)))) * (std::abs(past.y) / Step);
+            moved[i] /= size;
+        }
+        shape.offsets = std::move(moved);
+    }
+    MarkConfigurationDirty();
+}
+
 const SpriteWarp::Shape* SpriteWarp::FindShape(const std::string& name) const
 {
     for (const auto& shape : shapes) if (shape.name == name) return &shape;

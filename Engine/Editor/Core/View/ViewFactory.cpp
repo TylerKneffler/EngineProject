@@ -212,6 +212,7 @@ std::unique_ptr<IEditorPanel> ViewFactory::Create(const std::string& typeName)
         view->OnFocused = OnMainDocumentFocused;
         view->OnComponentsChanged = OnPropertiesChanged;
         view->OnOpenAnimation = OnOpenAnimation;
+        view->OnImportAgain = OnImportAgain;
         view->OnEditObjectAnimation = OnEditObjectAnimation;
         view->OnAssetDropLog = OnPropertiesAssetDropLog;
         view->OnAssetRenamed = OnAssetRenamed;

@@ -77,6 +77,9 @@ struct PreparedDraw
     // A Sprite's quad: drawn with its neighbours in one instanced draw when they share the
     // pipeline and textures and have consecutive object slots (Sprite.hlsl adds SV_InstanceID).
     bool sprite = false;
+    // What a clipped sprite is shown inside of; its frame item holds it.
+    bool overPicture = false;       // a sprite that reads the picture below it (Sprite::FirstOverPicture)
+    const Engine::Components::SpriteClip* spriteClip = nullptr;
     // Its place in a 2D view's back-to-front order (sorting layer, then farther z first): particles sorted by
     // layer draw between the sprites around them.
     int sortingLayer = 0;

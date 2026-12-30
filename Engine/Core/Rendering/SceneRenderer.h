@@ -35,7 +35,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
-namespace Engine::Components { class Tilemap; }
+namespace Engine::Components { class Tilemap; struct SpriteClip; }
 
 namespace Engine::Renderers { class UIRenderer; }
 namespace Engine::UI { struct UIDrawList; }
@@ -841,7 +841,15 @@ private:
     std::unique_ptr<IPipelineState> m_objectPreviewWireDoubleSidedPipeline;
     std::unique_ptr<IPipelineState> m_objectOutlinePipeline;
     // Sprite.hlsl, one for each Sprite::BlendMode.
-    std::array<std::unique_ptr<IPipelineState>, 4> m_spritePipelines;
+    // By blend mode; the last one is for all that the shader works out from the picture below
+    // (Sprite::FirstOverPicture), copied to m_spritePicture before each such sprite.
+    static constexpr size_t SpritePipelineOverPicture = 4;
+    std::array<std::unique_ptr<IPipelineState>, SpritePipelineOverPicture + 1> m_spritePipelines;
+    std::unique_ptr<IGraphicsBuffer> m_spritePicture;
+    uint64_t m_spritePictureBytes = 0;
+    // The same for sprites with Sprite::clipTo, and what draws their masks into the stencil and out of it again.
+    std::array<std::unique_ptr<IPipelineState>, SpritePipelineOverPicture + 1> m_clippedSpritePipelines;
+    std::unique_ptr<IPipelineState> m_spriteMaskPipeline, m_spriteMaskErasePipeline;
     std::unique_ptr<IPipelineState> m_pmxOutlinePipeline;
     std::unique_ptr<IPipelineState> m_directionalShadowPipeline;
     std::unique_ptr<IPipelineState> m_directionalShadowDoubleSidedPipeline;
@@ -1159,6 +1167,8 @@ private:
         glm::vec2 spritePivotOffset{0.f};
         glm::vec4 spriteParameters{0.f}, spriteBorder{0.f}, spritePixels{1.f};
         int spriteBlend = 0;
+        // Null: not clipped (Sprite::clipTo). Recording only compares the sprites in it.
+        const Engine::Components::SpriteClip* spriteClip = nullptr;     // m_frameSpriteClips holds it
         uint32_t skinPaletteOffset = 0;
         uint32_t skinJointCount = 0;
         // Skinned items: a signature of the palette, and the posed joints'
@@ -1196,6 +1206,7 @@ private:
     // m_frameMeshStates, then by the packet (todo.md A5).
     std::vector<std::shared_ptr<const MaterialRenderRecord>> m_frameMaterialRecords;
     std::vector<std::shared_ptr<Engine::Graphics::IGraphicsTexture>> m_frameTextureOwners;
+    std::vector<std::shared_ptr<const Engine::Components::SpriteClip>> m_frameSpriteClips;
     uint64_t m_materialRecordBuilds = 0;
     // material's current record, rebuilt here when its key changed; held for
     // this frame (owner thread, frame preparation).

@@ -318,6 +318,9 @@ public:
     void ClearImportReference();
     void ConfirmPendingImportAsset();
     void CancelPendingImportAsset();
+    // Takes changes of its source file over into an imported prefab (ImportFormat::update), as an import job.
+    // Empty source: the file it came from. False with why not.
+    bool ImportAgain(const std::string& prefab, const std::string& source, std::string& error);
     bool IsImportJobRunning() const { return m_importJob.valid(); }
     float GetImportJobProgress() const
     { return m_importJobControl ? m_importJobControl->progress.load() : 0.f; }
@@ -836,6 +839,7 @@ private:
         std::string note;
         std::string bindingError;
         std::string boundPrefab;
+        std::string updatedFolder;      // of a prefab that was imported again
         bool boundCharacter = false;
     };
     std::future<ImportJobResult> m_importJob;

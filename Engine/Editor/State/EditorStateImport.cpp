@@ -31,12 +31,15 @@
 #include "Core/Components/Sprite/Sprite.h"
 #include "Core/Components/Sprite/SpriteAnimationManager.h"
 #include "Core/AssetRecord.h"
+#include "Editor/Core/Importers/ImportExtensions.h"
 #include "Editor/Core/Importers/ModelImporter.h"
 #include "Editor/Core/Importers/AnimationPrefabBinder.h"
 #include "Editor/Core/Importers/PortableAssetCopy.h"
+#include "Editor/Tools/WrittenAssets.h"
 #include "Core/Threading/JobScheduler.h"
 #include <commdlg.h>
 
+#include "Editor/State/EditorStateDocuments.h"
 #include "Editor/State/EditorStateSupport.h"
 #include "Editor/Core/Importers/ImportExtensions.h"
 
@@ -419,6 +422,34 @@ void EditorState::ConfirmPendingImportAsset()
         });
 }
 
+bool EditorState::ImportAgain(const std::string& prefab, const std::string& source, std::string& error)
+{
+    namespace fs = std::filesystem;
+    if (m_importJob.valid()) { error = "An import is already running."; return false; }
+    const auto record = Engine::Core::AssetRecord::Load(prefab);
+    const auto* format = record ? ImportExtensions::FindFormat(fs::path(source.empty() ? record->sourcePath : source).extension().string()) : nullptr;
+    if (!format || !format->update) { error = fs::path(prefab).filename().string() + " was not imported from a file whose changes can be taken over."; return false; }
+    // An open one would write its old state over the new one.
+    std::error_code ignored;
+    const auto same = [&](const std::string& path) { return !path.empty() && fs::equivalent(path, prefab, ignored); };
+    bool open = same(m_activePrefabPath);
+    for (const auto& document : m_sceneAssetDocuments) open = open || (document && same(document->path));
+    for (const auto& document : m_animationDocuments) open = open || (document && same(document->path));
+    if (open) { error = "Close " + fs::path(prefab).filename().string() + " first: it is open in an editor."; return false; }
+    m_importJobControl = std::make_shared<AssetJobControl>();
+    m_importJob = Engine::Threading::JobScheduler::Get().Submit([update = format->update, prefab, source, control = m_importJobControl]() -> ImportJobResult
+    {
+        AssetJobScope scope(control.get());
+        ImportJobResult result;
+        const auto updated = update({ source }, prefab);
+        result.message = updated.message;
+        result.note = updated.note;
+        if (updated.success) { result.primary = updated.prefabPath; result.updatedFolder = updated.outputDirectory; }
+        return result;
+    });
+    return true;
+}
+
 bool EditorState::PollImportJob()
 {
     if (!m_importJob.valid()) return false;
@@ -459,6 +490,16 @@ bool EditorState::PollImportJob()
         if (m_primaryConsole)
             m_primaryConsole->AddLog(ConsoleView::Level::Error,
                 "Asset import failed: " + m_pendingImportError);
+        return true;
+    }
+    if (!result.updatedFolder.empty())
+    {
+        std::vector<std::filesystem::path> files;
+        std::error_code ignored;
+        for (const auto& entry : std::filesystem::recursive_directory_iterator(result.updatedFolder, ignored)) if (entry.is_regular_file(ignored)) files.push_back(entry.path());
+        ReloadWrittenAssets(*this, files, m_projectSettings.assetsDirectory.empty() ? "Assets" : m_projectSettings.assetsDirectory, true);
+        if (m_primaryConsole && !result.note.empty()) m_primaryConsole->AddLog(ConsoleView::Level::Info, "[Import] " + result.note);
+        FinishSceneFile(m_lastImport, true, result.primary, result.message + (result.note.empty() ? "" : "\n") + result.note);
         return true;
     }
     if (m_primaryConsole)

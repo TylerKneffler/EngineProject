@@ -2308,3 +2308,26 @@ A character rigged in Blender keeps its own controls: names, shapes, places, col
 
 - [x] **Robot** by ColdCoffee (OpenGameArt, CC0), 21 parts with pivots at the joints: a walk from `animation ik` keys plays in Play, and
   `TwoBoneIK` components hold a hand and a foot at targets.
+
+## Clipping masks and PSD import (2026-12-29)
+
+- [x] **Clipping masks** (`Sprite.clipTo`, `SpriteClip`): a sprite shows only inside, or outside, of another object's sprites. Counted
+  in the stencil, so masks can lie in masks; a mask can bend and be invisible. `engine sprite clip`. DX11, DX12 and Vulkan.
+- [x] The mask is the nearest object of its name: of two copies of a character each keeps its own eyes.
+- [x] **PSD import** (`PsdFile`, `PsdImporter`): .psd and .psb, 8 and 16 bits, RGB and gray, all four packings, groups, masks, clipped
+  and hidden layers. All 183 entries of two models equal to what psd-tools reads; the prefab looks as the picture in the file
+  (median difference below 0.4 of 255). 79 layers in 1.2 s.
+- [x] Rigging: irises are clipped to the eye white, lips drawn apart open over what is inside the mouth, **Group Head**.
+- Multiply was a blend mode of `Sprite` already.
+- [x] **Import again** (`PsdImporter::Update`, `engine import again`, a button in Properties): takes changes of the drawing over into its
+  prefab. The asset record keeps how each layer was drawn, so only what changed in the drawing is changed. A rigged layer's object (its
+  bone) stays where it is and the sprite's pivot takes up the difference; its warp is resampled (`SpriteWarp::SetFrame`).
+- [x] **Blend modes over the picture below** (`Sprite::FirstOverPicture`): Screen, Overlay, Soft Light, Hard Light, Darken, Lighten, Color Dodge,
+  Color Burn, Difference. The picture is copied into a buffer before each such sprite; blended as sRGB, as drawing programs do.
+  Checked against the formulas at 121 points of each disc: median at most 1.7 of 255 off, alike on DX11, DX12 and Vulkan.
+- [x] `layered_sprites_showcase.scene`, labelled, with its own drawing `Pip.psd` (made by `Textures/Sprites/Layered/generate.py`);
+  `sprite_showcase.scene` has labels too.
+- [x] Found with those scenes: soft edges of see-through sprites and meshes lowered the picture's alpha, which the editor shows as dark;
+  `SpriteText` set by a command showed only after opening the scene again; the Animation Editor and prefab views drew 2D content with
+  the 3D tone mapping, so paler than its scene (`ShowFlat`).
+- [x] Control names have a dark edge. Sliders of CloudRig actions read "->" for an arrow the font lacks, and find their other side.

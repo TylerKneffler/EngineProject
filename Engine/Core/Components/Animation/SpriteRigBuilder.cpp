@@ -5,6 +5,7 @@
 #include "Core/Components/Animation/Skeleton.h"
 #include "Core/Components/Sprite/Sprite.h"
 #include "Core/Components/Sprite/SpriteWarp.h"
+#include "Core/Components/Transform.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 #include <algorithm>
@@ -21,6 +22,8 @@ using Engine::Core::Object;
 using ControlRigBuilder::Side;
 using namespace ControlRigBuilder::Parts;
 constexpr const char* Board = "Face";
+constexpr const char* OpeningName = "Mouth Opening";
+constexpr const char* OpeningBase = "mouthopening";     // as Split makes it
 constexpr const char* TurnShapes[] { "Turn Left", "Turn Right", "Turn Up", "Turn Down" };
 
 struct Box
@@ -40,6 +43,8 @@ struct Part
     std::string base;           // its name without case, spaces and side
     Side side = Side::None;
     bool head = false;
+    bool shown = true;          // hidden ones move along, but nothing is measured on them
+    bool inside = false;        // of the mouth: teeth, tongue
     glm::mat4 toRig { 1.f };
     glm::vec2 size { 0.f }, pivot { 0.f };
     Box box;                    // in the rig's own plane
@@ -50,7 +55,10 @@ struct Part
     // With what lies on it and moves with it.
     bool Pupil() const { return Has({ "pupil", "iris", "eyeball" }) || (Has({ "eye" }) && Has({ "sparkle", "highlight", "glint", "shine" })); }
     bool Eye() const { return !Brow() && (Has({ "eye", "lash", "lid" }) || Pupil()); }
-    bool Mouth() const { return Has({ "mouth", "lip" }); }
+    bool Mouth() const { return inside || Has({ "mouth", "lip" }); }
+    bool Lip() const { return !inside && Has({ "lip" }); }
+    bool Lower() const { return Has({ "bottom", "lower", "under" }); }
+    bool Opening() const { return base == OpeningBase; }
     glm::vec2 At(const glm::vec2& place) const { return glm::vec2(toRig * glm::vec4(pivot + (place - .5f) * size, 0.f, 1.f)); }
 };
 
@@ -65,7 +73,16 @@ struct Character
 const std::initializer_list<const char*> BodyWords { "body", "torso", "chest", "neck", "shoulder", "arm", "hand", "leg", "foot", "waist", "hip", "skirt", "shirt", "dress", "coat", "cloth", "collar" };
 const std::initializer_list<const char*> HeadWords { "face", "head", "ear", "cheek", "blush", "nose", "hat", "glasses", "horn" };
 
-Character Read(const ControlRig& rig)
+const std::initializer_list<const char*> MouthInsideWords { "teeth", "tooth", "tongue", "throat", "molar", "fang", "incisor", "insidemouth", "mouthinside", "mouthinterior", "innermouth", "mouthback", "backmouth" };
+
+// What is not the character.
+bool Backdrop(const std::string& base)
+{
+    for (const char* word : { "background", "backdrop", "paper", "reference", "sketch", "watermark" }) if (base.find(word) != std::string::npos) return true;
+    return base == "bg";
+}
+
+Character Read(const ControlRig& rig, const Settings& settings)
 {
     Character character;
     if (!rig.Owner) return character;
@@ -76,12 +93,19 @@ Character Read(const ControlRig& rig)
         part.base = base;
         return part.Hair() || part.Brow() || part.Eye() || part.Mouth() || part.Has(HeadWords) || part.Has(BodyWords);
     };
-    const std::function<void(Object&, bool, bool, const ControlRigBuilder::MorphName&)> visit = [&](Object& object, bool head, bool body, const ControlRigBuilder::MorphName& group)
+    struct Group { ControlRigBuilder::MorphName name; bool head = false, body = false, shown = true, inside = false; };
+    const std::function<void(Object&, Group)> visit = [&](Object& object, Group group)
     {
+        auto& [name, head, body, shown, inside] = group;
         // A name such as "Strand 2" says nothing by itself, but its group does: "Hair".
         auto split = ControlRigBuilder::Split(object.name);
-        if (&object != rig.Owner && !tells(split.base)) split.base = group.base + split.base;
-        if (split.side == Side::None) split.side = group.side;
+        if (&object != rig.Owner && Backdrop(split.base)) return;
+        Part own;
+        own.base = split.base;
+        inside = inside || (&object != rig.Owner && own.Has(MouthInsideWords));
+        if (&object != rig.Owner && !tells(split.base)) split.base = name.base + split.base;
+        if (split.side == Side::None) split.side = name.side;
+        if (&object != rig.Owner) shown = shown && object.enabled;
         if (&object != rig.Owner && split.base == "head" && !character.headGroup) { character.headGroup = &object; head = true; }
         if (&object != rig.Owner && std::any_of(BodyWords.begin(), BodyWords.end(), [&](const char* word) { return split.base.find(word) != std::string::npos; })) body = true;
         if (auto* sprite = object.GetComponent<Sprite>())
@@ -93,22 +117,36 @@ Character Read(const ControlRig& rig)
             part.base = split.base;
             part.side = split.side;
             part.head = head || !body;
+            part.shown = shown;
+            part.inside = inside;
             part.toRig = toRig * object.transform.GetWorldMatrix();
-            part.size = sprite->GetWorldSize();
-            part.pivot = sprite->GetPivotOffset();
+            part.size = settings.sizeOf ? settings.sizeOf(*sprite) : sprite->GetWorldSize();
+            part.pivot = sprite->GetPivotOffset() * part.size / glm::max(sprite->GetWorldSize(), glm::vec2(1e-6f));   // sizeOf may know another
             for (const glm::vec2 corner : { glm::vec2(0.f), glm::vec2(1.f, 0.f), glm::vec2(0.f, 1.f), glm::vec2(1.f) }) part.box.Add(part.At(corner));
-            if (part.box.Empty() || (sprite->drawMode == "Simple" && !sprite->GetTexture())) ++character.unloaded;
+            if (part.box.Empty() || (!settings.sizeOf && sprite->drawMode == "Simple" && !sprite->GetTexture())) ++character.unloaded;
             else character.parts.push_back(std::move(part));
         }
         if (&object == rig.Owner || &object == character.headGroup) split = {};
-        for (auto* child : object.Children) visit(*child, head, body, split);
+        name = split;
+        for (auto* child : object.Children) visit(*child, group);
     };
-    visit(*rig.Owner, false, false, {});
+    visit(*rig.Owner, {});
+    // A clipped part shows no further than what it is clipped to: a shadow over a whole head, in one eye.
+    for (auto& part : character.parts)
+    {
+        const auto* target = part.sprite->clipTo.IsAssigned() && !part.sprite->clipInverted ? Engine::Core::ResolveComponentReference<Transform>(part.object, part.sprite->clipTo) : nullptr;
+        if (!target) continue;
+        Box mask;
+        for (const auto& other : character.parts)
+            for (const Object* above = other.object; above; above = above->Parent) if (above == target->Owner) { mask.Add(other.box); break; }
+        const Box both { glm::max(part.box.low, mask.low), glm::min(part.box.high, mask.high) };
+        if (!mask.Empty() && !both.Empty()) part.box = both;
+    }
     // The face, else the largest part of the head, is the ball that turns.
     const Part* face = nullptr;
     for (const auto& part : character.parts)
     {
-        if (!part.head) continue;
+        if (!part.head || !part.shown) continue;
         const auto rank = [](const Part& item) { return std::pair{ item.Has({ "face" }) ? 2 : item.base == "head" ? 1 : 0, item.box.Size().x * item.box.Size().y }; };
         if (!face || rank(part) > rank(*face)) face = &part;
     }
@@ -122,7 +160,7 @@ Character Read(const ControlRig& rig)
     {
         const auto asked = [&](const Part& part) { return part.side != Side::None && (brows ? part.Brow() : part.Eye()); };
         Box left, right;
-        for (const auto& part : character.parts) if (asked(part)) (part.side == Side::Left ? left : right).Add(part.box);
+        for (const auto& part : character.parts) if (asked(part) && part.shown) (part.side == Side::Left ? left : right).Add(part.box);
         if (left.Empty() || right.Empty() || left.Middle().x >= right.Middle().x) continue;
         for (auto& part : character.parts) if (asked(part)) part.side = part.side == Side::Left ? Side::Right : Side::Left;
     }
@@ -130,6 +168,49 @@ Character Read(const ControlRig& rig)
         if (part.side == Side::None && (part.Eye() || part.Brow()) && std::abs(part.box.Middle().x - character.middle.x) > character.radius.x * .12f)
             part.side = part.box.Middle().x > character.middle.x ? Side::Left : Side::Right;
     return character;
+}
+
+// The white of an eye that a pupil shows in: most of the pupil lies on it, or it is only a part of the white.
+const Part* WhiteOf(const Character& character, const Part& pupil)
+{
+    const Part* best = nullptr;
+    const auto area = [](const Box& box) { return box.Empty() ? 0.f : box.Size().x * box.Size().y; };
+    for (const auto& part : character.parts)
+    {
+        if (!part.shown || part.Pupil() || part.side != pupil.side || part.sprite->clipTo.IsAssigned() || !part.Eye() || !part.Has({ "white", "sclera" })) continue;
+        const Box both { glm::max(part.box.low, pupil.box.low), glm::min(part.box.high, pupil.box.high) };
+        if (area(both) >= area(pupil.box) * .7f && (!best || area(part.box) > area(best->box))) best = &part;
+    }
+    return best;
+}
+
+// Lips drawn apart, and what is drawn behind them.
+struct Lips
+{
+    Box upper, lower, inside;
+    float centre = 0.f, half = 1.f, seam = 0.f, opens = 0.f;
+    bool Apart() const { return !upper.Empty() && !lower.Empty() && !inside.Empty(); }
+    // 1 in the middle, 0 at the corners, where the lips stay together.
+    float Across(float x) const { const float out = (x - centre) / half; return std::max(0.f, 1.f - out * out); }
+};
+Lips LipsOf(const Character& character)
+{
+    Lips lips;
+    for (const auto& part : character.parts)
+    {
+        if (part.inside) lips.inside.Add(part.box);
+        else if (part.shown && part.Lip() && part.Lower()) lips.lower.Add(part.box);
+        else if (part.shown && part.Lip() && part.Has({ "top", "upper" })) lips.upper.Add(part.box);
+    }
+    if (!lips.Apart()) return lips;
+    Box both = lips.upper;
+    both.Add(lips.lower);
+    lips.centre = both.Middle().x;
+    lips.half = std::max(both.Size().x * .5f, 1e-5f);
+    lips.seam = (lips.upper.low.y + lips.lower.high.y) * .5f;
+    // As far as there is something drawn behind them.
+    lips.opens = std::clamp((lips.seam - lips.inside.low.y) * .85f, lips.half * .3f, lips.half * 1.2f);
+    return lips;
 }
 
 // A shape from where each point of the part goes in the rig's plane.
@@ -169,10 +250,85 @@ void Turn(const Character& character, const Part& part, const Settings& settings
 }
 }
 
+Result GroupHead(ControlRig& rig, const Settings& settings)
+{
+    Result result;
+    auto* scene = rig.Owner ? rig.Owner->GetScene() : nullptr;
+    const auto character = Read(rig, settings);
+    if (!scene || character.parts.empty()) { result.message = "There are no sprites with an image below the object."; return result; }
+    if (rig.Owner->GetComponent<Model>()) { result.message = "The character has its bones already. Its head must be put together before it is rigged."; return result; }
+    std::unordered_map<const Object*, const Part*> parts;
+    Box face;
+    for (const auto& part : character.parts) parts[part.object] = &part;
+    face.Add(character.middle - character.radius);
+    face.Add(character.middle + character.radius);
+    std::vector<Object*> moved;
+    // The highest objects that hold nothing but parts of the head.
+    const std::function<void(Object&, bool&, bool&)> holds = [&](Object& object, bool& head, bool& other)
+    {
+        if (const auto found = parts.find(&object); found != parts.end()) (found->second->head ? head : other) = true;
+        else if (object.GetComponent<Sprite>()) other = true;
+        for (auto* child : object.Children) holds(*child, head, other);
+    };
+    const std::function<void(Object&)> collect = [&](Object& object)
+    {
+        for (auto* child : object.Children)
+        {
+            if (child == character.headGroup) continue;
+            bool head = false, other = false;
+            holds(*child, head, other);
+            if (head && !other) moved.push_back(child);
+            else if (head) collect(*child);
+        }
+    };
+    collect(*rig.Owner);
+    result.found = true;
+    if (moved.empty() && character.headGroup) { result.message = "The head is in one piece already."; return result; }
+    if (moved.empty()) { result.found = false; result.message = "No part looks like one of a head. Name them by what they show: Face, Eye L, Hair Front."; return result; }
+
+    // Sprites at the same depth are drawn in the hierarchy's order, which changes now.
+    std::vector<Sprite*> order = rig.Owner->GetComponentsInChildren<Sprite>(false);
+    const auto depth = [&](const Sprite* sprite) { return sprite->Owner->transform.GetWorldMatrix()[3].z; };
+    std::stable_sort(order.begin(), order.end(), [&](const Sprite* a, const Sprite* b)
+    { return a->GetSortingOrder() != b->GetSortingOrder() ? a->GetSortingOrder() < b->GetSortingOrder() : depth(a) > depth(b); });
+    std::vector<float> depths;
+    for (const auto* sprite : order) depths.push_back(depth(sprite));
+    bool alike = false;
+    for (size_t i = 1; i < order.size(); ++i) alike = alike || (order[i]->GetSortingOrder() == order[i - 1]->GetSortingOrder() && depths[i] == depths[i - 1]);
+    if (alike) for (size_t i = 0; i < depths.size(); ++i) depths[i] = depths.front() - .001f * static_cast<float>(i);
+
+    // It turns where the neck begins.
+    auto* head = character.headGroup;
+    std::vector<Object*> inside;
+    if (head) { inside = head->Children; for (auto* child : inside) scene->MoveObject(child, rig.Owner, Engine::Scene::Scene::ObjectPlacement::AsChild); }
+    else { head = scene->AddObject("Head"); scene->SetParentLocal(head, rig.Owner); }
+    if (!head->GetComponent<Sprite>())
+    {
+        const glm::vec4 neck = rig.Owner->transform.GetWorldMatrix() * glm::vec4(face.Middle().x, face.low.y + face.Size().y * .12f, 0.f, 1.f);
+        const glm::mat4 above = head->Parent ? head->Parent->transform.GetWorldMatrix() : glm::mat4(1.f);
+        head->transform.position = glm::vec3(glm::inverse(above) * neck);
+    }
+    inside.insert(inside.end(), moved.begin(), moved.end());
+    for (auto* object : inside) scene->MoveObject(object, head, Engine::Scene::Scene::ObjectPlacement::AsChild);
+    // From the top down, as what lies below a sprite moves with it.
+    if (alike)
+        for (auto* sprite : rig.Owner->GetComponentsInChildren<Sprite>(false))
+        {
+            const float wanted = depths[static_cast<size_t>(std::find(order.begin(), order.end(), sprite) - order.begin())];
+            const glm::mat4 above = sprite->Owner->Parent->transform.GetWorldMatrix();
+            glm::vec4 at = sprite->Owner->transform.GetWorldMatrix()[3];
+            at.z = wanted;
+            sprite->Owner->transform.position = glm::vec3(glm::inverse(above) * at);
+        }
+    result.added = moved.size();
+    result.message = "Put " + Counted(moved.size(), "object") + " below 'Head'.";
+    return result;
+}
+
 Result RebuildTurn(ControlRig& rig, const Settings& settings)
 {
     Result result;
-    const auto character = Read(rig);
+    const auto character = Read(rig, settings);
     for (const auto& part : character.parts)
         if (const auto* warp = part.object->GetComponent<SpriteWarp>(); part.head && warp && warp->FindShape(TurnShapes[0])) { Turn(character, part, settings); ++result.added; }
     result.found = result.added != 0;
@@ -183,7 +339,7 @@ Result RebuildTurn(ControlRig& rig, const Settings& settings)
 Result Build(ControlRig& rig, const Settings& settings)
 {
     Result result;
-    auto character = Read(rig);
+    auto character = Read(rig, settings);
     auto& parts = character.parts;
     if (parts.empty())
     {
@@ -193,14 +349,60 @@ Result Build(ControlRig& rig, const Settings& settings)
     }
     result.found = true;
 
+    // ---- What shows only inside something else ----
+    size_t clips = 0, switched = 0;
+    for (const auto& part : parts)
+        if (part.Pupil() && !part.sprite->clipTo.IsAssigned())
+            if (const auto* white = WhiteOf(character, part)) { part.sprite->SetClip(white->object); ++clips; }
+    const Lips lips = LipsOf(character);
+    const auto named = rig.Owner->GetComponentsInChildren<Sprite>(false); // also when its image has not loaded
+    const bool opened = std::any_of(named.begin(), named.end(), [](const Sprite* sprite) { return ControlRigBuilder::Split(sprite->Owner->name).base == OpeningBase; });
+    if (auto* scene = rig.Owner->GetScene(); lips.Apart() && !opened && scene)
+    {
+        // An invisible mask between the lips, as thin as they are closed. What is inside the mouth shows in it.
+        const Part* lip = nullptr;
+        for (const auto& part : parts) if (part.shown && part.Lip() && part.Has({ "top", "upper" })) { lip = &part; break; }
+        auto* object = scene->AddObject(OpeningName);
+        scene->SetParentLocal(object, lip->object->Parent);
+        Part mask;
+        mask.object = object;
+        mask.sprite = object->AddComponent<Sprite>();
+        mask.sprite->image = "Assets/Textures/Sprites/Basics/white.png"; // 4 x 4 pixels
+        mask.sprite->alpha = 0.f;
+        mask.sprite->lit = false;
+        mask.sprite->sortingLayer = lip->sprite->sortingLayer;
+        mask.sprite->sortingLayerName = lip->sprite->sortingLayerName;
+        mask.size = glm::vec2(4.f / mask.sprite->pixelsPerUnit);
+        const glm::vec2 wanted(lips.half * 1.9f, std::max(std::min(lips.upper.Size().y, lips.lower.Size().y) * .06f, 1e-5f));
+        const glm::mat4 fromParent = lip->object->Parent == rig.Owner ? glm::mat4(1.f) : glm::inverse(rig.Owner->transform.GetWorldMatrix()) * lip->object->Parent->transform.GetWorldMatrix();
+        object->transform.position = glm::vec3(glm::inverse(fromParent) * glm::vec4(lips.centre, lips.seam, lip->toRig[3].z, 1.f));
+        object->transform.scale = glm::vec3(wanted / mask.size / glm::max(glm::vec2(glm::length(glm::vec3(fromParent[0])), glm::length(glm::vec3(fromParent[1]))), glm::vec2(1e-6f)), 1.f);
+        mask.base = OpeningBase;
+        mask.head = lip->head;
+        mask.toRig = fromParent * object->transform.GetLocalMatrix();
+        for (const glm::vec2 corner : { glm::vec2(0.f), glm::vec2(1.f) }) mask.box.Add(mask.At(corner));
+        for (const auto& part : parts)
+        {
+            if (!part.inside) continue;
+            if (!part.sprite->clipTo.IsAssigned()) { part.sprite->SetClip(object); ++clips; }
+            // Many drawings have it switched off, as nothing hid it.
+            for (Object* above = part.object; !part.shown && above && above != rig.Owner; above = above->Parent)
+                if (!above->enabled) { above->enabled = true; ++switched; }
+        }
+        for (auto& part : parts) if (part.inside) part.shown = true;
+        parts.push_back(std::move(mask));
+        ++result.added;
+    }
+    result.added += clips;
+
     // ---- Bones: every object below the rig ----
     auto* model = rig.Owner->GetComponent<Model>();
     std::vector<Object*> nodes;
     const std::function<void(Object&)> collect = [&](Object& object) { for (auto* child : object.Children) { nodes.push_back(child); collect(*child); } };
     collect(*rig.Owner);
-    std::unordered_map<std::string, size_t> named;
+    std::unordered_map<std::string, size_t> names;
     size_t alike = 0;
-    for (const auto* node : nodes) alike += ++named[node->name] == 2;
+    for (const auto* node : nodes) alike += ++names[node->name] == 2;
     if (!model)
     {
         model = rig.Owner->AddComponent<Model>();
@@ -221,6 +423,24 @@ Result Build(ControlRig& rig, const Settings& settings)
         skeleton->MarkConfigurationDirty();
         ++result.added;
     }
+    else
+    {
+        // Parts that came later get theirs after the others: clips know bones by their numbers.
+        auto* skeleton = rig.Owner->GetComponent<Skeleton>();
+        const auto bound = model->ResolveNodes();
+        const glm::mat4 root = rig.Owner->transform.GetWorldMatrix();
+        auto next = static_cast<unsigned>(bound.size());
+        for (auto* node : nodes)
+        {
+            if (std::find(bound.begin(), bound.end(), node) != bound.end()) continue;
+            model->BindNode(next, node);
+            skeleton->jointNodes.push_back(next++);
+            skeleton->inverseBindMatrices.resize(skeleton->jointNodes.size() - 1, glm::mat4(1.f));
+            skeleton->inverseBindMatrices.push_back(glm::inverse(node->transform.GetWorldMatrix()) * root);
+            skeleton->MarkConfigurationDirty();
+            ++result.added;
+        }
+    }
 
     // ---- Warps ----
     Builder build { rig };
@@ -231,8 +451,9 @@ Result Build(ControlRig& rig, const Settings& settings)
         if (part.object->GetComponent<SpriteWarp>()) continue;
         auto* warp = part.object->AddComponent<SpriteWarp>();
         const bool wide = part.box.Size().x > character.radius.x * 1.2f;
-        warp->SetGrid(wide ? 6 : 4, wide ? 6 : 4);
-        warp->behindHead = part.Has({ "back", "behind", "rear" }) && !part.Eye() && !part.Brow() && !part.Mouth(); // the back of the mouth is no such part
+        if (part.Opening()) warp->SetGrid(8, 2);
+        else warp->SetGrid(wide || part.Lip() ? 6 : 4, wide ? 6 : 4);
+        warp->behindHead = part.Has({ "back", "behind", "rear" }) && !part.Eye() && !part.Brow() && !part.Mouth() && !part.inside; // the back of the mouth is no such part
         warp->turnDepth = warp->behindHead ? .1f : part.Has({ "nose" }) ? .22f : part.Has({ "hat", "glasses", "horn" }) ? .18f : part.Hair() ? .14f :
             part.Eye() || part.Brow() || part.Mouth() ? .03f : 0.f;
         ++warps;
@@ -294,7 +515,7 @@ Result Build(ControlRig& rig, const Settings& settings)
             // As far as the white around it lets it go; with all that lies on it.
             Box white, around, whole;
             for (const auto& other : parts)
-                if (other.Eye() && other.side == part.side) (other.Pupil() ? whole : other.Has({ "white", "sclera" }) ? white : around).Add(other.box);
+                if (other.shown && other.Eye() && other.side == part.side) (other.Pupil() ? whole : other.Has({ "white", "sclera" }) ? white : around).Add(other.box);
             if (white.Empty()) white = around;
             const glm::vec2 room = white.Empty() ? whole.Size() * .4f : glm::max((white.Size() - whole.Size()) * .5f, whole.Size() * .15f);
             const glm::mat2 toParent = glm::inverse(glm::mat2(glm::inverse(rig.Owner->transform.GetWorldMatrix()) * (part.object->Parent ? part.object->Parent->transform.GetWorldMatrix() : glm::mat4(1.f))));
@@ -312,7 +533,7 @@ Result Build(ControlRig& rig, const Settings& settings)
         const glm::vec3 color = left ? LeftColor : RightColor;
         const float x = left ? .72f : -.72f;
         Box eye;
-        for (const auto& part : parts) if (part.Eye() && part.side == side) eye.Add(part.box);
+        for (const auto& part : parts) if (part.shown && part.Eye() && part.side == side) eye.Add(part.box);
         const std::string closed = "Blink" + mark;
         if (!eye.Empty())
         {
@@ -355,12 +576,28 @@ Result Build(ControlRig& rig, const Settings& settings)
     // ---- The mouth ----
     const auto isMouth = [](const Part& part) { return part.Mouth(); };
     Box mouth;
-    for (const auto& part : parts) if (part.Mouth()) mouth.Add(part.box);
+    for (const auto& part : parts) if (part.Mouth() && part.shown && !(part.inside && lips.Apart())) mouth.Add(part.box);
     if (!mouth.Empty())
     {
         const float half = std::max(mouth.Size().x * .5f, 1e-5f), centre = mouth.Middle().x;
         const float opens = std::max(mouth.Size().y * .9f, half * .7f);
-        shaped(isMouth, "Mouth Open", [&](const Part&, const glm::vec2& at) { return at - glm::vec2(0.f, opens * (mouth.high.y - at.y) / mouth.Size().y); });
+        shaped(isMouth, "Mouth Open", [&](const Part& part, const glm::vec2& at)
+        {
+            if (!lips.Apart()) return at - glm::vec2(0.f, opens * (mouth.high.y - at.y) / mouth.Size().y);
+            const float across = lips.Across(at.x), down = -lips.opens * across, up = lips.opens * .15f * across;
+            // Its edges go behind the lips, wherever these are.
+            if (part.Opening())
+            {
+                const float half = at.y - part.box.Middle().y;
+                return half < 0.f ? at + glm::vec2(0.f, down - lips.lower.Size().y * .25f * across) : half > 0.f ? at + glm::vec2(0.f, up + lips.upper.Size().y * .25f * across) : at;
+            }
+            if (part.Lip()) return at + glm::vec2(0.f, part.Lower() ? down : up);
+            if (!part.inside) return at;
+            // The lower teeth and the tongue go with the jaw, unless they are drawn that low already.
+            const bool lower = part.Lower() || part.Has({ "tongue" });
+            const float lowest = lips.seam - lips.opens - part.box.Size().y * .35f;
+            return lower ? at - glm::vec2(0.f, std::clamp(part.box.low.y - lowest, 0.f, lips.opens)) : at;
+        });
         shaped(isMouth, "Mouth Wide", [&](const Part&, const glm::vec2& at) { return glm::vec2(centre + (at.x - centre) * 1.3f, at.y); });
         shaped(isMouth, "Mouth Narrow", [&](const Part&, const glm::vec2& at) { return glm::vec2(centre + (at.x - centre) * .55f, at.y); });
         const auto bend = [&](float by) { return [&, by](const Part&, const glm::vec2& at) { const float out = (at.x - centre) / half; return at + glm::vec2(0.f, by * half * (out * out - .35f)); }; };
@@ -405,9 +642,11 @@ Result Build(ControlRig& rig, const Settings& settings)
     result.added += build.added;
     result.message = !result.added ? "The character is already rigged; nothing was added." :
         "Rigged " + Counted(parts.size(), "part") + ": " + Counted(warps, "new warp") + ", " + Counted(rig.parameters.size() - parameters, "parameter") + " and " + Counted(rig.controls.size() - controls, "control") + ".";
+    if (clips) result.message += " Clipped " + Counted(clips, "part") + " to the white of an eye or the opening of the mouth.";
+    if (switched) result.message += " Switched on what is inside the mouth: it shows when the mouth opens.";
     if (character.unloaded) result.message += " " + Counted(character.unloaded, "sprite") + " had no image and was left out.";
     if (alike) result.message += " Some parts share a name, and controls only find the first of each: give them their own.";
-    if (!character.headGroup) result.message += " Put the head's parts below an object named 'Head' for a control that tilts it.";
+    if (!character.headGroup) result.message += " Without an object named 'Head' around the head's parts no control tilts it: 'Group Head' makes one, before the character is rigged.";
     return result;
 }
 }

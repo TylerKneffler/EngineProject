@@ -168,6 +168,29 @@ CommandOutcome Import(ProjectCommandContext& context, const CommandArguments& ar
         : ImportFile(context, arguments, source);
 }
 
+CommandOutcome ImportAgain(ProjectCommandContext& context, const CommandArguments& arguments)
+{
+    const std::string prefab = context.ResolvePath(arguments.String("prefab"), arguments.callerDirectory);
+    const std::string source = arguments.Has("source") ? context.ResolvePath(arguments.String("source"), arguments.callerDirectory) : std::string();
+    std::error_code ignored;
+    for (const auto& path : { prefab, source })
+        if (!path.empty() && !fs::is_regular_file(path, ignored)) return CommandResult::Failure("There is no file " + path + ".");
+    std::string error;
+    if (auto* editor = dynamic_cast<EditorCommandContext*>(&context))
+        return editor->state.ImportAgain(prefab, source, error) ? context.jobs.Follow("import.asset") : CommandOutcome(CommandResult::Failure(error));
+    const auto record = Engine::Core::AssetRecord::Load(prefab);
+    const auto* format = record ? ImportExtensions::FindFormat(ExtensionOf(source.empty() ? record->sourcePath : source)) : nullptr;
+    if (!format || !format->update) return CommandResult::Failure(prefab + " was not imported from a file whose changes can be taken over.");
+    return context.jobs.Start("import.again", "Import " + fs::path(prefab).filename().string() + " again", [update = format->update, prefab, source](JobProgress& progress)
+    {
+        return RunImporter(progress, [&](AssetJobControl&) -> CommandResult
+        {
+            const auto result = update({ source }, prefab);
+            return result.success ? Imported(result.prefabPath, result.message + (result.note.empty() ? "" : "\n") + result.note) : CommandResult::Failure(result.message);
+        });
+    });
+}
+
 CommandOutcome BindMotion(ProjectCommandContext& context, const CommandArguments& arguments)
 {
     const std::string prefab = context.ResolvePath(arguments.String("prefab"), arguments.callerDirectory);
@@ -282,6 +305,14 @@ void RegisterImportCommands()
     command.examples = { "import asset C:/Downloads/chair.glb Assets/Models", "--headless import asset chair.fbx" };
     command.changesData = true;
     RegisterProjectCommand(command, Import);
+
+    command = {};
+    command.name = "import.again";
+    command.help = "Takes changes of a layered drawing over into the prefab an earlier import made of it. Its rig, clips and own settings stay.";
+    command.arguments = { { "prefab", ArgumentType::Path, "the imported prefab", true, true }, { "source", ArgumentType::Path, "the changed file (default: the one it came from)", false, true } };
+    command.examples = { "import again Assets/Hero/Hero.prefab", "import again Assets/Hero/Hero.prefab C:/Art/Hero_v2.psd" };
+    command.changesData = true;
+    RegisterProjectCommand(command, ImportAgain);
 
     command = {};
     command.name = "import.bind-motion";

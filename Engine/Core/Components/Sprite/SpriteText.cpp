@@ -41,6 +41,13 @@ SpriteText::SpriteText()
     RegisterFieldTooltip("verticalAlignment", "Top, Center or Bottom: where the text is from the object's position.");
 }
 
+// A command or script that sets a field shows at once, outside Play too.
+void SpriteText::Deserialize(const JsonValue& value)
+{
+    Component::Deserialize(value);
+    if (m_hasBuilt) RefreshIfChanged();
+}
+
 void SpriteText::OnAfterDeserialize(Engine::Graphics::IGraphicsProvider*)
 {
     Refresh();

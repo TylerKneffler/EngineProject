@@ -18,8 +18,7 @@ namespace Engine::Components
 namespace
 {
 constexpr const char* Filters[] = { "Smooth", "Nearest" };
-constexpr const char* Blends[] = { "Alpha", "Additive", "Multiply", "Premultiplied" };
-static_assert(std::size(Blends) == static_cast<size_t>(Sprite::BlendMode::Count));
+static_assert(std::size(Sprite::BlendNames) == static_cast<size_t>(Sprite::BlendMode::Count));
 constexpr const char* DrawModes[] = { "Simple", "Sliced", "Tiled" };
 
 // The value's place in the list; the first for one it does not have.
@@ -53,6 +52,8 @@ float LastMipInsideFrame(const Engine::Model::SpriteSheetFrame* frame, glm::vec2
 }
 }
 
+int Sprite::BlendIndex(const std::string& name) { return ChoiceIndex(name, BlendNames); }
+
 Sprite::Sprite()
 {
     SetTypeName(COMPONENT_TYPE_NAME(Sprite));
@@ -76,8 +77,13 @@ Sprite::Sprite()
     RegisterField("filter", filter);
     RegisterFieldTooltip("filter", "Smooth, or Nearest: hard pixels, for pixel art.");
     RegisterField("blend", blend);
-    RegisterFieldTooltip("blend", "Alpha, Additive, Multiply or Premultiplied (the image's colour "
-        "already multiplied by its alpha).");
+    RegisterFieldTooltip("blend", "How it goes over the picture below, as in drawing programs. Premultiplied: the image's colour is "
+        "already multiplied by its alpha. Screen and those after it copy the picture for each sprite, so use them for few; with multisampling they are drawn as Alpha.");
+    RegisterField("clipTo", clipTo);
+    RegisterFieldTooltip("clipTo", "Shown only inside this object: where its sprites and those below it are. "
+        "Their Alpha does not count, so a mask can be invisible.");
+    RegisterField("clipInverted", clipInverted);
+    RegisterFieldTooltip("clipInverted", "Shown only outside of it instead.");
     RegisterField("flipX", flipX);
     RegisterField("flipY", flipY);
     RegisterField("pivotX", pivotX);
@@ -148,12 +154,18 @@ bool Sprite::DrawProperties(Engine::Core::IInspectorUi& ui)
     changed = Engine::Rendering::DrawSortingLayerField(ui, sortingLayerName, sortingLayer) || changed;
     changed = ui.DragFloat("Pixels Per Unit", &pixelsPerUnit, 0.5f, 0.01f, 10000.f) || changed;
     changed = DrawChoice(ui, "Filter", filter, Filters) || changed;
-    changed = DrawChoice(ui, "Blend", blend, Blends) || changed;
+    changed = DrawChoice(ui, "Blend", blend, BlendNames) || changed;
     changed = ui.ColorEdit3("Tint", &tint.x) || changed;
     changed = ui.DragFloat("Alpha", &alpha, 0.01f, 0.f, 1.f) || changed;
     changed = ui.Checkbox("Lit", &lit) || changed;
     if (ui.IsItemHovered()) ui.Tooltip(FindEditorFieldTooltip("lit"));
     if (lit) changed = DrawAssetPathPicker(ui, this, "normalMap", "Normal Map", "texture", normalMap) || changed;
+    changed = DrawReferenceProperty(ui, "clipTo", "Clip To", clipTo) || changed;
+    if (clipTo.IsAssigned())
+    {
+        changed = ui.Checkbox("Invert Clip", &clipInverted) || changed;
+        if (ui.IsItemHovered()) ui.Tooltip(FindEditorFieldTooltip("clipInverted"));
+    }
     changed = ui.Checkbox("Flip X", &flipX) || changed;
     changed = ui.Checkbox("Flip Y", &flipY) || changed;
     changed = ui.DragFloat("Pivot X", &pivotX, 0.01f, -10.f, 10.f) || changed;
@@ -177,6 +189,13 @@ bool Sprite::DrawProperties(Engine::Core::IInspectorUi& ui)
 int Sprite::GetSortingOrder() const
 {
     return Engine::Rendering::SortingLayers::Get().Resolve(sortingLayerName, sortingLayer);
+}
+
+void Sprite::SetClip(const Engine::Core::Object* mask, bool inverted)
+{
+    clipTo = mask ? Engine::Core::CaptureComponentReference(&mask->transform, "Transform") : Engine::Core::ComponentReference { "Transform" };
+    clipInverted = mask && inverted;
+    MarkConfigurationDirty();
 }
 
 void Sprite::SetAnimationManager(SpriteAnimationManager* manager)
@@ -305,7 +324,7 @@ bool Sprite::PrepareRenderData(IGraphicsProvider* graphicsProvider, RenderData& 
     data.uvRect = GetUvRect();
     data.worldSize = WorldSize(source);
     data.pivotOffset = GetPivotOffset();
-    data.blend = ChoiceIndex(blend, Blends);
+    data.blend = BlendIndex(blend);
     data.lit = lit;
     if (normalMap != m_loadedNormalMap)
     {
