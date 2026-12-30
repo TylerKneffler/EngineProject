@@ -12,7 +12,6 @@
 #include "Core/Physics/Internal/PhysicsInternal.h"
 #include "Core/Physics/IPhysicsAdapter.h"
 #include "Core/Scene/Scene.h"
-#include <BulletCollision/CollisionShapes/btShapeHull.h>
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/quaternion.hpp>
 #define GLM_ENABLE_EXPERIMENTAL
@@ -27,6 +26,9 @@ namespace Engine::Components
 {
 namespace
 {
+using Engine::Physics::Pose;
+using Engine::Physics::ShapePart;
+
 std::string Lower(std::string value)
 {
     std::transform(value.begin(), value.end(), value.begin(),
@@ -52,35 +54,15 @@ glm::quat MatrixRotation(const glm::mat4& matrix)
     return glm::normalize(glm::quat_cast(basis));
 }
 
-btTransform RigidTransform(const glm::vec3& position, const glm::quat& rotation)
-{
-    btTransform result;
-    result.setIdentity();
-    result.setOrigin(Engine::Physics::ToBullet(position));
-    result.setRotation(btQuaternion(rotation.x, rotation.y, rotation.z,
-        rotation.w));
-    return result;
-}
-
-glm::mat4 GlmTransform(const btTransform& transform)
-{
-    const btQuaternion value = transform.getRotation();
-    const glm::quat rotation(value.w(), value.x(), value.y(), value.z());
-    return glm::translate(glm::mat4(1.f),
-        Engine::Physics::ToGlm(transform.getOrigin())) *
-        glm::mat4_cast(rotation);
-}
+Pose RigidPose(const glm::mat4& matrix) { return { glm::vec3(matrix[3]), MatrixRotation(matrix) }; }
 }
 
 struct IKBone::Impl final : Engine::Physics::PhysicsComponentState
 {
-    btDynamicsWorld* world = nullptr;
-    std::unique_ptr<btCollisionShape> shape;
-    std::unique_ptr<btDefaultMotionState> motionState;
-    std::unique_ptr<btRigidBody> body;
-    std::unique_ptr<btTypedConstraint> constraint;
+    std::unique_ptr<Engine::Physics::BackendBody> body;
+    std::unique_ptr<Engine::Physics::BackendJoint> constraint;
     IKBone* constraintParent = nullptr;
-    btTransform bodyToBone;
+    Pose bodyToBone;
     const PrimitiveObjectCollider* collider = nullptr;
     uint64_t colliderRevision = 0;
     bool poseOnlyCollision = false;
@@ -88,15 +70,15 @@ struct IKBone::Impl final : Engine::Physics::PhysicsComponentState
     Skeleton* poseOnlySkeleton = nullptr;
     RigidBody* poseOnlyRootBody = nullptr;
     bool fittedSkinnedCollider = false;
-    btTransform poseRootWorld;
+    Pose poseRootWorld;
 };
 
-std::unique_ptr<Engine::Physics::PhysicsComponentState> IKBone::MakeBulletState()
+std::unique_ptr<Engine::Physics::PhysicsComponentState> IKBone::MakePhysicsState()
 {
     return std::make_unique<Impl>();
 }
 
-void IKBone::BindBulletState(Engine::Physics::PhysicsComponentState* state)
+void IKBone::BindPhysicsState(Engine::Physics::PhysicsComponentState* state)
 {
     m_impl = static_cast<Impl*>(state);
 }
@@ -376,24 +358,27 @@ bool IKBone::EnsureBody()
         (alongChild ? direction * segmentLength * 0.5f : glm::vec3(0.f));
     const glm::quat bodyRotation = alongChild ? glm::normalize(
         glm::rotation(glm::vec3(0.f, 1.f, 0.f), direction)) : boneRotation;
-    const btTransform bodyWorld = RigidTransform(center, bodyRotation);
-    const btTransform boneWorld = RigidTransform(bonePosition, boneRotation);
+    const Pose bodyWorld { center, bodyRotation };
+    const Pose boneWorld { bonePosition, boneRotation };
 
+    ShapePart part;
+    part.radius = bodyRadius;
     if (sphere)
-        m_impl->shape = std::make_unique<btSphereShape>(bodyRadius);
+        part.kind = ShapePart::Kind::Sphere;
     else if (shape == "cylinder")
-        m_impl->shape = std::make_unique<btCylinderShape>(btVector3(
-            bodyRadius, std::max(segmentLength, 0.001f) * 0.5f, bodyRadius));
-    else if (shape == "box" || shape == "cube")
     {
-        const glm::vec3 halfSize = glm::max(glm::abs(collider->size) * 0.5f,
-            glm::vec3(0.0005f));
-        m_impl->shape = std::make_unique<btBoxShape>(
-            Engine::Physics::ToBullet(halfSize));
+        part.kind = ShapePart::Kind::Cylinder;
+        part.halfHeight = std::max(segmentLength, 0.001f) * 0.5f;
     }
+    else if (shape == "box" || shape == "cube")
+        part.half = glm::max(glm::abs(collider->size) * 0.5f, glm::vec3(0.0005f));
     else
-        m_impl->shape = std::make_unique<btCapsuleShape>(bodyRadius,
-            std::max(segmentLength - bodyRadius * 2.f, 0.001f));
+    {
+        part.kind = ShapePart::Kind::Capsule;
+        part.halfHeight = std::max(segmentLength - bodyRadius * 2.f, 0.001f) * 0.5f;
+    }
+    auto& backend = Engine::Physics::BackendFor(Owner->GetScene());
+    std::shared_ptr<Engine::Physics::CollisionShape> bodyShape;
     if (!poseOnlyCollision && collider->fitToSkinnedMesh)
     {
         Skeleton* skeleton = nullptr;
@@ -421,8 +406,10 @@ bool IKBone::EnsureBody()
                 mesh->Owner->transform.GetWorldMatrix();
             const auto vertices = mesh->BuildPosedTriangleStream(
                 &skin->BuildPalette());
-            btConvexHullShape cloud;
-            unsigned included = 0;
+            ShapePart hull;
+            hull.kind = ShapePart::Kind::Hull;
+            hull.simplify = true;
+            hull.margin = 0.03f;
             for (const Mesh::Vertex& vertex : vertices)
             {
                 float influence = 0.f;
@@ -442,70 +429,44 @@ bool IKBone::EnsureBody()
                     !std::isfinite(worldPoint.y) ||
                     !std::isfinite(worldPoint.z))
                     continue;
-                cloud.addPoint(bodyWorld.inverse() *
-                    Engine::Physics::ToBullet(worldPoint), false);
-                ++included;
+                hull.points.push_back(Engine::Dynamics::InverseTransform(bodyWorld, worldPoint));
             }
-            if (included >= 4)
+            if (hull.points.size() >= 4)
             {
-                cloud.recalcLocalAabb();
-                btShapeHull reduced(&cloud);
-                if (reduced.buildHull(cloud.getMargin()) &&
-                    reduced.numVertices() >= 4)
-                {
-                    auto hull = std::make_unique<btConvexHullShape>();
-                    for (int index = 0; index < reduced.numVertices();
-                        ++index)
-                        hull->addPoint(reduced.getVertexPointer()[index],
-                            false);
-                    hull->setMargin(0.03f);
-                    hull->recalcLocalAabb();
-                    m_impl->shape = std::move(hull);
-                    m_impl->fittedSkinnedCollider = true;
-                }
+                bodyShape = Engine::Physics::BuildCollisionShape(backend.Kind(), { hull }, false);
+                m_impl->fittedSkinnedCollider = bodyShape != nullptr;
             }
         }
     }
-    btVector3 inertia(0.f, 0.f, 0.f);
-    const float bodyMass = poseOnlyAnchor ? 0.f : std::max(mass, 0.001f);
-    if (bodyMass > 0.f)
-        m_impl->shape->calculateLocalInertia(bodyMass, inertia);
-    m_impl->motionState = std::make_unique<btDefaultMotionState>(bodyWorld);
-    btRigidBody::btRigidBodyConstructionInfo info(bodyMass,
-        m_impl->motionState.get(), m_impl->shape.get(), inertia);
-    m_impl->body = std::make_unique<btRigidBody>(info);
-    if (poseOnlyAnchor)
-    {
-        m_impl->body->setCollisionFlags(m_impl->body->getCollisionFlags() |
-            btCollisionObject::CF_KINEMATIC_OBJECT);
-        m_impl->body->setActivationState(DISABLE_DEACTIVATION);
-    }
-    m_impl->body->setDamping(std::clamp(linearDamping, 0.f, 1.f),
-        std::clamp(angularDamping, 0.f, 1.f));
-    m_impl->body->setFriction(std::clamp(friction, 0.f, 1.f));
-    m_impl->body->setLinearVelocity(
-        Engine::Physics::ToBullet(initialLinearVelocity));
-    m_impl->body->setAngularVelocity(
-        Engine::Physics::ToBullet(initialAngularVelocity));
-    m_impl->body->setActivationState(DISABLE_DEACTIVATION);
-    m_impl->bodyToBone = bodyWorld.inverse() * boneWorld;
-    m_impl->world = Engine::Physics::StateFor(Owner->GetScene()).world.get();
+    if (!bodyShape)
+        bodyShape = Engine::Physics::BuildCollisionShape(backend.Kind(), { part }, false);
+    Engine::Physics::BodyDescription description;
+    description.motion = poseOnlyAnchor ? Engine::Physics::Motion::Kinematic : Engine::Physics::Motion::Dynamic;
+    description.shape = bodyShape;
+    description.pose = bodyWorld;
+    description.mass = std::max(mass, 0.001f);
+    description.neverSleeps = true;
+    description.linearDamping = std::clamp(linearDamping, 0.f, 1.f);
+    description.angularDamping = std::clamp(angularDamping, 0.f, 1.f);
+    description.friction = std::clamp(friction, 0.f, 1.f);
+    description.linearVelocity = initialLinearVelocity;
+    description.angularVelocity = initialAngularVelocity;
     if (poseOnlyCollision)
     {
-        m_impl->world->addRigidBody(m_impl->body.get(), 0, 0);
-        m_impl->body->setGravity(btVector3(0.f, 0.f, 0.f));
+        description.layer = description.mask = 0;
+        description.gravity = glm::vec3(0.f);
+    }
+    m_impl->body = backend.CreateBody(description);
+    if (!m_impl->body) return false;
+    m_impl->bodyToBone = Engine::Dynamics::Relative(bodyWorld, boneWorld);
+    if (poseOnlyCollision)
         for (Object* ancestor = Owner; ancestor; ancestor = ancestor->Parent)
             if (auto* skeleton = ancestor->GetComponent<Skeleton>();
                 skeleton && skeleton->UsesMeshCollider())
             {
-                const glm::mat4 rootMatrix = ancestor->transform.GetWorldMatrix();
-                m_impl->poseRootWorld = RigidTransform(
-                    glm::vec3(rootMatrix[3]), MatrixRotation(rootMatrix));
+                m_impl->poseRootWorld = RigidPose(ancestor->transform.GetWorldMatrix());
                 break;
             }
-    }
-    else
-        m_impl->world->addRigidBody(m_impl->body.get());
     m_impl->collider = collider;
     m_impl->colliderRevision = collider->GetConfigurationRevision();
     m_impl->poseOnlyCollision = poseOnlyCollision;
@@ -518,65 +479,49 @@ bool IKBone::EnsureConstraint()
     if (m_impl->constraint || !m_impl->body || !connectToParent)
         return static_cast<bool>(m_impl->constraint) || !connectToParent;
     IKBone* parent = FindParentIKBone();
-    if (!parent || !parent->m_impl->body || parent->m_impl->world != m_impl->world)
+    if (!parent || !parent->m_impl->body)
         return false;
 
-    const glm::mat4 jointMatrix = Owner->transform.GetWorldMatrix();
-    const btTransform jointWorld = RigidTransform(glm::vec3(jointMatrix[3]),
-        MatrixRotation(jointMatrix));
-    const btTransform frameA = parent->m_impl->body->getWorldTransform().inverse()
-        * jointWorld;
-    const btTransform frameB = m_impl->body->getWorldTransform().inverse()
-        * jointWorld;
+    using Engine::Dynamics::JointType;
+    const Pose jointWorld = RigidPose(Owner->transform.GetWorldMatrix());
+    Engine::Physics::JointDescription joint;
+    joint.first = parent->m_impl->body.get();
+    joint.second = m_impl->body.get();
+    auto& settings = joint.settings;
+    settings.frameA = Engine::Dynamics::Relative(joint.first->GetPose(), jointWorld);
+    settings.frameB = Engine::Dynamics::Relative(joint.second->GetPose(), jointWorld);
+    settings.bodiesCollide = collideWithParent;
+    const float swing = std::clamp(swingLimit, 0.f, 3.14159f);
+    const float twist = std::clamp(twistLimit, 0.f, 3.14159f);
     const std::string type = Lower(jointType);
     if (type == "fixed")
-    {
-        m_impl->constraint = std::make_unique<btFixedConstraint>(
-            *parent->m_impl->body, *m_impl->body, frameA, frameB);
-    }
+        settings.type = JointType::Fixed;
     else if (type == "hinge")
     {
-        auto hinge = std::make_unique<btHingeConstraint>(
-            *parent->m_impl->body, *m_impl->body, frameA, frameB);
-        const float limit = std::clamp(hingeLimit, 0.f, 3.14159f);
-        hinge->setLimit(-limit, limit);
-        m_impl->constraint = std::move(hinge);
+        settings.type = JointType::Hinge;
+        settings.angularUpper.z = std::clamp(hingeLimit, 0.f, 3.14159f);
+        settings.angularLower.z = -settings.angularUpper.z;
     }
     else if (type == "spring")
     {
-        auto spring = std::make_unique<btGeneric6DofSpring2Constraint>(
-            *parent->m_impl->body, *m_impl->body, frameA, frameB);
-        // The joint anchors may not translate. Axis 3 is twist and axes 4/5
-        // are swing in the joint frame, matching the ConeTwist controls.
-        spring->setLinearLowerLimit(btVector3(0.f, 0.f, 0.f));
-        spring->setLinearUpperLimit(btVector3(0.f, 0.f, 0.f));
-        const float swing = std::clamp(swingLimit, 0.f, 3.14159f);
-        const float twist = std::clamp(twistLimit, 0.f, 3.14159f);
-        spring->setAngularLowerLimit(btVector3(-twist, -swing, -swing));
-        spring->setAngularUpperLimit(btVector3(twist, swing, swing));
-        for (int axis = 3; axis < 6; ++axis)
-        {
-            spring->enableSpring(axis, true);
-            spring->setStiffness(axis, std::max(springStiffness, 0.f));
-            spring->setDamping(axis,
-                std::clamp(springDamping, 0.f, 1.f));
-        }
-        // The authored orientation at activation is the rest pose.
-        spring->setEquilibriumPoint();
-        m_impl->constraint = std::move(spring);
+        // The joint anchors may not translate. X is twist, y and z are swing in
+        // the joint frame, matching the ConeTwist controls. The authored
+        // orientation at activation is the rest pose.
+        settings.type = JointType::SixDof;
+        settings.angularUpper = glm::vec3(twist, swing, swing);
+        settings.angularLower = -settings.angularUpper;
+        settings.angularStiffness = glm::vec3(std::max(springStiffness, 0.f));
+        settings.angularDamping = glm::vec3(std::clamp(springDamping, 0.f, 1.f));
+        settings.dampingIsRatio = true;
     }
     else
     {
-        auto cone = std::make_unique<btConeTwistConstraint>(
-            *parent->m_impl->body, *m_impl->body, frameA, frameB);
-        cone->setLimit(std::clamp(swingLimit, 0.f, 3.14159f),
-            std::clamp(swingLimit, 0.f, 3.14159f),
-            std::clamp(twistLimit, 0.f, 3.14159f));
-        m_impl->constraint = std::move(cone);
+        settings.type = JointType::ConeTwist;
+        settings.swingY = settings.swingZ = swing;
+        settings.twist = twist;
     }
+    m_impl->constraint = Engine::Physics::BackendFor(Owner->GetScene()).CreateJoint(joint);
     m_impl->constraintParent = parent;
-    m_impl->world->addConstraint(m_impl->constraint.get(),
-        !collideWithParent);
     return true;
 }
 
@@ -585,7 +530,7 @@ void IKBone::RemoveInvalidConstraint()
     if (m_impl->constraint && (!WantsSimulation() ||
         !m_impl->constraintParent ||
         !m_impl->constraintParent->WantsSimulation()))
-        DestroyConstraint(true);
+        DestroyConstraint();
 }
 
 bool IKBone::HasManualEditInHierarchy() const
@@ -605,8 +550,8 @@ void IKBone::SyncBodyFromBone()
         (!m_impl->poseOnlyAnchor && !HasManualEditInHierarchy()))
         return;
     const glm::mat4 boneMatrix = Owner->transform.GetWorldMatrix();
-    const btTransform simulatedBoneWorld =
-        m_impl->body->getWorldTransform() * m_impl->bodyToBone;
+    const Pose simulatedBoneWorld = Engine::Dynamics::Multiply(
+        m_impl->body->GetPose(), m_impl->bodyToBone);
     bool inheritedOverride = false;
     for (const Object* ancestor = Owner->Parent; ancestor;
         ancestor = ancestor->Parent)
@@ -616,25 +561,15 @@ void IKBone::SyncBodyFromBone()
         Owner->transform.HasEditorOverride(Transform::EditorPosition);
     const bool overrideRotation = m_impl->poseOnlyAnchor || inheritedOverride ||
         Owner->transform.HasEditorOverride(Transform::EditorRotation);
-    const btQuaternion simulatedRotation = simulatedBoneWorld.getRotation();
-    const glm::quat simulatedGlmRotation(simulatedRotation.w(),
-        simulatedRotation.x(), simulatedRotation.y(), simulatedRotation.z());
-    const btTransform boneWorld = RigidTransform(
-        overridePosition ? glm::vec3(boneMatrix[3])
-            : Engine::Physics::ToGlm(simulatedBoneWorld.getOrigin()),
-        overrideRotation ? MatrixRotation(boneMatrix) : simulatedGlmRotation);
-    const btTransform bodyWorld = boneWorld * m_impl->bodyToBone.inverse();
-    m_impl->body->setWorldTransform(bodyWorld);
-    m_impl->body->setInterpolationWorldTransform(bodyWorld);
-    if (m_impl->motionState)
-        m_impl->motionState->setWorldTransform(bodyWorld);
+    const Pose boneWorld {
+        overridePosition ? glm::vec3(boneMatrix[3]) : simulatedBoneWorld.p,
+        overrideRotation ? MatrixRotation(boneMatrix) : simulatedBoneWorld.q };
+    m_impl->body->Carry(Engine::Dynamics::Multiply(boneWorld,
+        Engine::Dynamics::Inverse(m_impl->bodyToBone)));
     if (overridePosition && !m_impl->poseOnlyAnchor)
-        m_impl->body->setLinearVelocity(btVector3(0.f, 0.f, 0.f));
+        m_impl->body->SetLinearVelocity(glm::vec3(0.f));
     if (overrideRotation && !m_impl->poseOnlyAnchor)
-        m_impl->body->setAngularVelocity(btVector3(0.f, 0.f, 0.f));
-    m_impl->body->activate(true);
-    if (m_impl->world)
-        m_impl->world->updateSingleAabb(m_impl->body.get());
+        m_impl->body->SetAngularVelocity(glm::vec3(0.f));
 }
 
 void IKBone::ApplyLiveBodySettings()
@@ -645,34 +580,19 @@ void IKBone::ApplyLiveBodySettings()
     const bool dynamicMeshRoot = meshSkeleton &&
         m_impl->poseOnlyRootBody &&
         m_impl->poseOnlyRootBody->bodyType == "Dynamic";
-    m_impl->body->setDamping(std::clamp(dynamicMeshRoot
+    m_impl->body->SetDamping(std::clamp(dynamicMeshRoot
         ? meshPoseLinearDamping : linearDamping, 0.f, 1.f),
         std::clamp(dynamicMeshRoot
             ? meshPoseAngularDamping : angularDamping, 0.f, 1.f));
-    m_impl->body->setFriction(std::clamp(friction, 0.f, 1.f));
+    m_impl->body->SetSurface(std::clamp(friction, 0.f, 1.f), 0.f);
     if (dynamicMeshRoot && meshSkeleton && m_impl->constraint)
     {
         const auto* response = BoneContactResponse::Of(meshSkeleton);
         const float maxBend = std::max(response ? response->maxBend : BoneContactResponse::DefaultMaxBend, 0.f);
-        if (auto* cone = dynamic_cast<btConeTwistConstraint*>(
-                m_impl->constraint.get()))
-            cone->setLimit(std::min(swingLimit, maxBend),
-                std::min(swingLimit, maxBend),
-                std::min(twistLimit, maxBend));
-        else if (auto* hinge = dynamic_cast<btHingeConstraint*>(
-                m_impl->constraint.get()))
-        {
-            const float limit = std::min(hingeLimit, maxBend);
-            hinge->setLimit(-limit, limit);
-        }
-        else if (auto* spring = dynamic_cast<
-                btGeneric6DofSpring2Constraint*>(m_impl->constraint.get()))
-        {
-            const float swing = std::min(swingLimit, maxBend);
-            const float twist = std::min(twistLimit, maxBend);
-            spring->setAngularLowerLimit(btVector3(-twist, -swing, -swing));
-            spring->setAngularUpperLimit(btVector3(twist, swing, swing));
-        }
+        glm::vec3 bend(std::min(twistLimit, maxBend), glm::vec2(std::min(swingLimit, maxBend)));
+        if (Lower(jointType) == "hinge")
+            bend = glm::vec3(0.f, 0.f, std::min(hingeLimit, maxBend));
+        m_impl->constraint->SetTurnLimits(-bend, bend);
     }
 }
 
@@ -689,7 +609,7 @@ void IKBone::ApplyGroundedPoseGravity()
             gravity = root->GetGravityDirection() *
                 (9.81f * std::max(root->gravityScale, 0.f) *
                     std::max(response ? response->groundedGravityScale : BoneContactResponse::DefaultGroundedGravityScale, 0.f));
-    m_impl->body->setGravity(Engine::Physics::ToBullet(gravity));
+    m_impl->body->SetGravity(gravity);
 }
 
 void IKBone::SyncBoneFromBody()
@@ -703,26 +623,16 @@ void IKBone::SyncBoneFromBody()
             if (auto* skeleton = ancestor->GetComponent<Skeleton>();
                 skeleton && skeleton->UsesMeshCollider())
             {
-                const glm::mat4 rootMatrix = ancestor->transform.GetWorldMatrix();
-                const btTransform rootWorld = RigidTransform(
-                    glm::vec3(rootMatrix[3]), MatrixRotation(rootMatrix));
-                const btTransform delta = rootWorld *
-                    m_impl->poseRootWorld.inverse();
-                if (delta.getOrigin().length2() > btScalar(1e-12) ||
-                    btFabs(delta.getRotation().getAngle()) > btScalar(1e-6))
+                using namespace Engine::Dynamics;
+                const Pose rootWorld = RigidPose(ancestor->transform.GetWorldMatrix());
+                const Pose delta = Multiply(rootWorld, Inverse(m_impl->poseRootWorld));
+                const glm::vec3 turn(delta.q.x, delta.q.y, delta.q.z);
+                if (LengthSquared(delta.p) > 1e-12f || LengthSquared(turn) > 2.5e-13f)
                 {
-                    const btTransform transform = delta *
-                        m_impl->body->getWorldTransform();
-                    m_impl->body->setWorldTransform(transform);
-                    m_impl->body->setInterpolationWorldTransform(transform);
-                    m_impl->body->setLinearVelocity(btMatrix3x3(
-                        delta.getRotation()) * m_impl->body->getLinearVelocity());
-                    m_impl->body->setAngularVelocity(btMatrix3x3(
-                        delta.getRotation()) * m_impl->body->getAngularVelocity());
-                    if (m_impl->motionState)
-                        m_impl->motionState->setWorldTransform(transform);
-                    if (m_impl->world)
-                        m_impl->world->updateSingleAabb(m_impl->body.get());
+                    const glm::vec3 velocity = m_impl->body->LinearVelocity(), spin = m_impl->body->AngularVelocity();
+                    m_impl->body->Carry(Multiply(delta, m_impl->body->GetPose()));
+                    m_impl->body->SetLinearVelocity(Rotate(delta.q, velocity));
+                    m_impl->body->SetAngularVelocity(Rotate(delta.q, spin));
                 }
                 m_impl->poseRootWorld = rootWorld;
                 break;
@@ -734,9 +644,10 @@ void IKBone::SyncBoneFromBody()
     const float influence = m_influence;
     if (influence <= 0.f)
         return;
-    const btTransform boneWorld = m_impl->body->getWorldTransform() *
-        m_impl->bodyToBone;
-    const glm::mat4 desiredWorld = GlmTransform(boneWorld);
+    const Pose boneWorld = Engine::Dynamics::Multiply(
+        m_impl->body->GetPose(), m_impl->bodyToBone);
+    const glm::mat4 desiredWorld = glm::translate(glm::mat4(1.f), boneWorld.p) *
+        glm::mat4_cast(boneWorld.q);
     // The first simulated joint carries the whole character. Keep the rig
     // origin with that joint so the object transform, root joint, and mesh
     // travel with the ragdoll instead of remaining at the spawn position.
@@ -817,8 +728,7 @@ glm::vec3 IKBone::NativeApplyMeshContactTorque(
         std::max(mass, 0.1f);
     const glm::vec3 applied = torqueImpulse *
         std::min(1.f, limit / magnitude);
-    m_impl->body->applyTorqueImpulse(Engine::Physics::ToBullet(applied));
-    m_impl->body->activate(true);
+    m_impl->body->AddAngularImpulse(applied);
     return applied;
 }
 
@@ -859,66 +769,50 @@ bool IKBone::NativeIsUsingSkinnedCollider() const
 bool IKBone::NativeGetContactSeparation(const RigidBody* other,
     float& deepestSeparation) const
 {
-    if (!IsSimulating() || !m_impl->world || !other) return false;
+    if (!IsSimulating() || !other) return false;
     bool found = false;
-    btDispatcher* dispatcher = m_impl->world->getDispatcher();
-    for (int index = 0; index < dispatcher->getNumManifolds(); ++index)
+    Engine::Physics::BackendFor(Owner->GetScene()).VisitContacts(
+        [&](const Engine::Physics::ContactPair& pair)
     {
-        const btPersistentManifold* manifold =
-            dispatcher->getManifoldByIndexInternal(index);
-        const btCollisionObject* first =
-            static_cast<const btCollisionObject*>(manifold->getBody0());
-        const btCollisionObject* second =
-            static_cast<const btCollisionObject*>(manifold->getBody1());
-        const btCollisionObject* counterpart = first == m_impl->body.get()
-            ? second : second == m_impl->body.get() ? first : nullptr;
-        if (!counterpart || counterpart->getUserPointer() != other) continue;
-        for (int contact = 0; contact < manifold->getNumContacts(); ++contact)
+        const auto* counterpart = pair.a == m_impl->body.get() ? pair.b
+            : pair.b == m_impl->body.get() ? pair.a : nullptr;
+        if (!counterpart || counterpart->owner != other) return;
+        for (const Engine::Physics::ContactPoint& point : pair.points)
         {
-            const float separation = manifold->getContactPoint(contact)
-                .getDistance();
-            if (separation > 0.f) continue;
             deepestSeparation = found
-                ? std::min(deepestSeparation, separation) : separation;
+                ? std::min(deepestSeparation, point.distance) : point.distance;
             found = true;
         }
-    }
+    });
     return found;
 }
 
-void IKBone::DestroyConstraint(bool removeFromWorld)
+void IKBone::DestroyConstraint()
 {
     if (!m_impl)
         return;
-    if (removeFromWorld && m_impl->world && m_impl->constraint)
-        m_impl->world->removeConstraint(m_impl->constraint.get());
     m_impl->constraint.reset();
     m_impl->constraintParent = nullptr;
 }
 
-void IKBone::DestroyBody(bool removeFromWorld)
+void IKBone::DestroyBody()
 {
     if (!m_impl)
         return;
-    DestroyConstraint(removeFromWorld);
+    DestroyConstraint();
     // A child's joint is owned by the child, but references this body. Remove
     // those joints before releasing the body when one bone is disabled alone.
-    if (removeFromWorld && Owner && Owner->GetScene())
+    if (Owner && Owner->GetScene())
         for (const auto& object : Owner->GetScene()->GetObjects())
             for (Engine::Core::Component* component : object->Components)
                 if (auto* child = dynamic_cast<IKBone*>(component);
                     child && child->m_impl &&
                     child->m_impl->constraintParent == this)
-                    child->DestroyConstraint(true);
-    if (removeFromWorld && m_impl->world && m_impl->body)
-        m_impl->world->removeRigidBody(m_impl->body.get());
+                    child->DestroyConstraint();
     m_impl->body.reset();
-    m_impl->motionState.reset();
-    m_impl->shape.reset();
     m_impl->collider = nullptr;
     m_impl->colliderRevision = 0;
     m_impl->fittedSkinnedCollider = false;
-    m_impl->world = nullptr;
 }
 
 void IKBone::ResetSimulation()

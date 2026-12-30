@@ -9,7 +9,6 @@
 #include "Core/Physics/Internal/PhysicsInternal.h"
 #include "Core/Physics/Cloth/ClothSimulationMeshCache.h"
 #include "Core/Threading/JobScheduler.h"
-#include <BulletSoftBody/btSoftBodyHelpers.h>
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -41,23 +40,23 @@ struct Engine::Components::Cloth::Impl final : Engine::Physics::PhysicsComponent
         int index = -1;
         Engine::Core::Object* body = nullptr;
         bool nearMode = false;
-        void* nativeBody = nullptr;
+        Engine::Physics::BackendBody* nativeBody = nullptr;
         uint64_t bodyGeneration = 0;
     };
     std::vector<AnchoredNode> anchoredNodes;
-    std::unique_ptr<btSoftBody> softBody;
+    std::unique_ptr<Engine::Physics::BackendCloth> softBody;
     glm::vec3 morphWorldNormal { 0.f, 1.f, 0.f };
     glm::vec3 morphLocalCenter { 0.f };
     float morphAmount = 0.f;
 };
 
 std::unique_ptr<Engine::Physics::PhysicsComponentState>
-Engine::Components::Cloth::MakeBulletState()
+Engine::Components::Cloth::MakePhysicsState()
 {
     return std::make_unique<Impl>();
 }
 
-void Engine::Components::Cloth::BindBulletState(
+void Engine::Components::Cloth::BindPhysicsState(
     Engine::Physics::PhysicsComponentState* state)
 {
     m_impl = static_cast<Impl*>(state);
@@ -160,25 +159,25 @@ bool Engine::Components::Cloth::IsSimulating() const
 int Engine::Components::Cloth::GetActiveClusterCount() const
 {
     return m_impl && m_impl->softBody
-        ? m_impl->softBody->m_clusters.size() : 0;
+        ? m_impl->softBody->Clusters() : 0;
 }
 
 int Engine::Components::Cloth::GetActiveAnchorCount() const
 {
     return m_impl && m_impl->softBody
-        ? m_impl->softBody->m_anchors.size() : 0;
+        ? m_impl->softBody->Attachments() : 0;
 }
 
 int Engine::Components::Cloth::GetActiveLinkCount() const
 {
     return m_impl && m_impl->softBody
-        ? m_impl->softBody->m_links.size() : 0;
+        ? m_impl->softBody->Links() : 0;
 }
 
 int Engine::Components::Cloth::GetActiveFaceCount() const
 {
     return m_impl && m_impl->softBody
-        ? m_impl->softBody->m_faces.size() : 0;
+        ? m_impl->softBody->Faces() : 0;
 }
 
 bool Engine::Components::Cloth::NativeIsSimulating() const
@@ -351,23 +350,18 @@ bool Engine::Components::Cloth::EnsureSoftBody()
         m_impl->renderNodeOffsets[index] = renderPosition - m_impl->nodeLocalPositions[nearest];
     }
 
-    std::vector<btScalar> worldVertices;
-    worldVertices.reserve(m_impl->nodeLocalPositions.size() * 3);
+    Engine::Physics::ClothDescription description;
+    description.nodes.reserve(m_impl->nodeLocalPositions.size());
     const glm::mat4 objectWorld = clothWorld;
     for (const glm::vec3& local : m_impl->nodeLocalPositions)
-    {
-        const glm::vec3 world(objectWorld * glm::vec4(local, 1.f));
-        worldVertices.push_back(world.x);
-        worldVertices.push_back(world.y);
-        worldVertices.push_back(world.z);
-    }
-    std::vector<int> triangles;
+        description.nodes.emplace_back(objectWorld * glm::vec4(local, 1.f));
+    std::vector<int>& triangles = description.triangles;
     triangles.reserve(simulationToNode.size());
     for (std::size_t node : simulationToNode)
         triangles.push_back(static_cast<int>(node));
 
-    Engine::Physics::PhysicsWorldState& physics = Engine::Physics::StateFor(m_impl->scene);
-    if (Engine::Physics::Lower(topology) == "rope")
+    description.rope = Engine::Physics::Lower(topology) == "rope";
+    if (description.rope)
     {
         // A PMX rope still references a triangle material. Use its welded
         // triangle edges to connect every vertex without retaining faces or
@@ -403,67 +397,31 @@ bool Engine::Components::Cloth::EnsureSoftBody()
             }
             return node;
         };
-        std::vector<btVector3> positions;
-        positions.reserve(parent.size());
-        for (size_t index = 0; index < parent.size(); ++index)
-            positions.emplace_back(worldVertices[index * 3],
-                worldVertices[index * 3 + 1], worldVertices[index * 3 + 2]);
-        std::vector<btScalar> nodeMass(parent.size(), btScalar(1));
-        m_impl->softBody = std::make_unique<btSoftBody>(&physics.softBodyInfo,
-            static_cast<int>(positions.size()), positions.data(), nodeMass.data());
         for (const Edge& edge : edges)
         {
             const int firstRoot = root(edge.first);
             const int secondRoot = root(edge.second);
             if (firstRoot == secondRoot) continue;
-            m_impl->softBody->appendLink(edge.first, edge.second);
+            description.links.push_back({ edge.first, edge.second });
             parent[firstRoot] = secondRoot;
         }
     }
-    else
-        m_impl->softBody.reset(btSoftBodyHelpers::CreateFromTriMesh(
-            physics.softBodyInfo, worldVertices.data(), triangles.data(),
-            static_cast<int>(triangles.size() / 3), false));
-    if (!m_impl->softBody)
-    {
-        DestroySoftBody(true);
-        return false;
-    }
-
-    btSoftBody* softBody = m_impl->softBody.get();
-    // Rigid-body contact reporting treats non-null user pointers as Engine::Components::RigidBody.
-    // Engine::Components::Cloth collision response is handled internally and needs no callback tag.
-    softBody->setUserPointer(nullptr);
-    btSoftBody::Material* material = softBody->appendMaterial();
-    material->m_kLST = std::clamp(linearStiffness, 0.f, 1.f);
-    material->m_kAST = std::clamp(bendingStiffness, 0.f, 1.f);
-    if (bendingStiffness > 0.f && Engine::Physics::Lower(topology) != "rope")
-        softBody->generateBendingConstraints(2, material);
-    softBody->m_cfg.kDP = std::clamp(damping, 0.f, 1.f);
-    softBody->m_cfg.kDG = std::max(0.f, drag);
-    softBody->m_cfg.kDF = std::clamp(friction, 0.f, 1.f);
-    softBody->m_cfg.piterations = std::max(1, solverIterations);
-    softBody->m_cfg.viterations = std::max(1, solverIterations / 2);
-    softBody->m_cfg.citerations = std::max(1, clusterIterations);
-    softBody->m_cfg.kSRHR_CL = std::clamp(clusterHardness.x, 0.f, 1.f);
-    softBody->m_cfg.kSKHR_CL = std::clamp(clusterHardness.y, 0.f, 1.f);
-    softBody->m_cfg.kSSHR_CL = std::clamp(clusterHardness.z, 0.f, 1.f);
-    softBody->m_cfg.kSR_SPLT_CL = std::clamp(clusterImpulseSplit.x, 0.f, 1.f);
-    softBody->m_cfg.kSK_SPLT_CL = std::clamp(clusterImpulseSplit.y, 0.f, 1.f);
-    softBody->m_cfg.kSS_SPLT_CL = std::clamp(clusterImpulseSplit.z, 0.f, 1.f);
-    softBody->m_cfg.collisions = btSoftBody::fCollision::SDF_RS;
-    if (clusterCount > 0 && Engine::Physics::Lower(topology) != "rope")
-    {
-        softBody->generateClusters(std::min(clusterCount,
-            static_cast<int>(m_impl->nodeLocalPositions.size())));
-        softBody->m_cfg.collisions |= btSoftBody::fCollision::CL_RS;
-    }
-    if (selfCollision) softBody->m_cfg.collisions |= btSoftBody::fCollision::VF_SS;
-    softBody->getCollisionShape()->setMargin(std::max(0.0001f, collisionMargin));
-    // Ropes have links but no faces; face-area mass distribution divides by
-    // zero and poisons Bullet's constraint matrices with NaNs.
-    softBody->setTotalMass(std::max(0.001f, mass),
-        Engine::Physics::Lower(topology) != "rope");
+    description.mass = std::max(0.001f, mass);
+    description.stretchStiffness = std::clamp(linearStiffness, 0.f, 1.f);
+    description.bendStiffness = std::clamp(bendingStiffness, 0.f, 1.f);
+    description.damping = std::clamp(damping, 0.f, 1.f);
+    description.drag = std::max(0.f, drag);
+    description.friction = std::clamp(friction, 0.f, 1.f);
+    description.margin = std::max(0.0001f, collisionMargin);
+    description.iterations = std::max(1, solverIterations);
+    description.selfCollision = selfCollision;
+    description.layer = collisionLayer;
+    description.mask = collisionMask;
+    description.clusterCount = std::min(clusterCount,
+        static_cast<int>(m_impl->nodeLocalPositions.size()));
+    description.clusterIterations = std::max(1, clusterIterations);
+    description.clusterHardness = glm::clamp(clusterHardness, 0.f, 1.f);
+    description.clusterImpulseSplit = glm::clamp(clusterImpulseSplit, 0.f, 1.f);
 
     const std::string pin = Engine::Physics::Lower(pinMode);
     if ((pin == "top" || pin == "bottom" || pin == "left" ||
@@ -485,7 +443,6 @@ bool Engine::Components::Cloth::EnsureSoftBody()
             const float value = (pin == "left" || pin == "right") ? position.x : position.y;
             if (std::abs(value - boundary) <= threshold)
             {
-                softBody->setMass(static_cast<int>(index), 0.f);
                 m_impl->pinnedNodes.push_back(static_cast<int>(index));
             }
         }
@@ -510,7 +467,6 @@ bool Engine::Components::Cloth::EnsureSoftBody()
     for (const glm::vec3& position : explicitPinPositions)
         if (const int node = nearestNode(position); node >= 0)
         {
-            softBody->setMass(node, 0.f);
             m_impl->pinnedNodes.push_back(node);
         }
     for (const Anchor& anchor : anchors)
@@ -523,7 +479,13 @@ bool Engine::Components::Cloth::EnsureSoftBody()
         m_impl->anchoredNodes.push_back({ node, body, anchor.nearMode });
     }
 
-    physics.world->addSoftBody(softBody, collisionLayer, collisionMask);
+    description.fixed = m_impl->pinnedNodes;
+    m_impl->softBody = Engine::Physics::BackendFor(m_impl->scene).CreateCloth(description);
+    if (!m_impl->softBody)
+    {
+        DestroySoftBody(true);
+        return false;
+    }
     m_impl->configurationRevision = GetConfigurationRevision();
     m_impl->renderMeshRevision = mesh->GetConfigurationRevision();
     m_impl->simulationMeshSource = simulationMesh;
@@ -537,10 +499,6 @@ bool Engine::Components::Cloth::EnsureSoftBody()
 void Engine::Components::Cloth::DestroySoftBody(bool restoreMesh)
 {
     if (!m_impl) return;
-    if (m_impl->softBody && m_impl->scene)
-    {
-        Engine::Physics::StateFor(m_impl->scene).world->removeSoftBody(m_impl->softBody.get());
-    }
     m_impl->softBody.reset();
     if (restoreMesh && m_impl->mesh && !m_impl->originalVertices.empty())
         m_impl->mesh->SetDeformedVertices(m_impl->originalVertices);
@@ -570,24 +528,21 @@ void Engine::Components::Cloth::UpdatePinnedNodes()
     const glm::mat4 world = Owner->transform.GetWorldMatrix();
     for (int index : m_impl->pinnedNodes)
     {
-        const glm::vec3 position(world * glm::vec4(m_impl->nodeLocalPositions[index], 1.f));
-        auto& node = m_impl->softBody->m_nodes[index];
-        node.m_x = Engine::Physics::ToBullet(position);
-        node.m_q = node.m_x;
-        node.m_v.setZero();
+        m_impl->softBody->Place(index, glm::vec3(world *
+            glm::vec4(m_impl->nodeLocalPositions[index], 1.f)));
     }
 }
 
 void Engine::Components::Cloth::BindAnchors()
 {
     if (!m_impl || !m_impl->softBody) return;
-    // Bullet stores raw rigid-body pointers in its anchors. Rebuild before a
-    // replaced or removed body can leave an obsolete pointer in the solver.
+    // Anchors refer to the bodies themselves. Rebuild before a replaced or
+    // removed body can leave an obsolete one in the solver.
     for (const auto& anchor : m_impl->anchoredNodes)
     {
         auto* rigid = anchor.body ? anchor.body->GetComponent<RigidBody>() : nullptr;
         if (anchor.nativeBody && (!rigid ||
-            anchor.nativeBody != rigid->GetNativeCollisionObjectForPhysics() ||
+            anchor.nativeBody != rigid->GetBackendBody() ||
             anchor.bodyGeneration != rigid->GetPhysicsBodyGeneration()))
         {
             DestroySoftBody(true);
@@ -600,11 +555,10 @@ void Engine::Components::Cloth::BindAnchors()
         if (anchor.nativeBody) continue;
         auto* rigid = anchor.body ? anchor.body->GetComponent<RigidBody>() : nullptr;
         if (!rigid) continue;
-        auto* native = static_cast<btRigidBody*>(
-            rigid->GetNativeCollisionObjectForPhysics());
+        auto* native = rigid->GetBackendBody();
         if (!native) continue;
         // Near mode avoids contact fighting the constraint around the anchor.
-        m_impl->softBody->appendAnchor(anchor.index, native, anchor.nearMode);
+        m_impl->softBody->Attach(anchor.index, *native, anchor.nearMode);
         anchor.nativeBody = native;
         anchor.bodyGeneration = rigid->GetPhysicsBodyGeneration();
     }
@@ -613,19 +567,10 @@ void Engine::Components::Cloth::BindAnchors()
 void Engine::Components::Cloth::ApplyForces()
 {
     if (!m_impl || !m_impl->softBody) return;
-    btSoftBody* softBody = m_impl->softBody.get();
-    if (windStrength > 0.f && glm::length(windVelocity) > 0.0001f)
-        softBody->addForce(Engine::Physics::ToBullet(windVelocity * windStrength));
-    if (gravityScale != 1.f)
-    {
-        for (int index = 0; index < softBody->m_nodes.size(); ++index)
-        {
-            const btScalar inverseMass = softBody->m_nodes[index].m_im;
-            if (inverseMass > 0.f)
-                softBody->addForce(btVector3(0.f,
-                    -9.81f * (gravityScale - 1.f) / inverseMass, 0.f), index);
-        }
-    }
+    const bool wind = windStrength > 0.f && glm::length(windVelocity) > 0.0001f;
+    if (!wind && gravityScale == 1.f) return;
+    m_impl->softBody->Push(wind ? windVelocity * windStrength : glm::vec3(0.f),
+        glm::vec3(0.f, -9.81f * (gravityScale - 1.f), 0.f));
 }
 
 void Engine::Components::Cloth::SyncMeshFromSoftBody()
@@ -636,14 +581,14 @@ void Engine::Components::Cloth::SyncMeshFromSoftBody()
     const glm::mat4 inverseWorld = glm::inverse(clothWorld);
     const glm::mat4 clothToRender = glm::inverse(m_impl->mesh->Owner
         ? m_impl->mesh->Owner->transform.GetWorldMatrix() : clothWorld) * clothWorld;
-    // Bullet has finished stepping. Each worker writes only its own vertex;
+    std::vector<glm::vec3> nodes;
+    m_impl->softBody->Positions(nodes);
+    // The simulation has finished stepping. Each worker writes only its own vertex;
     // the owner publishes the completed mesh after both joined passes.
     Engine::Threading::JobScheduler::Get().For(deformed.size(), 1024,
         [&](std::size_t index)
     {
-        const btVector3& world = m_impl->softBody->m_nodes[
-            static_cast<int>(m_impl->renderToNode[index])].m_x;
-        const glm::vec3 local(inverseWorld * glm::vec4(world.x(), world.y(), world.z(), 1.f));
+        const glm::vec3 local(inverseWorld * glm::vec4(nodes[m_impl->renderToNode[index]], 1.f));
         const glm::vec3 renderPosition(clothToRender * glm::vec4(
             local + m_impl->renderNodeOffsets[index], 1.f));
         deformed[index].pos[0] = renderPosition.x;

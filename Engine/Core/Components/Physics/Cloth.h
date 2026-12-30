@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace Engine::Physics { class Physics; class BulletPhysicsAdapter; }
+namespace Engine::Physics { class Physics; class ScenePhysicsAdapter; }
 namespace Engine::Physics { struct PhysicsComponentState; }
 
 namespace Engine::Components
@@ -86,7 +86,7 @@ public:
     PROPERTY(Inspector, EditAnywhere, Category = "Cloth | Pinning", ClampMin = "0")
     float pinThreshold = 0.001f;
     // PMX soft-body pins and anchors use rest-space positions so duplicated
-    // triangle vertices resolve to one welded Bullet node.
+    // triangle vertices resolve to one welded node.
     std::vector<glm::vec3> explicitPinPositions;
     std::vector<Anchor> anchors;
 
@@ -112,7 +112,7 @@ public:
 
 private:
     friend class Engine::Physics::Physics;
-    friend class Engine::Physics::BulletPhysicsAdapter;
+    friend class Engine::Physics::ScenePhysicsAdapter;
     bool EnsureSoftBody();
     bool EnsureCollisionMorph();
     void DestroySoftBody(bool restoreMesh);
@@ -127,8 +127,8 @@ private:
     bool NativeIsSimulating() const;
 
     struct Impl;
-    static std::unique_ptr<Engine::Physics::PhysicsComponentState> MakeBulletState();
-    void BindBulletState(Engine::Physics::PhysicsComponentState* state);
+    static std::unique_ptr<Engine::Physics::PhysicsComponentState> MakePhysicsState();
+    void BindPhysicsState(Engine::Physics::PhysicsComponentState* state);
     Impl* m_impl = nullptr;
 };
 }

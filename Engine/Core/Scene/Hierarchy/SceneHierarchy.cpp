@@ -60,7 +60,7 @@ bool ContainsObject(const Engine::Core::Object* root,
 
 Scene::Scene()
     : Scene([](Scene& owner)
-        { return Engine::Physics::CreateBulletPhysicsAdapter(owner); })
+        { return Engine::Physics::CreateScenePhysicsAdapter(owner); })
 {
 }
 

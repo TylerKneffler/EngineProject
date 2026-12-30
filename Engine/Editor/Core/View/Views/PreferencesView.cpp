@@ -1303,6 +1303,16 @@ void PreferencesView::DrawRenderingSection(IEditorUi& ui)
         "triangle and pixel counts per stage, written to frames.jsonl. Costs some GPU time. "
         "The editor's Performance panel has its own switch (Count GPU work).");
 
+    static const char* physicsEngines[] = { "Dynamics", "Bullet" };
+    int physicsEngine = m_settings.physicsEngine == "Bullet" ? 1 : 0;
+    if (ui.Combo("Physics Engine", &physicsEngine, physicsEngines, 2))
+    {
+        m_settings.physicsEngine = physicsEngines[physicsEngine];
+        NotifyChanged();
+    }
+    ui.Tooltip("The simulation behind 3D rigid bodies, joints, ragdolls and cloth. Dynamics: the engine's own, with stiffer joints and stacks, on several threads. "
+        "Bullet: the library used before. A running scene starts its bodies anew. "
+        "ENGINE_PHYSICS=bullet/dynamics overrides it for a run.");
     if (ui.InputUInt("Physics Target (ms/frame)",
         &m_settings.physicsTargetMilliseconds))
     {
@@ -2398,6 +2408,9 @@ void PreferencesView::WriteSettings(pugi::xml_node projectNode) const
             auto editorCounters = prop.child("EditorCountGpuWork");
             if (!editorCounters) editorCounters = prop.append_child("EditorCountGpuWork");
             editorCounters.text().set(m_settings.editorCountGpuWorkload);
+            auto physicsEngine = prop.child("PhysicsEngine");
+            if (!physicsEngine) physicsEngine = prop.append_child("PhysicsEngine");
+            physicsEngine.text().set(m_settings.physicsEngine.c_str());
             auto physicsTarget = prop.child("PhysicsTargetMilliseconds");
             if (!physicsTarget) physicsTarget = prop.append_child("PhysicsTargetMilliseconds");
             physicsTarget.text().set(m_settings.physicsTargetMilliseconds);
@@ -2709,6 +2722,7 @@ void PreferencesView::WriteSettings(pugi::xml_node projectNode) const
         prop.append_child("ShowPerformanceOverlay").text().set(m_settings.showPerformanceOverlay);
         prop.append_child("CountGpuWork").text().set(m_settings.countGpuWorkload);
         prop.append_child("EditorCountGpuWork").text().set(m_settings.editorCountGpuWorkload);
+        prop.append_child("PhysicsEngine").text().set(m_settings.physicsEngine.c_str());
         prop.append_child("PhysicsTargetMilliseconds").text().set(
             m_settings.physicsTargetMilliseconds);
         prop.append_child("PhysicsMaximumSubsteps").text().set(

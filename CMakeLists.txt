@@ -1580,6 +1580,23 @@ if(NOT ENGINE_PROJECT_DIR AND
     add_test(NAME DeformBones COMMAND DeformBonesTests)
 endif()
 
+# Engine::Dynamics beside Bullet: known physics (DynamicsTests), times
+# (DynamicsBenchmark) and whole scenes (PhysicsSceneRecorder).
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/DynamicsTests.cpp")
+    enable_testing()
+    foreach(name DynamicsTests DynamicsBenchmark PhysicsSceneRecorder)
+        add_executable(${name} EXCLUDE_FROM_ALL
+            "${ENGINE_LOCAL_TEST_ROOT}/${name}.cpp")
+        target_link_libraries(${name} PRIVATE Engine)
+        target_include_directories(${name} PRIVATE
+            "${ENGINE_ROOT}/Engine"
+            "${bullet_SOURCE_DIR}/src")
+    endforeach()
+    add_test(NAME Dynamics COMMAND DynamicsTests)
+    add_test(NAME PhysicsScene COMMAND PhysicsSceneRecorder --check)
+endif()
+
 if(NOT ENGINE_PROJECT_DIR AND
    EXISTS "${ENGINE_LOCAL_TEST_ROOT}/CompoundColliderTests.cpp")
     enable_testing()

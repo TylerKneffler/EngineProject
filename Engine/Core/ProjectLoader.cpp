@@ -1,3 +1,5 @@
+#include "Core/Diagnostics/EngineLog.h"
+#include "Core/Physics/PhysicsEngine.h"
 #include "Core/ProjectLoader.h"
 #include <algorithm>
 #include <filesystem>
@@ -386,6 +388,15 @@ void ProjectLoader::ParseRendering(const pugi::xml_node& projectNode, ProjectSet
             settings.countGpuWorkload = counters.text().as_bool(false);
         if (auto counters = prop.child("EditorCountGpuWork"))
             settings.editorCountGpuWorkload = counters.text().as_bool(false);
+        if (auto physicsEngine = prop.child("PhysicsEngine"))
+        {
+            Engine::Physics::PhysicsEngine engine = Engine::Physics::StandardPhysicsEngine;
+            if (!Engine::Physics::ParsePhysicsEngine(physicsEngine.text().as_string(), engine))
+                Engine::Core::EngineLogOnce(Engine::Core::EngineLogLevel::Warning, "physics engine setting",
+                    std::string("[Physics] Unknown physics engine '") + physicsEngine.text().as_string() +
+                    "' in the project: Dynamics is used. Choose Dynamics or Bullet in Preferences.");
+            settings.physicsEngine = Engine::Physics::PhysicsEngineName(engine);
+        }
         if (auto physicsTarget = prop.child("PhysicsTargetMilliseconds"))
             settings.physicsTargetMilliseconds = std::clamp(
                 physicsTarget.text().as_uint(), 1u, 100u);

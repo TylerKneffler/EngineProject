@@ -11,7 +11,7 @@
 #include "Core/Components/Terrain/TerrainManager.h"
 #include "Core/Renderers/IEditorRenderer.h"
 #include "Core/Renderers/DX11/DX11EditorRenderer.h"
-#include "Core/Physics/Adapters/BulletPhysicsAdapter.h"
+#include "Core/Physics/Adapters/ScenePhysicsAdapter.h"
 #include "Editor/Diagnostics/EditorFrameProfiler.h"
 #include <pdh.h>
 #include <pdhmsg.h>
@@ -520,10 +520,10 @@ void PerformanceView::SetFrameTimings(const EditorFrameProfileSample& sample,
             { "Physics", update.physicsMs },
             { "Post physics", update.postPhysicsMs }
         };
-        if (auto* bullet = dynamic_cast<Physics::BulletPhysicsAdapter*>(
+        if (auto* adapter = dynamic_cast<Physics::ScenePhysicsAdapter*>(
             &m_scene->GetPhysics().GetAdapter()))
         {
-            const auto physics = bullet->GetLastStepTimings();
+            const auto physics = adapter->GetLastStepTimings();
             m_updateTimings.push_back({ "Physics setup", physics.setupMs });
             m_updateTimings.push_back({ "Physics simulation", physics.simulationMs });
             m_updateTimings.push_back({ "Physics post", physics.postMs });

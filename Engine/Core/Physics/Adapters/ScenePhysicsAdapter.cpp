@@ -1,7 +1,4 @@
-#include "Core/Components/Terrain/Terrain.h"
-#include "Core/Components/Mesh/Mesh.h"
-#include <BulletCollision/CollisionShapes/btTriangleShape.h>
-#include "Core/Physics/Adapters/BulletPhysicsAdapter.h"
+#include "Core/Physics/Adapters/ScenePhysicsAdapter.h"
 #include "Core/Components/Physics/Cloth.h"
 #include "Core/Components/Physics/RigidBody.h"
 #include "Core/Components/Physics/MeshObjectCollider.h"
@@ -11,6 +8,7 @@
 #include "Core/Components/Physics/RigPhysicsBinding.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
+#include "Core/Diagnostics/EngineLog.h"
 #include "Core/Physics/Internal/PhysicsInternal.h"
 #include "Core/Threading/JobScheduler.h"
 #include <algorithm>
@@ -28,25 +26,7 @@ namespace Engine::Physics
 {
 namespace
 {
-bool SamePoints(const std::vector<glm::vec3>& first,
-    const std::vector<glm::vec3>& second)
-{
-    if (first.size() != second.size())
-        return false;
-    for (size_t index = 0; index < first.size(); ++index)
-    {
-        if (first[index].x != second[index].x ||
-            first[index].y != second[index].y ||
-            first[index].z != second[index].z)
-        {
-            return false;
-        }
-    }
-    return true;
-}
-
-uint64_t ContactIdentity(const btManifoldPoint& point,
-    const btCollisionObject* other)
+uint64_t ContactIdentity(const ContactPoint& point, const BackendBody* other)
 {
     uint64_t hash = 1469598103934665603ull;
     const auto mix = [&hash](uint64_t value)
@@ -55,10 +35,9 @@ uint64_t ContactIdentity(const btManifoldPoint& point,
         hash *= 1099511628211ull;
     };
     mix(static_cast<uint64_t>(reinterpret_cast<uintptr_t>(other)));
-    // Bullet's local manifold positions survive root translation and
+    // The local contact positions survive root translation and
     // rotation. Quantization groups small contact-point drift across steps.
-    for (const btVector3& local : { point.m_localPointA,
-        point.m_localPointB })
+    for (const glm::vec3& local : { point.localA, point.localB })
         for (int axis = 0; axis < 3; ++axis)
             mix(static_cast<uint64_t>(static_cast<int64_t>(
                 std::llround(local[axis] * 100.f))));
@@ -67,12 +46,13 @@ uint64_t ContactIdentity(const btManifoldPoint& point,
 
 }
 
-struct BulletPhysicsAdapter::Impl
+struct ScenePhysicsAdapter::Impl
 {
     explicit Impl(Engine::Scene::Scene& owner)
-        : scene(&owner), state(std::make_unique<PhysicsWorldState>()) {}
+        : scene(&owner), backend(CreatePhysicsBackend(DefaultPhysicsEngine())) {}
     Engine::Scene::Scene* scene = nullptr;
-    std::unique_ptr<PhysicsWorldState> state;
+    std::unique_ptr<PhysicsBackend> backend;
+    bool ownChoice = false;   // SetEngine was called: the default no longer matters
     double fixedStepSeconds = 1.0 / 60.0;
     double accumulatorSeconds = 0.0;
     uint32_t maximumSubsteps = 6u;
@@ -93,8 +73,8 @@ struct BulletPhysicsAdapter::Impl
     std::chrono::steady_clock::time_point preparedAfterSetup{};
     std::chrono::steady_clock::time_point preparedAfterSimulation{};
     bool stepPrepared = false;
-    BulletPhysicsAdapter::StepTimings lastStepTimings{};
-    std::vector<std::unique_ptr<btTypedConstraint>> pmxJoints;
+    ScenePhysicsAdapter::StepTimings lastStepTimings{};
+    std::vector<std::unique_ptr<BackendJoint>> pmxJoints;
     struct PmxBindingState
     {
         const Engine::Components::RigPhysicsBinding* binding = nullptr;
@@ -114,60 +94,75 @@ struct BulletPhysicsAdapter::Impl
     uint64_t pmxJointRebuildCount = 0;
 };
 
-BulletPhysicsAdapter::BulletPhysicsAdapter(Engine::Scene::Scene& scene) : m_impl(new Impl(scene)) {}
-BulletPhysicsAdapter::~BulletPhysicsAdapter()
+ScenePhysicsAdapter::ScenePhysicsAdapter(Engine::Scene::Scene& scene) : m_impl(new Impl(scene)) {}
+ScenePhysicsAdapter::~ScenePhysicsAdapter()
 {
-    ClearPmxJoints();
+    // The world first: what still refers to it then only lets go.
+    m_impl->backend->Close();
+    m_impl->pmxJoints.clear();
+    m_componentStates.clear();
     delete m_impl;
 }
-void BulletPhysicsAdapter::ClearPmxJoints()
+void ScenePhysicsAdapter::ClearPmxJoints()
 {
-    if (!m_impl || !m_impl->state) return;
-    for (const auto& joint : m_impl->pmxJoints)
-        m_impl->state->world->removeConstraint(joint.get());
     m_impl->pmxJoints.clear();
     m_impl->pmxBindings.clear();
 }
-PhysicsWorldState* BulletPhysicsAdapter::GetInternalState()
+PhysicsBackend& ScenePhysicsAdapter::GetBackend() { return *m_impl->backend; }
+PhysicsEngine ScenePhysicsAdapter::GetEngine() const { return m_impl->backend->Kind(); }
+const char* ScenePhysicsAdapter::Name() const { return PhysicsEngineName(GetEngine()); }
+void ScenePhysicsAdapter::SetEngine(PhysicsEngine engine)
 {
-    return m_impl ? m_impl->state.get() : nullptr;
+    if (m_impl->stepPrepared)
+        throw std::logic_error("The physics engine can not change during a step");
+    m_impl->ownChoice = true;
+    ChangeEngine(engine);
+}
+void ScenePhysicsAdapter::ChangeEngine(PhysicsEngine engine)
+{
+    if (engine == GetEngine()) return;
+    const PhysicsEngine before = GetEngine();
+    // Bodies, joints and cloth begin anew where their objects are.
+    ResetOn(engine);
+    Engine::Core::EngineLog(Engine::Core::EngineLogLevel::Info, std::string("[Physics] The scene now runs on ") +
+        PhysicsEngineName(engine) + " instead of " + PhysicsEngineName(before) + ".");
 }
 
-std::unique_ptr<IPhysicsAdapter> CreateBulletPhysicsAdapter(
+std::unique_ptr<IPhysicsAdapter> CreateScenePhysicsAdapter(
     Engine::Scene::Scene& scene)
 {
-    return std::make_unique<BulletPhysicsAdapter>(scene);
+    return std::make_unique<ScenePhysicsAdapter>(scene);
 }
 
-void BulletPhysicsAdapter::EnsureRigidBodyState(
+void ScenePhysicsAdapter::EnsureRigidBodyState(
     Engine::Components::RigidBody& body)
 {
     if (m_componentStates.find(&body) != m_componentStates.end())
         return;
-    auto state = Engine::Components::RigidBody::MakeBulletState();
-    body.BindBulletState(state.get());
+    auto state = Engine::Components::RigidBody::MakePhysicsState();
+    body.BindPhysicsState(state.get());
     m_componentStates.emplace(&body, std::move(state));
 }
 
-void BulletPhysicsAdapter::EnsureClothState(Engine::Components::Cloth& cloth)
+void ScenePhysicsAdapter::EnsureClothState(Engine::Components::Cloth& cloth)
 {
     if (m_componentStates.find(&cloth) != m_componentStates.end())
         return;
-    auto state = Engine::Components::Cloth::MakeBulletState();
-    cloth.BindBulletState(state.get());
+    auto state = Engine::Components::Cloth::MakePhysicsState();
+    cloth.BindPhysicsState(state.get());
     m_componentStates.emplace(&cloth, std::move(state));
 }
 
-void BulletPhysicsAdapter::EnsureIKBoneState(Engine::Components::IKBone& bone)
+void ScenePhysicsAdapter::EnsureIKBoneState(Engine::Components::IKBone& bone)
 {
     if (m_componentStates.find(&bone) != m_componentStates.end())
         return;
-    auto state = Engine::Components::IKBone::MakeBulletState();
-    bone.BindBulletState(state.get());
+    auto state = Engine::Components::IKBone::MakePhysicsState();
+    bone.BindPhysicsState(state.get());
     m_componentStates.emplace(&bone, std::move(state));
 }
 
-void BulletPhysicsAdapter::ApplyRigidBodyAction(
+void ScenePhysicsAdapter::ApplyRigidBodyAction(
     Engine::Components::RigidBody& body, RigidBodyAction action,
     const glm::vec3& value, const glm::quat& rotation)
 {
@@ -187,7 +182,7 @@ void BulletPhysicsAdapter::ApplyRigidBodyAction(
     }
 }
 
-glm::vec3 BulletPhysicsAdapter::ReadRigidBodyVector(
+glm::vec3 ScenePhysicsAdapter::ReadRigidBodyVector(
     const Engine::Components::RigidBody& body, RigidBodyVector value) const
 {
     switch (value)
@@ -198,27 +193,27 @@ glm::vec3 BulletPhysicsAdapter::ReadRigidBodyVector(
     return glm::vec3(0.f);
 }
 
-bool BulletPhysicsAdapter::GetRigidBodyBounds(
+bool ScenePhysicsAdapter::GetRigidBodyBounds(
     const Engine::Components::RigidBody& body,
     glm::vec3& minimum, glm::vec3& maximum) const
 {
     return body.NativeGetWorldCollisionBounds(minimum, maximum);
 }
 
-bool BulletPhysicsAdapter::GetRigidBodyHullVertex(
+bool ScenePhysicsAdapter::GetRigidBodyHullVertex(
     const Engine::Components::RigidBody& body, size_t index,
     glm::vec3& position) const
 {
     return body.NativeGetWorldMeshHullVertex(index, position);
 }
 
-uint64_t BulletPhysicsAdapter::GetRigidBodyGeneration(
+uint64_t ScenePhysicsAdapter::GetRigidBodyGeneration(
     const Engine::Components::RigidBody& body) const
 {
     return body.NativeGetPhysicsBodyGeneration();
 }
 
-void BulletPhysicsAdapter::NotifyRigidBodyTransformChanged(
+void ScenePhysicsAdapter::NotifyRigidBodyTransformChanged(
     Engine::Components::RigidBody& body)
 {
     if (!m_impl->pmxJoints.empty()) ClearPmxJoints();
@@ -226,52 +221,52 @@ void BulletPhysicsAdapter::NotifyRigidBodyTransformChanged(
     body.NativeNotifyEditorTransformChanged();
 }
 
-void BulletPhysicsAdapter::BeforeRigidBodyDestroyed(
+void ScenePhysicsAdapter::BeforeRigidBodyDestroyed(
     Engine::Components::RigidBody&)
 {
     if (!m_impl->pmxJoints.empty()) ClearPmxJoints();
 }
 
-void BulletPhysicsAdapter::DestroyRigidBody(Engine::Components::RigidBody& body)
+void ScenePhysicsAdapter::DestroyRigidBody(Engine::Components::RigidBody& body)
 {
     ClearPmxJoints();
     body.DestroyBody();
-    body.BindBulletState(nullptr);
+    body.BindPhysicsState(nullptr);
     m_componentStates.erase(&body);
 }
 
-bool BulletPhysicsAdapter::IsClothSimulating(
+bool ScenePhysicsAdapter::IsClothSimulating(
     const Engine::Components::Cloth& cloth) const
 {
     return cloth.NativeIsSimulating();
 }
 
-void BulletPhysicsAdapter::ResetCloth(Engine::Components::Cloth& cloth)
+void ScenePhysicsAdapter::ResetCloth(Engine::Components::Cloth& cloth)
 {
     EnsureClothState(cloth);
     cloth.NativeResetSimulation();
 }
 
-void BulletPhysicsAdapter::DestroyCloth(Engine::Components::Cloth& cloth)
+void ScenePhysicsAdapter::DestroyCloth(Engine::Components::Cloth& cloth)
 {
     cloth.DestroySoftBody(true);
-    cloth.BindBulletState(nullptr);
+    cloth.BindPhysicsState(nullptr);
     m_componentStates.erase(&cloth);
 }
 
-bool BulletPhysicsAdapter::IsIKBoneSimulating(
+bool ScenePhysicsAdapter::IsIKBoneSimulating(
     const Engine::Components::IKBone& bone) const
 {
     return bone.NativeIsSimulating();
 }
 
-bool BulletPhysicsAdapter::IsIKBoneUsingSkinnedCollider(
+bool ScenePhysicsAdapter::IsIKBoneUsingSkinnedCollider(
     const Engine::Components::IKBone& bone) const
 {
     return bone.NativeIsUsingSkinnedCollider();
 }
 
-bool BulletPhysicsAdapter::GetIKBoneContactSeparation(
+bool ScenePhysicsAdapter::GetIKBoneContactSeparation(
     const Engine::Components::IKBone& bone,
     const Engine::Components::RigidBody* other,
     float& separation) const
@@ -279,7 +274,7 @@ bool BulletPhysicsAdapter::GetIKBoneContactSeparation(
     return bone.NativeGetContactSeparation(other, separation);
 }
 
-glm::vec3 BulletPhysicsAdapter::ApplyIKBoneMeshContactTorque(
+glm::vec3 ScenePhysicsAdapter::ApplyIKBoneMeshContactTorque(
     Engine::Components::IKBone& bone,
     const glm::vec3& torqueImpulse, float limitPerMass)
 {
@@ -287,21 +282,21 @@ glm::vec3 BulletPhysicsAdapter::ApplyIKBoneMeshContactTorque(
     return bone.NativeApplyMeshContactTorque(torqueImpulse, limitPerMass);
 }
 
-void BulletPhysicsAdapter::ResetIKBone(Engine::Components::IKBone& bone)
+void ScenePhysicsAdapter::ResetIKBone(Engine::Components::IKBone& bone)
 {
     EnsureIKBoneState(bone);
     bone.NativeResetSimulation();
 }
 
-void BulletPhysicsAdapter::DestroyIKBone(Engine::Components::IKBone& bone)
+void ScenePhysicsAdapter::DestroyIKBone(Engine::Components::IKBone& bone)
 {
     bone.DestroyConstraint();
     bone.DestroyBody();
-    bone.BindBulletState(nullptr);
+    bone.BindPhysicsState(nullptr);
     m_componentStates.erase(&bone);
 }
 
-void BulletPhysicsAdapter::ConfigureFixedStep(double seconds, uint32_t maximumSubsteps,
+void ScenePhysicsAdapter::ConfigureFixedStep(double seconds, uint32_t maximumSubsteps,
     uint32_t solverIterations)
 {
     if (!std::isfinite(seconds) || seconds <= 0.0)
@@ -318,11 +313,10 @@ void BulletPhysicsAdapter::ConfigureFixedStep(double seconds, uint32_t maximumSu
     m_impl->lastSubstepCount = 0u;
     if (m_impl->profilingEnabled)
         m_impl->lastStepTimings = {};
-    m_impl->state->world->getSolverInfo().m_numIterations =
-        static_cast<int>(solverIterations);
+    m_impl->backend->SetIterations(static_cast<int>(solverIterations));
 }
 
-void BulletPhysicsAdapter::ConfigureStepBudget(uint32_t targetMilliseconds,
+void ScenePhysicsAdapter::ConfigureStepBudget(uint32_t targetMilliseconds,
     uint32_t maximumSubsteps)
 {
     if (targetMilliseconds == 0u || maximumSubsteps == 0u)
@@ -334,203 +328,77 @@ void BulletPhysicsAdapter::ConfigureStepBudget(uint32_t targetMilliseconds,
         2.0 * m_impl->fixedStepSeconds * m_impl->maximumSubsteps);
 }
 
-double BulletPhysicsAdapter::GetFixedStep() const { return m_impl->fixedStepSeconds; }
-uint32_t BulletPhysicsAdapter::GetMaximumSubsteps() const { return m_impl->maximumSubsteps; }
-uint32_t BulletPhysicsAdapter::GetSolverIterations() const { return m_impl->solverIterations; }
-uint32_t BulletPhysicsAdapter::GetLastSubstepCount() const { return m_impl->lastSubstepCount; }
-double BulletPhysicsAdapter::GetLastDroppedSeconds() const
+double ScenePhysicsAdapter::GetFixedStep() const { return m_impl->fixedStepSeconds; }
+uint32_t ScenePhysicsAdapter::GetMaximumSubsteps() const { return m_impl->maximumSubsteps; }
+uint32_t ScenePhysicsAdapter::GetSolverIterations() const { return m_impl->solverIterations; }
+uint32_t ScenePhysicsAdapter::GetLastSubstepCount() const { return m_impl->lastSubstepCount; }
+double ScenePhysicsAdapter::GetLastDroppedSeconds() const
 { return m_impl->lastDroppedSeconds; }
-double BulletPhysicsAdapter::GetPendingSeconds() const
+double ScenePhysicsAdapter::GetPendingSeconds() const
 { return m_impl->accumulatorSeconds; }
-void BulletPhysicsAdapter::SetProfilingEnabled(bool enabled)
+void ScenePhysicsAdapter::SetProfilingEnabled(bool enabled)
 { m_impl->profilingEnabled = enabled; }
-BulletPhysicsAdapter::StepTimings BulletPhysicsAdapter::GetLastStepTimings() const
+ScenePhysicsAdapter::StepTimings ScenePhysicsAdapter::GetLastStepTimings() const
 { return m_impl->lastStepTimings; }
-uint64_t BulletPhysicsAdapter::GetImportedJointRebuildCount() const
+uint64_t ScenePhysicsAdapter::GetImportedJointRebuildCount() const
 { return m_impl->pmxJointRebuildCount; }
 
-std::vector<BulletPhysicsAdapter::RaycastHit> BulletPhysicsAdapter::RaycastAll(
-    const glm::vec3& origin, const glm::vec3& direction, float maxDistance,
-    uint32_t collisionMask) const
+namespace
 {
-    std::vector<RaycastHit> hits;
-    if (!m_impl || !m_impl->state || !m_impl->state->world ||
-        !std::isfinite(maxDistance) || maxDistance <= 0.f)
-        return hits;
-    const float directionLength = glm::length(direction);
-    if (!std::isfinite(directionLength) || directionLength <= 1e-6f)
-        return hits;
-
-    const glm::vec3 unitDirection = direction / directionLength;
-    const btVector3 from = ToBullet(origin);
-    const btVector3 to = ToBullet(origin + unitDirection * maxDistance);
-    btCollisionWorld::AllHitsRayResultCallback callback(from, to);
-    callback.m_collisionFilterMask = static_cast<short>(collisionMask);
-    m_impl->state->world->rayTest(from, to, callback);
-    if (!callback.hasHit())
-        return hits;
-
-    hits.reserve(callback.m_collisionObjects.size());
-    for (int index = 0; index < callback.m_collisionObjects.size(); ++index)
-    {
-        const btCollisionObject* collisionObject =
-            callback.m_collisionObjects[index];
-        if (!collisionObject)
-            continue;
-        RaycastHit result;
-        result.point = ToGlm(callback.m_hitPointWorld[index]);
-        result.normal = glm::normalize(ToGlm(callback.m_hitNormalWorld[index]));
-        result.distance = callback.m_hitFractions[index] * maxDistance;
-        if (auto* body = static_cast<Engine::Components::RigidBody*>(
-                collisionObject->getUserPointer()))
-        {
-            result.rigidBody = body;
-            result.object = body->Owner;
-        }
-        hits.push_back(result);
-    }
-    std::sort(hits.begin(), hits.end(), [](const RaycastHit& first,
-        const RaycastHit& second) { return first.distance < second.distance; });
-    return hits;
-}
-
-std::vector<BulletPhysicsAdapter::RaycastHit>
-BulletPhysicsAdapter::SweepSphereAll(const glm::vec3& origin,
-    const glm::vec3& direction, float maxDistance, float radius,
-    uint32_t collisionMask) const
+std::vector<Physics::RaycastHit> SortedHits(const std::vector<BackendHit>& found, float distance)
 {
-    std::vector<RaycastHit> hits;
-    if (!m_impl || !m_impl->state || !m_impl->state->world ||
-        !std::isfinite(maxDistance) || maxDistance <= 0.f ||
-        !std::isfinite(radius) || radius <= 0.f)
-        return hits;
-    const float directionLength = glm::length(direction);
-    if (!std::isfinite(directionLength) || directionLength <= 1e-6f)
-        return hits;
-
-    struct AllSphereHits final : btCollisionWorld::ConvexResultCallback
+    std::vector<Physics::RaycastHit> hits;
+    hits.reserve(found.size());
+    for (const BackendHit& entry : found)
     {
-        struct Entry
+        Physics::RaycastHit hit;
+        hit.point = entry.point;
+        hit.normal = entry.normal;
+        hit.distance = entry.fraction * distance;
+        if (entry.body && entry.body->owner)
         {
-            const btCollisionObject* object;
-            btVector3 normal;
-            btVector3 point;
-            btScalar fraction;
-        };
-        std::vector<Entry> entries;
-
-        btScalar addSingleResult(btCollisionWorld::LocalConvexResult& result,
-            bool normalInWorldSpace) override
-        {
-            const btVector3 normal = normalInWorldSpace
-                ? result.m_hitNormalLocal
-                : result.m_hitCollisionObject->getWorldTransform().getBasis() *
-                    result.m_hitNormalLocal;
-            entries.push_back({result.m_hitCollisionObject, normal,
-                result.m_hitPointLocal, result.m_hitFraction});
-            return btScalar(1.0); // Keep collecting beyond the first hit.
-        }
-    } callback;
-    callback.m_collisionFilterMask = static_cast<short>(collisionMask);
-    btSphereShape sphere(radius);
-    btTransform from;
-    from.setIdentity();
-    from.setOrigin(ToBullet(origin));
-    btTransform to = from;
-    to.setOrigin(ToBullet(origin + direction / directionLength * maxDistance));
-    m_impl->state->world->convexSweepTest(&sphere, from, to, callback);
-
-    hits.reserve(callback.entries.size());
-    for (const auto& entry : callback.entries)
-    {
-        RaycastHit hit;
-        hit.point = ToGlm(entry.point);
-        hit.normal = glm::normalize(ToGlm(entry.normal));
-        hit.distance = entry.fraction * maxDistance;
-        if (auto* body = static_cast<Engine::Components::RigidBody*>(
-                entry.object->getUserPointer()))
-        {
-            hit.rigidBody = body;
-            hit.object = body->Owner;
+            hit.rigidBody = entry.body->owner;
+            hit.object = hit.rigidBody->Owner;
         }
         hits.push_back(hit);
     }
-    std::sort(hits.begin(), hits.end(), [](const RaycastHit& a,
-        const RaycastHit& b) { return a.distance < b.distance; });
+    std::sort(hits.begin(), hits.end(), [](const auto& a, const auto& b) { return a.distance < b.distance; });
     return hits;
 }
-
-PhysicsWorldState& StateFor(Engine::Scene::Scene* scene)
-{
-    auto& physics = scene->GetPhysics();
-    auto* bullet = dynamic_cast<BulletPhysicsAdapter*>(&physics.GetAdapter());
-    if (!bullet || !bullet->GetInternalState())
-        throw std::logic_error("Bullet physics component requires the Bullet adapter");
-    return *bullet->GetInternalState();
-}
 }
 
-namespace Engine::Physics
+std::vector<ScenePhysicsAdapter::RaycastHit> ScenePhysicsAdapter::RaycastAll(
+    const glm::vec3& origin, const glm::vec3& direction, float maxDistance,
+    uint32_t collisionMask) const
 {
-bool ContactFrictionAdded(btManifoldPoint& point,
-    const btCollisionObjectWrapper* firstObject, int, int,
-    const btCollisionObjectWrapper* secondObject, int, int)
-{
-    if (!firstObject || !secondObject)
-        return false;
-    auto* first = static_cast<Engine::Components::RigidBody*>(
-        firstObject->getCollisionObject()->getUserPointer());
-    auto* second = static_cast<Engine::Components::RigidBody*>(
-        secondObject->getCollisionObject()->getUserPointer());
-    if (!first || !second)
-        return false;
-    // Flat terrain is one continuous support surface. Triangle-edge normals
-    // can otherwise kick a moving capsule upward even inside a single cell.
-    // Keep non-planar terrain and ordinary mesh collisions unchanged.
-    if (second->Owner && second->Owner->GetComponent<Engine::Components::Terrain>() &&
-        secondObject->getCollisionShape()->getShapeType() == TRIANGLE_SHAPE_PROXYTYPE)
-        if (const auto* mesh = second->Owner->GetComponent<Engine::Components::Mesh>();
-            mesh && mesh->HasBounds() &&
-            std::abs(mesh->GetBoundsMax().y - mesh->GetBoundsMin().y) < 1.e-5f)
-        {
-            const auto* triangle = static_cast<const btTriangleShape*>(secondObject->getCollisionShape());
-            btVector3 faceNormal;
-            triangle->calcNormal(faceNormal);
-            faceNormal = secondObject->getWorldTransform().getBasis() * faceNormal;
-            faceNormal.normalize();
-            btScalar alignment = faceNormal.dot(point.m_normalWorldOnB);
-            if (alignment < 0) { faceNormal = -faceNormal; alignment = -alignment; }
-            if (alignment > .5f)
-            {
-                point.m_normalWorldOnB = faceNormal;
-                point.m_positionWorldOnB = point.m_positionWorldOnA - faceNormal * point.getDistance();
-                point.m_localPointB = secondObject->getCollisionObject()->getWorldTransform().invXform(
-                    point.m_positionWorldOnB);
-            }
-        }
-    point.m_combinedFriction = std::clamp(
-        first->ResolveFrictionFor(second) * second->ResolveFrictionFor(first),
-        0.f, 1.f);
-    return true;
+    const float length = glm::length(direction);
+    if (!std::isfinite(maxDistance) || maxDistance <= 0.f || !std::isfinite(length) || length <= 1e-6f)
+        return {};
+    std::vector<BackendHit> found;
+    m_impl->backend->RayCast(origin, origin + direction / length * maxDistance, collisionMask, found);
+    return SortedHits(found, maxDistance);
 }
 
-PhysicsWorldState::PhysicsWorldState()
-    : collisionConfiguration(std::make_unique<btSoftBodyRigidBodyCollisionConfiguration>()),
-      dispatcher(std::make_unique<btCollisionDispatcher>(collisionConfiguration.get())),
-      broadphase(std::make_unique<btDbvtBroadphase>()),
-      solver(std::make_unique<btSequentialImpulseConstraintSolver>()),
-      world(std::make_unique<btSoftRigidDynamicsWorld>(dispatcher.get(), broadphase.get(),
-          solver.get(), collisionConfiguration.get()))
+std::vector<ScenePhysicsAdapter::RaycastHit>
+ScenePhysicsAdapter::SweepSphereAll(const glm::vec3& origin,
+    const glm::vec3& direction, float maxDistance, float radius,
+    uint32_t collisionMask) const
 {
-    gContactAddedCallback = ContactFrictionAdded;
-    world->setGravity(btVector3(0.f, -9.81f, 0.f));
-    softBodyInfo.m_broadphase = broadphase.get();
-    softBodyInfo.m_dispatcher = dispatcher.get();
-    softBodyInfo.m_gravity = world->getGravity();
-    softBodyInfo.m_sparsesdf.Initialize();
+    const float length = glm::length(direction);
+    if (!std::isfinite(maxDistance) || maxDistance <= 0.f || !std::isfinite(radius) || radius <= 0.f ||
+        !std::isfinite(length) || length <= 1e-6f)
+        return {};
+    std::vector<BackendHit> found;
+    m_impl->backend->SphereCast(origin, origin + direction / length * maxDistance, radius, collisionMask, found);
+    return SortedHits(found, maxDistance);
 }
 
-void BulletPhysicsAdapter::Step(double deltaTime)
+PhysicsBackend& BackendFor(Engine::Scene::Scene* scene)
+{
+    return scene->GetPhysics().GetAdapter().GetBackend();
+}
+
+void ScenePhysicsAdapter::Step(double deltaTime)
 {
     try
     {
@@ -545,12 +413,13 @@ void BulletPhysicsAdapter::Step(double deltaTime)
     }
 }
 
-void BulletPhysicsAdapter::PrepareStep(double deltaTime)
+void ScenePhysicsAdapter::PrepareStep(double deltaTime)
 {
     using StepClock = std::chrono::steady_clock;
     if (m_impl->stepPrepared)
         throw std::logic_error("A physics step is already prepared");
     m_impl->preparedDeltaTime = deltaTime;
+    if (!m_impl->ownChoice) ChangeEngine(DefaultPhysicsEngine());
     if (m_impl->profilingEnabled)
         m_impl->lastStepTimings = {};
     const auto stepBegin = m_impl->profilingEnabled
@@ -563,7 +432,7 @@ void BulletPhysicsAdapter::PrepareStep(double deltaTime)
     {
         m_impl->activeBodies.clear(); m_impl->activeColliders.clear();
         // The owner keeps the component registry stable until this join. Workers
-        // only inspect independent component metadata; native Bullet setup and
+        // only inspect independent component metadata; native setup and
         // the ordered active lists remain on the simulation owner.
         const auto& registeredBodies = scene.GetComponents<Engine::Components::RigidBody>();
         const auto& registeredColliders = scene.GetComponents<Engine::Components::MeshObjectCollider>();
@@ -601,11 +470,11 @@ void BulletPhysicsAdapter::PrepareStep(double deltaTime)
     ensureStamp.skeletons=scene.GetComponentRevision<Engine::Components::Skeleton>();
     // The unchanged check and the per-step resets touch only their own body:
     // they run on the jobs (a serial walk over the city's ~thousands of static
-    // bodies was ~5 % of the simulation thread, 2026-12-06); Bullet work
+    // bodies was ~5 % of the simulation thread, 2026-12-06); native work
     // (EnsureBody, transform sync) stays here, in body order.
     // ENGINE_PHYSICS_PARALLEL_CHECK=0: serial (A/B).
     static const bool parallelCheck=[] { const char* v=std::getenv("ENGINE_PHYSICS_PARALLEL_CHECK"); return !(v && v[0]=='0'); }();
-    for(auto* body:bodies) if(!body->HasBulletState()) EnsureRigidBodyState(*body);
+    for(auto* body:bodies) if(!body->HasPhysicsState()) EnsureRigidBodyState(*body);
     auto& checks=m_impl->bodyChecks;
     checks.assign(bodies.size(),int8_t(-1));
     const auto check=[&](size_t index)
@@ -640,7 +509,7 @@ void BulletPhysicsAdapter::PrepareStep(double deltaTime)
         bone->RemoveInvalidConstraint();
     for (Engine::Components::IKBone* bone : ikBones)
         if (!bone->WantsSimulation())
-            bone->DestroyBody(true);
+            bone->DestroyBody();
     for (Engine::Components::IKBone* bone : ikBones)
         bone->EnsureBody();
     for (Engine::Components::IKBone* bone : ikBones)
@@ -690,135 +559,101 @@ void BulletPhysicsAdapter::PrepareStep(double deltaTime)
                 binding->ResolveBody(imported.bodyBName);
             if ((imported.bodyA >= 0 && !first) ||
                 (imported.bodyB >= 0 && !second) || first == second) continue;
-            auto* firstNative = first ? btRigidBody::upcast(
-                static_cast<btCollisionObject*>(
-                    first->GetNativeCollisionObjectForPhysics())) :
-                &btTypedConstraint::getFixedBody();
-            auto* secondNative = second ? btRigidBody::upcast(
-                static_cast<btCollisionObject*>(
-                    second->GetNativeCollisionObjectForPhysics())) :
-                &btTypedConstraint::getFixedBody();
-            if (!firstNative || !secondNative) continue;
+            JointDescription d;
+            d.first = first ? first->GetBackendBody() : nullptr;
+            d.second = second ? second->GetBackendBody() : nullptr;
+            if ((first && !d.first) || (second && !d.second)) continue;
+            d.imported = true;
+            auto& s = d.settings;
             const auto frame = [scale](const glm::vec3& position,
                 const glm::quat& rotation)
             {
-                return btTransform(btQuaternion(rotation.x, rotation.y,
-                    rotation.z, rotation.w), ToBullet(position * scale));
+                return Pose { position * scale, glm::normalize(rotation) };
             };
             const auto worldFrame = [root = object.get(), scale](const glm::vec3& position,
                 const glm::quat& rotation)
             {
                 const glm::mat4 world = root->transform.GetWorldMatrix();
-                const glm::quat worldRotation = glm::normalize(glm::quat_cast(
-                    glm::mat3(world) / scale) * rotation);
-                const glm::vec3 worldPosition = glm::vec3(world *
-                    glm::vec4(position, 1.f));
-                return btTransform(btQuaternion(worldRotation.x,
-                    worldRotation.y, worldRotation.z, worldRotation.w),
-                    ToBullet(worldPosition));
+                return Pose { glm::vec3(world * glm::vec4(position, 1.f)),
+                    glm::normalize(glm::quat_cast(glm::mat3(world) / scale) * rotation) };
             };
-            const btTransform frameA = imported.bodyA < 0 ?
+            s.frameA = imported.bodyA < 0 ?
                 worldFrame(imported.frameAPosition, imported.frameARotation) :
                 frame(imported.frameAPosition, imported.frameARotation);
-            const btTransform frameB = imported.bodyB < 0 ?
+            s.frameB = imported.bodyB < 0 ?
                 worldFrame(imported.frameBPosition, imported.frameBRotation) :
                 frame(imported.frameBPosition, imported.frameBRotation);
-            std::unique_ptr<btTypedConstraint> joint;
-            if (imported.type == Engine::Model::PhysicsJointKind::SpringSixDof)
+            using Kind = Engine::Model::PhysicsJointKind;
+            using Dynamics::JointType;
+            if (imported.type == Kind::SpringSixDof || imported.type == Kind::SixDof)
             {
-                auto spring = std::make_unique<btGeneric6DofSpringConstraint>(
-                    *firstNative, *secondNative, frameA, frameB, true);
-                spring->setLinearLowerLimit(ToBullet(imported.linearLower * scale));
-                spring->setLinearUpperLimit(ToBullet(imported.linearUpper * scale));
-                spring->setAngularLowerLimit(ToBullet(imported.angularLower));
-                spring->setAngularUpperLimit(ToBullet(imported.angularUpper));
-                for (int axis = 0; axis < 6; ++axis)
+                s.type = JointType::SixDof;
+                s.linearLower = imported.linearLower * scale;
+                s.linearUpper = imported.linearUpper * scale;
+                s.angularLower = imported.angularLower;
+                s.angularUpper = imported.angularUpper;
+                if (imported.type == Kind::SpringSixDof)
                 {
-                    const float stiffness = std::abs(axis < 3 ?
-                        imported.linearSpring[axis] : imported.angularSpring[axis - 3]);
-                    if (stiffness <= 0.f) continue;
-                    spring->enableSpring(axis, true);
-                    spring->setStiffness(axis, stiffness);
-                    spring->setEquilibriumPoint(axis, 0.f);
+                    s.linearStiffness = glm::abs(imported.linearSpring);
+                    s.angularStiffness = glm::abs(imported.angularSpring);
                 }
-                joint = std::move(spring);
             }
-            else if (imported.type == Engine::Model::PhysicsJointKind::SixDof)
+            else if (imported.type == Kind::Point) s.type = JointType::Point;
+            else if (imported.type == Kind::ConeTwist)
             {
-                auto sixDof = std::make_unique<btGeneric6DofConstraint>(
-                    *firstNative, *secondNative, frameA, frameB, true);
-                sixDof->setLinearLowerLimit(ToBullet(imported.linearLower * scale));
-                sixDof->setLinearUpperLimit(ToBullet(imported.linearUpper * scale));
-                sixDof->setAngularLowerLimit(ToBullet(imported.angularLower));
-                sixDof->setAngularUpperLimit(ToBullet(imported.angularUpper));
-                joint = std::move(sixDof);
-            }
-            else if (imported.type == Engine::Model::PhysicsJointKind::Point)
-                joint = std::make_unique<btPoint2PointConstraint>(
-                    *firstNative, *secondNative,
-                    frameA.getOrigin(), frameB.getOrigin());
-            else if (imported.type == Engine::Model::PhysicsJointKind::ConeTwist)
-            {
-                auto cone = std::make_unique<btConeTwistConstraint>(
-                    *firstNative, *secondNative, frameA, frameB);
+                s.type = JointType::ConeTwist;
                 const glm::vec3 span = glm::abs(imported.angularLower);
-                cone->setLimit(span.z, span.y, span.x,
-                    imported.linearSpring.x, imported.linearSpring.y,
-                    imported.linearSpring.z);
-                cone->setDamping(imported.linearLower.x);
-                cone->setFixThresh(imported.linearUpper.x);
+                s.twist = span.x;
+                s.swingY = span.y;
+                s.swingZ = span.z;
+                d.softness = imported.linearSpring.x;
+                d.bias = imported.linearSpring.y;
+                d.relaxation = imported.linearSpring.z;
+                d.damping = imported.linearLower.x;
+                d.fixThreshold = imported.linearUpper.x;
                 if (imported.linearLower.z != 0.f)
                 {
-                    cone->enableMotor(true);
-                    cone->setMaxMotorImpulse(std::abs(imported.linearUpper.z));
-                    cone->setMotorTargetInConstraintSpace(btQuaternion(
-                        imported.angularSpring.x, imported.angularSpring.y,
-                        imported.angularSpring.z));
+                    s.poseMotor = true;
+                    // The file gives the impulse of a step of a sixtieth of a second.
+                    s.poseTorque = std::abs(imported.linearUpper.z) * 60.f;
+                    s.poseTarget = glm::angleAxis(imported.angularSpring.x, glm::vec3(0.f, 1.f, 0.f)) *
+                        glm::angleAxis(imported.angularSpring.y, glm::vec3(1.f, 0.f, 0.f)) *
+                        glm::angleAxis(imported.angularSpring.z, glm::vec3(0.f, 0.f, 1.f));
                 }
-                joint = std::move(cone);
             }
-            else if (imported.type == Engine::Model::PhysicsJointKind::Slider)
+            else if (imported.type == Kind::Slider)
             {
-                auto slider = std::make_unique<btSliderConstraint>(
-                    *firstNative, *secondNative, frameA, frameB, true);
-                slider->setLowerLinLimit(imported.linearLower.x * scale);
-                slider->setUpperLinLimit(imported.linearUpper.x * scale);
-                slider->setLowerAngLimit(imported.angularLower.x);
-                slider->setUpperAngLimit(imported.angularUpper.x);
-                if (imported.linearSpring.x != 0.f)
-                {
-                    slider->setPoweredLinMotor(true);
-                    slider->setTargetLinMotorVelocity(imported.linearSpring.y);
-                    slider->setMaxLinMotorForce(std::abs(imported.linearSpring.z));
-                }
-                if (imported.angularSpring.x != 0.f)
-                {
-                    slider->setPoweredAngMotor(true);
-                    slider->setTargetAngMotorVelocity(imported.angularSpring.y);
-                    slider->setMaxAngMotorForce(std::abs(imported.angularSpring.z));
-                }
-                joint = std::move(slider);
+                s.type = JointType::Slider;
+                s.linearLower.x = imported.linearLower.x * scale;
+                s.linearUpper.x = imported.linearUpper.x * scale;
+                s.angularLower.x = imported.angularLower.x;
+                s.angularUpper.x = imported.angularUpper.x;
+                s.linearMotor = imported.linearSpring.x != 0.f;
+                s.linearSpeed = imported.linearSpring.y;
+                s.linearForce = std::abs(imported.linearSpring.z);
+                s.angularMotor = imported.angularSpring.x != 0.f;
+                s.angularSpeed = imported.angularSpring.y;
+                s.angularTorque = std::abs(imported.angularSpring.z);
             }
-            else if (imported.type == Engine::Model::PhysicsJointKind::Hinge)
+            else if (imported.type == Kind::Hinge)
             {
-                btTransform hingeFrameA = frameA;
-                btTransform hingeFrameB = frameB;
-                const btQuaternion xToBulletHinge(btVector3(0, 1, 0),
-                    SIMD_HALF_PI);
-                hingeFrameA.setRotation(frameA.getRotation() * xToBulletHinge);
-                hingeFrameB.setRotation(frameB.getRotation() * xToBulletHinge);
-                auto hinge = std::make_unique<btHingeConstraint>(
-                    *firstNative, *secondNative, hingeFrameA, hingeFrameB, true);
-                hinge->setLimit(imported.angularLower.x,
-                    imported.angularUpper.x, imported.linearSpring.x,
-                    imported.linearSpring.y, imported.linearSpring.z);
-                if (imported.angularSpring.x != 0.f)
-                    hinge->enableAngularMotor(true, imported.angularSpring.y,
-                        std::abs(imported.angularSpring.z));
-                joint = std::move(hinge);
+                s.type = JointType::Hinge;
+                // The file's hinge turns about x, a joint's about z.
+                const glm::quat xToZ = glm::angleAxis(glm::half_pi<float>(), glm::vec3(0.f, 1.f, 0.f));
+                s.frameA.q = s.frameA.q * xToZ;
+                s.frameB.q = s.frameB.q * xToZ;
+                s.angularLower.z = imported.angularLower.x;
+                s.angularUpper.z = imported.angularUpper.x;
+                d.softness = imported.linearSpring.x;
+                d.bias = imported.linearSpring.y;
+                d.relaxation = imported.linearSpring.z;
+                s.angularMotor = imported.angularSpring.x != 0.f;
+                s.angularSpeed = imported.angularSpring.y;
+                s.angularTorque = std::abs(imported.angularSpring.z) * 60.f;
             }
+            else continue;
+            auto joint = m_impl->backend->CreateJoint(d);
             if (!joint) continue;
-            m_impl->state->world->addConstraint(joint.get(), true);
             m_impl->pmxJoints.push_back(std::move(joint));
         }
     }
@@ -838,7 +673,7 @@ void BulletPhysicsAdapter::PrepareStep(double deltaTime)
     }
 }
 
-void BulletPhysicsAdapter::SimulatePreparedStep()
+void ScenePhysicsAdapter::SimulatePreparedStep()
 {
     if (!m_impl->stepPrepared)
         throw std::logic_error("A physics step was not prepared");
@@ -849,9 +684,8 @@ void BulletPhysicsAdapter::SimulatePreparedStep()
     const auto& bodies = m_impl->activeBodies;
     const auto& ikBones = m_impl->preparedIkBones;
 
-    Engine::Physics::PhysicsWorldState& physics = *m_impl->state;
-    physics.world->getSolverInfo().m_numIterations =
-        static_cast<int>(m_impl->solverIterations);
+    PhysicsBackend& backend = *m_impl->backend;
+    backend.SetIterations(static_cast<int>(m_impl->solverIterations));
     const double inputDelta = std::max(0.0,
         std::isfinite(deltaTime) ? deltaTime : 0.0);
     const double maximumFrameDelta =
@@ -864,90 +698,38 @@ void BulletPhysicsAdapter::SimulatePreparedStep()
         std::max(0.0, pending - maximumPending);
     m_impl->accumulatorSeconds = std::min(pending, maximumPending);
     const double epsilon = m_impl->fixedStepSeconds * 1e-9;
+    const auto recordContact = [&](const ContactPoint& point, Engine::Components::RigidBody* body,
+        Engine::Components::RigidBody* other, const BackendBody* otherNative,
+        const glm::vec3& place, const glm::vec3& normal)
+    {
+        body->m_isColliding = true;
+        if (glm::dot(normal, -body->GetGravityDirection()) > 0.5f)
+            body->m_isGrounded = true;
+        if (!body->Owner) return;
+        if (auto* mesh = body->Owner->GetComponent<Engine::Components::MeshObjectCollider>();
+            mesh && mesh->IsActiveForBody(body))
+            mesh->RecordContact(other, ContactIdentity(point, otherNative), m_impl->lastSubstepCount,
+                place, normal, point.distance, point.impulse);
+        if (auto* cloth = body->Owner->GetComponent<Engine::Components::Cloth>())
+            cloth->NotifyRigidBodyCollision(normal, place, point.impulse);
+    };
     const auto recordSubstepContacts = [&]()
     {
-        const int manifoldCount = physics.dispatcher->getNumManifolds();
-        for (int index = 0; index < manifoldCount; ++index)
+        backend.VisitContacts([&](const ContactPair& pair)
         {
-            btPersistentManifold* manifold = physics.dispatcher->getManifoldByIndexInternal(index);
-            auto* first = static_cast<Engine::Components::RigidBody*>(manifold->getBody0()->getUserPointer());
-            auto* second = static_cast<Engine::Components::RigidBody*>(manifold->getBody1()->getUserPointer());
-
-            bool hasPenetratingContact = false;
-            for (int contact = 0; contact < manifold->getNumContacts(); ++contact)
+            auto* first = pair.a ? pair.a->owner : nullptr;
+            auto* second = pair.b ? pair.b->owner : nullptr;
+            if (first && second)
             {
-                const btManifoldPoint& point = manifold->getContactPoint(contact);
-                if (point.getDistance() <= 0.f)
-                {
-                    hasPenetratingContact = true;
-                    break;
-                }
+                first->RegisterOverlap(second);
+                second->RegisterOverlap(first);
             }
-            if (hasPenetratingContact)
+            for (const ContactPoint& point : pair.points)
             {
-                if (first && second)
-                {
-                    first->RegisterOverlap(second);
-                    second->RegisterOverlap(first);
-                }
+                if (first) recordContact(point, first, second, pair.b, point.onA, point.normal);
+                if (second) recordContact(point, second, first, pair.a, point.onB, -point.normal);
             }
-
-            for (int contact = 0; contact < manifold->getNumContacts(); ++contact)
-            {
-                const btManifoldPoint& point = manifold->getContactPoint(contact);
-                if (point.getDistance() > 0.f) continue;
-                if (first)
-                {
-                    first->m_isColliding = true;
-                    const glm::vec3 firstUp = -first->GetGravityDirection();
-                    if (glm::dot(Engine::Physics::ToGlm(point.m_normalWorldOnB),
-                            firstUp) > 0.5f)
-                        first->m_isGrounded = true;
-                    if (first->Owner)
-                    {
-                        if (auto* mesh = first->Owner->GetComponent<
-                                Engine::Components::MeshObjectCollider>();
-                            mesh && mesh->IsActiveForBody(first))
-                            mesh->RecordContact(second,
-                                ContactIdentity(point, manifold->getBody1()),
-                                m_impl->lastSubstepCount,
-                                Engine::Physics::ToGlm(point.getPositionWorldOnA()),
-                                Engine::Physics::ToGlm(point.m_normalWorldOnB),
-                                point.getDistance(), point.getAppliedImpulse());
-                        if (auto* cloth = first->Owner->GetComponent<Engine::Components::Cloth>())
-                            cloth->NotifyRigidBodyCollision(
-                                Engine::Physics::ToGlm(point.m_normalWorldOnB),
-                                Engine::Physics::ToGlm(point.getPositionWorldOnA()),
-                                point.getAppliedImpulse());
-                    }
-                }
-                if (second)
-                {
-                    second->m_isColliding = true;
-                    const glm::vec3 secondUp = -second->GetGravityDirection();
-                    if (glm::dot(-Engine::Physics::ToGlm(point.m_normalWorldOnB),
-                            secondUp) > 0.5f)
-                        second->m_isGrounded = true;
-                    if (second->Owner)
-                    {
-                        if (auto* mesh = second->Owner->GetComponent<
-                                Engine::Components::MeshObjectCollider>();
-                            mesh && mesh->IsActiveForBody(second))
-                            mesh->RecordContact(first,
-                                ContactIdentity(point, manifold->getBody0()),
-                                m_impl->lastSubstepCount,
-                                Engine::Physics::ToGlm(point.getPositionWorldOnB()),
-                                -Engine::Physics::ToGlm(point.m_normalWorldOnB),
-                                point.getDistance(), point.getAppliedImpulse());
-                        if (auto* cloth = second->Owner->GetComponent<Engine::Components::Cloth>())
-                            cloth->NotifyRigidBodyCollision(
-                                -Engine::Physics::ToGlm(point.m_normalWorldOnB),
-                                Engine::Physics::ToGlm(point.getPositionWorldOnB()),
-                                point.getAppliedImpulse());
-                    }
-                }
-            }
-        }
+        });
     };
     const auto budgetBegin = StepClock::now();
     while (m_impl->lastSubstepCount < m_impl->maximumSubsteps &&
@@ -975,10 +757,7 @@ void BulletPhysicsAdapter::SimulatePreparedStep()
             bone->ApplyLiveBodySettings();
         const auto beforeWorld = m_impl->profilingEnabled
             ? StepClock::now() : StepClock::time_point{};
-        const btScalar step = static_cast<btScalar>(m_impl->fixedStepSeconds);
-        // maxSubSteps = 0 disables Bullet's float accumulator. The engine's
-        // double accumulator above makes chunking independent of output FPS.
-        physics.world->stepSimulation(step, 0, step);
+        backend.Step(static_cast<float>(m_impl->fixedStepSeconds));
         const auto afterWorld = m_impl->profilingEnabled
             ? StepClock::now() : StepClock::time_point{};
         recordSubstepContacts();
@@ -997,7 +776,7 @@ void BulletPhysicsAdapter::SimulatePreparedStep()
             { return std::chrono::duration<double, std::milli>(last - first).count(); };
             m_impl->lastStepTimings.substepMs[substepIndex] =
                 ms(substepBegin, StepClock::now());
-            m_impl->lastStepTimings.bulletWorldMs[substepIndex] =
+            m_impl->lastStepTimings.worldMs[substepIndex] =
                 ms(beforeWorld, afterWorld);
             m_impl->lastStepTimings.contactsMs[substepIndex] =
                 ms(afterWorld, afterContacts);
@@ -1009,7 +788,7 @@ void BulletPhysicsAdapter::SimulatePreparedStep()
     m_impl->preparedAfterSimulation = afterSimulation;
 }
 
-void BulletPhysicsAdapter::FinishPreparedStep()
+void ScenePhysicsAdapter::FinishPreparedStep()
 {
     if (!m_impl->stepPrepared)
         throw std::logic_error("A physics step was not prepared");
@@ -1076,14 +855,19 @@ void BulletPhysicsAdapter::FinishPreparedStep()
     }
 }
 
-void BulletPhysicsAdapter::AbortPreparedStep()
+void ScenePhysicsAdapter::AbortPreparedStep()
 {
     m_impl->stepPrepared = false;
     m_impl->preparedClothBodies.clear();
     m_impl->preparedIkBones.clear();
 }
 
-void BulletPhysicsAdapter::Reset()
+void ScenePhysicsAdapter::Reset()
+{
+    ResetOn(m_impl->ownChoice ? GetEngine() : DefaultPhysicsEngine());
+}
+
+void ScenePhysicsAdapter::ResetOn(PhysicsEngine engine)
 {
     AbortPreparedStep();
     m_impl->bodyRegistryRevision=UINT64_MAX; m_impl->activityRevision=UINT64_MAX;
@@ -1108,21 +892,23 @@ void BulletPhysicsAdapter::Reset()
         for (Engine::Core::Component* component : object->Components)
             if (auto* body = dynamic_cast<Engine::Components::RigidBody*>(component)) body->DestroyBody();
             else if (auto* cloth = dynamic_cast<Engine::Components::Cloth*>(component)) cloth->DestroySoftBody(true);
-            else if (auto* bone = dynamic_cast<Engine::Components::IKBone*>(component)) bone->DestroyConstraint(true);
+            else if (auto* bone = dynamic_cast<Engine::Components::IKBone*>(component)) bone->DestroyConstraint();
     for (const auto& object : scene.GetObjects())
         for (Engine::Core::Component* component : object->Components)
-            if (auto* bone = dynamic_cast<Engine::Components::IKBone*>(component)) bone->DestroyBody(true);
-    m_impl->state = std::make_unique<Engine::Physics::PhysicsWorldState>();
-    m_impl->state->world->getSolverInfo().m_numIterations =
-        static_cast<int>(m_impl->solverIterations);
+            if (auto* bone = dynamic_cast<Engine::Components::IKBone*>(component)) bone->DestroyBody();
+    // Kept until every component let go of it.
+    const std::unique_ptr<PhysicsBackend> previous = std::move(m_impl->backend);
+    previous->Close();
+    m_impl->backend = CreatePhysicsBackend(engine);
+    m_impl->backend->SetIterations(static_cast<int>(m_impl->solverIterations));
     for (const auto& object : scene.GetObjects())
         for (Engine::Core::Component* component : object->Components)
             if (auto* body = dynamic_cast<Engine::Components::RigidBody*>(component))
-                body->BindBulletState(nullptr);
+                body->BindPhysicsState(nullptr);
             else if (auto* cloth = dynamic_cast<Engine::Components::Cloth*>(component))
-                cloth->BindBulletState(nullptr);
+                cloth->BindPhysicsState(nullptr);
             else if (auto* bone = dynamic_cast<Engine::Components::IKBone*>(component))
-                bone->BindBulletState(nullptr);
+                bone->BindPhysicsState(nullptr);
     m_componentStates.clear();
     m_impl->accumulatorSeconds = 0.0;
     m_impl->lastSubstepCount = 0u;

@@ -5,7 +5,7 @@
 #include "Editor/Diagnostics/FrameActivity.h"
 #include "Editor/Diagnostics/PerformanceProvenance.h"
 
-#include "Core/Physics/Adapters/BulletPhysicsAdapter.h"
+#include "Core/Physics/Adapters/ScenePhysicsAdapter.h"
 #include "Core/Renderers/DX11/DX11EditorRenderer.h"
 #include "Core/Renderers/IEditorRenderer.h"
 #include "Core/Scene/Scene.h"
@@ -44,9 +44,9 @@ namespace Engine::Editor
             output_.Start(path);
         }
         scene->SetUpdateProfilingEnabled(output_.IsOpen());
-        if (auto* bullet = dynamic_cast<Engine::Physics::BulletPhysicsAdapter*>(
+        if (auto* physics = dynamic_cast<Engine::Physics::ScenePhysicsAdapter*>(
             &scene->GetPhysics().GetAdapter()))
-            bullet->SetProfilingEnabled(output_.IsOpen());
+            physics->SetProfilingEnabled(output_.IsOpen());
         if (auto* dx11 = dynamic_cast<Engine::Renderers::DX11EditorRenderer*>(renderer))
             dx11->SetGpuTimingEnabled(output_.IsOpen());
     }
@@ -100,7 +100,7 @@ namespace Engine::Editor
         uint32_t physicsSubsteps = 0;
         double physicsDroppedMilliseconds = 0.0;
         double physicsPendingMilliseconds = 0.0;
-        Engine::Physics::BulletPhysicsAdapter::StepTimings bulletTimings{};
+        Engine::Physics::ScenePhysicsAdapter::StepTimings physicsTimings{};
         const auto updateTimings = sample.playing && scene->GetGame()
             ? scene->GetGame()->GetLastUpdateTimings()
             : Engine::Runtime::Game::UpdateTimings{};
@@ -122,13 +122,13 @@ namespace Engine::Editor
             renderSetupMilliseconds = dx11->GetLastRenderSetupMilliseconds();
         }
         if (sample.playing)
-            if (auto* bullet = dynamic_cast<Engine::Physics::BulletPhysicsAdapter*>(
+            if (auto* physics = dynamic_cast<Engine::Physics::ScenePhysicsAdapter*>(
                 &scene->GetPhysics().GetAdapter()))
             {
-                physicsSubsteps = bullet->GetLastSubstepCount();
-                physicsDroppedMilliseconds = bullet->GetLastDroppedSeconds() * 1000.0;
-                physicsPendingMilliseconds = bullet->GetPendingSeconds() * 1000.0;
-                bulletTimings = bullet->GetLastStepTimings();
+                physicsSubsteps = physics->GetLastSubstepCount();
+                physicsDroppedMilliseconds = physics->GetLastDroppedSeconds() * 1000.0;
+                physicsPendingMilliseconds = physics->GetPendingSeconds() * 1000.0;
+                physicsTimings = physics->GetLastStepTimings();
             }
         double gpuTotal=0;
         for(double value:gpuTiming.gpuMilliseconds) gpuTotal+=value;
@@ -171,9 +171,10 @@ namespace Engine::Editor
             << ",\"constraints_ms\":" << updateTimings.constraintsMs
             << ",\"audio_ms\":" << updateTimings.audioMs
             << ",\"physics_ms\":" << updateTimings.physicsMs
-            << ",\"physics_setup_ms\":" << bulletTimings.setupMs
-            << ",\"physics_simulation_ms\":" << bulletTimings.simulationMs
-            << ",\"physics_post_ms\":" << bulletTimings.postMs
+            << ",\"physics_engine\":\"" << scene->GetPhysics().GetAdapterName() << "\""
+            << ",\"physics_setup_ms\":" << physicsTimings.setupMs
+            << ",\"physics_simulation_ms\":" << physicsTimings.simulationMs
+            << ",\"physics_post_ms\":" << physicsTimings.postMs
             << ",\"post_physics_ms\":" << updateTimings.postPhysicsMs
             << ",\"render_ms\":" << ms(sample.afterSceneUpdate, sample.afterRender)
             << ",\"prepare_ms\":" << sample.prepareMilliseconds
@@ -336,9 +337,9 @@ namespace Engine::Editor
             }
             output << ']';
         };
-        writeStepArray("physics_step_ms", bulletTimings.substepMs);
-        writeStepArray("physics_bullet_world_ms", bulletTimings.bulletWorldMs);
-        writeStepArray("physics_contacts_ms", bulletTimings.contactsMs);
+        writeStepArray("physics_step_ms", physicsTimings.substepMs);
+        writeStepArray("physics_world_ms", physicsTimings.worldMs);
+        writeStepArray("physics_contacts_ms", physicsTimings.contactsMs);
         const auto& shadow = Engine::Rendering::RenderSystem::For(*scene).GetLastShadowCpuTiming();
         const auto& shadowState = Engine::Rendering::RenderSystem::For(*scene).GetShadowDebugSnapshot();
         output << ",\"shadow_state_enabled\":" << (shadowState.enabled ? 1:0)

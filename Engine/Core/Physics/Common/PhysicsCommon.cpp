@@ -17,16 +17,6 @@ std::string Lower(std::string value)
 bool IsDynamic(const Engine::Components::RigidBody& body) { return Lower(body.bodyType) == "dynamic"; }
 bool IsKinematic(const Engine::Components::RigidBody& body) { return Lower(body.bodyType) == "kinematic"; }
 
-btVector3 ToBullet(const glm::vec3& value)
-{
-    return { value.x, value.y, value.z };
-}
-
-glm::vec3 ToGlm(const btVector3& value)
-{
-    return { value.x(), value.y(), value.z() };
-}
-
 glm::vec3 WorldScale(const Engine::Core::Object& object)
 {
     const glm::mat4 world = object.transform.GetWorldMatrix();
@@ -37,7 +27,7 @@ glm::vec3 WorldScale(const Engine::Core::Object& object)
     };
 }
 
-btTransform ObjectWorldTransform(const Engine::Core::Object& object)
+Pose ObjectWorldPose(const Engine::Core::Object& object)
 {
     const glm::mat4 matrix = object.transform.GetWorldMatrix();
     glm::mat3 rotation;
@@ -47,12 +37,7 @@ btTransform ObjectWorldTransform(const Engine::Core::Object& object)
         const float length = glm::length(axis);
         rotation[column] = length > 0.00001f ? axis / length : glm::vec3(column == 0, column == 1, column == 2);
     }
-    const glm::quat quaternion = glm::normalize(glm::quat_cast(rotation));
-    btTransform result;
-    result.setIdentity();
-    result.setOrigin(ToBullet(glm::vec3(matrix[3])));
-    result.setRotation(btQuaternion(quaternion.x, quaternion.y, quaternion.z, quaternion.w));
-    return result;
+    return { glm::vec3(matrix[3]), glm::normalize(glm::quat_cast(rotation)) };
 }
 
 bool SameVector(const glm::vec3& first, const glm::vec3& second)

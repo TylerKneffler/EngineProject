@@ -347,7 +347,7 @@ CMake retrieves these dependencies with `FetchContent`; their versions and optio
 | [stb_truetype](https://github.com/nothings/stb) | Reading fonts, for the text of the editor and of games |
 | [stb_image](https://github.com/nothings/stb) (from Assimp), [TinyEXR](https://github.com/syoyo/tinyexr), and [KTX-Software](https://github.com/KhronosGroup/KTX-Software) | Texture decoding and KTX2/BasisU |
 | [miniaudio](https://github.com/mackron/miniaudio) and its `stb_vorbis` extra | Audio playback, mixing, and decoding |
-| [Bullet](https://github.com/bulletphysics/bullet3) | Rigid-body and cloth physics |
+| [Bullet](https://github.com/bulletphysics/bullet3) | Rigid-body and cloth physics where a project chooses it over the engine's own (Project Preferences > Rendering > Physics Engine) |
 | [Box2D](https://github.com/erincatto/box2d) v3 | 2D physics (RigidBody2D, Collider2D) |
 | [Manifold](https://github.com/elalish/manifold) | Editor mesh booleans (union, difference, intersect) |
 | [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers), [volk](https://github.com/zeux/volk), and [DirectX Shader Compiler](https://github.com/microsoft/DirectXShaderCompiler) | Optional Vulkan renderer and SPIR-V shaders |

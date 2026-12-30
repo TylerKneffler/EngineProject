@@ -289,6 +289,7 @@ bool EditorState::Init()
     try
     {
         m_scene->Init(graphicsProvider);
+        Engine::Physics::SetDefaultPhysicsEngine(Engine::Physics::PhysicsEngineFromName(m_projectSettings.physicsEngine));
         m_scene->GetPhysics().ConfigureStepBudget(
             m_projectSettings.physicsTargetMilliseconds,
             m_projectSettings.physicsMaximumSubsteps);

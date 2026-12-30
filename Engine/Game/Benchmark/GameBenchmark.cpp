@@ -3,7 +3,7 @@
 #include "Core/Rendering/RenderSystem.h"
 #include "Core/Rendering/SceneRenderer.h"
 #include "Core/Runtime/Game.h"
-#include "Core/Physics/Adapters/BulletPhysicsAdapter.h"
+#include "Core/Physics/Adapters/ScenePhysicsAdapter.h"
 #include "Core/Physics/Physics.h"
 #include "Core/Rendering/Diagnostics/HardwareSimulation.h"
 #include "Core/Threading/JobScheduler.h"
@@ -194,11 +194,11 @@ GameBenchmarkSceneSample GameBenchmark::CollectScene(Engine::Scene::Scene& scene
     result.updateObjectsMs = updateTimings.objectsMs;
     result.updatePhysicsMs = updateTimings.physicsMs;
     result.updatePostPhysicsMs = updateTimings.postPhysicsMs;
-    // Bullet's own split of the physics stage (setup: body sync, simulation, post).
-    if (auto* bullet = dynamic_cast<Engine::Physics::BulletPhysicsAdapter*>(&scene.GetPhysics().GetAdapter()))
+    // The adapter's split of the physics stage (setup: body sync, simulation, post).
+    if (auto* physics = dynamic_cast<Engine::Physics::ScenePhysicsAdapter*>(&scene.GetPhysics().GetAdapter()))
     {
-        bullet->SetProfilingEnabled(true);
-        const auto steps = bullet->GetLastStepTimings();
+        physics->SetProfilingEnabled(true);
+        const auto steps = physics->GetLastStepTimings();
         result.physicsSetupMs = steps.setupMs; result.physicsSimulationMs = steps.simulationMs; result.physicsPostMs = steps.postMs;
     }
     result.counters = scene.GetCounters().Get();

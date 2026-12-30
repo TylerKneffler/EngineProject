@@ -4,6 +4,7 @@
 
 namespace Engine::Physics
 {
+class PhysicsBackend;
 struct PhysicsComponentState
 {
     virtual ~PhysicsComponentState() = default;
@@ -16,6 +17,10 @@ class IPhysicsAdapter
 public:
     virtual ~IPhysicsAdapter() = default;
     virtual const char* Name() const = 0;
+    // The simulation behind it, as the physics components use it.
+    virtual PhysicsBackend& GetBackend() = 0;
+    virtual PhysicsEngine GetEngine() const = 0;
+    virtual void SetEngine(PhysicsEngine engine) = 0;
     virtual void Step(double deltaTime) = 0;
     virtual void PrepareStep(double deltaTime) = 0;
     virtual void SimulatePreparedStep() = 0;
@@ -37,9 +42,7 @@ public:
         const glm::vec3& origin, const glm::vec3& direction,
         float maxDistance, float radius, uint32_t collisionMask) const = 0;
 
-    // Component operations use engine values only. The Bullet implementation
-    // dispatches these to its native component state; another adapter can
-    // supply its own component state behind the same methods.
+    // Component operations use engine values only.
     virtual void ApplyRigidBodyAction(Engine::Components::RigidBody& body,
         RigidBodyAction action, const glm::vec3& value,
         const glm::quat& rotation) = 0;
@@ -77,6 +80,6 @@ public:
 
 };
 
-std::unique_ptr<IPhysicsAdapter> CreateBulletPhysicsAdapter(
+std::unique_ptr<IPhysicsAdapter> CreateScenePhysicsAdapter(
     Engine::Scene::Scene& scene);
 }

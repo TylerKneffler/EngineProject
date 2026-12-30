@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-namespace Engine::Physics { class Physics; class BulletPhysicsAdapter; }
+namespace Engine::Physics { class Physics; class ScenePhysicsAdapter; }
 namespace Engine::Components { class AnimationBone; class RigidBody; }
 
 namespace Engine::Components
@@ -97,7 +97,7 @@ private:
     };
 
     friend class Engine::Physics::Physics;
-    friend class Engine::Physics::BulletPhysicsAdapter;
+    friend class Engine::Physics::ScenePhysicsAdapter;
     friend class RigidBody;
     std::shared_ptr<void> m_preparedShape;
     const void* m_preparedMesh = nullptr;

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Core/Physics/PhysicsEngine.h"
 #include <cstddef>
 #include <cstdint>
 #include <glm/glm.hpp>
@@ -79,7 +80,7 @@ public:
         uint32_t collisionMask = ~0u;
     };
     // Call on the simulation owner between physics steps. The native world is
-    // stable for the complete ordered batch; no worker touches Bullet state.
+    // stable for the complete ordered batch; no worker touches it.
     std::vector<std::vector<RaycastHit>> SweepSphereBatch(
         const std::vector<SphereSweepRequest>& requests) const;
 
@@ -112,6 +113,10 @@ public:
     IPhysicsAdapter& GetAdapter();
     const IPhysicsAdapter& GetAdapter() const;
     const char* GetAdapterName() const;
+    // Which simulation runs this scene. A choice made here stays, whatever
+    // the project setting says; its bodies start anew. Not during a step.
+    PhysicsEngine GetEngine() const;
+    void SetEngine(PhysicsEngine engine);
 
 private:
     std::unique_ptr<IPhysicsAdapter> m_adapter;

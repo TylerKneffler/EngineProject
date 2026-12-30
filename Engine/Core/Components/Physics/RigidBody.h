@@ -9,7 +9,7 @@
 #include <unordered_set>
 #include <vector>
 
-namespace Engine::Physics { class Physics; class BulletPhysicsAdapter; }
+namespace Engine::Physics { class Physics; class ScenePhysicsAdapter; class BackendBody; }
 namespace Engine::Physics { struct PhysicsComponentState; }
 
 namespace Engine::Components
@@ -153,7 +153,7 @@ public:
 
 private:
     friend class Engine::Physics::Physics;
-    friend class Engine::Physics::BulletPhysicsAdapter;
+    friend class Engine::Physics::ScenePhysicsAdapter;
     friend class Cloth;
     void BeginOverlapFrame();
     void RegisterOverlap(const RigidBody* other);
@@ -174,12 +174,12 @@ private:
     int CheckBodyUnchanged(const EnsureStamp& step) const;
     // SyncBodyFromTransform would move the body.
     bool NeedsTransformSync() const;
-    bool HasBulletState() const { return m_impl != nullptr; }
+    bool HasPhysicsState() const { return m_impl != nullptr; }
     void DestroyBody();
     void SyncBodyFromTransform();
     void SyncTransformFromBody();
     void ApplyBodySettings();
-    void* GetNativeCollisionObjectForPhysics() const;
+    Engine::Physics::BackendBody* GetBackendBody() const;
     void NativeAddForce(const glm::vec3& value);
     void NativeAddTorque(const glm::vec3& value);
     void NativeAddImpulse(const glm::vec3& value);
@@ -198,8 +198,8 @@ private:
     uint64_t NativeGetPhysicsBodyGeneration() const;
     void NativeNotifyEditorTransformChanged();
     struct Impl;
-    static std::unique_ptr<Engine::Physics::PhysicsComponentState> MakeBulletState();
-    void BindBulletState(Engine::Physics::PhysicsComponentState* state);
+    static std::unique_ptr<Engine::Physics::PhysicsComponentState> MakePhysicsState();
+    void BindPhysicsState(Engine::Physics::PhysicsComponentState* state);
     Impl* m_impl = nullptr;
     bool m_collisionSuspended = false;
     bool m_isColliding = false;

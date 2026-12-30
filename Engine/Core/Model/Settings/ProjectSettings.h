@@ -88,6 +88,8 @@ struct ProjectSettings
     // edits and saves editorCountGpuWorkload.
     bool countGpuWorkload = false;
     bool editorCountGpuWorkload = false;
+    // The simulation behind 3D physics (Core/Physics/PhysicsEngine.h): "Dynamics" or "Bullet".
+    std::string physicsEngine = "Dynamics";
     uint32_t physicsTargetMilliseconds = 30; // CPU budget per rendered frame.
     uint32_t physicsMaximumSubsteps = 6;     // Hard per-frame catch-up limit.
     Engine::Model::BakedLightingSettings bakedLighting;

@@ -18,7 +18,7 @@
 #include "Core/ProjectLoader.h"
 #include "Core/Components/Particles/ParticleEmitter.h"
 #include "Core/Components/Animation/AnimationManager.h"
-#include "Core/Physics/Adapters/BulletPhysicsAdapter.h"
+#include "Core/Physics/Adapters/ScenePhysicsAdapter.h"
 #include "Core/Time/FramePacer.h"
 #include "Core/Renderers/IEditorRenderer.h"
 #include "Core/Renderers/DX11/DX11EditorRenderer.h"
@@ -647,9 +647,9 @@ int Engine::Editor::EditorApplication::Run(HINSTANCE hInstance)
         };
         const auto frameCounters=stageCounters();
         scene->SetUpdateProfilingEnabled(showTimings || static_cast<bool>(frameProfiler));
-        if (auto* bullet = dynamic_cast<Engine::Physics::BulletPhysicsAdapter*>(
+        if (auto* physics = dynamic_cast<Engine::Physics::ScenePhysicsAdapter*>(
             &scene->GetPhysics().GetAdapter()))
-            bullet->SetProfilingEnabled(showTimings || static_cast<bool>(frameProfiler));
+            physics->SetProfilingEnabled(showTimings || static_cast<bool>(frameProfiler));
         if (auto* dx11 = dynamic_cast<Engine::Renderers::DX11EditorRenderer*>(renderer))
             dx11->SetGpuTimingEnabled(showTimings || static_cast<bool>(frameProfiler));
         if (showTimings) renderer->MarkDirty();

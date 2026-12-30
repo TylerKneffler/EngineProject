@@ -7,7 +7,7 @@
 #include <memory>
 #include <string>
 
-namespace Engine::Physics { class Physics; class BulletPhysicsAdapter; }
+namespace Engine::Physics { class Physics; class ScenePhysicsAdapter; }
 namespace Engine::Physics { struct PhysicsComponentState; }
 
 namespace Engine::Components
@@ -99,7 +99,7 @@ public:
 
 private:
     friend class Engine::Physics::Physics;
-    friend class Engine::Physics::BulletPhysicsAdapter;
+    friend class Engine::Physics::ScenePhysicsAdapter;
     friend class Skeleton;
     friend class BoneContactResponse;
     bool WantsSimulation() const;
@@ -118,8 +118,8 @@ private:
         float limitPerMass);
     glm::vec3 NativeApplyMeshContactTorque(const glm::vec3& torqueImpulse,
         float limitPerMass);
-    void DestroyConstraint(bool removeFromWorld = true);
-    void DestroyBody(bool removeFromWorld = true);
+    void DestroyConstraint();
+    void DestroyBody();
     void NativeResetSimulation();
     bool NativeIsSimulating() const;
     bool NativeIsUsingSkinnedCollider() const;
@@ -129,8 +129,8 @@ private:
     Engine::Core::Object* FindSegmentChild(const std::string& childName) const;
 
     struct Impl;
-    static std::unique_ptr<Engine::Physics::PhysicsComponentState> MakeBulletState();
-    void BindBulletState(Engine::Physics::PhysicsComponentState* state);
+    static std::unique_ptr<Engine::Physics::PhysicsComponentState> MakePhysicsState();
+    void BindPhysicsState(Engine::Physics::PhysicsComponentState* state);
     Impl* m_impl = nullptr;
     float m_influence = 1.f;
     glm::vec3 m_wiggleTip { 0.f };

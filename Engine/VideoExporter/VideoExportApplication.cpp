@@ -214,7 +214,7 @@ void PrintUsage()
         "  --fps <rate>           Output rate, e.g. 60 or 30000/1001\n"
         "  --physics-fps <steps>  Independent rigid-body rate (default 120)\n"
         "  --max-physics-substeps Maximum physics steps per output frame (default 8)\n"
-        "  --physics-solver-iterations Bullet solver passes per step (default 10)\n"
+        "  --physics-solver-iterations physics solver passes per step (default 10)\n"
         "  --duration <seconds>   Fixed duration; 0 follows camera track\n"
         "  --timeout <seconds>    Mandatory safety limit (default 120)\n"
         "  --format png|exr       Write an image sequence into --output directory\n"
@@ -1037,6 +1037,7 @@ int VideoExportApplication::Run(HINSTANCE instance)
         std::cerr << "Could not create the off-screen export target or readback queue.\n";
         return 6;
     }
+    Engine::Physics::SetDefaultPhysicsEngine(Engine::Physics::PhysicsEngineFromName(settings.physicsEngine));
     Engine::Scene::Scene scene;
     if (!imageSequence &&
         !Engine::Audio::AudioMixer::Get().ConfigureOffline(48000u, 2u))

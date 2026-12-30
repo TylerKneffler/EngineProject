@@ -5,7 +5,7 @@
 namespace Engine::Physics
 {
 Physics::Physics(Engine::Scene::Scene& scene)
-    : Physics(scene, CreateBulletPhysicsAdapter(scene)) {}
+    : Physics(scene, CreateScenePhysicsAdapter(scene)) {}
 
 Physics::Physics(Engine::Scene::Scene&, std::unique_ptr<IPhysicsAdapter> adapter)
     : m_adapter(std::move(adapter))
@@ -15,6 +15,8 @@ Physics::Physics(Engine::Scene::Scene&, std::unique_ptr<IPhysicsAdapter> adapter
 }
 
 Physics::~Physics() = default;
+PhysicsEngine Physics::GetEngine() const { return m_adapter->GetEngine(); }
+void Physics::SetEngine(PhysicsEngine engine) { m_adapter->SetEngine(engine); }
 void Physics::Step(double deltaTime) { m_adapter->Step(deltaTime); }
 void Physics::PrepareStep(double deltaTime) { m_adapter->PrepareStep(deltaTime); }
 void Physics::SimulatePreparedStep() { m_adapter->SimulatePreparedStep(); }

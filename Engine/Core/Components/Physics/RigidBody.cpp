@@ -10,7 +10,6 @@
 #include "Core/Scene/Scene.h"
 #include "Core/Physics/Internal/PhysicsInternal.h"
 #include "Core/Inspection/IInspectorUi.h"
-#include <btBulletDynamicsCommon.h>
 #include <glm/gtc/quaternion.hpp>
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtx/matrix_decompose.hpp>
@@ -48,23 +47,16 @@ struct Engine::Components::RigidBody::Impl final : Engine::Physics::PhysicsCompo
     RigidBody::EnsureStamp checkedStep;
     uint64_t checkedWorldRevision = 0;
     const Engine::Core::Object* checkedParent = nullptr;
-    // Prepared triangle shapes (MeshObjectCollider) held while the compound
-    // refers to them: declared first, released after it.
-    std::vector<std::shared_ptr<void>> preparedShapes;
-    std::unique_ptr<btCompoundShape> compound;
-    std::vector<std::unique_ptr<btCollisionShape>> shapes;
-    std::vector<std::unique_ptr<btTriangleMesh>> triangleMeshes;
-    std::unique_ptr<btDefaultMotionState> motionState;
-    std::unique_ptr<btRigidBody> body;
+    std::unique_ptr<Engine::Physics::BackendBody> body;
 };
 
 std::unique_ptr<Engine::Physics::PhysicsComponentState>
-Engine::Components::RigidBody::MakeBulletState()
+Engine::Components::RigidBody::MakePhysicsState()
 {
     return std::make_unique<Impl>();
 }
 
-void Engine::Components::RigidBody::BindBulletState(
+void Engine::Components::RigidBody::BindPhysicsState(
     Engine::Physics::PhysicsComponentState* state)
 {
     m_impl = static_cast<Impl*>(state);
@@ -265,72 +257,46 @@ bool Engine::Components::RigidBody::EnsureBodyIfChanged(const EnsureStamp& step)
     return ready;
 }
 
-namespace
-{
-struct PreparedTriangleShape
-{
-    std::unique_ptr<btTriangleMesh> triangles;
-    std::unique_ptr<btBvhTriangleMeshShape> shape;
-    // PrepareBoxesAndTriangles: the boxes and the triangle shape as children of
-    // one compound (declared last: it goes first, before its children).
-    std::vector<std::unique_ptr<btBoxShape>> boxes;
-    std::unique_ptr<btCompoundShape> compound;
-    btCollisionShape* Root() const
-    { return compound ? static_cast<btCollisionShape*>(compound.get()) : shape.get(); }
-};
-}
-
 std::shared_ptr<void> Engine::Components::RigidBody::PrepareTriangleShape(const std::vector<glm::vec3>& points,
     const std::vector<uint32_t>& indices, const glm::vec3& scale)
 {
-    auto prepared = std::make_shared<PreparedTriangleShape>();
-    prepared->triangles = std::make_unique<btTriangleMesh>();
-    const auto point = [&](uint32_t index) {
-        return btVector3(points[index].x * scale.x, points[index].y * scale.y, points[index].z * scale.z);
-    };
-    // As EnsureBody adds an indexed mesh's triangles.
-    for (size_t i = 0; i + 2 < indices.size(); i += 3)
-    {
-        if (indices[i] >= points.size() || indices[i + 1] >= points.size() || indices[i + 2] >= points.size())
-            continue;
-        prepared->triangles->addTriangle(point(indices[i]), point(indices[i + 1]), point(indices[i + 2]));
-    }
-    if (prepared->triangles->getNumTriangles() == 0) return nullptr;
-    prepared->shape = std::make_unique<btBvhTriangleMeshShape>(prepared->triangles.get(), true);
-    return prepared;
+    return PrepareBoxesAndTriangles({}, points, indices, scale);
 }
 
 std::shared_ptr<void> Engine::Components::RigidBody::PrepareBoxesAndTriangles(const std::vector<PreparedBox>& boxes,
     const std::vector<glm::vec3>& points, const std::vector<uint32_t>& indices, const glm::vec3& scale)
 {
-    auto prepared = indices.size() >= 3
-        ? std::static_pointer_cast<PreparedTriangleShape>(PrepareTriangleShape(points, indices, scale))
-        : nullptr;
-    if (boxes.empty()) return prepared;
-    if (!prepared) prepared = std::make_shared<PreparedTriangleShape>();
+    using Engine::Physics::ShapePart;
+    std::vector<ShapePart> parts;
+    parts.reserve(boxes.size() + 1);
     // Uniform by contract (the caller checked): one factor for centres and sizes.
     const float factor = scale.x;
-    prepared->compound = std::make_unique<btCompoundShape>(true, int(boxes.size()) + 1);
-    prepared->boxes.reserve(boxes.size());
     for (const PreparedBox& box : boxes)
     {
-        const glm::vec3 half = glm::max(box.halfExtents * factor, glm::vec3(1e-3f));
-        auto shape = std::make_unique<btBoxShape>(btVector3(half.x, half.y, half.z));
-        shape->setMargin(std::min({0.04f, half.x, half.y, half.z}));
-        const glm::mat3& a = box.axes;
-        btTransform transform;
-        transform.setBasis(btMatrix3x3(a[0][0], a[1][0], a[2][0], a[0][1], a[1][1], a[2][1], a[0][2], a[1][2], a[2][2]));
-        transform.setOrigin(btVector3(box.center.x * factor, box.center.y * factor, box.center.z * factor));
-        prepared->compound->addChildShape(transform, shape.get());
-        prepared->boxes.push_back(std::move(shape));
+        ShapePart part;
+        part.half = glm::max(box.halfExtents * factor, glm::vec3(1e-3f));
+        part.margin = std::min({ 0.04f, part.half.x, part.half.y, part.half.z });
+        glm::mat3 axes = box.axes;
+        if (glm::determinant(axes) < 0.f) axes[0] = -axes[0];   // the same box
+        part.pose = { box.center * factor, glm::normalize(glm::quat_cast(axes)) };
+        parts.push_back(std::move(part));
     }
-    if (prepared->shape)
+    ShapePart mesh;
+    mesh.kind = ShapePart::Kind::Triangles;
+    mesh.indices.reserve(indices.size());
+    for (size_t i = 0; i + 2 < indices.size(); i += 3)
+        if (indices[i] < points.size() && indices[i + 1] < points.size() && indices[i + 2] < points.size())
+            mesh.indices.insert(mesh.indices.end(), { indices[i], indices[i + 1], indices[i + 2] });
+    if (!mesh.indices.empty())
     {
-        btTransform identity;
-        identity.setIdentity();
-        prepared->compound->addChildShape(identity, prepared->shape.get());
+        mesh.points.reserve(points.size());
+        for (const glm::vec3& point : points) mesh.points.push_back(point * scale);
+        parts.push_back(std::move(mesh));
     }
-    return prepared;
+    if (parts.empty()) return nullptr;
+    // For the engine scenes run on; one that runs on the other converts it.
+    return std::static_pointer_cast<void>(Engine::Physics::BuildCollisionShape(
+        Engine::Physics::DefaultPhysicsEngine(), parts, !boxes.empty()));
 }
 
 glm::vec3 Engine::Components::RigidBody::BodyScale(const Engine::Core::Object& object)
@@ -450,8 +416,6 @@ bool Engine::Components::RigidBody::EnsureBody()
         m_impl->colliderSkeletonRevision == (colliderSkeleton
             ? colliderSkeleton->GetConfigurationRevision() : 0);
     size_t colliderIndex = 0;
-    // Never mutate the current Bullet compound while merely checking whether
-    // it can be reused.
     for (Engine::Core::Component* component : Owner->Components)
     {
         const auto* collider =
@@ -472,122 +436,37 @@ bool Engine::Components::RigidBody::EnsureBody()
     if (configurationMatches)
     {
         if (animatedGeometryMatches) return true;
-        // Kinematic skinned triangle meshes retain their Bullet body while
-        // animation changes vertex positions. Refit the existing BVH instead
-        // of tearing down the body (and all of its contact state) each step.
-        if (Engine::Physics::IsKinematic(*this) && animatedCollider &&
-            !animatedPositions.empty() && m_impl->shapes.size() == 1 &&
-            m_impl->triangleMeshes.size() == 1 && m_impl->compound &&
-            m_impl->compound->getNumChildShapes() == 1)
-            if (auto* bvh = dynamic_cast<btBvhTriangleMeshShape*>(
-                    m_impl->shapes.front().get()))
+        // An animated mesh or hull changes every fixed step: the body, its
+        // speed and its joints stay, the shape follows.
+        if (animatedCollider && !animatedPositions.empty() &&
+            (Engine::Physics::IsKinematic(*this) || Engine::Physics::IsDynamic(*this)))
+        {
+            std::vector<glm::vec3> points;
+            points.reserve(animatedPositions.size());
+            for (const glm::vec3& point : animatedPositions) points.push_back(point * scale);
+            if (m_impl->body->Refit(points, std::max(0.001f, mass)))
             {
-                btTriangleMesh* triangleMesh =
-                    m_impl->triangleMeshes.front().get();
-                auto& indexed = triangleMesh->getIndexedMeshArray();
-                if (triangleMesh->getUse4componentVertices() &&
-                    indexed.size() == 1 &&
-                    indexed[0].m_numVertices ==
-                        static_cast<int>(animatedPositions.size()) &&
-                    indexed[0].m_vertexStride == sizeof(btVector3))
-                {
-                    unsigned char* vertices = const_cast<unsigned char*>(
-                        indexed[0].m_vertexBase);
-                    btVector3 minimum(BT_LARGE_FLOAT, BT_LARGE_FLOAT,
-                        BT_LARGE_FLOAT);
-                    btVector3 maximum(-BT_LARGE_FLOAT, -BT_LARGE_FLOAT,
-                        -BT_LARGE_FLOAT);
-                    for (size_t index = 0;
-                        index < animatedPositions.size(); ++index)
-                    {
-                        const glm::vec3& point = animatedPositions[index];
-                        const btVector3 vertex(point.x * scale.x,
-                            point.y * scale.y, point.z * scale.z);
-                        *reinterpret_cast<btVector3*>(vertices +
-                            index * indexed[0].m_vertexStride) = vertex;
-                        minimum.setMin(vertex);
-                        maximum.setMax(vertex);
-                    }
-                    bvh->refitTree(minimum, maximum);
-                    m_impl->compound->recalculateLocalAabb();
-                    auto* world = Engine::Physics::StateFor(
-                        m_impl->scene).world.get();
-                    world->updateSingleAabb(m_impl->body.get());
-                    btDispatcher* dispatcher = world->getDispatcher();
-                    for (int manifoldIndex = 0;
-                        manifoldIndex < dispatcher->getNumManifolds();
-                        ++manifoldIndex)
-                    {
-                        btPersistentManifold* manifold =
-                            dispatcher->getManifoldByIndexInternal(
-                                manifoldIndex);
-                        if (manifold->getBody0() == m_impl->body.get() ||
-                            manifold->getBody1() == m_impl->body.get())
-                            dispatcher->clearManifold(manifold);
-                    }
-                    m_impl->animatedVertices = std::move(animatedPositions);
-                    return true;
-                }
-            }
-        // A skinned dynamic convex hull can change every fixed step. Keep its
-        // Bullet body and velocity while refitting the hull. Contact points
-        // are invalidated below because their old surface positions are stale.
-        if (Engine::Physics::IsDynamic(*this) && animatedCollider &&
-            !animatedPositions.empty() && m_impl->shapes.size() == 1 &&
-            m_impl->compound && m_impl->compound->getNumChildShapes() == 1)
-            if (auto* hull = dynamic_cast<btConvexHullShape*>(
-                    m_impl->shapes.front().get());
-                hull && hull->getNumPoints() ==
-                    static_cast<int>(animatedPositions.size()))
-            {
-                btVector3* points = hull->getUnscaledPoints();
-                for (size_t index = 0; index < animatedPositions.size(); ++index)
-                {
-                    const glm::vec3& vertex = animatedPositions[index];
-                    points[index] = btVector3(vertex.x * scale.x,
-                        vertex.y * scale.y, vertex.z * scale.z);
-                }
-                hull->recalcLocalAabb();
-                m_impl->compound->recalculateLocalAabb();
-                btVector3 inertia(0.f, 0.f, 0.f);
-                const btScalar bodyMass = std::max(0.001f, mass);
-                m_impl->compound->calculateLocalInertia(bodyMass, inertia);
-                m_impl->body->setMassProps(bodyMass, inertia);
-                m_impl->body->updateInertiaTensor();
-                auto* world = Engine::Physics::StateFor(m_impl->scene).world.get();
-                world->updateSingleAabb(m_impl->body.get());
-                // Bullet keeps contact points across steps. A refitted skin
-                // can move its support vertices while those old points still
-                // appear valid, allowing new low vertices through a floor.
-                btDispatcher* dispatcher = world->getDispatcher();
-                for (int manifoldIndex = 0;
-                    manifoldIndex < dispatcher->getNumManifolds();
-                    ++manifoldIndex)
-                {
-                    btPersistentManifold* manifold =
-                        dispatcher->getManifoldByIndexInternal(manifoldIndex);
-                    if (manifold->getBody0() == m_impl->body.get() ||
-                        manifold->getBody1() == m_impl->body.get())
-                        dispatcher->clearManifold(manifold);
-                }
                 m_impl->animatedVertices = std::move(animatedPositions);
                 return true;
             }
+        }
     }
 
-    // Runtime mesh cuts and collider edits rebuild the Bullet body. Preserve
+    // Runtime mesh cuts and collider edits rebuild the body. Preserve
     // its live kinematics rather than restoring authoring-time initial values.
     const bool preserveKinematics = m_impl->body != nullptr;
     const glm::vec3 preservedLinearVelocity = preserveKinematics
-        ? Engine::Physics::ToGlm(m_impl->body->getLinearVelocity())
+        ? m_impl->body->LinearVelocity()
         : glm::vec3(0.f);
     const glm::vec3 preservedAngularVelocity = preserveKinematics
-        ? Engine::Physics::ToGlm(m_impl->body->getAngularVelocity())
+        ? m_impl->body->AngularVelocity()
         : glm::vec3(0.f);
     DestroyBody();
 
     m_impl->scene = Owner->GetScene();
-    m_impl->compound = std::make_unique<btCompoundShape>();
+    auto& backend = Engine::Physics::BackendFor(m_impl->scene);
+    using Engine::Physics::ShapePart;
+    std::vector<ShapePart> parts;
 
     for (Engine::Core::Component* component : Owner->Components)
     {
@@ -597,38 +476,42 @@ bool Engine::Components::RigidBody::EnsureBody()
             selectedMeshCollider && collider != selectedMeshCollider) continue;
         if (collider == selectedMeshCollider && colliderSkeleton &&
             !colliderSkeleton->UsesMeshCollider()) continue;
-        btTransform child;
-        child.setIdentity();
-        child.setOrigin(Engine::Physics::ToBullet(collider->center * scale));
-
-        std::unique_ptr<btCollisionShape> shape;
+        ShapePart part;
+        part.pose.p = collider->center * scale;
+        const auto prepared = [&](const MeshObjectCollider& mesh)
+        {
+            part.kind = ShapePart::Kind::Prepared;
+            part.prepared = std::static_pointer_cast<Engine::Physics::CollisionShape>(mesh.m_preparedShape);
+            parts.push_back(std::move(part));
+        };
         if (auto* primitive = dynamic_cast<PrimitiveObjectCollider*>(collider))
         {
             const std::string kind = Engine::Physics::Lower(primitive->shape);
             const glm::vec3 size = glm::max(glm::abs(primitive->size * scale), glm::vec3(0.001f));
             if (kind == "sphere" || kind == "circle")
             {
-                const float radius = std::max(0.001f, primitive->radius *
+                part.kind = ShapePart::Kind::Sphere;
+                part.radius = std::max(0.001f, primitive->radius *
                     std::max({ std::abs(scale.x), std::abs(scale.y), std::abs(scale.z) }));
-                shape = std::make_unique<btSphereShape>(radius);
             }
             else if (kind == "capsule")
             {
-                const float radius = std::max(0.001f, primitive->radius *
+                part.kind = ShapePart::Kind::Capsule;
+                part.radius = std::max(0.001f, primitive->radius *
                     std::max(std::abs(scale.x), std::abs(scale.z)));
-                const float totalHeight = std::max(radius * 2.f,
+                const float totalHeight = std::max(part.radius * 2.f,
                     primitive->height * std::abs(scale.y));
-                shape = std::make_unique<btCapsuleShape>(radius, totalHeight - radius * 2.f);
+                part.halfHeight = (totalHeight - part.radius * 2.f) * 0.5f;
             }
             else if (kind == "cylinder")
             {
-                const float radius = std::max(0.001f, primitive->radius *
+                part.kind = ShapePart::Kind::Cylinder;
+                part.radius = std::max(0.001f, primitive->radius *
                     std::max(std::abs(scale.x), std::abs(scale.z)));
-                shape = std::make_unique<btCylinderShape>(btVector3(radius,
-                    std::max(0.001f, primitive->height * std::abs(scale.y) * 0.5f), radius));
+                part.halfHeight = std::max(0.001f, primitive->height * std::abs(scale.y) * 0.5f);
             }
             else
-                shape = std::make_unique<btBoxShape>(Engine::Physics::ToBullet(size * 0.5f));
+                part.half = size * 0.5f;
         }
         else if (auto* meshCollider = dynamic_cast<MeshObjectCollider*>(collider))
         {
@@ -660,9 +543,7 @@ bool Engine::Components::RigidBody::EnsureBody()
             if (!mesh && !useAnimated && meshCollider->m_preparedShape && !meshCollider->m_preparedMesh &&
                 meshCollider->m_preparedScale == scale)
             {
-                const auto prepared = std::static_pointer_cast<PreparedTriangleShape>(meshCollider->m_preparedShape);
-                m_impl->compound->addChildShape(child, prepared->Root());
-                m_impl->preparedShapes.push_back(prepared);
+                prepared(*meshCollider);
                 continue;
             }
             if (!mesh || (mesh->GetVertices().empty() && !indexedTerrain))
@@ -672,169 +553,86 @@ bool Engine::Components::RigidBody::EnsureBody()
                 Engine::Physics::IsDynamic(*this);
             if (convex)
             {
-                auto hull = std::make_unique<btConvexHullShape>();
+                part.kind = ShapePart::Kind::Hull;
                 if (useAnimated)
-                {
-                    for (const glm::vec3& vertex : animatedPositions)
-                        hull->addPoint(btVector3(vertex.x * scale.x,
-                            vertex.y * scale.y, vertex.z * scale.z), false);
-                }
+                    for (const glm::vec3& vertex : animatedPositions) part.points.push_back(vertex * scale);
                 else if (indexedTerrain)
-                {
-                    for (const Engine::Model::TerrainVertex& vertex :
-                        mesh->GetTerrainVertices())
-                    {
-                        hull->addPoint(btVector3(vertex.pos[0] * scale.x,
-                            vertex.pos[1] * scale.y,
-                            vertex.pos[2] * scale.z), false);
-                    }
-                }
+                    for (const Engine::Model::TerrainVertex& vertex : mesh->GetTerrainVertices())
+                        part.points.push_back(glm::vec3(vertex.pos[0], vertex.pos[1], vertex.pos[2]) * scale);
                 else
-                {
-                    for (const Engine::Model::AnimationVertex& vertex :
-                        mesh->GetVertices())
-                    {
-                        hull->addPoint(btVector3(vertex.pos[0] * scale.x,
-                            vertex.pos[1] * scale.y,
-                            vertex.pos[2] * scale.z), false);
-                    }
-                }
-                hull->recalcLocalAabb();
-                shape = std::move(hull);
+                    for (const Engine::Model::AnimationVertex& vertex : mesh->GetVertices())
+                        part.points.push_back(glm::vec3(vertex.pos[0], vertex.pos[1], vertex.pos[2]) * scale);
             }
             else if (!useAnimated && meshCollider->m_preparedShape && meshCollider->m_preparedMesh == mesh &&
                 meshCollider->m_preparedRevision == mesh->GetAuthoredGeometryRevision() &&
                 meshCollider->m_preparedScale == scale)
             {
                 // Built off the scene thread from these triangles at this scale.
-                const auto prepared = std::static_pointer_cast<PreparedTriangleShape>(meshCollider->m_preparedShape);
-                m_impl->compound->addChildShape(child, prepared->Root());
-                m_impl->preparedShapes.push_back(prepared);
+                prepared(*meshCollider);
                 continue;
             }
             else
             {
-                auto triangles = std::make_unique<btTriangleMesh>();
+                part.kind = ShapePart::Kind::Triangles;
                 if (useAnimated)
+                    for (const glm::vec3& vertex : animatedPositions) part.points.push_back(vertex * scale);
+                else
                 {
-                    for (std::size_t i = 0; i + 2 < animatedPositions.size();
-                        i += 3)
+                    const auto points = [&part, &scale](const auto& vertices)
                     {
-                        const auto point = [&animatedPositions, &scale](
-                            std::size_t index)
-                        {
-                            const glm::vec3& vertex = animatedPositions[index];
-                            return btVector3(vertex.x * scale.x,
-                                vertex.y * scale.y, vertex.z * scale.z);
-                        };
-                        triangles->addTriangle(point(i), point(i + 1),
-                            point(i + 2));
-                    }
-                }
-                else if (indexedTerrain)
-                {
-                    const auto& vertices = mesh->GetTerrainVertices();
-                    const auto& indices = mesh->GetIndices();
-                    const auto point = [&vertices, &scale](uint32_t index)
-                    {
-                        return btVector3(vertices[index].pos[0] * scale.x,
-                            vertices[index].pos[1] * scale.y,
-                            vertices[index].pos[2] * scale.z);
+                        part.points.reserve(vertices.size());
+                        for (const auto& vertex : vertices)
+                            part.points.push_back(glm::vec3(vertex.pos[0], vertex.pos[1], vertex.pos[2]) * scale);
                     };
+                    if (indexedTerrain) points(mesh->GetTerrainVertices());
+                    else points(mesh->GetVertices());
+                    const auto& indices = mesh->GetIndices();
                     const std::size_t indexEnd = mesh->collisionIndexCount
                         ? std::min(mesh->collisionIndexCount, indices.size()) : indices.size();
                     for (std::size_t i = 0; i + 2 < indexEnd; i += 3)
-                    {
-                        if (indices[i] >= vertices.size() ||
-                            indices[i + 1] >= vertices.size() ||
-                            indices[i + 2] >= vertices.size())
-                            continue;
-                        triangles->addTriangle(point(indices[i]),
-                            point(indices[i + 1]), point(indices[i + 2]));
-                    }
+                        if (indices[i] < part.points.size() && indices[i + 1] < part.points.size() &&
+                            indices[i + 2] < part.points.size())
+                            part.indices.insert(part.indices.end(), { indices[i], indices[i + 1], indices[i + 2] });
+                    // Without indices every three vertices are a triangle.
+                    if (indexedTerrain && part.indices.empty()) continue;
                 }
-                else
-                {
-                    const auto& vertices = mesh->GetVertices();
-                    const auto& indices = mesh->GetIndices();
-                    const auto point = [&vertices, &scale](std::size_t index)
-                    {
-                        return btVector3(vertices[index].pos[0] * scale.x,
-                            vertices[index].pos[1] * scale.y,
-                            vertices[index].pos[2] * scale.z);
-                    };
-                    bool addedFromIndices = false;
-                    if (!indices.empty())
-                    {
-                        const std::size_t indexEnd = mesh->collisionIndexCount
-                            ? std::min(mesh->collisionIndexCount, indices.size()) : indices.size();
-                        for (std::size_t i = 0; i + 2 < indexEnd;
-                            i += 3)
-                        {
-                            if (indices[i] >= vertices.size() ||
-                                indices[i + 1] >= vertices.size() ||
-                                indices[i + 2] >= vertices.size())
-                                continue;
-                            triangles->addTriangle(point(indices[i]),
-                                point(indices[i + 1]),
-                                point(indices[i + 2]));
-                            addedFromIndices = true;
-                        }
-                    }
-                    if (!addedFromIndices)
-                    {
-                        for (std::size_t i = 0; i + 2 < vertices.size(); i += 3)
-                        triangles->addTriangle(point(i), point(i + 1),
-                            point(i + 2));
-                    }
-                }
-                shape = std::make_unique<btBvhTriangleMeshShape>(triangles.get(), true);
-                m_impl->triangleMeshes.push_back(std::move(triangles));
             }
         }
-
-        if (shape)
-        {
-            m_impl->compound->addChildShape(child, shape.get());
-            m_impl->shapes.push_back(std::move(shape));
-        }
+        parts.push_back(std::move(part));
     }
 
-    if (m_impl->compound->getNumChildShapes() == 0)
+    Engine::Physics::BodyDescription description;
+    if (!parts.empty())
+        description.shape = Engine::Physics::BuildCollisionShape(backend.Kind(), parts);
+    if (!description.shape)
     {
         DestroyBody();
         return false;
     }
 
-    const bool dynamic = Engine::Physics::IsDynamic(*this);
-    const btScalar bodyMass = dynamic ? std::max(0.001f, mass) : 0.f;
-    btVector3 inertia(0.f, 0.f, 0.f);
-    if (bodyMass > 0.f) m_impl->compound->calculateLocalInertia(bodyMass, inertia);
-    const btTransform transform = Engine::Physics::ObjectWorldTransform(*Owner);
-    m_impl->motionState = std::make_unique<btDefaultMotionState>(transform);
-    btRigidBody::btRigidBodyConstructionInfo info(bodyMass, m_impl->motionState.get(),
-        m_impl->compound.get(), inertia);
-    m_impl->body = std::make_unique<btRigidBody>(info);
-    ++m_impl->bodyGeneration;
-    m_impl->body->setUserPointer(this);
-    m_impl->body->setCollisionFlags(m_impl->body->getCollisionFlags() |
-        btCollisionObject::CF_CUSTOM_MATERIAL_CALLBACK);
-    if (Engine::Physics::IsKinematic(*this))
+    description.owner = this;
+    description.motion = Engine::Physics::IsDynamic(*this) ? Engine::Physics::Motion::Dynamic
+        : Engine::Physics::IsKinematic(*this) ? Engine::Physics::Motion::Kinematic : Engine::Physics::Motion::Static;
+    description.mass = std::max(0.001f, mass);
+    description.pose = Engine::Physics::ObjectWorldPose(*Owner);
+    description.trigger = isTrigger;
+    description.layer = static_cast<uint32_t>(collisionLayer);
+    description.mask = static_cast<uint32_t>(collisionMask);
+    description.linearDamping = std::max(0.f, linearDamping);
+    description.angularDamping = std::max(0.f, angularDamping);
+    description.friction = std::clamp(friction, 0.f, 1.f);
+    description.restitution = std::clamp(restitution, 0.f, 1.f);
+    description.gravity = useGravity ? GetGravityDirection() * (9.81f * gravityScale) : glm::vec3(0.f);
+    description.linearVelocity = preserveKinematics ? preservedLinearVelocity : initialLinearVelocity;
+    description.angularVelocity = preserveKinematics ? preservedAngularVelocity : initialAngularVelocity;
+    m_impl->body = backend.CreateBody(description);
+    if (!m_impl->body)
     {
-        m_impl->body->setCollisionFlags(m_impl->body->getCollisionFlags() |
-            btCollisionObject::CF_KINEMATIC_OBJECT);
-        m_impl->body->setActivationState(DISABLE_DEACTIVATION);
+        DestroyBody();
+        return false;
     }
-    if (isTrigger)
-        m_impl->body->setCollisionFlags(m_impl->body->getCollisionFlags() |
-            btCollisionObject::CF_NO_CONTACT_RESPONSE);
+    ++m_impl->bodyGeneration;
     ApplyBodySettings();
-    m_impl->body->setLinearVelocity(Engine::Physics::ToBullet(
-        preserveKinematics ? preservedLinearVelocity : initialLinearVelocity));
-    m_impl->body->setAngularVelocity(Engine::Physics::ToBullet(
-        preserveKinematics ? preservedAngularVelocity : initialAngularVelocity));
-    Engine::Physics::StateFor(m_impl->scene).world->addRigidBody(m_impl->body.get(),
-        static_cast<short>(collisionLayer), static_cast<short>(collisionMask));
     m_impl->configurationRevision = GetConfigurationRevision();
     m_impl->syncedWorldRevision = Owner->transform.GetWorldRevision();
     m_impl->worldScale = scale;
@@ -865,39 +663,8 @@ void Engine::Components::RigidBody::DestroyBody()
     m_isGrounded = false;
     if (!m_impl) return;
     if (m_impl->body && m_impl->scene)
-    {
         m_impl->scene->GetPhysics().GetAdapter().BeforeRigidBodyDestroyed(*this);
-        auto& physState = Engine::Physics::StateFor(m_impl->scene);
-        // Flush all existing contact manifolds referencing this body before
-        // removing it. Bullet's broadphase removal cleans up overlapping pairs
-        // but may leave stale narrow-phase manifold entries in the dispatcher
-        // that reference the body's collision shapes. Clearing them here
-        // prevents use-after-free when shapes are freed below.
-        if (physState.world)
-        {
-            btDispatcher* dispatcher = physState.world->getDispatcher();
-            if (dispatcher)
-            {
-                const int numManifolds = dispatcher->getNumManifolds();
-                for (int i = numManifolds - 1; i >= 0; --i)
-                {
-                    btPersistentManifold* manifold =
-                        dispatcher->getManifoldByIndexInternal(i);
-                    if (!manifold) continue;
-                    if (manifold->getBody0() == m_impl->body.get() ||
-                        manifold->getBody1() == m_impl->body.get())
-                        dispatcher->clearManifold(manifold);
-                }
-            }
-            physState.world->removeRigidBody(m_impl->body.get());
-        }
-    }
     m_impl->body.reset();
-    m_impl->motionState.reset();
-    m_impl->compound.reset();
-    m_impl->shapes.clear();
-    m_impl->triangleMeshes.clear();
-    m_impl->preparedShapes.clear();
     m_impl->scene = nullptr;
     m_impl->configurationRevision = 0;
     m_impl->syncedWorldRevision = 0;
@@ -916,34 +683,15 @@ void Engine::Components::RigidBody::DestroyBody()
 void Engine::Components::RigidBody::ApplyBodySettings()
 {
     if (!m_impl || !m_impl->body) return;
-    m_impl->body->setDamping(std::max(0.f, linearDamping), std::max(0.f, angularDamping));
-    m_impl->body->setFriction(std::clamp(friction, 0.f, 1.f));
-    m_impl->body->setRestitution(std::clamp(restitution, 0.f, 1.f));
-    const glm::vec3 gravity = GetGravityDirection() * (9.81f * gravityScale);
-    m_impl->body->setGravity(useGravity ? Engine::Physics::ToBullet(gravity)
-                                        : btVector3(0.f, 0.f, 0.f));
-    m_impl->body->setLinearFactor(btVector3(!freezePositionX, !freezePositionY, !freezePositionZ));
-    m_impl->body->setAngularFactor(btVector3(!freezeRotationX, !freezeRotationY, !freezeRotationZ));
-    if (continuousCollision)
-    {
-        float ccdRadius = 0.1f;
-        if (const btCollisionShape* shape = m_impl->body->getCollisionShape())
-        {
-            btVector3 minimum(0.f, 0.f, 0.f), maximum(0.f, 0.f, 0.f);
-            shape->getAabb(m_impl->body->getWorldTransform(), minimum, maximum);
-            const btVector3 halfExtents = (maximum - minimum) * 0.5f;
-            const float smallestExtent = std::min({halfExtents.x(),
-                halfExtents.y(), halfExtents.z()});
-            ccdRadius = std::max(0.1f, smallestExtent * 0.8f);
-        }
-        m_impl->body->setCcdMotionThreshold(0.001f);
-        m_impl->body->setCcdSweptSphereRadius(ccdRadius);
-    }
-    else
-        m_impl->body->setCcdMotionThreshold(0.f);
+    m_impl->body->SetDamping(std::max(0.f, linearDamping), std::max(0.f, angularDamping));
+    m_impl->body->SetSurface(std::clamp(friction, 0.f, 1.f), std::clamp(restitution, 0.f, 1.f));
+    m_impl->body->SetGravity(useGravity ? GetGravityDirection() * (9.81f * gravityScale) : glm::vec3(0.f));
+    m_impl->body->SetFrozen({ freezePositionX, freezePositionY, freezePositionZ },
+        { freezeRotationX, freezeRotationY, freezeRotationZ });
+    m_impl->body->SetContinuous(continuousCollision);
 }
 
-void* Engine::Components::RigidBody::GetNativeCollisionObjectForPhysics() const
+Engine::Physics::BackendBody* Engine::Components::RigidBody::GetBackendBody() const
 {
     return m_impl && m_impl->body ? m_impl->body.get() : nullptr;
 }
@@ -951,14 +699,8 @@ void* Engine::Components::RigidBody::GetNativeCollisionObjectForPhysics() const
 bool Engine::Components::RigidBody::NativeGetWorldCollisionBounds(
     glm::vec3& minimum, glm::vec3& maximum) const
 {
-    if (!m_impl || !m_impl->body || !m_impl->body->getCollisionShape())
-        return false;
-    btVector3 bulletMinimum;
-    btVector3 bulletMaximum;
-    m_impl->body->getCollisionShape()->getAabb(
-        m_impl->body->getWorldTransform(), bulletMinimum, bulletMaximum);
-    minimum = Engine::Physics::ToGlm(bulletMinimum);
-    maximum = Engine::Physics::ToGlm(bulletMaximum);
+    if (!m_impl || !m_impl->body) return false;
+    m_impl->body->Bounds(minimum, maximum);
     return std::isfinite(minimum.x) && std::isfinite(minimum.y) &&
         std::isfinite(minimum.z) && std::isfinite(maximum.x) &&
         std::isfinite(maximum.y) && std::isfinite(maximum.z);
@@ -967,17 +709,7 @@ bool Engine::Components::RigidBody::NativeGetWorldCollisionBounds(
 bool Engine::Components::RigidBody::NativeGetWorldMeshHullVertex(
     size_t index, glm::vec3& position) const
 {
-    if (!m_impl || !m_impl->body || !m_impl->compound) return false;
-    if (m_impl->compound->getNumChildShapes() != 1) return false;
-    const auto* hull = dynamic_cast<const btConvexHullShape*>(
-        m_impl->compound->getChildShape(0));
-    if (!hull || index >= static_cast<size_t>(hull->getNumPoints()))
-        return false;
-    const btVector3 world = m_impl->body->getWorldTransform() *
-        m_impl->compound->getChildTransform(0) *
-        hull->getUnscaledPoints()[index];
-    position = Engine::Physics::ToGlm(world);
-    return true;
+    return m_impl && m_impl->body && m_impl->body->HullPoint(index, position);
 }
 
 uint64_t Engine::Components::RigidBody::NativeGetPhysicsBodyGeneration() const
@@ -991,10 +723,7 @@ void Engine::Components::RigidBody::SyncBodyFromTransform()
     const uint64_t worldRevision = Owner->transform.GetWorldRevision();
     if (m_impl->syncedWorldRevision == worldRevision)
         return;
-    const btTransform transform = Engine::Physics::ObjectWorldTransform(*Owner);
-    m_impl->body->setWorldTransform(transform);
-    if (m_impl->motionState) m_impl->motionState->setWorldTransform(transform);
-    m_impl->body->activate(true);
+    m_impl->body->SetPose(Engine::Physics::ObjectWorldPose(*Owner));
     m_impl->syncedWorldRevision = worldRevision;
 }
 
@@ -1008,13 +737,9 @@ void Engine::Components::RigidBody::NativeNotifyEditorTransformChanged()
 void Engine::Components::RigidBody::SyncTransformFromBody()
 {
     if (!m_impl || !m_impl->body || !Owner) return;
-    const btTransform transform = m_impl->body->getWorldTransform();
-    const btQuaternion bulletRotation = transform.getRotation();
-    const glm::quat worldRotation(bulletRotation.w(), bulletRotation.x(),
-        bulletRotation.y(), bulletRotation.z());
-    glm::mat4 world = glm::mat4_cast(worldRotation);
-    const btVector3 origin = transform.getOrigin();
-    world[3] = glm::vec4(origin.x(), origin.y(), origin.z(), 1.f);
+    const Engine::Physics::Pose pose = m_impl->body->GetPose();
+    glm::mat4 world = glm::mat4_cast(pose.q);
+    world[3] = glm::vec4(pose.p, 1.f);
     const glm::mat4 parent = Owner->Parent
         ? Owner->Parent->transform.GetWorldMatrix() : glm::mat4(1.f);
     const glm::mat4 local = glm::inverse(parent) * world;
@@ -1026,7 +751,7 @@ void Engine::Components::RigidBody::SyncTransformFromBody()
         Owner->transform.position = translation;
         Owner->transform.rotation = glm::eulerAngles(glm::normalize(rotation));
         // Observe the direct field writes so all later systems see the new
-        // revision, while recording that Bullet already owns this transform.
+        // revision, while recording that the body already owns this transform.
         m_impl->syncedWorldRevision = Owner->transform.GetWorldRevision();
     }
 }
@@ -1167,19 +892,19 @@ void Engine::Components::RigidBody::NotifyEditorTransformChanged()
 
 void Engine::Components::RigidBody::NativeAddForce(const glm::vec3& force)
 {
-    if (EnsureBody()) { m_impl->body->activate(true); m_impl->body->applyCentralForce(Engine::Physics::ToBullet(force)); }
+    if (EnsureBody()) m_impl->body->AddForce(force);
 }
 void Engine::Components::RigidBody::NativeAddTorque(const glm::vec3& torque)
 {
-    if (EnsureBody()) { m_impl->body->activate(true); m_impl->body->applyTorque(Engine::Physics::ToBullet(torque)); }
+    if (EnsureBody()) m_impl->body->AddTorque(torque);
 }
 void Engine::Components::RigidBody::NativeAddImpulse(const glm::vec3& impulse)
 {
-    if (EnsureBody()) { m_impl->body->activate(true); m_impl->body->applyCentralImpulse(Engine::Physics::ToBullet(impulse)); }
+    if (EnsureBody()) m_impl->body->AddImpulse(impulse);
 }
 void Engine::Components::RigidBody::NativeAddAngularImpulse(const glm::vec3& impulse)
 {
-    if (EnsureBody()) { m_impl->body->activate(true); m_impl->body->applyTorqueImpulse(Engine::Physics::ToBullet(impulse)); }
+    if (EnsureBody()) m_impl->body->AddAngularImpulse(impulse);
 }
 void Engine::Components::RigidBody::NativeSetWorldPosition(const glm::vec3& worldPosition)
 {
@@ -1187,14 +912,7 @@ void Engine::Components::RigidBody::NativeSetWorldPosition(const glm::vec3& worl
         return;
 
     if (EnsureBody())
-    {
-        btTransform transform = m_impl->body->getWorldTransform();
-        transform.setOrigin(Engine::Physics::ToBullet(worldPosition));
-        m_impl->body->setWorldTransform(transform);
-        if (m_impl->motionState)
-            m_impl->motionState->setWorldTransform(transform);
-        m_impl->body->activate(true);
-    }
+        m_impl->body->SetPose({ worldPosition, m_impl->body->GetPose().q });
 
     if (Owner->Parent)
     {
@@ -1217,18 +935,7 @@ void Engine::Components::RigidBody::NativeSetWorldPose(const glm::vec3& worldPos
 
     const glm::quat normalizedWorldRotation = glm::normalize(worldRotation);
     if (EnsureBody())
-    {
-        btTransform transform;
-        transform.setIdentity();
-        transform.setOrigin(Engine::Physics::ToBullet(worldPosition));
-        transform.setRotation(btQuaternion(normalizedWorldRotation.x,
-            normalizedWorldRotation.y, normalizedWorldRotation.z,
-            normalizedWorldRotation.w));
-        m_impl->body->setWorldTransform(transform);
-        if (m_impl->motionState)
-            m_impl->motionState->setWorldTransform(transform);
-        m_impl->body->activate(true);
-    }
+        m_impl->body->SetPose({ worldPosition, normalizedWorldRotation });
 
     glm::mat4 world = glm::mat4_cast(normalizedWorldRotation);
     world[3] = glm::vec4(worldPosition, 1.f);
@@ -1248,21 +955,15 @@ void Engine::Components::RigidBody::NativeSetWorldPose(const glm::vec3& worldPos
 }
 void Engine::Components::RigidBody::NativeSetLinearVelocity(const glm::vec3& velocity)
 {
-    if (EnsureBody()) { m_impl->body->activate(true); m_impl->body->setLinearVelocity(Engine::Physics::ToBullet(velocity)); }
+    if (EnsureBody()) m_impl->body->SetLinearVelocity(velocity);
 }
 void Engine::Components::RigidBody::NativeSetAngularVelocity(const glm::vec3& velocity)
 {
-    if (EnsureBody()) { m_impl->body->activate(true); m_impl->body->setAngularVelocity(Engine::Physics::ToBullet(velocity)); }
+    if (EnsureBody()) m_impl->body->SetAngularVelocity(velocity);
 }
 void Engine::Components::RigidBody::NativeStopMotion()
 {
-    if (!EnsureBody()) return;
-    const btVector3 zero(0.f, 0.f, 0.f);
-    m_impl->body->setLinearVelocity(zero);
-    m_impl->body->setAngularVelocity(zero);
-    m_impl->body->setInterpolationLinearVelocity(zero);
-    m_impl->body->setInterpolationAngularVelocity(zero);
-    m_impl->body->clearForces();
+    if (EnsureBody()) m_impl->body->Stop();
 }
 void Engine::Components::RigidBody::NativeSetGravityDirection(const glm::vec3& direction)
 {
@@ -1272,19 +973,17 @@ void Engine::Components::RigidBody::NativeSetGravityDirection(const glm::vec3& d
         : glm::vec3(0.f, -1.f, 0.f);
     if (m_impl && m_impl->body)
     {
-        const glm::vec3 gravity = gravityDirection * (9.81f * gravityScale);
-        m_impl->body->setGravity(useGravity ? Engine::Physics::ToBullet(gravity)
-                                            : btVector3(0.f, 0.f, 0.f));
-        m_impl->body->activate(true);
+        m_impl->body->SetGravity(useGravity ? gravityDirection * (9.81f * gravityScale) : glm::vec3(0.f));
+        m_impl->body->Wake();
     }
 }
 glm::vec3 Engine::Components::RigidBody::NativeGetLinearVelocity() const
 {
-    return m_impl && m_impl->body ? Engine::Physics::ToGlm(m_impl->body->getLinearVelocity()) : glm::vec3(0.f);
+    return m_impl && m_impl->body ? m_impl->body->LinearVelocity() : glm::vec3(0.f);
 }
 glm::vec3 Engine::Components::RigidBody::NativeGetAngularVelocity() const
 {
-    return m_impl && m_impl->body ? Engine::Physics::ToGlm(m_impl->body->getAngularVelocity()) : glm::vec3(0.f);
+    return m_impl && m_impl->body ? m_impl->body->AngularVelocity() : glm::vec3(0.f);
 }
 glm::vec3 Engine::Components::RigidBody::GetGravityDirection() const
 {
