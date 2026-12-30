@@ -631,8 +631,9 @@ void D3D11GraphicsContext::DispatchCompute(uint32_t x, uint32_t y, uint32_t z)
     if (m_context && x && y && z) Engine::Graphics::MeasureNative(NativeProbe(),Engine::Graphics::NativeOperation::Dispatch,[&] { return m_context->Dispatch(x, y, z); });
 }
 
-void D3D11GraphicsContextFactory::SetSceneDepth(ID3D11ShaderResourceView* depth)
+void D3D11GraphicsContextFactory::SetSceneTargets(ID3D11ShaderResourceView* depth, bool colorShared)
 {
+    m_sceneDepth->colorShared = colorShared;
     m_sceneDepth->depth = depth;
     m_sceneDepth->copyShader.Reset();
     if (!depth || !m_device) return;
@@ -731,7 +732,7 @@ void D3D11GraphicsContext::CopySceneColor(Engine::Graphics::IGraphicsBuffer* des
     if (!resource || FAILED(resource.As(&texture)))
     { release(); return; }
     texture->GetDesc(&desc);
-    if (desc.Format != DXGI_FORMAT_R16G16B16A16_FLOAT || !(desc.BindFlags & D3D11_BIND_SHADER_RESOURCE))
+    if ((desc.Format != DXGI_FORMAT_R16G16B16A16_FLOAT && desc.Format != DXGI_FORMAT_R32G32B32A32_FLOAT) || !(desc.BindFlags & D3D11_BIND_SHADER_RESOURCE))
     { release(); return; }
     width = std::min(width, desc.Width);
     height = std::min(height, desc.Height);
@@ -755,7 +756,15 @@ void D3D11GraphicsContext::CopySceneColor(Engine::Graphics::IGraphicsBuffer* des
     {
         const std::string source = std::string(multisampled
             ? "Texture2DMS<float4> sceneColor : register(t0);\n"
-              "#define LOAD_COLOR(p) sceneColor.Load(p, 0)\n"
+              "float4 Average(int2 p)\n"
+              "{\n"
+              "    uint width, height, samples;\n"
+              "    sceneColor.GetDimensions(width, height, samples);\n"
+              "    float4 sum = 0.0;\n"
+              "    for (uint index = 0u; index < samples; ++index) sum += sceneColor.Load(p, index);\n"
+              "    return sum / samples;\n"
+              "}\n"
+              "#define LOAD_COLOR(p) Average(p)\n"
             : "Texture2D<float4> sceneColor : register(t0);\n"
               "#define LOAD_COLOR(p) sceneColor.Load(int3(p, 0))\n") +
             "RWStructuredBuffer<uint> colorOutput : register(u0);\n"

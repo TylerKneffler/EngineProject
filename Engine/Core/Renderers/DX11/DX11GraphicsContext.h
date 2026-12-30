@@ -42,8 +42,9 @@ struct D3D11SceneDepthState
     Microsoft::WRL::ComPtr<ID3D11ComputeShader> copyShader;
     Microsoft::WRL::ComPtr<ID3D11ComputeShader> copySingle, copyMulti;
     // Scene colour copy (D3D11GraphicsContext::CopySceneColor): shaders for a
-    // single-sample and a multisampled target (sample 0), compiled on first
-    // use, and a view of the last render target copied.
+    // single-sample and a multisampled target (the samples' average), compiled
+    // on first use, and a view of the last render target copied.
+    bool colorShared = false;
     Microsoft::WRL::ComPtr<ID3D11ComputeShader> colorCopySingle, colorCopyMulti;
     Microsoft::WRL::ComPtr<ID3D11Resource> colorSource;
     Microsoft::WRL::ComPtr<ID3D11ShaderResourceView> colorView;
@@ -160,7 +161,7 @@ public:
     void CopySceneDepth(Engine::Graphics::IGraphicsBuffer* destination,
         uint32_t width, uint32_t height) override;
     // Copies render target 0 (the scene colour while the scene draws).
-    bool SupportsSceneColorCopy() const override { return SupportsSceneDepthCopy(); }
+    bool SupportsSceneColorCopy() const override { return m_sceneDepth && m_sceneDepth->colorShared; }
     void CopySceneColor(Engine::Graphics::IGraphicsBuffer* destination,
         uint32_t width, uint32_t height) override;
     bool SupportsIndirectDraws() const override { return true; }
@@ -295,12 +296,13 @@ public:
         context->SetSceneDepth(m_sceneDepth);
         return context;
     }
-    // The host's single-sample scene depth as a shader resource view
-    // (R32_FLOAT_X8X24_TYPELESS), or null (multisampled or unavailable).
-    void SetSceneDepth(ID3D11ShaderResourceView* depth);
+    // The host's scene depth as a shader resource view (R32_FLOAT_X8X24_TYPELESS),
+    // or null (unavailable), and whether the scene draws into a colour target
+    // that CopySceneColor can read.
+    void SetSceneTargets(ID3D11ShaderResourceView* depth, bool colorShared);
     bool SupportsSceneDepthCopy() const override
     { return m_sceneDepth->depth && m_sceneDepth->copyShader; }
-    bool SupportsSceneColorCopy() const override { return SupportsSceneDepthCopy(); }
+    bool SupportsSceneColorCopy() const override { return m_sceneDepth->colorShared; }
     bool SupportsTemporalAntiAliasing() const override { return true; }
 
 private:

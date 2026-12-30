@@ -241,7 +241,7 @@ void DX12GameRenderer::BeginRecording()
             // Before the first BeginFrame too: recording asks whether the
             // scene depth can be copied.
             native->SetSceneDepth(m_depthStencil.Get());
-            native->SetSceneColor(m_postProcess.GetSceneCopySource());
+            native->SetSceneColor(m_postProcess.GetSceneCopySource(), m_postProcess.GetSceneCopyResolve());
         }
     std::lock_guard lock(m_recordQueueMutex);
     m_recordQueue.push_back(slot);
@@ -296,7 +296,7 @@ void DX12GameRenderer::BeginFrame()
         if (native)
         {
             native->SetSceneDepth(m_depthStencil.Get());
-            native->SetSceneColor(m_postProcess.GetSceneCopySource());
+            native->SetSceneColor(m_postProcess.GetSceneCopySource(), m_postProcess.GetSceneCopyResolve());
         }
     }
 
@@ -659,7 +659,7 @@ std::unique_ptr<Engine::Graphics::IGraphicsContext> DX12GameRenderer::CreateFram
     if (auto* native = dynamic_cast<D3D12GraphicsContextFactory*>(factory))
     {
         native->SetSceneDepth(m_depthStencil.Get());
-        native->SetSceneColor(m_postProcess.GetSceneCopySource());
+        native->SetSceneColor(m_postProcess.GetSceneCopySource(), m_postProcess.GetSceneCopyResolve());
     }
     auto context = factory->CreateContext();
     if (auto* native = dynamic_cast<D3D12GraphicsContext*>(context.get()))
@@ -857,7 +857,7 @@ bool DX12GameRenderer::RecordWorkerCommands(const Engine::Graphics::GraphicsComm
     if (auto* native = dynamic_cast<D3D12GraphicsContextFactory*>(factory))
     {
         native->SetSceneDepth(m_depthStencil.Get());
-        native->SetSceneColor(m_postProcess.GetSceneCopySource());
+        native->SetSceneColor(m_postProcess.GetSceneCopySource(), m_postProcess.GetSceneCopyResolve());
     }
     ThrowIfFailed(m_workerAllocators[m_frameIndex]->Reset());
     ThrowIfFailed(m_workerCommandList->Reset(m_workerAllocators[m_frameIndex].Get(), nullptr));

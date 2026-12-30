@@ -144,9 +144,10 @@ public:
     bool SupportsSceneDepthCopy() const override { return m_sceneDepth != nullptr; }
     void CopySceneDepth(Engine::Graphics::IGraphicsBuffer* destination,
         uint32_t width, uint32_t height) override;
-    // The host's single-sample scene colour (RGBA16F, resting in RENDER_TARGET
-    // while the scene draws) for CopySceneColor; null with MSAA.
-    void SetSceneColor(ID3D12Resource* color) { m_sceneColor = color; }
+    // The host's scene colour (RGBA16F, resting in RENDER_TARGET while the
+    // scene draws) for CopySceneColor. With MSAA also a single-sample target
+    // of its size, resting in PIXEL_SHADER_RESOURCE, that it is resolved into.
+    void SetSceneColor(ID3D12Resource* color, ID3D12Resource* resolved) { m_sceneColor = color; m_sceneColorResolved = resolved; }
     bool SupportsSceneColorCopy() const override { return m_sceneColor != nullptr; }
     void CopySceneColor(Engine::Graphics::IGraphicsBuffer* destination,
         uint32_t width, uint32_t height) override;
@@ -263,6 +264,7 @@ private:
     std::function<void()> m_restoreDepthOnlyPass;
     ID3D12Resource* m_sceneDepth = nullptr;
     ID3D12Resource* m_sceneColor = nullptr;
+    ID3D12Resource* m_sceneColorResolved = nullptr;
     D3D12_CPU_DESCRIPTOR_HANDLE m_sceneDsv{};
     ID3D12Resource* m_sceneIdTexture = nullptr;   // while a scene ID pass is open
 
@@ -310,8 +312,8 @@ public:
         m_sceneDepth.store(depth);
     }
     bool SupportsSceneDepthCopy() const override { return m_sceneDepth.load() != nullptr; }
-    // Set with the scene depth: the single-sample scene colour, null with MSAA.
-    void SetSceneColor(ID3D12Resource* color) { m_sceneColor.store(color); }
+    // Set with the scene depth: the scene colour, and with MSAA what it is resolved into.
+    void SetSceneColor(ID3D12Resource* color, ID3D12Resource* resolved) { m_sceneColorResolved.store(resolved); m_sceneColor.store(color); }
     bool SupportsSceneColorCopy() const override { return m_sceneColor.load() != nullptr; }
     // Single-sample scene depth only (BeginSceneIdPass binds one R32_UINT target).
     bool SupportsSceneIdPass() const override { return m_sceneDepthSingleSample.load(); }
@@ -339,6 +341,7 @@ private:
     std::shared_ptr<Engine::Graphics::IGraphicsTexture> m_nullArrayTexture;
     std::atomic<ID3D12Resource*> m_sceneDepth{nullptr};
     std::atomic<ID3D12Resource*> m_sceneColor{nullptr};
+    std::atomic<ID3D12Resource*> m_sceneColorResolved{nullptr};
     std::atomic<bool> m_sceneDepthSingleSample{false};
 };
 }

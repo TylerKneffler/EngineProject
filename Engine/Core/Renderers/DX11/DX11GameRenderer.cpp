@@ -187,7 +187,7 @@ void DX11GameRenderer::BeginFrame()
         m_graphicsProvider->GetContextFactory()->PrepareFrame(0);
         if (auto* native = dynamic_cast<D3D11GraphicsContextFactory*>(
                 m_graphicsProvider->GetContextFactory()))
-            native->SetSceneDepth(m_depthSrv.Get());
+            native->SetSceneTargets(m_depthSrv.Get(), true);
     }
     m_postProcess.BindScene(m_context.Get(), m_dsv.Get(), m_clearColor);
     D3D11_VIEWPORT viewport{ 0.0f, 0.0f, static_cast<float>(m_width), static_cast<float>(m_height), 0.0f, 1.0f };

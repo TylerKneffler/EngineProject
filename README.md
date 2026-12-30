@@ -25,7 +25,7 @@ In the Scene View, a selected character shows its controls where it stands, outs
 
 **Import Again**, on such a prefab in the Properties panel, takes over what you have changed in the drawing since: `engine import again Hero/Hero.prefab`, or with another file after it. The rig, clips and whatever you changed in the prefab stay. New layers get a bone, a warp and their place in the turning head; a layer that is gone is switched off, not deleted, as clips may use it. Layers are known by their name and groups, a renamed one by its number in the file. Close the prefab's own editors first.
 
-**Blend modes**: *Blend* of a `Sprite` is Alpha, Additive, Multiply, Premultiplied, or one of Screen, Overlay, Soft Light, Hard Light, Darken, Lighten, Color Dodge, Color Burn and Difference, computed as drawing programs do. Those from Screen on read the picture below them, which is copied for every such sprite, so use them for a few layers and not for hundreds. With multisampling (MSAA) they are drawn as Alpha.
+**Blend modes**: *Blend* of a `Sprite` or `Tilemap` is Alpha, Additive, Multiply, Premultiplied, or one of Screen, Overlay, Soft Light, Hard Light, Darken, Lighten, Color Dodge, Color Burn and Difference, computed as drawing programs do. Those from Screen on read the picture below them, which is copied for every such sprite (once for a whole tilemap), so use them for a few layers and not for hundreds.
 
 `Assets/Scenes/Showcases/layered_sprites_showcase.scene` shows masks, blend modes and a rigged character side by side, with labels. Its drawing, `Assets/Textures/Sprites/Layered/Pip.psd`, is there to try the import with.
 

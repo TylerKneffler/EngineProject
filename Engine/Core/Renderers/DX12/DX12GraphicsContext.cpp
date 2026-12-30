@@ -961,22 +961,36 @@ void D3D12GraphicsContext::CopySceneColor(Engine::Graphics::IGraphicsBuffer* des
     auto* native = dynamic_cast<D3D12GraphicsBuffer*>(destination);
     if (!m_cmdList || !m_sceneColor || !native || !width || !height) return;
     const D3D12_RESOURCE_DESC colorDesc = m_sceneColor->GetDesc();
-    if (colorDesc.SampleDesc.Count != 1u || colorDesc.Format != DXGI_FORMAT_R16G16B16A16_FLOAT) return;
+    const bool multisampled = colorDesc.SampleDesc.Count > 1u;
+    if ((multisampled && !m_sceneColorResolved) || colorDesc.Format != DXGI_FORMAT_R16G16B16A16_FLOAT) return;
     width = std::min<uint32_t>(width, static_cast<uint32_t>(colorDesc.Width));
     height = std::min<uint32_t>(height, colorDesc.Height);
     const uint32_t pitch = Engine::Graphics::SceneColorRowPitch(width);
     if (destination->GetSize() < uint64_t(pitch) * height * 8u) return;
     RetainBuffer(native);
     TransitionComputeBuffer(m_cmdList, native, D3D12_RESOURCE_STATE_COPY_DEST);
-    D3D12_RESOURCE_BARRIER barrier{};
-    barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
-    barrier.Transition.pResource = m_sceneColor;
-    barrier.Transition.Subresource = 0;
-    barrier.Transition.StateBefore = D3D12_RESOURCE_STATE_RENDER_TARGET;
-    barrier.Transition.StateAfter = D3D12_RESOURCE_STATE_COPY_SOURCE;
-    m_cmdList->ResourceBarrier(1, &barrier);
+    const auto transition = [&](ID3D12Resource* resource, D3D12_RESOURCE_STATES before, D3D12_RESOURCE_STATES after)
+    {
+        D3D12_RESOURCE_BARRIER barrier{};
+        barrier.Type = D3D12_RESOURCE_BARRIER_TYPE_TRANSITION;
+        barrier.Transition.pResource = resource;
+        barrier.Transition.Subresource = 0;
+        barrier.Transition.StateBefore = before;
+        barrier.Transition.StateAfter = after;
+        m_cmdList->ResourceBarrier(1, &barrier);
+    };
+    ID3D12Resource* const picture = multisampled ? m_sceneColorResolved : m_sceneColor;
+    if (multisampled)
+    {
+        transition(m_sceneColor, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_RESOLVE_SOURCE);
+        transition(picture, D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE, D3D12_RESOURCE_STATE_RESOLVE_DEST);
+        m_cmdList->ResolveSubresource(picture, 0, m_sceneColor, 0, colorDesc.Format);
+        transition(m_sceneColor, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, D3D12_RESOURCE_STATE_RENDER_TARGET);
+        transition(picture, D3D12_RESOURCE_STATE_RESOLVE_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE);
+    }
+    else transition(picture, D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_COPY_SOURCE);
     D3D12_TEXTURE_COPY_LOCATION source{};
-    source.pResource = m_sceneColor;
+    source.pResource = picture;
     source.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
     source.SubresourceIndex = 0;
     D3D12_TEXTURE_COPY_LOCATION target{};
@@ -990,8 +1004,8 @@ void D3D12GraphicsContext::CopySceneColor(Engine::Graphics::IGraphicsBuffer* des
     target.PlacedFootprint.Footprint.RowPitch = pitch * 8u;
     const D3D12_BOX box{ 0, 0, 0, width, height, 1 };
     m_cmdList->CopyTextureRegion(&target, 0, 0, 0, &source, &box);
-    std::swap(barrier.Transition.StateBefore, barrier.Transition.StateAfter);
-    m_cmdList->ResourceBarrier(1, &barrier);
+    transition(picture, D3D12_RESOURCE_STATE_COPY_SOURCE,
+        multisampled ? D3D12_RESOURCE_STATE_PIXEL_SHADER_RESOURCE : D3D12_RESOURCE_STATE_RENDER_TARGET);
 }
 
 namespace
@@ -1697,7 +1711,7 @@ std::unique_ptr<Engine::Graphics::IGraphicsContext> D3D12GraphicsContextFactory:
     result->SetTextureOwners(m_textureOwners);
     result->SetBufferOwners(m_bufferOwners);
     result->SetSceneDepth(m_sceneDepth.load());
-    result->SetSceneColor(m_sceneColor.load());
+    result->SetSceneColor(m_sceneColor.load(), m_sceneColorResolved.load());
     return result;
 }
 
@@ -1710,7 +1724,7 @@ std::unique_ptr<Engine::Graphics::IGraphicsContext> D3D12GraphicsContextFactory:
     result->SetTextureOwners(m_textureOwners);
     result->SetBufferOwners(m_bufferOwners);
     result->SetSceneDepth(m_sceneDepth.load());
-    result->SetSceneColor(m_sceneColor.load());
+    result->SetSceneColor(m_sceneColor.load(), m_sceneColorResolved.load());
     return result;
 }
 

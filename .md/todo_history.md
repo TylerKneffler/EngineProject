@@ -2330,4 +2330,10 @@ A character rigged in Blender keeps its own controls: names, shapes, places, col
 - [x] Found with those scenes: soft edges of see-through sprites and meshes lowered the picture's alpha, which the editor shows as dark;
   `SpriteText` set by a command showed only after opening the scene again; the Animation Editor and prefab views drew 2D content with
   the 3D tone mapping, so paler than its scene (`ShowFlat`).
+- [x] The blend modes over the picture with MSAA: DX12 resolves the scene's colour before the copy, DX11 averages its samples (its copy did
+  nothing in games with MSAA, and the editor drew Alpha). Vulkan has no MSAA. Screen-space reflections, which read the same copy,
+  now work with MSAA too, on DX11 also in the editor (its view shared no multisampled depth). Screen-space indirect light reads it as
+  well, not checked on its own.
+- [x] The same blend modes for `Tilemap`, with one copy of the picture for all of its chunks. A disc as a sprite and as four tiles in four
+  chunks: at most 4 of 255 apart in every mode, and the three renderers at most 1 apart.
 - [x] Control names have a dark edge. Sliders of CloudRig actions read "->" for an arrow the font lacks, and find their other side.

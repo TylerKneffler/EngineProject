@@ -43,10 +43,12 @@ public:
     void Compose(ID3D12GraphicsCommandList* commandList,
         D3D12_CPU_DESCRIPTOR_HANDLE output);
     ID3D12Resource* GetSceneColor() const { return m_sceneColor.Get(); }
-    // The target the scene draws into, for IGraphicsContext::CopySceneColor;
-    // null with MSAA (a multisampled target cannot be copied to a buffer).
+    // The target the scene draws into, for IGraphicsContext::CopySceneColor,
+    // and with MSAA the single-sample one it is resolved into (else null).
     ID3D12Resource* GetSceneCopySource() const
-    { return m_samples > 1u ? nullptr : SceneTarget(); }
+    { return m_samples > 1u ? m_sceneColorMultisampled.Get() : SceneTarget(); }
+    ID3D12Resource* GetSceneCopyResolve() const
+    { return m_samples > 1u ? SceneTarget() : nullptr; }
     // Scene depth (typeless D32_FLOAT_S8X24, resting in DEPTH_WRITE) for
     // temporal anti-aliasing; null leaves TAA off. Set before Compose.
     void SetSceneDepth(ID3D12Resource* depth);

@@ -226,7 +226,7 @@ void SceneRendererLighting::ComputeAmbientOcclusion(
     const bool contactOn = contact.enabled && projectPost.contactShadows && contact.intensity > 0.f &&
         renderer.m_directionalShadowCacheValid;
     // Screen-space reflections take the colour drawn so far (ReflectionColor.hlsl)
-    // and trace through this pass's depth; unsupported with MSAA on DX12.
+    // and trace through this pass's depth.
     const auto& reflections = renderer.FrameSettings().screenSpaceReflections;
     const bool reflectionsOn = reflections.enabled && projectPost.screenSpaceReflections &&
         reflections.intensity > 0.f && renderer.m_reflectionColorPipeline &&

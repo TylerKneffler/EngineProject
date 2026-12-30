@@ -253,7 +253,7 @@ public:
     // target (RGBA16F, as drawn so far this frame) into a storage buffer as two
     // uints per pixel (f16 r | g << 16, b | a << 16), rows
     // SceneColorRowPitch(width) pixels apart, ready for compute reads (screen-
-    // space reflections). Same rules as CopySceneDepth; unsupported with MSAA.
+    // space reflections). Same rules as CopySceneDepth; with MSAA the average of the samples.
     virtual bool SupportsSceneColorCopy() const { return false; }
     virtual void CopySceneColor(IGraphicsBuffer*, uint32_t /*width*/, uint32_t /*height*/) {}
     // Prepass visibility culling (SceneRenderer): a pass drawing into one

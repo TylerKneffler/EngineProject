@@ -44,7 +44,7 @@ public:
         bool lit = true;
     };
     // As drawing programs have them. From Screen on the shader works out the colour from the picture below, which is
-    // copied for each such sprite; without that copy (multisampling) they are drawn as Alpha.
+    // copied for each such sprite; a view that cannot copy it draws them as Alpha.
     enum class BlendMode { Alpha, Additive, Multiply, Premultiplied, Screen, Overlay, SoftLight, HardLight, Darken, Lighten, ColorDodge, ColorBurn, Difference, Count };
     static constexpr BlendMode FirstOverPicture = BlendMode::Screen;
     static constexpr const char* BlendNames[] { "Alpha", "Additive", "Multiply", "Premultiplied", "Screen", "Overlay", "Soft Light", "Hard Light", "Darken", "Lighten", "Color Dodge", "Color Burn", "Difference" };

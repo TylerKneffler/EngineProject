@@ -3346,6 +3346,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                 if (renderItem->spriteBlend >= static_cast<int>(Engine::Components::Sprite::FirstOverPicture))
                 {
                     preparedDraw.overPicture = !shadowOnly && context->SupportsSceneColorCopy();
+                    preparedDraw.pictureOwner = renderItem->tilemap;
                     if (preparedDraw.overPicture)
                         objectData.terrainTrailReserved = glm::vec4(viewportWidth, viewportHeight, Engine::Graphics::SceneColorRowPitch(viewportWidth), 0.f);
                     else
@@ -3353,7 +3354,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
                         objectData.parallaxParams.z = 0.f;
                         if (!shadowOnly)
                             Engine::Core::EngineLogOnce(Engine::Core::EngineLogLevel::Warning, "sprite-over-picture",
-                                "[Sprites] Screen, Overlay and the blend modes after them cannot read the picture below with multisampling: drawn as Alpha.");
+                                "[Sprites] Screen, Overlay and the blend modes after them cannot read the picture below in this view: drawn as Alpha.");
                     }
                 }
                 objectData.textureUvSets0 = renderItem->spriteBorder;
@@ -6141,8 +6142,8 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             context->CopySceneColor(m_spritePicture.get(), viewportWidth, viewportHeight);
             context->EndComputePass();
         }
-        context->SetStructuredBuffer(47, m_spritePicture ? m_spritePicture.get() : m_emptyMorphDeltaBuffer.get());
     };
+    const void* pictureOf = nullptr;    // the tilemap m_spritePicture was copied for, until something else is drawn
     size_t skipBatchedSprites = 0;
     std::vector<uint32_t> spriteBatchWords;
     // 2D: particles draw at their emitter's place among the sprites (sorting layer, then z), not
@@ -6159,11 +6160,13 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         context->SetStructuredBuffer(7, m_objectDataBuffer.get());
         context->SetStructuredBuffer(8, RecordingBoneBuffer());
         texturesBound = false;
+        pictureOf = nullptr;
         ++PassTimings().interleavedParticleDraws;
     };
     for (const PreparedDraw& draw : preparedDraws)
     {
         if (skipBatchedSprites) { --skipBatchedSprites; continue; }
+        if (!draw.overPicture) pictureOf = nullptr;
         if (interleaveParticles && particleWindow.Pending(draw.sortingLayer, draw.sortDepth))
             drawParticlesBefore(draw);
         if (draw.blended && !retestsDone) runRetests();
@@ -6323,7 +6326,12 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
         if (drawTags)
             tagDraw("object", draw.object, "elements " + std::to_string(draw.indexBuffer ? draw.indexCount : draw.vertexCount) +
                 (draw.mesh && draw.meshState->geometry.instanced ? " instanced" : ""));
-        if (draw.overPicture) copyPicture();
+        if (draw.overPicture)
+        {
+            if (!draw.pictureOwner || draw.pictureOwner != pictureOf) copyPicture();
+            context->SetStructuredBuffer(47, m_spritePicture ? m_spritePicture.get() : m_emptyMorphDeltaBuffer.get());
+            pictureOf = draw.pictureOwner;
+        }
         useClip(draw.spriteClip);
         if (draw.occlusionCandidate)
             context->BeginOcclusionQuery(draw.occlusionId);

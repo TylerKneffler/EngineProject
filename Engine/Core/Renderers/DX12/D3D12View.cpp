@@ -263,7 +263,7 @@ void D3D12View::ShareSceneTargets(Engine::Graphics::IGraphicsContextFactory* fac
     auto* native = dynamic_cast<D3D12GraphicsContextFactory*>(factory);
     if (!native) return;
     native->SetSceneDepth(share ? m_depthBuffer.Get() : nullptr);
-    native->SetSceneColor(share ? m_postProcess.GetSceneCopySource() : nullptr);
+    native->SetSceneColor(share ? m_postProcess.GetSceneCopySource() : nullptr, share ? m_postProcess.GetSceneCopyResolve() : nullptr);
 }
 
 void D3D12View::RecordPixelCopy(ID3D12GraphicsCommandList* commandList)

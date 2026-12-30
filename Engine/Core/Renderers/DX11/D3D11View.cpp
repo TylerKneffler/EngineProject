@@ -65,15 +65,13 @@ void D3D11View::CreateResources(ID3D11Device* device, uint32_t width, uint32_t h
     dsv.ViewDimension = samples > 1u ? D3D11_DSV_DIMENSION_TEXTURE2DMS : D3D11_DSV_DIMENSION_TEXTURE2D;
     ThrowIfFailed(device->CreateDepthStencilView(m_depthTexture.Get(), &dsv, &m_dsv));
     m_depthSrv.Reset();
-    if (samples == 1u)
-    {
-        D3D11_SHADER_RESOURCE_VIEW_DESC srv{};
-        srv.Format = DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
-        srv.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2D;
-        srv.Texture2D.MipLevels = 1;
-        if (FAILED(device->CreateShaderResourceView(m_depthTexture.Get(), &srv, &m_depthSrv)))
-            m_depthSrv.Reset();
-    }
+    // Also with MSAA, as the game has it (DX11GameRenderer::CreateSceneDepth).
+    D3D11_SHADER_RESOURCE_VIEW_DESC srv{};
+    srv.Format = DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS;
+    srv.ViewDimension = samples > 1u ? D3D11_SRV_DIMENSION_TEXTURE2DMS : D3D11_SRV_DIMENSION_TEXTURE2D;
+    if (samples == 1u) srv.Texture2D.MipLevels = 1;
+    if (FAILED(device->CreateShaderResourceView(m_depthTexture.Get(), &srv, &m_depthSrv)))
+        m_depthSrv.Reset();
     m_postProcess.Create(device, width, height, samples);
 }
 
@@ -144,7 +142,7 @@ void D3D11View::ShareSceneTargets(Engine::Graphics::IGraphicsContextFactory* fac
 {
     // The colour is whatever is bound (D3D11GraphicsContext::CopySceneColor).
     if (auto* native = dynamic_cast<D3D11GraphicsContextFactory*>(factory))
-        native->SetSceneDepth(share ? m_depthSrv.Get() : nullptr);
+        native->SetSceneTargets(share ? m_depthSrv.Get() : nullptr, share);
 }
 
 void D3D11View::RecordPixelCopy(ID3D11DeviceContext* context)

@@ -19,15 +19,7 @@ namespace Engine::Components
 {
 namespace
 {
-constexpr const char* Blends[] = { "Alpha", "Additive", "Multiply", "Premultiplied" };
 constexpr uint64_t RetireFrames = 8;
-
-int BlendIndex(const std::string& value)
-{
-    for (int index = 0; index < 4; ++index)
-        if (value == Blends[index]) return index;
-    return 0;
-}
 
 int FloorDiv(int value, int divisor)
 {
@@ -117,7 +109,7 @@ bool Tilemap::DrawProperties(Engine::Core::IInspectorUi& ui)
     changed = ui.SliderInt("Chunk Size", &chunkSize, 4, 128) || changed;
     if (ui.IsItemHovered()) ui.Tooltip(FindEditorFieldTooltip("chunkSize"));
     changed = choice("Filter", filter, Filters, 2) || changed;
-    changed = choice("Blend", blend, Blends, 4) || changed;
+    changed = choice("Blend", blend, Sprite::BlendNames, static_cast<int>(Sprite::BlendMode::Count)) || changed;
     changed = ui.ColorEdit3("Tint", &tint.x) || changed;
     changed = ui.DragFloat("Alpha", &alpha, 0.01f, 0.f, 1.f) || changed;
     cellWidth = std::max(cellWidth, 0.001f);
@@ -467,7 +459,7 @@ bool Tilemap::PrepareRenderData(IGraphicsProvider* graphicsProvider, std::vector
         data.parameters = { static_cast<float>(flags), lastMip, 0.f, 0.f };
         data.pixels = { float(m_tileset.tileWidth), float(m_tileset.tileHeight),
             float(m_tileset.tileWidth), float(m_tileset.tileHeight) };
-        data.blend = BlendIndex(blend);
+        data.blend = Sprite::BlendIndex(blend);
         data.chunkIndex = chunk.index;
         data.lit = lit;
         data.normalTexture = normalTexture;

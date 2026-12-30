@@ -51,7 +51,7 @@ public:
     // Smooth, or Nearest: hard pixels, for pixel art.
     PROPERTY(Inspector, EditAnywhere, Category = "Tilemap")
     std::string filter = "Nearest";
-    // Alpha, Additive, Multiply or Premultiplied.
+    // One of Sprite::BlendNames.
     PROPERTY(Inspector, EditAnywhere, Category = "Tilemap")
     std::string blend = "Alpha";
     PROPERTY(Inspector, EditAnywhere, Category = "Tilemap")

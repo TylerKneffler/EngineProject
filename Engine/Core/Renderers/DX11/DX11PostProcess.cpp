@@ -46,9 +46,9 @@ void DX11PostProcess::Create(ID3D11Device* device, uint32_t width, uint32_t heig
     texture.ArraySize = 1; texture.Format = m_sceneFormat;
     texture.SampleDesc.Count = m_sampleCount; texture.Usage = D3D11_USAGE_DEFAULT;
     // The single-sample scene target is sampled directly by the compose pass.
-    // Multisampled targets are resolved into a separate shader-readable image.
-    texture.BindFlags = D3D11_BIND_RENDER_TARGET |
-        (m_sampleCount == 1u ? D3D11_BIND_SHADER_RESOURCE : 0u);
+    // Multisampled targets are resolved into a separate shader-readable image;
+    // D3D11GraphicsContext::CopySceneColor reads their samples.
+    texture.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
     ThrowIfFailed(device->CreateTexture2D(&texture, nullptr, &m_sceneColor));
     ThrowIfFailed(device->CreateRenderTargetView(m_sceneColor.Get(), nullptr, &m_sceneRtv));
     if (m_sampleCount == 1u)

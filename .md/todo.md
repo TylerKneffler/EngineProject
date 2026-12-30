@@ -14,13 +14,6 @@ Runs the whole editor beside Dear ImGui since 2026-12-29 (`--ui Custom`). Parts,
   overrides are stale. FPS's own `UIInteraction.cpp` has a fix that is now in the engine.
 - [ ] Make it the default once the points above are settled.
 
-## Layered (2.5D) characters
-
-Clipping masks, PSD import and importing again, blend modes and mouths that open work (2026-12-29, README and todo_history.md). Still open:
-
-- [ ] Blend modes that read the picture below (Screen, Overlay...) on DX12 and Vulkan with MSAA: the picture has to be resolved for the copy.
-- [ ] The same modes for `Tilemap`.
-
 ## Control rigs from other programs
 
 Characters rigged in Blender keep their own controls (2026-12-29, README and todo_history.md). Still open:
