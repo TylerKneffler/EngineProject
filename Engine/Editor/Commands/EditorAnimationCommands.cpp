@@ -264,7 +264,7 @@ CommandOutcome SetClip(EditorCommandContext& context, const CommandArguments& ar
     AnimationEditing target(context, arguments);
     const int index = target.Ok() ? target.FindClip(arguments.String("clip")) : -1;
     if (index < 0) return CommandResult::Failure(target.error);
-    if (!arguments.Has("length") && !arguments.Has("loop")) return CommandResult::Failure("Give --length, --loop or both.", UsageError);
+    if (!arguments.Has("length") && !arguments.Has("loop") && !arguments.Has("rig-controls")) return CommandResult::Failure("Give --length, --loop or --rig-controls.", UsageError);
     const auto& stored = target.Clips()[static_cast<size_t>(index)];
     const double length = arguments.Number("length", stored.duration);
     const float last = AnimationTimelineVisuals::LastKeyTime(stored);
@@ -275,7 +275,9 @@ CommandOutcome SetClip(EditorCommandContext& context, const CommandArguments& ar
     auto& clip = target.track->sourceManager->clips[static_cast<size_t>(index)];
     clip.duration = static_cast<float>(length);
     if (arguments.Has("loop")) clip.looping = arguments.Flag("loop");
-    const std::string text = clip.clipName + " is " + Seconds(clip.duration) + (clip.looping ? " long and loops." : " long.");
+    if (arguments.Has("rig-controls")) clip.movesRigControls = arguments.Flag("rig-controls");
+    const std::string text = clip.clipName + " is " + Seconds(clip.duration) + (clip.looping ? " long and loops." : " long.") +
+        (arguments.Has("rig-controls") ? clip.movesRigControls ? " It moves the controls of the character's own rig." : " It moves the bones themselves." : "");
     target.Record(std::move(before));
     return target.Finish(text, target.Describe());
 }
@@ -489,9 +491,10 @@ void RegisterAnimationCommands()
 
     command = {};
     command.name = "animation.clip-set";
-    command.help = "Sets a clip's length and whether it loops.";
+    command.help = "Sets a clip's length, whether it loops, and whether it moves the controls of the character's own rig.";
     command.arguments = { namedClip, { "length", ArgumentType::Number, "seconds; not before its last key" },
-        { "loop", ArgumentType::Boolean, "loop it (--no-loop: play once)" }, rig };
+        { "loop", ArgumentType::Boolean, "loop it (--no-loop: play once)" },
+        { "rig-controls", ArgumentType::Boolean, "its keys are the rig's controls, which pose the bones (--no-rig-controls: they are the bones)" }, rig };
     command.changesData = true;
     RegisterEditorCommand(command, SetClip);
 

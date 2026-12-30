@@ -8,18 +8,21 @@
 #include "Editor/Core/Animation/AnimationTimelineVisuals.h"
 #include "Editor/Core/Animation/ControlRigOffsets.h"
 #include "Editor/Core/Animation/ControlRigShapes.h"
+#include "Editor/Core/Importers/ControlRigImport.h"
 #include "Editor/Core/View/Views/AnimationView.h"
 #include "Editor/Core/View/Views/ConsoleView.h"
 #include "Editor/Core/View/Views/HierarchyView.h"
 #include "Editor/Core/View/Views/PropertiesView.h"
 #include "Core/Components/Animation/AnimationManager.h"
 #include "Core/Components/Animation/ControlRigBake.h"
+#include "Core/Components/Animation/ControlRigBones.h"
 #include "Core/Components/Animation/ControlRigBuilder.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Renderers/IEditorRenderer.h"
 #include "imgui.h"
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <glm/gtc/matrix_transform.hpp>
 
 // The Animation Editor's side of ControlRig: boards and shapes in the view, the
@@ -147,7 +150,7 @@ void EditorState::AnimationControlsChanged(AnimationDocument& document)
     }
 }
 
-bool EditorState::BuildAnimationControls(AnimationDocument& document, bool face, bool body, bool hands, std::string& message)
+bool EditorState::BuildAnimationControls(AnimationDocument& document, bool face, bool body, bool hands, std::string& message, const std::string& rigFile)
 {
     const auto track = std::find_if(document.tracks.begin(), document.tracks.end(), [&](const auto& item) { return item.index == document.rigIndex; });
     auto* model = track != document.tracks.end() && track->sourceSkeleton ? track->sourceSkeleton->ResolveModel() : nullptr;
@@ -167,6 +170,22 @@ bool EditorState::BuildAnimationControls(AnimationDocument& document, bool face,
         added += built.added;
         auto& text = built.found ? message : failure;
         text += (text.empty() ? "" : " ") + built.message;
+    }
+    if (!rigFile.empty())
+    {
+        // Beside the character's other files, unless it is there or in the project already.
+        std::string path = rigFile;
+        try
+        {
+            std::error_code ignored;
+            const auto folder = std::filesystem::path(track->sourceSkeleton->rigPath).parent_path();
+            if (!folder.empty() && std::filesystem::is_directory(folder, ignored)) path = ControlRigImport::Copy(rigFile, folder).generic_string();
+            const auto built = Builder::BuildFromFile(*source, path);
+            added += built.found ? std::max<size_t>(built.added, 1) : 0;
+            auto& text = built.found ? message : failure;
+            text += (text.empty() ? "" : " ") + built.message;
+        }
+        catch (const std::exception& error) { failure += (failure.empty() ? "" : " ") + std::string(error.what()); }
     }
     if (!failure.empty()) message += (message.empty() ? "" : " ") + failure;
     document.error = failure;
@@ -250,11 +269,21 @@ void EditorState::SelectAnimationBone(AnimationDocument& document, const Engine:
 bool EditorState::DrawAnimationRigViewport(IEditorUi& ui, const EditorUiViewportInput& input, AnimationDocument& document)
 {
     // The handles of the limbs come first; a control may lie behind one.
-    const bool dragging = document.controlDrag.control >= 0;
+    const bool dragging = document.controlDrag.Active();
     const bool handles = !dragging && DrawAnimationRigHandles(ui, input, document);
     EditorUiViewportInput rest = input;
     if (handles) rest.leftClicked = false;
-    return DrawAnimationControlShapes(ui, rest, document) || handles;
+    const bool shapes = DrawAnimationControlShapes(ui, rest, document);
+    // The character follows a control of its own rig at once, whether a shape, the gizmo or a number moved it.
+    for (auto* rig : ControlRigsOf(document))
+        if (rig->OwnRig() && rig->OwnRig()->HasEdits())
+        {
+            document.playing = false;
+            rig->keepEdits = true;
+            document.poseScene->ApplyPoseConstraints();
+            if (m_renderer) m_renderer->MarkDirty();
+        }
+    return shapes || handles;
 }
 
 bool EditorState::DrawAnimationControlShapes(IEditorUi& ui, const EditorUiViewportInput& input, AnimationDocument& document)
@@ -262,9 +291,10 @@ bool EditorState::DrawAnimationControlShapes(IEditorUi& ui, const EditorUiViewpo
     auto* rig = AnimationControls(document);
     const auto* camera = document.poseScene ? document.poseScene->editorCamera.GetComponent<Engine::Components::Camera>() : nullptr;
     if (!rig || !camera || !document.controlsVisible || input.available.x <= 1.f || input.available.y <= 1.f)
-    { document.controlDrag.control = -1; return false; }
+    { document.controlDrag = {}; return false; }
     const auto& joints = document.poseSkeleton->ResolveJoints();
     const auto* bone = document.selectedBone >= 0 && document.selectedBone < static_cast<int>(joints.size()) ? joints[document.selectedBone] : nullptr;
+    document.controlDrag.turns = document.view && document.view->TurnsBones();
     auto result = ControlRigShapes::Update(ui, input, *rig, *camera, { document.controlSelected, bone ? bone->name : "" }, document.controlDrag);
     if (result.chosen)
     {
@@ -272,6 +302,8 @@ bool EditorState::DrawAnimationControlShapes(IEditorUi& ui, const EditorUiViewpo
         document.controlSelected = result.selection.control;
         if (!result.selection.bone.empty()) SelectAnimationBone(document, rig->FindBone(result.selection.bone));
     }
+    // Recorded, and keyed at its end, as a drag of the view's own handles.
+    if (document.view) document.view->SetControlDragging(document.controlDrag.bone >= 0);
     if (!result.values.empty()) SetAnimationControls(document, result.values);
     if (!result.finished.empty() && document.autoKey)
     {
@@ -299,9 +331,15 @@ void EditorState::DrawAnimationControls(IEditorUi& ui, AnimationDocument& docume
         if (ui.Button("Build body controls")) { const bool done = BuildAnimationControls(document, false, true, false, message); log(done, message); }
         if (ui.Button("Build hand controls")) { const bool done = BuildAnimationControls(document, false, false, true, message); log(done, message); }
         ui.Tooltip("A board beside each hand that curls and spreads its fingers");
+        const auto* existing = AnimationControls(document);
+        if (const std::string file = existing ? existing->FindRigFile() : std::string(); !file.empty())
+        {
+            if (ui.Button("Build from rig file")) { const bool done = BuildAnimationControls(document, false, false, false, message, file); log(done, message); }
+            ui.Tooltip(("The character's own controls, from " + file).c_str());
+        }
     };
     auto* rig = AnimationControls(document);
-    if (!rig || (rig->parameters.empty() && rig->controls.empty() && rig->panels.empty()))
+    if (!rig || (!rig->OwnRig() && rig->parameters.empty() && rig->controls.empty() && rig->panels.empty()))
     {
         ui.DisabledLabel("Sliders, boards and shapes that pose the face and body.");
         buildButtons();
@@ -327,6 +365,20 @@ void EditorState::DrawAnimationControls(IEditorUi& ui, AnimationDocument& docume
             document.poseScene->ApplyPoseConstraints();
             if (m_renderer) m_renderer->MarkDirty();
         }
+    }
+    if (rig->OwnRig() && document.sourceManager && document.clipIndex >= 0 && document.clipIndex < static_cast<int>(document.sourceManager->clips.size()))
+    {
+        bool controls = document.sourceManager->clips[document.clipIndex].LeavesBonesToRig();
+        if (!controls) ImGui::TextWrapped("%s", "This clip moves the bones themselves, so the character's own controls do nothing in it.");
+        if (!document.sourceManager->clips[document.clipIndex].channels.empty() && ui.Checkbox("Clip moves the rig's controls", &controls))
+        {
+            auto before = document.sourceManager->clips;
+            document.sourceManager->clips[document.clipIndex].movesRigControls = controls;
+            RecordAnimationEdit(document, std::move(before));
+            rig = AnimationControls(document);
+            if (!rig) { ImGui::PopID(); return; }
+        }
+        ui.Tooltip("The rig then poses the character from the controls' keys; keys of other bones wait unused");
     }
     DrawAnimationControlPicker(document, *rig);
     DrawAnimationExpressions(ui, document, *rig);
@@ -685,10 +737,13 @@ void EditorState::DrawAnimationControlParameters(IEditorUi& ui, AnimationDocumen
         for (const auto& parameter : rig.parameters)
             if ((known ? parameter.panel == name : !rig.FindPanel(parameter.panel)) &&
                 (filter.empty() || LowerText(parameter.name).find(filter) != std::string::npos)) members.push_back(&parameter);
+        const auto* own = panel ? rig.OwnRig() : nullptr;
+        const bool ownShapes = own && std::any_of(own->Rig().bones.begin(), own->Rig().bones.end(), [&](const auto& bone)
+        { const auto& in = bone.control.collections; return bone.isControl && std::find(in.begin(), in.end(), name) != in.end(); });
         const bool shapes = panel && std::any_of(rig.controls.begin(), rig.controls.end(), [&](const auto& control) { return control.panel == name; });
-        if (members.empty() && (!shapes || !filter.empty())) return;
+        if (members.empty() && ((!shapes && !ownShapes) || !filter.empty())) return;
         ImGui::PushID(name.c_str());
-        if (panel && (shapes || panel->floating))
+        if (panel && (shapes || ownShapes || panel->floating))
         {
             // Shown or hidden is part of the rig, like a layer.
             if (ImGui::Checkbox("##shown", &panel->visible)) AnimationControlsChanged(document);
@@ -712,6 +767,22 @@ void EditorState::DrawAnimationControlParameters(IEditorUi& ui, AnimationDocumen
         }
         ImGui::PopID();
     };
+    // The selected control's own properties first, as Blender shows them.
+    const auto& joints = document.poseSkeleton->ResolveJoints();
+    if (const auto* joint = document.selectedBone >= 0 && document.selectedBone < static_cast<int>(joints.size()) ? joints[document.selectedBone] : nullptr; joint && filter.empty())
+    {
+        ImGui::PushID("ofSelected");
+        bool any = false;
+        for (const auto& parameter : rig.parameters)
+            if (!parameter.rigProperty.empty() && parameter.rigBone == joint->name)
+            {
+                if (!any) ImGui::TextDisabled("%s", ("Of " + joint->name).c_str());
+                any = true;
+                row(parameter);
+            }
+        if (any) ImGui::Separator();
+        ImGui::PopID();
+    }
     for (size_t i = 0; i < rig.panels.size(); ++i) group(std::string(rig.panels[i].name), true, &rig.panels[i]);
     group("", false, nullptr);
     if (!focus.empty()) FocusAnimationControls(document, focus);

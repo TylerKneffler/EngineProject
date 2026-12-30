@@ -393,11 +393,21 @@ bool GoTo(AnimationEditing& target, const CommandArguments& arguments, int& clip
     return target.SetTime(clip, static_cast<float>(time));
 }
 
+// The preview plays the timeline: a clip that is not on it has no pose there.
+bool Shows(AnimationEditing& target, int clip)
+{
+    if (clip < 0 || target.PlacementOf(clip).onTimeline) return true;
+    const auto& name = target.Clips()[static_cast<size_t>(clip)].clipName;
+    target.error = name + " is not on the timeline, so its pose is not shown. 'engine animation layer \"" + name + "\" --primary' puts it there.";
+    return false;
+}
+
 CommandOutcome ShowPose(EditorCommandContext& context, const CommandArguments& arguments)
 {
     AnimationEditing target(context, arguments);
     int clip = -1;
     if (!GoTo(target, arguments, clip)) return CommandResult::Failure(target.error);
+    if (!Shows(target, clip)) return CommandResult::Failure(target.error);
     std::vector<AnimationEditing::Bone> bones;
     for (const auto& name : arguments.Strings("bones"))
     {
@@ -421,6 +431,13 @@ CommandOutcome ShowPose(EditorCommandContext& context, const CommandArguments& a
         item.Set("rotation", Degrees(transform.rotation));
         item.Set("scale", Rounded(glm::dvec3(transform.scale)));
         item.Set("world", Rounded(transform.GetWorldPositionD()));
+        // What the character's own control rig gives the skin besides: the three axes, in the bone's own space.
+        if (const auto& skews = target.track->poseSkeleton->jointSkews; bone.index < skews.size() && skews[bone.index] != glm::mat4(1.f))
+        {
+            JsonValue axes = JsonValue::MakeArray();
+            for (int axis = 0; axis < 3; ++axis) axes.Push(Rounded(glm::dvec3(skews[bone.index][axis])));
+            item.Set("skew", std::move(axes));
+        }
         text += "\n" + bone.joint->name + "  position " + ValueText(item["position"]) + "  rotation " + ValueText(item["rotation"]) +
             "  in the world " + ValueText(item["world"]);
         list.Push(std::move(item));
@@ -471,6 +488,7 @@ CommandOutcome CapturePose(EditorCommandContext& context, const CommandArguments
     AnimationEditing target(context, arguments);
     int clip = -1;
     if (!GoTo(target, arguments, clip)) return CommandResult::Failure(target.error);
+    if (!Shows(target, clip)) return CommandResult::Failure(target.error);
     const std::string name = arguments.String("name");
     for (const auto& pose : target.track->poses)
         if (Lower(pose.name) == Lower(name)) return CommandResult::Failure("The rig has a pose '" + pose.name + "' already.");

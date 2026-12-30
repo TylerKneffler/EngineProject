@@ -165,9 +165,7 @@ const std::vector<glm::mat4>& SkinnedMesh::BuildPalette() const
     for (size_t i = 0; i < resolvedJoints.size(); ++i)
         if (Object* joint = resolvedJoints[i])
             m_palette[i] = inverseMesh * joint->transform.GetWorldMatrix() *
-                (i < skeleton->inverseBindMatrices.size()
-                    ? skeleton->inverseBindMatrices[i] : glm::mat4(1.f)) *
-                bindMeshToModel;
+                skeleton->SkinBind(i) * bindMeshToModel;
     return m_palette;
 }
 

@@ -481,10 +481,7 @@ void SceneRendererFramePreparation::PrepareFrameItems(
                             if (auto* joint = joints[i])
                             {
                                 const glm::mat4 jointWorld = preparedTransforms ? renderer.SceneTransforms().ReadPreparedWorldMatrix(joint->transform):joint->transform.GetWorldMatrix();
-                                matrices[i] = jointWorld *
-                                    (i < skeleton->inverseBindMatrices.size()
-                                        ? skeleton->inverseBindMatrices[i]
-                                        : glm::mat4(1.f));
+                                matrices[i] = jointWorld * skeleton->SkinBind(i);
                                 const glm::vec3 position(jointWorld[3]);
                                 auto [box, first] = jointBoxes.try_emplace(skeleton, JointBox{ position, position });
                                 if (!first)

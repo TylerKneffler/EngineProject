@@ -2,6 +2,7 @@
 #include "Editor/Commands/EditorCommandAnimation.h"
 
 #include "Core/Components/Animation/ControlRig.h"
+#include "Core/Components/Animation/ControlRigBones.h"
 #include "Core/Components/Animation/Skeleton.h"
 #include "Core/Scene/Object.h"
 #include "Editor/Commands/EditorCommandText.h"
@@ -97,6 +98,25 @@ CommandOutcome List(EditorCommandContext& context, const CommandArguments& argum
             .Set("place", JsonValue::MakeArray().Push(Tidy(JsonValue(place.x))).Push(Tidy(JsonValue(place.y))).Push(Tidy(JsonValue(place.z))));
         controls.Push(std::move(item));
     }
+    JsonValue own = JsonValue::MakeArray();
+    size_t shownOwn = 0, ownCount = 0;
+    if (const auto* bones = rig->OwnRig())
+        for (size_t i = 0; i < bones->Rig().bones.size(); ++i)
+        {
+            const auto& bone = bones->Rig().bones[i];
+            if (!bone.isControl) continue;
+            ++ownCount;
+            const bool shownNow = rig->IsOwnControlShown(static_cast<int>(i));
+            shownOwn += shownNow;
+            JsonValue item = JsonValue::MakeObject(), collections = JsonValue::MakeArray();
+            for (const auto& collection : bone.control.collections) collections.Push(JsonValue(collection));
+            item.Set("bone", JsonValue(bone.name)).Set("collections", std::move(collections)).Set("shown", JsonValue(shownNow));
+            if (!filter.empty() && Lower(bone.name).find(filter) != std::string::npos) text += "\nrig control " + bone.name + (shownNow ? "" : ", hidden");
+            own.Push(std::move(item));
+        }
+    if (ownCount) text += "\nThe character's own rig " + rig->rigFile + ": " + Counted(ownCount, "control") + ", " + std::to_string(shownOwn) + " shown; the bones keep the names they have in Blender. " +
+        (rig->RigWeight() > 0.f ? "It poses the character now." : "The clip moves the bones itself.");
+    data.Set("rigControls", std::move(own));
     text += "\n" + Counted(rig->controls.size(), "control") + " and " + Counted(rig->drivers.size(), "driver") + ".";
     for (const auto& problem : rig->Problems()) { problems.Push(JsonValue(problem)); text += "\nProblem: " + problem; }
     data.Set("parameters", std::move(parameters)).Set("controls", std::move(controls)).Set("problems", std::move(problems));
@@ -107,10 +127,11 @@ CommandOutcome Build(EditorCommandContext& context, const CommandArguments& argu
 {
     AnimationEditing target(context, arguments);
     if (!target.Ok()) return CommandResult::Failure(target.error);
-    const bool body = arguments.Flag("body"), hands = arguments.Flag("hands"), face = arguments.Flag("face") || (!body && !hands);
+    const bool body = arguments.Flag("body"), hands = arguments.Flag("hands"), face = arguments.Flag("face") || (!body && !hands && !arguments.Has("file"));
+    const std::string file = arguments.Has("file") ? context.ResolvePath(arguments.String("file"), arguments.callerDirectory) : std::string();
     target.Begin();
     std::string message;
-    if (!target.BuildControls(face, body, hands, message)) return CommandResult::Failure(message);
+    if (!target.BuildControls(face, body, hands, message, file)) return CommandResult::Failure(message);
     return target.Finish(message);
 }
 
@@ -447,8 +468,9 @@ void RegisterAnimationControlCommands()
     command.name = "animation.controls-build";
     command.help = "Makes face controls from the model's morphs and eye and jaw bones, and shapes on its main bones. Keeps what is there.";
     command.arguments = { { "face", ArgumentType::Boolean, "the face board, gaze and morph sliders (the default)" },
-        { "body", ArgumentType::Boolean, "a shape on each main bone" }, { "hands", ArgumentType::Boolean, "a board for each hand that curls and spreads its fingers" }, rig };
-    command.examples = { "animation controls-build", "animation controls-build --face --body --hands" };
+        { "body", ArgumentType::Boolean, "a shape on each main bone" }, { "hands", ArgumentType::Boolean, "a board for each hand that curls and spreads its fingers" },
+        { "file", ArgumentType::Path, "the character's own rig from Blender: a .controlrig of tools/blender/export_control_rig.py" }, rig };
+    command.examples = { "animation controls-build", "animation controls-build --face --body --hands", "animation controls-build --file C:/Work/Hero.controlrig" };
     command.changesData = true;
     RegisterEditorCommand(command, Build);
 

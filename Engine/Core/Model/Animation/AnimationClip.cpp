@@ -38,6 +38,7 @@ Engine::Serialization::JsonValue AnimationClip::Serialize() const
         .Set("duration", JsonValue(duration))
         .Set("looping", JsonValue(looping))
         .Set("rigIkOverride", JsonValue(static_cast<int>(rigIkOverride)));
+    if (movesRigControls) value.Set("movesRigControls", JsonValue(true));
     JsonValue serializedChannels = JsonValue::MakeArray();
     for (const auto& channel : channels)
     {
@@ -157,6 +158,7 @@ void AnimationClip::Deserialize(const JsonValue& value)
     const int overrideValue = value["rigIkOverride"].AsInt();
     rigIkOverride = overrideValue >= 0 && overrideValue <= 2
         ? static_cast<RigIkOverride>(overrideValue) : RigIkOverride::UseModel;
+    movesRigControls = value["movesRigControls"].IsBool() && value["movesRigControls"].AsBool();
     channels.clear();
     visibility.clear();
     ikSwitches.clear();

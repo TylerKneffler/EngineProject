@@ -1497,6 +1497,19 @@ if(NOT ENGINE_PROJECT_DIR AND
 endif()
 
 if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/BoneRigTests.cpp")
+    enable_testing()
+    add_executable(BoneRigTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/BoneRigTests.cpp")
+    target_link_libraries(BoneRigTests PRIVATE Engine)
+    target_include_directories(BoneRigTests PRIVATE
+        "${ENGINE_ROOT}/Engine")
+    add_test(NAME BoneRig COMMAND BoneRigTests)
+    set_tests_properties(BoneRig PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}")
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
    EXISTS "${ENGINE_LOCAL_TEST_ROOT}/SpriteWarpTests.cpp")
     enable_testing()
     add_executable(SpriteWarpTests EXCLUDE_FROM_ALL

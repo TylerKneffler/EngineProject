@@ -45,6 +45,15 @@ public:
     // model. Skinning continues to use jointNodes in palette order.
     std::vector<unsigned> rootBoneNodes;
     std::vector<glm::mat4> inverseBindMatrices;
+    // What the joints' objects cannot hold of a pose (skew), in each joint's own space. A character's own
+    // control rig sets it whenever it has moved the bones. Empty: nothing is missing. Not saved.
+    std::vector<glm::mat4> jointSkews;
+    // From the bind pose to the joint's object.
+    glm::mat4 SkinBind(size_t joint) const
+    {
+        const glm::mat4 bind = joint < inverseBindMatrices.size() ? inverseBindMatrices[joint] : glm::mat4(1.f);
+        return joint < jointSkews.size() ? jointSkews[joint] * bind : bind;
+    }
     JsonValue Serialize() const override;
     void Deserialize(const JsonValue& value) override;
     bool DrawProperties(Engine::Core::IInspectorUi& ui) override;

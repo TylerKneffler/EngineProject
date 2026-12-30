@@ -63,6 +63,11 @@ void EditorState::RecordAnimationEdit(AnimationDocument& document,
     std::vector<Engine::Model::AnimationClip> before,
     std::optional<AnimationTimelineEditing::Playback> playbackBefore)
 {
+    // The first keys of a clip decide: those on the controls of the character's own rig pose it through the rig.
+    if (const auto* rig = AnimationControls(document); rig && !rig->rigFile.empty() && document.sourceManager)
+        for (size_t i = 0; i < std::min(before.size(), document.sourceManager->clips.size()); ++i)
+            if (auto& clip = document.sourceManager->clips[i]; before[i].channels.empty() && !clip.channels.empty() && !clip.movesRigControls)
+                clip.movesRigControls = rig->KeysOnlyControls(clip);
     ++document.clipRevision;
     document.clipCache.clear();
     document.previewLayouts.clear();

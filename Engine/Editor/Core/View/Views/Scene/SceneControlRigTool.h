@@ -14,7 +14,7 @@ class SceneControlRigTool final : public ISceneObjectTool
 public:
     Result Update(IEditorUi& ui, Engine::Scene::Scene& scene, Engine::Core::Object* selected,
         const EditorUiViewportInput& input, bool allowEdit) override;
-    bool IsActive(Engine::Core::Object*) const override { return m_drag.control >= 0; }
+    bool IsActive(Engine::Core::Object*) const override { return m_drag.Active(); }
     bool DeleteSelected(Engine::Core::Object*) override { return false; }
 
     // The rig of the object or of what it is part of.

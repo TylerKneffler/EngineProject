@@ -597,7 +597,7 @@ void AnimationManager::Tick(float frameDelta)
                 if (auto* morphs = currentModel->Owner->GetComponent<RigMorphControls>())
                     morphs->SetAnimatedMorphWeights({});
                 if (auto* controls = currentModel->Owner->GetComponent<ControlRig>())
-                    controls->SetAnimatedValues({});
+                    controls->SetAnimatedValues({}, controls->RigWeight());
                 const auto clearMorphs = [&](auto&& self, Engine::Core::Object* object) -> void
                 {
                     if (auto* warp = object->GetComponent<SpriteWarp>()) warp->SetAnimatedMorphWeights({});
@@ -929,7 +929,13 @@ void AnimationManager::Tick(float frameDelta)
         for (const Layer& layer : layers)
             if (layerActive(layer) && layer.weight > 0.f)
                 sampleParameters(resolveAnimation(layer.clip), layer.time, std::clamp(layer.weight, 0.f, 1.f));
-        controls->SetAnimatedValues(std::move(values));
+        // Clips that move the controls of the character's own rig, and clips that move its bones.
+        float rigWeight = baseAnimationEnabled && !animation->LeavesBonesToRig() ? 0.f : 1.f;
+        for (const Layer& layer : layers)
+            if (layerActive(layer) && layer.weight > 0.f)
+                if (const auto* source = resolveAnimation(layer.clip))
+                    rigWeight = glm::mix(rigWeight, source->LeavesBonesToRig() ? 1.f : 0.f, std::clamp(layer.weight, 0.f, 1.f));
+        controls->SetAnimatedValues(std::move(values), rigWeight);
     }
     for (auto& [mesh, weights] : m_scratch->morphWeights)
     {

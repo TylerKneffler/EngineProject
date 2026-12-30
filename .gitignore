@@ -21,6 +21,9 @@ imgui.ini
 !.local/tests/CompoundColliderTests.cpp
 !.local/tests/CharacterController3DTests.cpp
 !.local/tests/ControlRigTests.cpp
+!.local/tests/BoneRigTests.cpp
+!.local/tests/BoneRigFixture.json
+!.local/tests/BoneRigFeatures.json
 !.local/tests/FaceInputTests.cpp
 !.local/tests/SpriteWarpTests.cpp
 !.local/tests/AnimationKeyReductionTests.cpp

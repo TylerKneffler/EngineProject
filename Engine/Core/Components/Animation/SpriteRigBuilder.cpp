@@ -47,7 +47,8 @@ struct Part
     { return std::any_of(words.begin(), words.end(), [&](const char* word) { return base.find(word) != std::string::npos; }); }
     bool Hair() const { return Has({ "hair", "bang", "fringe", "ponytail", "twintail", "ahoge" }); }
     bool Brow() const { return Has({ "brow" }); }
-    bool Pupil() const { return Has({ "pupil", "iris", "eyeball" }); }
+    // With what lies on it and moves with it.
+    bool Pupil() const { return Has({ "pupil", "iris", "eyeball" }) || (Has({ "eye" }) && Has({ "sparkle", "highlight", "glint", "shine" })); }
     bool Eye() const { return !Brow() && (Has({ "eye", "lash", "lid" }) || Pupil()); }
     bool Mouth() const { return Has({ "mouth", "lip" }); }
     glm::vec2 At(const glm::vec2& place) const { return glm::vec2(toRig * glm::vec4(pivot + (place - .5f) * size, 0.f, 1.f)); }
@@ -61,16 +62,26 @@ struct Character
     size_t unloaded = 0;
 };
 
-const std::initializer_list<const char*> BodyWords { "body", "torso", "chest", "neck", "shoulder", "arm", "hand", "leg", "foot", "waist", "hip", "skirt", "shirt", "dress", "coat", "cloth" };
+const std::initializer_list<const char*> BodyWords { "body", "torso", "chest", "neck", "shoulder", "arm", "hand", "leg", "foot", "waist", "hip", "skirt", "shirt", "dress", "coat", "cloth", "collar" };
+const std::initializer_list<const char*> HeadWords { "face", "head", "ear", "cheek", "blush", "nose", "hat", "glasses", "horn" };
 
 Character Read(const ControlRig& rig)
 {
     Character character;
     if (!rig.Owner) return character;
     const glm::mat4 toRig = glm::inverse(rig.Owner->transform.GetWorldMatrix());
-    const std::function<void(Object&, bool, bool)> visit = [&](Object& object, bool head, bool body)
+    const auto tells = [](const std::string& base) // what it shows
     {
-        const auto split = ControlRigBuilder::Split(object.name);
+        Part part;
+        part.base = base;
+        return part.Hair() || part.Brow() || part.Eye() || part.Mouth() || part.Has(HeadWords) || part.Has(BodyWords);
+    };
+    const std::function<void(Object&, bool, bool, const ControlRigBuilder::MorphName&)> visit = [&](Object& object, bool head, bool body, const ControlRigBuilder::MorphName& group)
+    {
+        // A name such as "Strand 2" says nothing by itself, but its group does: "Hair".
+        auto split = ControlRigBuilder::Split(object.name);
+        if (&object != rig.Owner && !tells(split.base)) split.base = group.base + split.base;
+        if (split.side == Side::None) split.side = group.side;
         if (&object != rig.Owner && split.base == "head" && !character.headGroup) { character.headGroup = &object; head = true; }
         if (&object != rig.Owner && std::any_of(BodyWords.begin(), BodyWords.end(), [&](const char* word) { return split.base.find(word) != std::string::npos; })) body = true;
         if (auto* sprite = object.GetComponent<Sprite>())
@@ -89,9 +100,10 @@ Character Read(const ControlRig& rig)
             if (part.box.Empty() || (sprite->drawMode == "Simple" && !sprite->GetTexture())) ++character.unloaded;
             else character.parts.push_back(std::move(part));
         }
-        for (auto* child : object.Children) visit(*child, head, body);
+        if (&object == rig.Owner || &object == character.headGroup) split = {};
+        for (auto* child : object.Children) visit(*child, head, body, split);
     };
-    visit(*rig.Owner, false, false);
+    visit(*rig.Owner, false, false, {});
     // The face, else the largest part of the head, is the ball that turns.
     const Part* face = nullptr;
     for (const auto& part : character.parts)
@@ -105,7 +117,15 @@ Character Read(const ControlRig& rig)
         character.middle = face->box.Middle();
         character.radius = glm::max(face->box.Size() * .5f, glm::vec2(1e-4f));
     }
-    // Whoever looks at the character sees its left on the right.
+    // Whoever looks at the character sees its left on the right. Some draw it with the sides the other way round.
+    for (const bool brows : { false, true })
+    {
+        const auto asked = [&](const Part& part) { return part.side != Side::None && (brows ? part.Brow() : part.Eye()); };
+        Box left, right;
+        for (const auto& part : character.parts) if (asked(part)) (part.side == Side::Left ? left : right).Add(part.box);
+        if (left.Empty() || right.Empty() || left.Middle().x >= right.Middle().x) continue;
+        for (auto& part : character.parts) if (asked(part)) part.side = part.side == Side::Left ? Side::Right : Side::Left;
+    }
     for (auto& part : character.parts)
         if (part.side == Side::None && (part.Eye() || part.Brow()) && std::abs(part.box.Middle().x - character.middle.x) > character.radius.x * .12f)
             part.side = part.box.Middle().x > character.middle.x ? Side::Left : Side::Right;
@@ -212,7 +232,7 @@ Result Build(ControlRig& rig, const Settings& settings)
         auto* warp = part.object->AddComponent<SpriteWarp>();
         const bool wide = part.box.Size().x > character.radius.x * 1.2f;
         warp->SetGrid(wide ? 6 : 4, wide ? 6 : 4);
-        warp->behindHead = part.Has({ "back", "behind", "rear" });
+        warp->behindHead = part.Has({ "back", "behind", "rear" }) && !part.Eye() && !part.Brow() && !part.Mouth(); // the back of the mouth is no such part
         warp->turnDepth = warp->behindHead ? .1f : part.Has({ "nose" }) ? .22f : part.Has({ "hat", "glasses", "horn" }) ? .18f : part.Hair() ? .14f :
             part.Eye() || part.Brow() || part.Mouth() ? .03f : 0.f;
         ++warps;
@@ -271,10 +291,12 @@ Result Build(ControlRig& rig, const Settings& settings)
         for (const auto& part : parts)
         {
             if (!part.Pupil()) continue;
-            // As far as the white around it lets it go.
-            Box white;
-            for (const auto& other : parts) if (other.Eye() && !other.Pupil() && other.side == part.side) white.Add(other.box);
-            const glm::vec2 room = white.Empty() ? part.box.Size() * .4f : glm::max((white.Size() - part.box.Size()) * .5f, part.box.Size() * .15f);
+            // As far as the white around it lets it go; with all that lies on it.
+            Box white, around, whole;
+            for (const auto& other : parts)
+                if (other.Eye() && other.side == part.side) (other.Pupil() ? whole : other.Has({ "white", "sclera" }) ? white : around).Add(other.box);
+            if (white.Empty()) white = around;
+            const glm::vec2 room = white.Empty() ? whole.Size() * .4f : glm::max((white.Size() - whole.Size()) * .5f, whole.Size() * .15f);
             const glm::mat2 toParent = glm::inverse(glm::mat2(glm::inverse(rig.Owner->transform.GetWorldMatrix()) * (part.object->Parent ? part.object->Parent->transform.GetWorldMatrix() : glm::mat4(1.f))));
             const glm::quat turned(part.object->transform.rotation);
             const auto local = [&](const glm::vec2& move) { return glm::inverse(turned) * glm::vec3(toParent * move, 0.f); };
@@ -296,7 +318,12 @@ Result Build(ControlRig& rig, const Settings& settings)
         {
             const float line = eye.low.y + eye.Size().y * .3f;
             shaped([&](const Part& part) { return part.Eye() && part.side == side; }, closed.c_str(),
-                [&](const Part&, const glm::vec2& at) { return glm::vec2(at.x, line + (at.y - line) * .06f); });
+                [&](const Part& part, const glm::vec2& at)
+                {
+                    // Lashes come down but stay thick: they are the line that a closed eye is.
+                    if (!part.Pupil() && part.Has({ "lash", "lid" })) return glm::vec2(at.x, line + (at.y - part.box.Middle().y) * .45f);
+                    return glm::vec2(at.x, line + (at.y - line) * .06f);
+                });
             if (build.Parameter(closed, Board, 0.f, 1.f, "Blink" + other)) build.Shape(closed, closed, 1.f);
             build.OnBoard(closed, ControlShape::Eye, { x, -.16f }, { 0.f, .18f }, .15f, "", closed, color, true, false, Board);
         }

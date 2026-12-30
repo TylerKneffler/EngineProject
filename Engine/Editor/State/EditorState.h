@@ -586,7 +586,7 @@ private:
     // Turns the view to a panel of the control rig, from the front. False without one.
     bool FocusAnimationControls(AnimationDocument& document, const std::string& panel);
     // Adds the usual controls to the model. False with document.error.
-    bool BuildAnimationControls(AnimationDocument& document, bool face, bool body, bool hands, std::string& message);
+    bool BuildAnimationControls(AnimationDocument& document, bool face, bool body, bool hands, std::string& message, const std::string& rigFile = {});
     // Turns the edited clip's control keys into bone, morph and switch keys: one undo step.
     bool BakeAnimationControls(AnimationDocument& document, std::string& message);
     // Keys from elsewhere (EditorStateAnimationCapture.cpp), one undo step each: a mouth

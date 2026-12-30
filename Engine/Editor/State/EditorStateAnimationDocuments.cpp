@@ -12,6 +12,8 @@
 #include "Editor/Core/Importers/AnimationPrefabBinder.h"
 #include "Editor/Core/View/ViewFactory.h"
 #include "Editor/Core/View/Views/AnimationView.h"
+#include "Editor/Core/View/Views/Scene/SceneControlRigTool.h"
+#include "Core/Components/Animation/ControlRigBones.h"
 #include "Editor/Core/View/Views/GameView.h"
 #include "Editor/Core/View/Views/HierarchyView.h"
 #include "Editor/Core/View/Views/PropertiesView.h"
@@ -344,6 +346,9 @@ void EditorState::ProcessPendingAnimationDocumentOpens()
         view->CanSelectObject = [raw](const Engine::Core::Object* object)
         {
             if (!object) return false;
+            // While the character's own rig moves the bones, only its controls are taken hold of.
+            if (const auto* rig = SceneControlRigTool::RigOf(const_cast<Engine::Core::Object*>(object));
+                rig && rig->OwnRig() && rig->OwnRig()->IsApplied()) return false;
             for (const auto& track : raw->tracks)
                 if (track.selected)
                     for (auto* joint : track.poseSkeleton->ResolveJoints())

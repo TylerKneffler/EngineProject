@@ -22,6 +22,7 @@
 #include "Core/Components/Animation/AnimationManager.h"
 #include "Core/Components/Animation/RigConstraints.h"
 #include "Core/Components/Animation/ControlShape.h"
+#include "Core/Components/Animation/ControlRigBones.h"
 #include "Editor/Core/Animation/ControlRigOffsets.h"
 #include "Core/Components/Animation/TwoBoneIK.h"
 #include "Core/Components/Animation/ChainIK.h"
@@ -822,6 +823,8 @@ bool EditorState::DrawAnimationRigHandles(IEditorUi& ui,
     if (!document.poseScene || !document.poseSkeleton ||
         !Engine::Editor::EditorViewState::For(*document.poseScene).bonesVisible ||
         input.available.x <= 1.f || input.available.y <= 1.f) return false;
+    // The character's own controls take the place of these while its rig moves the bones.
+    if (const auto* rig = AnimationControls(document); rig && rig->OwnRig() && rig->OwnRig()->IsApplied()) return false;
     auto track = std::find_if(document.tracks.begin(), document.tracks.end(),
         [&](const auto& item) { return item.index == document.rigIndex; });
     if (track == document.tracks.end()) return false;
@@ -934,7 +937,7 @@ bool EditorState::DrawAnimationRigHandles(IEditorUi& ui,
     }
     const bool canDragHandles = document.view &&
         document.view->GetTransformTool() == EditorTransformTool::Translate &&
-        document.controlDrag.control < 0;
+        !document.controlDrag.Active();
     if (!canDragHandles && document.rigHandleDrag < 0) return false;
     if (input.leftClicked && hovered >= 0)
     {

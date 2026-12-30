@@ -39,7 +39,7 @@ ISceneObjectTool::Result SceneControlRigTool::Update(IEditorUi& ui, Engine::Scen
     Result result;
     auto* rig = RigOf(selected);
     const auto* camera = scene.editorCamera.GetComponent<Engine::Components::Camera>();
-    if (!rig || !allowEdit || rig->keepEdits || rig->HasOffsets() || rig->controls.empty() || !camera || !rig->Owner->IsEnabledInHierarchy() ||
+    if (!rig || !allowEdit || rig->keepEdits || rig->HasOffsets() || (rig->controls.empty() && rig->rigFile.empty()) || !camera || !rig->Owner->IsEnabledInHierarchy() ||
         !EditorViewportSettings::AreControlRigsVisible() || input.available.x <= 1.f || input.available.y <= 1.f)
     {
         m_drag = {};
@@ -61,7 +61,7 @@ ISceneObjectTool::Result SceneControlRigTool::Update(IEditorUi& ui, Engine::Scen
     if (shapes.rest)
         for (auto& [name, value] : shapes.values) value = 0.f; // the parameters' own values are what is being set
     if (!shapes.values.empty()) result.editActive = SetValues(*rig, shapes.values);
-    result.editActive = result.editActive || m_drag.control >= 0;
+    result.editActive = result.editActive || shapes.boneMoved || m_drag.Active();
     return result;
 }
 }

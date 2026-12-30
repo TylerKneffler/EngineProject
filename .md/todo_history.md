@@ -2248,5 +2248,63 @@ open items below were folded into it). Kept here as written.
   its human get their parent, and their keys are worked out again. Before, turning the chest left arms and head behind.
 - [x] Humanoid detection and the control builder use the `DEF-` bones by name and pass over Rigify's controls and helpers.
   All four exports (FBX and glTF, all bones or deform bones only) now give the same 42 controls.
-- Checked against Blender 5.2: six bones within 1.1 mm of the exported file while playing. Open: todo.md, "Control rigs from
-  Blender".
+- Checked against Blender 5.2: six bones within 1.1 mm of the exported file while playing. The rig's own
+  controls: next section.
+
+## Control rigs from Blender (user request, 2026-12-29)
+
+A character rigged in Blender keeps its own controls: names, shapes, places, colors, locks, and what moving one does.
+
+- [x] **Export script** `tools/blender/export_control_rig.py`: the model and a `.controlrig` file with shapes, collections, locks,
+  constraints in order, properties, drivers and the actions' keys on the controls. It lists what it could not write.
+- [x] **Constraints** (`BoneRig`, `BoneRigPose`, `ControlRigBones`): the whole rig is worked out as Blender does it and written to
+  the bones, in the editor and in Play. A bone's own transform is what the animator set, so keys, undo and saving work as before.
+- [x] **Drivers and properties**: `IK_FK` and the like are parameters of the `ControlRig`.
+- [x] **Shapes**: drawn from the file in the rig's colors; collections are panels; a rig without shapes gets Blender's bone
+  outlines. Dragging a shape moves its control, or turns it with the Rotate action or when its place is locked.
+- [x] **Import** with `.glb`, `.gltf` and `.fbx`, or later with **Build from rig file** / `engine animation controls-build --file`.
+- [x] **Clips** come in with keys on the controls ("Walk (controls)") beside the baked ones; **Bake controls** makes bone keys.
+- Checked against Blender 5.2, Rigify human, 160 mesh bones, glTF and FBX: the controls clip at most 0.14 mm off, after baking
+  1 mm; IK/FK switches 0.07 mm. glTF's own baked clip is up to 5.9 mm off at the feet, as it loses their stretch. A plain
+  armature with IK and Copy Rotation: 0.2 mm. The solver alone, 31 random poses: 0.06 mm.
+- One evaluation of the 706 bones takes 0.2 to 0.6 ms. In Play the clip cost no more than the baked one with 2,119 channels.
+
+### Limits of the first version (2026-12-29)
+
+- [x] **Bendy bones** (`BoneRigBend.cpp`): the script gives each segment a bone in the model and splits the skin weights; the
+  solver bends the curve as Blender does, with handles, roll, ease, scale and drivers on them. 50 option cases: 0.03 mm.
+- [x] **IK** (`BoneRigChain.cpp`) follows Blender's solver with limits, stiffness, stretch, poles and goals out of reach. 39 kinds of
+  chains: 0.06 mm, before up to 0.3 m. Limits or stretch together with uneven scale stay open in the todo.
+- [x] **Skew**: the skin gets the solver's exact matrices (`Skeleton::jointSkews`), as an object cannot hold skew. The bendy Rigify
+  character with every tweak moved up to 3 cm: skin at most 0.5 mm off, before 31 mm. `animation pose` shows it.
+- [x] More constraints and drivers: Action, Locked Track, Transformation, Armature that keeps volume, rotation read as quaternion or
+  swing and twist, driven pole angle, rest length, volume limits and shape size, properties that stop at their limits.
+- [x] FBX files get their bones' rest, whatever frame is current when the script runs. The rig was refused before.
+- [x] **Auto-Rig Pro**: Blender-chan by AmarilloArts (OpenGameArt, CC0), 22 random poses: 0.04 mm, nothing left out.
+- [x] **CloudRig**: Ellie by Blender Studio (CC BY), 1,887 bones, 12 random poses with all 755 controls moved: skin bones 0.05 mm, helper
+  bones 3 mm. Its 82 Shrinkwrap constraints were switched off in Blender for this. One evaluation takes 2.2 ms.
+- `BoneRigTests` checks 560 bones of such cases against Blender's own numbers (`.local/tests/BoneRigFeatures.json`).
+
+### Tests with more free characters (2026-12-29)
+
+3D, checked against Blender 5.2:
+
+- [x] **Snow** by Blender Studio (CC BY, CloudRig, 859 controls), 4 random poses: skin bones 1.4 mm, before 19 cm. New: an action
+  with many slots, the Floor constraint, driven IK stretch, driven Limit Distance, drivers that read a bone's length.
+- [x] **SciFi Girl** (OpenGameArt, CC0, Rigify of 2014): all 13 clips on the controls at most 0.8 mm off in the editor.
+- [x] The script exports an armature that is hidden, applies modifiers before the armature (Snow's second shoe is a Mirror), and
+  says which meshes it leaves out.
+- [x] FBX from the script: bones without skin are written at their rest also where constraints move them (Snow's rig was refused for
+  71 bones), and NLA strips no longer come along as second copies of the actions. A run clip as FBX: 0.08 mm off.
+- [x] `animation pose --clip` says when a clip is not on the timeline; it showed the pose of the one that is.
+
+2.5D, from PSD files:
+
+- [x] **Garnet** by Salmon Snake Games (CC0) and **Model 01** by Cynderbark: rigged with one command; head turn, tilt, gaze, blink,
+  brows and hair work. Layers go by their group's name, sides named the other way round are noticed, sparkles follow the iris,
+  closed eyes keep their lashes, the back of the mouth no longer counts as behind the head.
+
+2D cut-out:
+
+- [x] **Robot** by ColdCoffee (OpenGameArt, CC0), 21 parts with pivots at the joints: a walk from `animation ik` keys plays in Play, and
+  `TwoBoneIK` components hold a hand and a foot at targets.

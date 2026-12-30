@@ -33,7 +33,7 @@ bool IsPathCharacter(char c)
 // must end the path (the next character is not a letter or digit).
 size_t AssetExtensionLength(const std::string& text, size_t at, size_t end)
 {
-    static const char* const extensions[] = {"scene", "prefab", "rig", "obj",
+    static const char* const extensions[] = {"scene", "prefab", "rig", "controlrig", "obj",
         "fbx", "gltf", "glb", "material", "png", "jpg", "jpeg", "dds", "ktx2",
         "ktx", "hdr", "exr", "wav", "ogg", "mp3", "ttf", "otf", "spriteanim",
         "spritesheet", "json", "hlsl", "glsl", "vert", "frag", "comp"};

@@ -21,6 +21,7 @@
 #include "Core/Model/Animation/RigAsset.h"
 #include "Core/Model/Animation/PoseAsset.h"
 #include "Editor/Core/Importers/AnimationAssetWriter.h"
+#include "Editor/Core/Importers/ControlRigImport.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Serialization/SceneSerializer.h"
@@ -801,6 +802,8 @@ Engine::Model::ModelImportResult ModelAssetWriter::Write(const Engine::Model::Im
                       { "sourceFormat", model.sourceFormat } });
             }
         }
+        // Its clips are saved with the model's own below.
+        result.note = ControlRigImport::Add(*root, source, output);
         auto* manager = root->GetComponent<Engine::Components::AnimationManager>();
         if (manager)
             for (auto& clip : manager->clips)

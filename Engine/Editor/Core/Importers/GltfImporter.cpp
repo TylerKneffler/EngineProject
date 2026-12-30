@@ -10,6 +10,7 @@
 #include "Core/Model/Animation/DeformBones.h"
 #include "Core/Model/Animation/RigAsset.h"
 #include "Editor/Core/Importers/AnimationAssetWriter.h"
+#include "Editor/Core/Importers/ControlRigImport.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Serialization/Json.h"
@@ -826,7 +827,9 @@ Engine::Model::ModelImportResult GltfImporter::Import(
         if (manager) manager->clip = manager->clips.front().clipName;
 
         auto hierarchy = HierarchyOf(asset);
-        const auto connections = Engine::Model::DeformBones::FindLoose(hierarchy);
+        // With the rig that moves them, loose bones are where they belong.
+        const auto connections = ControlRigImport::Beside(source) ? std::vector<Engine::Model::DeformBones::Connection>{} :
+            Engine::Model::DeformBones::FindLoose(hierarchy);
         if (!connections.empty())
         {
             std::vector<Engine::Model::DeformBones::Motion> motions;
@@ -983,6 +986,9 @@ Engine::Model::ModelImportResult GltfImporter::Import(
         }
 
         const fs::path prefabPath = output / (modelName + ".prefab");
+        // Its clips are saved with the model's own below.
+        const std::string rigNote = ControlRigImport::Add(*prefabRoot, source, output);
+        manager = prefabRoot->GetComponent<Engine::Components::AnimationManager>();
         if (manager)
             for (auto& clip : manager->clips)
                 for (auto& channel : clip.channels)
@@ -1040,7 +1046,7 @@ Engine::Model::ModelImportResult GltfImporter::Import(
         result.prefabPath = prefabPath.generic_string();
         result.outputDirectory = output.generic_string();
         result.message = "Imported " + source.filename().string();
-        result.note = Engine::Model::DeformBones::Describe(connections.size());
+        result.note = rigNote.empty() ? Engine::Model::DeformBones::Describe(connections.size()) : rigNote;
         return result;
     }
     catch (const std::exception& error)

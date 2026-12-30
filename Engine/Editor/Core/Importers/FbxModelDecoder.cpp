@@ -1,6 +1,7 @@
 #include "Editor/Core/Importers/FbxModelDecoder.h"
 #include "Editor/Core/Importers/AssetJobControl.h"
 #include "Editor/Core/Importers/LegacyFbxModelDecoder.h"
+#include "Editor/Core/Importers/ControlRigImport.h"
 #include "Core/Model/Animation/DeformBones.h"
 #include "Core/Serialization/Json.h"
 
@@ -1324,7 +1325,8 @@ bool FbxModelDecoder::Decode(const std::string& sourcePath, Engine::Model::Impor
     std::string& error)
 {
     if (!DecodeFile(sourcePath, model, error)) return false;
-    Engine::Model::DeformBones::Connect(model);
+    // With the rig that moves them (ControlRigImport), loose bones are where they belong.
+    if (!ControlRigImport::Beside(sourcePath)) Engine::Model::DeformBones::Connect(model);
     return true;
 }
 }

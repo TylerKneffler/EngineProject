@@ -47,6 +47,17 @@ Result Bake(const ControlRig& rig, Clip& clip, float framesPerSecond, const Engi
     Result result;
     const auto* model = rig.Owner ? rig.Owner->GetComponent<Model>() : nullptr;
     if (!model) { result.message = "Baking needs an object with a Model component."; return result; }
+    if (clip.movesRigControls && rig.OwnRig())
+    {
+        // Its other parameters drive morphs and bones on top.
+        result = BakeOwnRig(rig, clip, framesPerSecond, reduction);
+        if (!result.done || std::none_of(clip.rigParameters.begin(), clip.rigParameters.end(), [&](const auto& track) { return rig.FindParameter(track.name) && !track.times.empty(); }))
+            return result;
+        auto more = Bake(rig, clip, framesPerSecond, reduction);
+        more.message = result.message + (more.message.empty() ? "" : " " + more.message);
+        more.done = true;
+        return more;
+    }
     std::unordered_map<std::string, const Clip::ComponentMorphTrack*> tracks;
     for (const auto& track : clip.rigParameters)
         if (rig.FindParameter(track.name) && !track.times.empty() && track.times.size() == track.weights.size()) tracks.emplace(track.name, &track);

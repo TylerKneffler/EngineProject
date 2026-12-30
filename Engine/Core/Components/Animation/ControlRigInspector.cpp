@@ -1,4 +1,5 @@
 #include "Core/Components/Animation/ControlRig.h"
+#include "Core/Components/Animation/ControlRigBones.h"
 #include "Core/Inspection/IInspectorUi.h"
 #include "Core/Scene/Object.h"
 #include <algorithm>
@@ -90,9 +91,51 @@ bool ControlRig::DrawProperties(Ui& ui)
         ui.SameLine();
         changed = DrawAction(ui, "Build Layered Character") || changed;
         changed = DrawAction(ui, "Rebuild Head Turn") || changed;
+        changed = DrawAction(ui, "Build From Rig File") || changed;
         changed = ui.DragFloat("Head turn", &turnDegrees, .5f, 1.f, 80.f) || changed;
         if (ui.IsItemHovered()) ui.Tooltip("Layered characters: degrees the drawn head turns to each side. Read by the two buttons above.");
         changed = ui.DragFloat("Head roundness", &turnRoundness, .01f, 0.f, 1.f) || changed;
+    }
+    changed = EditText(ui, "Rig file", rigFile) || changed;
+    if (ui.IsItemHovered()) ui.Tooltip("The character's own rig from Blender (.controlrig), written by tools/blender/export_control_rig.py.");
+    if (!rigFile.empty())
+    {
+        static constexpr const char* uses[]{ "With clips of its controls", "Always", "Never" };
+        changed = EditEnum(ui, "Use the rig", rigUse, uses) || changed;
+        if (ui.IsItemHovered()) ui.Tooltip("With clips of its controls: a clip that moves the bones themselves, such as a baked one, plays without the rig.");
+        if (const auto* own = OwnRig())
+        {
+            size_t count = 0;
+            for (const auto& bone : own->Rig().bones) count += bone.isControl;
+            ui.DisabledLabel((std::to_string(count) + " controls on " + std::to_string(own->Rig().bones.size()) + " bones, from " + own->Rig().source + ".").c_str());
+        }
+        if (ui.CollapsingHeader("How the rig lies in the model", false))
+        {
+            changed = ui.DragFloat3("Rig position", &rigPosition.x, .001f) || changed;
+            changed = EditDegrees(ui, "Rig rotation (degrees)", rigRotation) || changed;
+            changed = ui.DragFloat("Rig scale", &rigScale, .001f, .0001f, 10000.f) || changed;
+        }
+        // What poses the character in the scene; in the Animation Editor the panel has these.
+        if (!keepEdits && ui.CollapsingHeader("Rig properties", true))
+            for (auto& item : parameters)
+            {
+                if (item.rigProperty.empty()) continue;
+                ui.PushId(item.name.c_str());
+                if (item.kind == ParameterKind::Toggle)
+                {
+                    bool on = item.value > (item.minimum + item.maximum) * .5f;
+                    if (ui.Checkbox(item.name.c_str(), &on)) { item.value = on ? item.maximum : item.minimum; changed = true; }
+                }
+                else if (item.kind == ParameterKind::Choice && !item.choices.empty())
+                {
+                    std::vector<const char*> names;
+                    for (const auto& choice : item.choices) names.push_back(choice.c_str());
+                    int selected = std::clamp(static_cast<int>(item.value - item.minimum + .5f), 0, static_cast<int>(names.size()) - 1);
+                    if (ui.Combo(item.name.c_str(), &selected, names.data(), static_cast<int>(names.size()))) { item.value = item.minimum + static_cast<float>(selected); changed = true; }
+                }
+                else changed = ui.DragFloat(item.name.c_str(), &item.value, .01f, item.minimum, item.maximum) || changed;
+                ui.PopId();
+            }
     }
     changed = ui.DragFloat("Influence", &influence, .01f, 0.f, 1.f) || changed;
     changed = ui.Checkbox("Keep morphs within 0 and 1", &clampMorphs) || changed;

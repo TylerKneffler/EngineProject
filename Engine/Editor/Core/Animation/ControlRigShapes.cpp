@@ -1,6 +1,8 @@
 #include "pch.h"
 #include "Editor/Core/Animation/ControlRigShapes.h"
+#include "Core/Components/Animation/ControlRigBones.h"
 #include "Core/Components/Camera/Camera.h"
+#include "Core/Scene/Object.h"
 #include "imgui.h"
 #include <algorithm>
 #include <cmath>
@@ -20,6 +22,19 @@ float DistanceToLine(const glm::vec2& point, const glm::vec2& a, const glm::vec2
     const glm::vec2 along = b - a;
     const float length = glm::dot(along, along);
     return glm::distance(point, a + along * (length > 1e-6f ? std::clamp(glm::dot(point - a, along) / length, 0.f, 1.f) : 0.f));
+}
+
+// A bone without a shape of its own, as Blender draws it: from the origin to y = 1.
+const std::vector<std::vector<glm::vec3>>& BoneLines()
+{
+    static const std::vector<std::vector<glm::vec3>> lines = []
+    {
+        const glm::vec3 ring[]{ { .1f, .1f, 0.f }, { 0.f, .1f, .1f }, { -.1f, .1f, 0.f }, { 0.f, .1f, -.1f } };
+        std::vector<std::vector<glm::vec3>> made{ { ring[0], ring[1], ring[2], ring[3], ring[0] } };
+        for (const auto& corner : ring) made.push_back({ glm::vec3(0.f), corner, { 0.f, 1.f, 0.f } });
+        return made;
+    }();
+    return lines;
 }
 }
 
@@ -78,6 +93,51 @@ void ControlRigShapes::WithMirrors(const ControlRig& rig, Values& values)
         if (const auto* parameter = rig.FindParameter(values[i].first); parameter && !parameter->mirror.empty() &&
             std::none_of(values.begin(), values.end(), [&](const auto& item) { return item.first == parameter->mirror; }))
             values.push_back(rig.Mirrored(values[i].first, values[i].second));
+}
+
+bool ControlRigShapes::DragBone(const ControlRig& rig, int bone, bool turn, const EditorUiViewportInput& input, const Engine::Components::Camera& camera)
+{
+    auto* object = rig.OwnRig()->BoneObject(bone);
+    if (!object || (input.mouseDelta.x == 0.f && input.mouseDelta.y == 0.f)) return false;
+    const auto& data = rig.OwnRig()->Rig().bones[bone];
+    const auto locked = [](const auto& axes) { return axes[0] && axes[1] && axes[2]; };
+    const bool moves = !data.connected && !locked(data.control.lockLocation), turns = !locked(data.control.lockRotation);
+    if (!moves && !turns) return false;
+    turn = turns && (turn || !moves);
+
+    auto& transform = object->transform;
+    const glm::dmat4 world = transform.GetWorldMatrixD();
+    const glm::dmat4 parent = object->Parent ? object->Parent->transform.GetWorldMatrixD() : glm::dmat4(1.);
+    const glm::dmat4 viewProjection = glm::dmat4(camera.GetProjectionMatrix(input.available.x / input.available.y)) * glm::dmat4(camera.GetViewMatrix());
+    glm::dvec4 clip = viewProjection * world[3];
+    if (clip.w <= 1e-4) return false;
+    const glm::dvec2 step(input.mouseDelta.x, input.mouseDelta.y);
+    if (!turn)
+    {
+        clip.x += step.x / input.available.x * 2. * clip.w;
+        clip.y -= step.y / input.available.y * 2. * clip.w;
+        const glm::dvec4 to = glm::inverse(viewProjection) * clip;
+        transform.position = glm::dvec3(glm::affineInverse(parent) * glm::dvec4(glm::dvec3(to) / to.w, 1.));
+        transform.NotifyEditorTransformChanged(Engine::Components::Transform::EditorPosition);
+        return true;
+    }
+    const glm::dvec2 center((clip.x / clip.w * .5 + .5) * input.available.x, (.5 - clip.y / clip.w * .5) * input.available.y);
+    const glm::dvec2 now = glm::dvec2(input.mousePosInViewport.x, input.mousePosInViewport.y) - center, before = now - step;
+    if (glm::length(now) < 2. || glm::length(before) < 2.) return false;
+    // Counterclockwise as seen, where the screen's y points down.
+    const double angle = -std::atan2(before.x * now.y - before.y * now.x, glm::dot(before, now));
+    glm::dmat3 axes(world), above(parent);
+    for (int axis = 0; axis < 3; ++axis) { axes[axis] = glm::normalize(axes[axis]); above[axis] = glm::normalize(above[axis]); }
+    const glm::dmat4 eye = glm::inverse(glm::dmat4(camera.GetViewMatrix()));
+    glm::dvec3 toEye = glm::normalize(glm::dvec3(eye[3]) - glm::dvec3(world[3]));
+    // A bone that turns about one axis turns about that one, whichever way it is looked at.
+    int only = -1, open = 0;
+    for (int axis = 0; axis < 3; ++axis) if (!data.control.lockRotation[axis]) { only = axis; ++open; }
+    const glm::dvec3 about = open == 1 ? axes[only] * (glm::dot(axes[only], toEye) < 0. ? -1. : 1.) : toEye;
+    const glm::dquat turned = glm::angleAxis(angle, about) * glm::normalize(glm::quat_cast(axes));
+    transform.rotation = glm::eulerAngles(glm::normalize(glm::quat(glm::inverse(glm::quat_cast(above)) * turned)));
+    transform.NotifyEditorTransformChanged(Engine::Components::Transform::EditorRotation);
+    return true;
 }
 
 ControlRigShapes::Result ControlRigShapes::Update(IEditorUi& ui, const EditorUiViewportInput& input, const ControlRig& rig,
@@ -170,6 +230,66 @@ ControlRigShapes::Result ControlRigShapes::Update(IEditorUi& ui, const EditorUiV
     }
     const bool dragged = drag.control >= 0 && drag.control < static_cast<int>(shown.size());
     if (dragged) hovered = drag.control;
+    const bool held = dragged || drag.bone >= 0;
+
+    // The controls of the character's own rig: a click on a line selects the bone, dragging moves it.
+    const auto* ownRig = rig.OwnRig();
+    int ownHovered = -1;
+    if (ownRig)
+    {
+        const auto& file = ownRig->Rig();
+        struct Outline { int bone; std::vector<glm::vec2> ends; }; // pairs
+        static thread_local std::vector<Outline> outlines;
+        size_t count = 0;
+        for (size_t bone = 0; bone < file.bones.size(); ++bone)
+        {
+            if (!rig.IsOwnControlShown(static_cast<int>(bone))) continue;
+            if (count == outlines.size()) outlines.emplace_back();
+            auto& outline = outlines[count++];
+            outline.bone = static_cast<int>(bone);
+            outline.ends.clear();
+            const glm::mat4 matrix = glm::scale(rig.OwnControlMatrix(outline.bone), glm::vec3(rig.controlScale));
+            const int shape = file.bones[bone].control.shape;
+            for (const auto& stroke : shape < 0 ? BoneLines() : file.shapes[shape].lines)
+            {
+                glm::vec2 last;
+                bool begun = false;
+                for (const auto& point : stroke)
+                {
+                    glm::vec2 at;
+                    const bool seen = project(glm::vec3(matrix * glm::vec4(point, 1.f)), at);
+                    if (seen && begun)
+                    {
+                        outline.ends.push_back(last);
+                        outline.ends.push_back(at);
+                        if (const float distance = DistanceToLine(mouse, last, at); !held && distance < closest)
+                        { closest = distance; ownHovered = outline.bone; hovered = -1; }
+                    }
+                    last = at;
+                    begun = seen;
+                }
+            }
+        }
+        for (size_t i = 0; i < count; ++i)
+        {
+            const auto& outline = outlines[i];
+            const auto& bone = file.bones[outline.bone];
+            const bool under = (outline.bone == ownHovered && input.hovered) || outline.bone == drag.bone, selected = selection.bone == bone.name;
+            const glm::vec3 own = bone.control.colored ? bone.control.color : glm::vec3(.3f, .85f, .95f);
+            const glm::vec3 tint = selected ? bone.control.colored ? bone.control.active : SelectedColor : under ? glm::mix(own, glm::vec3(1.f), .55f) : own;
+            const float width = selected || under ? 2.6f : 1.4f;
+            for (const bool edge : { true, false })
+            {
+                if (edge && !selected && !under) continue;
+                for (size_t end = 0; end + 1 < outline.ends.size(); end += 2)
+                    ui.DrawViewportLine({ outline.ends[end].x, outline.ends[end].y }, { outline.ends[end + 1].x, outline.ends[end + 1].y },
+                        edge ? EditorUiColor{ .03f, .04f, .06f, .7f } : color(tint, 1.f), edge ? width + 2.f : width);
+            }
+            if ((under || rig.showNames) && !outline.ends.empty())
+                ui.DrawViewportText(under ? EditorUiVec2{ mouse.x + 14.f, mouse.y - 20.f } : EditorUiVec2{ outline.ends[0].x + 6.f, outline.ends[0].y - 16.f },
+                    bone.name.c_str(), color(tint, 1.f));
+        }
+    }
     for (size_t i = 0; i < rig.controls.size(); ++i)
     {
         const auto& control = rig.controls[i];
@@ -209,6 +329,13 @@ ControlRigShapes::Result ControlRigShapes::Update(IEditorUi& ui, const EditorUiV
         }
     }
 
+    if (drag.bone >= 0)
+    {
+        if (!input.leftDown || !ownRig || drag.bone >= static_cast<int>(ownRig->Rig().bones.size())) drag.bone = -1;
+        else result.boneMoved = DragBone(rig, drag.bone, drag.turns, input, camera);
+        result.consumed = true;
+        return result;
+    }
     if (dragged)
     {
         const auto control = rig.controls[drag.control];
@@ -246,6 +373,13 @@ ControlRigShapes::Result ControlRigShapes::Update(IEditorUi& ui, const EditorUiV
         result.consumed = true;
         return result;
     }
+    if (input.leftClicked && ownHovered >= 0)
+    {
+        result.consumed = result.chosen = true;
+        result.selection.bone = ownRig->Rig().bones[ownHovered].name;
+        drag.bone = ownHovered;
+        return result;
+    }
     if (!input.leftClicked || hovered < 0) return result;
     const auto& control = rig.controls[hovered];
     result.consumed = result.chosen = true;
@@ -262,7 +396,9 @@ ControlRigShapes::Result ControlRigShapes::Update(IEditorUi& ui, const EditorUiV
         for (const auto& [name, value] : result.values) result.finished.push_back(name);
         return result;
     }
-    drag = { hovered, false, rig.HandlePlace(control) };
+    drag.control = hovered;
+    drag.moved = false;
+    drag.place = rig.HandlePlace(control);
     return result;
 }
 }

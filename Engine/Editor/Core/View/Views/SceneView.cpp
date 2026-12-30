@@ -11,7 +11,9 @@
 #include "Core/Rendering/RenderJobs.h"
 #include "Editor/Core/PrefabInstanceEdits.h"
 #include "Editor/Core/View/EditorViewportSettings.h"
+#include "Editor/Core/Animation/ControlRigPreview.h"
 #include "Editor/Core/View/Views/Scene/SceneCameraController.h"
+#include "Editor/Core/View/Views/Scene/SceneControlRigTool.h"
 #include "Editor/Core/View/Views/Scene/SceneGeneratorGizmos.h"
 #include "Editor/Core/View/Views/Scene/ScenePlacementAndPicking.h"
 #include "Editor/Core/View/Views/Scene/SceneTerrainTools.h"
@@ -37,6 +39,7 @@
 #include "Core/Components/Terrain/Editing/TerrainPlacementHandle.h"
 #include <set>
 #include <filesystem>
+#include <optional>
 #include <vector>
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Components/Transform.h"
@@ -2012,11 +2015,17 @@ void SceneView::DrawPanel(IEditorUi& ui)
     m_gizmos.SetModelPickFilter(CanSelectObject);
     m_gizmos.SetBoneEditing(m_editMode == SceneEditMode::Skeleton &&
         AllowObjectTransform);
+    // The gizmo holds a control of a character's own rig where the rig puts it.
+    std::optional<ControlRigPreview> rigPose;
+    if (m_scene && AllowObjectTransform)
+        if (auto* object = Engine::Editor::EditorViewState::For(*m_scene).selectedObject)
+            if (auto* rig = SceneControlRigTool::RigOf(object); rig && rig->Owner != object && !rig->rigFile.empty()) rigPose.emplace(*rig);
     const EditorGizmoResult gizmoResult = m_scene && AllowObjectTransform && !splineToolActive && !objectToolActive &&
         !decalToolActive
         ? m_gizmos.DrawAndHandle(*m_scene, ui, gizmoInput,
             m_modelManipulation ? EditorTransformTool::Hand : transformTool)
         : EditorGizmoResult{};
+    rigPose.reset();
     // A click on a runtime draw object of a tool's object selects that object.
     Engine::Core::Object* picked = gizmoResult.selectedObject;
     if (picked && picked->runtimeOnly)
@@ -2026,7 +2035,7 @@ void SceneView::DrawPanel(IEditorUi& ui)
         (!CanSelectObject || CanSelectObject(picked)))
         OnObjectSelected(picked);
     if (OnGizmoInteraction)
-        OnGizmoInteraction(gizmoResult.transformDragging || m_terrainEditActive ||
+        OnGizmoInteraction(gizmoResult.transformDragging || m_controlDragging || m_terrainEditActive ||
             m_splineEditActive || m_toolbar.IsTransformDragging() || generatorGizmos.editing);
     if (m_prefabDropPending && ImGui::IsKeyPressed(ImGuiKey_Escape)) CancelPrefabPreview();
     if (m_prefabDropPending) PollPrefabPreparation();

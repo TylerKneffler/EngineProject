@@ -24,6 +24,9 @@ Result BuildBody(ControlRig& rig, const Engine::Model::HumanoidRig::Mapping* map
 // A board beside each hand: a slider curls and straightens each finger, one all of
 // them, and one spreads them. Finds the fingers below the hands by their names.
 Result BuildHands(ControlRig& rig, const Engine::Model::HumanoidRig::Mapping* mapping = nullptr);
+// Uses the character's own rig from a .controlrig file: its controls and collections
+// (as panels), and its properties as parameters. The model stands at rest.
+Result BuildFromFile(ControlRig& rig, const std::string& path);
 
 enum class Side { None, Left, Right };
 struct MorphName { std::string base; Side side = Side::None; };

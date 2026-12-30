@@ -86,6 +86,11 @@ public:
     SceneTilemapTool& GetTilemapTool() { return m_tilemapTool; }
     void SetPoseEditing(bool enabled) { m_gizmos.SetPoseEditing(enabled); }
     void SetModelManipulation(bool enabled) { m_modelManipulation = enabled; }
+    // Whether dragging a bone turns it: the pose action, or the transform tool while posing is off.
+    bool TurnsBones() const
+    { return m_modelManipulation ? m_modelAction == 1 : GetTransformTool() == EditorTransformTool::Rotate; }
+    // A control of the character's own rig is being dragged; its bone is edited as by a gizmo.
+    void SetControlDragging(bool dragging) { m_controlDragging = dragging; }
     void SetModelSelectionMode(int mode)
     { m_modelSelectionMode = std::clamp(mode, 0, 3); }
     const std::vector<Engine::Core::Object*>& ModelChangedBones() const
@@ -340,6 +345,7 @@ private:
     bool m_modelManipulation = false;
     int m_modelSelectionMode = 2;
     int m_modelAction = 0;
+    bool m_controlDragging = false;
     bool m_modelScrollDepth = false;
     int m_modelScope = 1;
     EditorGizmoSystem m_gizmos;

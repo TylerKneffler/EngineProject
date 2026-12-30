@@ -4,6 +4,7 @@
 #include "Core/Model/Animation/AnimationClip.h"
 #include <glm/glm.hpp>
 #include <glm/gtc/quaternion.hpp>
+#include <memory>
 #include <string>
 #include <unordered_map>
 #include <vector>
@@ -12,6 +13,7 @@ namespace Engine::Components
 {
 class Model;
 class Mesh;
+class ControlRigBones;
 // An animator's controls for a model, on the object with its Model component.
 // Parameters are named numbers ("Smile L", "Look X"). Drivers turn them into
 // morph weights and bone offsets. Controls are shapes in the Animation Editor's
@@ -41,6 +43,8 @@ public:
         std::string mirror;             // the same control of the other side
         bool mirrorFlips = false;       // mirrored, a value turns around the middle: gaze, a mouth to one side
         std::vector<std::string> choices; // Choice: 0 is the first
+        // Sets this property of the character's own rig, such as IK_FK of a hand.
+        std::string rigBone, rigProperty;
     };
     struct Panel
     {
@@ -96,6 +100,7 @@ public:
     };
 
     ControlRig();
+    ~ControlRig() override;
     std::vector<Parameter> parameters;
     std::vector<Panel> panels;
     std::vector<Control> controls;
@@ -105,6 +110,26 @@ public:
     bool clampMorphs = true;    // keep driven morph weights in 0..1
     float controlScale = 1.f;   // of the shapes in the view
     bool showNames = false;
+
+    // ---- The character's own rig, from the program it was made in: a .controlrig file. ----
+    enum class RigUse
+    {
+        ControlClips,   // while a clip that moves the controls plays, or none does; other clips move the bones themselves
+        Always, Never
+    };
+    std::string rigFile;
+    RigUse rigUse = RigUse::ControlClips;
+    // How Blender's space lies in the object above the first bone. Found when the rig is built.
+    glm::vec3 rigPosition { 0.f }, rigRotation { 0.f }; // degrees
+    float rigScale = 1.f;
+    // Loaded and bound, or null: no file, or it cannot be read (Problems says why).
+    ControlRigBones* OwnRig();
+    const ControlRigBones* OwnRig() const { return const_cast<ControlRig*>(this)->OwnRig(); }
+    float RigWeight() const { return m_rigWeight; }
+    // Whether a clip has keys on the own rig's bones, all of them on controls.
+    bool KeysOnlyControls(const Engine::Model::AnimationClip& clip) const;
+    // The file to build from: rigFile, or the only .controlrig in the model's folder.
+    std::string FindRigFile() const;
 
     // ---- Values. A set value beats an animated one, which beats the parameter's own. ----
     const Parameter* FindParameter(const std::string& name) const;
@@ -132,7 +157,8 @@ public:
     bool SaveExpression(const std::string& name);
 
     // From AnimationManager, after it has written the bones and before the morphs.
-    void SetAnimatedValues(std::unordered_map<std::string, float> values);
+    // Rig weight: how much of the pose comes from clips that move the rig's controls.
+    void SetAnimatedValues(std::unordered_map<std::string, float> values, float rigWeight = 1.f);
     // Adds the drivers' amounts to weights that are about to go to a mesh, so they are uploaded once.
     void DriveMorphs(Mesh& mesh, std::vector<float>& weights);
     // A value as a handle's place, -1 to 1, and back. 0 is the middle when the range has both signs.
@@ -169,7 +195,7 @@ public:
     float turnDegrees = 30.f, turnRoundness = .6f;
     // Takes the drivers' offsets off the bones and morphs, for keying or capturing the pose below them.
     void RemoveOffsets();
-    bool HasOffsets() const { return !m_bones.empty() || !m_correctives.empty(); }
+    bool HasOffsets() const;
     // For the editor's pose scene, not saved: a bone somebody moved keeps its offset
     // instead of getting it a second time.
     bool keepEdits = false;
@@ -180,6 +206,9 @@ public:
     // The handle in the control's plane.
     glm::vec2 HandlePlace(const Control& control) const;
     bool IsShown(const Control& control) const;
+    // The own rig's controls: one is shown while a panel of its collections is, unless the rig hides it.
+    bool IsOwnControlShown(int bone) const;
+    glm::mat4 OwnControlMatrix(int bone) const; // of its shape
     // Attaches it to a bone as the model is posed now.
     void Attach(Anchor& anchor, const std::string& bone) const;
 
@@ -230,6 +259,8 @@ private:
     void DriveMeshes();
     void AddMorphs(const Mesh& mesh, std::vector<float>& weights) const;
     void FeedMorphComponents();
+    void BindOwnRig();
+    void RunOwnRig();
     void RestoreBone(Object& bone, const BonePose& last, bool edited) const;
     float ValueOf(const Parameter& parameter) const;
     glm::mat4 AnchorMatrix(const Anchor& anchor, const glm::mat3* camera) const;
@@ -243,5 +274,11 @@ private:
     std::unordered_map<Object*, BonePose> m_bones, m_correctives;
     std::unordered_map<Mesh*, MorphPose> m_morphs;
     std::unordered_map<std::string, float> m_animated, m_set, m_amounts;
+    std::unique_ptr<ControlRigBones> m_ownRig;
+    std::string m_ownRigFile, m_ownRigProblem;
+    std::vector<std::string> m_ownRigMissing;
+    std::vector<std::pair<size_t, size_t>> m_rigProperties; // parameter, property
+    glm::vec3 m_ownRigSpace[3] {};
+    float m_rigWeight = 1.f;
 };
 }

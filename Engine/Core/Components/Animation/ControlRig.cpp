@@ -1,4 +1,5 @@
 #include "Core/Components/Animation/ControlRig.h"
+#include "Core/Components/Animation/ControlRigBones.h"
 #include "Core/Components/Animation/ControlRigBuilder.h"
 #include "Core/Components/Animation/SpriteRigBuilder.h"
 #include "Core/Components/Animation/Model.h"
@@ -13,6 +14,7 @@
 #include "Core/Scene/Scene.h"
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <glm/gtc/matrix_transform.hpp>
 #include <unordered_set>
 
@@ -86,6 +88,7 @@ constexpr const char* ParameterKinds[]{ "Slider", "Toggle", "Choice" };
 constexpr const char* ControlKinds[]{ "Slider", "Toggle", "Bone" };
 constexpr const char* DriverTargets[]{ "Morph", "Bone", "IkSwitch" };
 constexpr const char* DriverSources[]{ "Parameter", "BoneAngle" };
+constexpr const char* RigUses[]{ "ControlClips", "Always", "Never" };
 constexpr const char* AngleAxes[]{ "X", "Y", "Z", "Bend" };
 template<class Enum, size_t Count> Enum Named(const char* const (&names)[Count], const std::string& name)
 {
@@ -127,8 +130,12 @@ ControlRig::ControlRig()
     singlecomponent = true;
 }
 
+ControlRig::~ControlRig() = default;
+
 void ControlRig::Start()
 {
+    if (m_ownRig) m_ownRig->Forget();
+    m_rigWeight = 1.f;
     m_bones.clear();
     m_correctives.clear();
     m_morphs.clear();
@@ -376,7 +383,113 @@ void ControlRig::Bind()
     for (auto* poses : { &m_bones, &m_correctives })
         for (auto it = poses->begin(); it != poses->end();) it = objects.count(it->first) ? std::next(it) : poses->erase(it);
     for (auto it = m_morphs.begin(); it != m_morphs.end();) it = meshes.count(it->first) ? std::next(it) : m_morphs.erase(it);
+    BindOwnRig();
 }
+
+// ---- The character's own rig -----------------------------------------------------
+void ControlRig::BindOwnRig()
+{
+    const glm::vec3 space[3]{ rigPosition, rigRotation, glm::vec3(rigScale) };
+    std::shared_ptr<const Engine::Model::BoneRig> file;
+    m_ownRigProblem.clear();
+    m_ownRigMissing.clear();
+    m_rigProperties.clear();
+    if (!rigFile.empty()) file = Engine::Model::BoneRig::Load(Mesh::ResolveFilePath(rigFile), m_ownRigProblem);
+    if (!file || !Owner) { m_ownRig.reset(); return; }
+    if (!m_ownRig || m_ownRig->Pose().SharedRig() != file || !std::equal(space, space + 3, m_ownRigSpace))
+    {
+        // Another file: what the old one put on the bones comes off with it.
+        if (m_ownRig && Owner->GetScene()) m_ownRig->Restore(false);
+        m_ownRig = std::make_unique<ControlRigBones>(file, ControlRigBones::Space{ glm::dvec3(rigPosition),
+            glm::dquat(glm::quat(glm::radians(rigRotation))), rigScale > 0.f ? rigScale : 1.f });
+        std::copy(space, space + 3, m_ownRigSpace);
+    }
+    m_ownRig->Bind(*Owner, ResolveModel(), &m_ownRigMissing);
+    for (size_t i = 0; i < parameters.size(); ++i)
+        if (!parameters[i].rigProperty.empty())
+            if (const int property = file->FindProperty(file->FindBone(parameters[i].rigBone), parameters[i].rigProperty); property >= 0)
+                m_rigProperties.emplace_back(i, static_cast<size_t>(property));
+}
+
+ControlRigBones* ControlRig::OwnRig()
+{
+    Bind();
+    return m_ownRig.get();
+}
+
+void ControlRig::RunOwnRig()
+{
+    if (!m_ownRig) return;
+    for (const auto& [parameter, property] : m_rigProperties)
+    {
+        const float value = ValueOf(parameters[parameter]);
+        const bool whole = m_ownRig->Rig().properties[property].kind != Engine::Model::BoneRig::PropertyKind::Float;
+        m_ownRig->Properties()[property] = whole ? std::round(value) : value;
+    }
+    const float used = rigUse == RigUse::Never ? 0.f : rigUse == RigUse::Always ? 1.f : m_rigWeight;
+    m_ownRig->Apply(std::clamp(used * influence, 0.f, 1.f), keepEdits && !m_sampled);
+}
+
+bool ControlRig::KeysOnlyControls(const Engine::Model::AnimationClip& clip) const
+{
+    const auto* own = OwnRig();
+    const auto* model = ResolveModel();
+    if (!own || !model) return false;
+    const auto& nodes = model->ResolveNodes();
+    bool any = false;
+    for (const auto& channel : clip.channels)
+    {
+        if (!channel.targetMesh.empty() || channel.path == Engine::Model::AnimationChannel::Path::Weights) continue;
+        const int bone = channel.nodeIndex < nodes.size() ? own->FindBone(nodes[channel.nodeIndex]) : -1;
+        if (bone >= 0 && !own->TakesInput(bone)) return false;
+        any = any || bone >= 0;
+    }
+    return any;
+}
+
+std::string ControlRig::FindRigFile() const
+{
+    if (!rigFile.empty() || !Owner) return rigFile;
+    const auto* skeleton = Owner->GetComponent<Skeleton>();
+    if (!skeleton || skeleton->rigPath.empty()) return {};
+    namespace fs = std::filesystem;
+    const fs::path folder = fs::u8path(skeleton->rigPath).parent_path();
+    std::string found;
+    std::error_code ignored;
+    for (const auto& entry : fs::directory_iterator(fs::u8path(Mesh::ResolveFilePath(skeleton->rigPath)).parent_path(), ignored))
+        if (entry.path().extension() == ".controlrig")
+        {
+            if (!found.empty()) return {};
+            found = (folder / entry.path().filename()).generic_u8string();
+        }
+    return found;
+}
+
+bool ControlRig::IsOwnControlShown(int bone) const
+{
+    if (!m_ownRig || !m_ownRig->BoneObject(bone) || m_ownRig->Pose().IsHidden(bone)) return false;
+    const auto& control = m_ownRig->Rig().bones[bone].control;
+    if (const glm::dvec3 size = glm::abs(m_ownRig->Pose().ShapeSize(bone)); control.shape >= 0 && std::max({ size.x, size.y, size.z }) < 1e-6) return false;
+    if (control.shape < 0 && (m_ownRig->HasShapes() || !m_ownRig->TakesInput(bone))) return false;
+    bool grouped = false;
+    for (const auto& collection : control.collections)
+        if (const auto* panel = FindPanel(collection)) { if (panel->visible) return true; grouped = true; }
+    return !grouped;
+}
+
+glm::mat4 ControlRig::OwnControlMatrix(int bone) const
+{
+    const auto& control = m_ownRig->Rig().bones[bone].control;
+    if (control.shape < 0)
+        return glm::scale(m_ownRig->BoneObject(bone)->transform.GetWorldMatrix(), glm::vec3(static_cast<float>(m_ownRig->Rig().bones[bone].length)));
+    const auto* object = control.at >= 0 ? m_ownRig->BoneObject(control.at) : nullptr;
+    if (!object) object = m_ownRig->BoneObject(bone);
+    glm::mat4 matrix = glm::translate(object->transform.GetWorldMatrix(), glm::vec3(control.offset));
+    matrix *= glm::mat4_cast(glm::quat(glm::radians(glm::vec3(control.turn))));
+    return glm::scale(matrix, glm::vec3(m_ownRig->Pose().ShapeSize(bone)));
+}
+
+bool ControlRig::HasOffsets() const { return !m_bones.empty() || !m_correctives.empty() || (m_ownRig && m_ownRig->IsApplied()); }
 
 void ControlRig::UpdateAmounts()
 {
@@ -419,8 +532,9 @@ void ControlRig::AddMorphs(const Mesh& mesh, std::vector<float>& weights) const
             if (morph < weights.size() && m_bindings[driver].amount != 0.f) weights[morph] = std::clamp(weights[morph], 0.f, 1.f);
 }
 
-void ControlRig::SetAnimatedValues(std::unordered_map<std::string, float> values)
+void ControlRig::SetAnimatedValues(std::unordered_map<std::string, float> values, float rigWeight)
 {
+    m_rigWeight = rigWeight;
     m_animated = std::move(values);
     m_sampled = true;
     UpdateAmounts();
@@ -491,6 +605,7 @@ void ControlRig::Apply(bool shapes)
     RemoveCorrectives();
     for (const auto& [bone, last] : m_bones) RestoreBone(*bone, last, keepEdits && !m_sampled);
     m_bones.clear();
+    RunOwnRig();
     m_sampled = false;
     OffsetBones(DriverSource::Parameter, m_bones);
     UpdateAngles();
@@ -564,6 +679,7 @@ void ControlRig::RefreshPoseOutputs()
         pose.finalPosition = bone->transform.position;
         pose.finalRotation = bone->transform.rotation;
     }
+    if (m_ownRig) m_ownRig->RefreshFinal();
     if (!m_watchesBones) return;
     // Material and bone morphs were applied with the angles from before the constraints.
     if (UpdateAngles()) DriveMeshes();
@@ -575,6 +691,7 @@ void ControlRig::RemoveOffsets()
     Bind();
     for (const auto* poses : { &m_correctives, &m_bones })
         for (const auto& [bone, last] : *poses) RestoreBone(*bone, last, true);
+    if (m_ownRig) m_ownRig->Restore(true);
     for (auto& [mesh, last] : m_morphs)
         if (mesh->GetMorphWeights() == last.output) mesh->SetMorphWeights(last.input);
     m_bones.clear();
@@ -694,6 +811,15 @@ std::vector<std::string> ControlRig::Problems() const
     const auto morphs = MorphNames();
     const std::unordered_set<std::string> morphSet(morphs.begin(), morphs.end());
     std::unordered_set<std::string> names;
+    if (const auto* own = OwnRig())
+    {
+        problems = m_ownRigMissing;
+        const auto& file = own->Rig();
+        for (const auto& parameter : parameters)
+            if (!parameter.rigProperty.empty() && file.FindProperty(file.FindBone(parameter.rigBone), parameter.rigProperty) < 0)
+                problems.push_back("Parameter '" + parameter.name + "' sets a property the rig does not have: '" + parameter.rigProperty + "' of '" + parameter.rigBone + "'.");
+    }
+    else if (!m_ownRigProblem.empty()) problems.push_back(m_ownRigProblem);
     for (const auto& parameter : parameters)
         if (parameter.name.empty()) problems.push_back("A parameter has no name.");
         else if (!names.insert(parameter.name).second) problems.push_back("Two parameters are named '" + parameter.name + "'; only the first works.");
@@ -777,6 +903,9 @@ JsonValue ControlRig::Serialize() const
     value.Set("clampMorphs", JsonValue(clampMorphs));
     value.Set("controlScale", JsonValue(controlScale));
     value.Set("showNames", JsonValue(showNames));
+    if (!rigFile.empty())
+        value.Set("rigFile", JsonValue(rigFile)).Set("rigUse", JsonValue(RigUses[static_cast<size_t>(rigUse)]))
+            .Set("rigPosition", Vector(rigPosition)).Set("rigRotation", Vector(rigRotation)).Set("rigScale", JsonValue(rigScale));
     JsonValue list = JsonValue::MakeArray();
     for (const auto& item : parameters)
     {
@@ -792,6 +921,7 @@ JsonValue ControlRig::Serialize() const
             for (const auto& choice : item.choices) choices.Push(JsonValue(choice));
             entry.Set("choices", std::move(choices));
         }
+        if (!item.rigProperty.empty()) entry.Set("rigBone", JsonValue(item.rigBone)).Set("rigProperty", JsonValue(item.rigProperty));
         list.Push(std::move(entry));
     }
     value.Set("parameters", std::move(list));
@@ -863,6 +993,11 @@ void ControlRig::Deserialize(const JsonValue& value)
     clampMorphs = Flag(value["clampMorphs"], true);
     controlScale = Number(value["controlScale"], 1.f);
     showNames = Flag(value["showNames"], false);
+    rigFile = Text(value["rigFile"]);
+    rigUse = Named<RigUse>(RigUses, Text(value["rigUse"]));
+    rigPosition = Vector(value["rigPosition"], glm::vec3(0.f));
+    rigRotation = Vector(value["rigRotation"], glm::vec3(0.f));
+    rigScale = Number(value["rigScale"], 1.f);
     parameters.clear(); panels.clear(); controls.clear(); drivers.clear(); expressions.clear();
     const auto each = [&](const char* name, const auto& read)
     { for (size_t i = 0; i < value[name].ArraySize(); ++i) read(value[name].ArrayAt(i)); };
@@ -877,6 +1012,8 @@ void ControlRig::Deserialize(const JsonValue& value)
         item.value = Number(entry["value"], 0.f);
         item.mirror = Text(entry["mirror"]);
         item.mirrorFlips = Flag(entry["mirrorFlips"], false);
+        item.rigBone = Text(entry["rigBone"]);
+        item.rigProperty = Text(entry["rigProperty"]);
         for (size_t i = 0; i < entry["choices"].ArraySize(); ++i) item.choices.push_back(Text(entry["choices"].ArrayAt(i)));
     });
     each("panels", [&](const JsonValue& entry)
@@ -968,6 +1105,14 @@ std::vector<ControlRig::Action> ControlRig::GetActions()
         [](ControlRig& rig) { return ControlRigBuilder::BuildHands(rig); });
     add("Build Body Controls", "Puts a shape on each main bone (head, chest, hands...). Keeps what is there.",
         [](ControlRig& rig) { return ControlRigBuilder::BuildBody(rig); });
+    add("Build From Rig File", "Uses the character's own rig, as it is in Blender: its controls, constraints and properties, from the .controlrig file "
+        "that tools/blender/export_control_rig.py writes. Without a rig file set: the one in the model's folder. Keeps what is there.",
+        [](ControlRig& rig)
+        {
+            const std::string file = rig.FindRigFile();
+            if (file.empty()) return ControlRigBuilder::Result{ false, 0, "Set the rig file first: the model's folder has none, or more than one." };
+            return ControlRigBuilder::BuildFromFile(rig, file);
+        });
     const auto turn = [](const ControlRig& rig) { return SpriteRigBuilder::Settings{ rig.turnDegrees, rig.turnRoundness }; };
     add("Build Layered Character", "Rigs a character made of Sprites below this object, named by what they show (Face, Eye L, Hair Front): "
         "bones, Sprite Warps and a board that turns the head. Keeps what is there.",

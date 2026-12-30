@@ -20,4 +20,9 @@ struct Result
 // is baked. Keys within the reduction's errors are left out.
 Result Bake(const ControlRig& rig, Engine::Model::AnimationClip& clip, float framesPerSecond,
     const Engine::Model::AnimationKeyReduction& reduction = {});
+// The first part of it, for a clip that moves the controls of the character's own rig
+// (AnimationClip::movesRigControls): keys on the bones that deform and those above them.
+// The clip then moves the bones itself.
+Result BakeOwnRig(const ControlRig& rig, Engine::Model::AnimationClip& clip, float framesPerSecond,
+    const Engine::Model::AnimationKeyReduction& reduction = {});
 }

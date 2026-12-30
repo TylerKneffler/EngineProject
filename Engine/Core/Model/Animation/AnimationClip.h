@@ -77,6 +77,9 @@ struct AnimationClip
     bool looping = true;
     enum class RigIkOverride { UseModel, Disabled, Enabled };
     RigIkOverride rigIkOverride = RigIkOverride::UseModel;
+    // It keys the controls of the character's own rig, which then poses the bones (ControlRig::rigFile).
+    bool movesRigControls = false;
+    bool LeavesBonesToRig() const { return movesRigControls || channels.empty(); }
     std::vector<AnimationChannel> channels;
     std::vector<VisibilityKey> visibility;
     std::vector<IkSwitchKey> ikSwitches;

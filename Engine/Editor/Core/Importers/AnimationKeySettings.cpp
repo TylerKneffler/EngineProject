@@ -181,7 +181,8 @@ void RegisterFbxImportFormat()
         const auto count = AnimationKeySettings::Reduce(model, reduction);
         auto result = ModelAssetWriter::Write(model, request.sourcePath, request.assetsDirectory);
         if (!result.success) return result;
-        result.note = Engine::Model::DeformBones::Describe(model.connectedBones);
+        if (const auto connected = Engine::Model::DeformBones::Describe(model.connectedBones); !connected.empty())
+            result.note += (result.note.empty() ? "" : "\n") + connected;
         if (!count.before) return result;
         result.note += (result.note.empty() ? "" : "\n") + AnimationKeySettings::Describe(reduction, count);
         if (auto record = Engine::Core::AssetRecord::Load(result.prefabPath))
