@@ -60,10 +60,10 @@ void MaterialPropertyMorph::Apply()
         state.ambient = material->ambientColor;
         state.textureTint = glm::vec4(material->baseColorTextureTint,
             material->baseColorTextureTintAlpha);
-        state.edgeColor = material->edgeColor;
-        state.edgeWidth = material->edgeWidth;
-        state.sphereTint = material->sphereTint;
-        state.toonTint = material->toonTint;
+        state.edgeColor = material->toon.edgeColor;
+        state.edgeWidth = material->toon.edgeWidth;
+        state.sphereTint = material->toon.sphereTint;
+        state.toonTint = material->toon.toonTint;
         state.alphaMode = material->alphaMode;
         return state;
     };
@@ -76,10 +76,10 @@ void MaterialPropertyMorph::Apply()
         material->ambientColor = state.ambient;
         material->baseColorTextureTint = glm::vec3(state.textureTint);
         material->baseColorTextureTintAlpha = state.textureTint.a;
-        material->edgeColor = state.edgeColor;
-        material->edgeWidth = state.edgeWidth;
-        material->sphereTint = state.sphereTint;
-        material->toonTint = state.toonTint;
+        material->toon.edgeColor = state.edgeColor;
+        material->toon.edgeWidth = state.edgeWidth;
+        material->toon.sphereTint = state.sphereTint;
+        material->toon.toonTint = state.toonTint;
         material->alphaMode = state.alphaMode;
     };
     // Whether the material's morphed fields hold a state's values.
@@ -92,10 +92,10 @@ void MaterialPropertyMorph::Apply()
             glm::all(glm::equal(material->ambientColor, state.ambient)) &&
             glm::all(glm::equal(glm::vec4(material->baseColorTextureTint,
                 material->baseColorTextureTintAlpha), state.textureTint)) &&
-            glm::all(glm::equal(material->edgeColor, state.edgeColor)) &&
-            material->edgeWidth == state.edgeWidth &&
-            glm::all(glm::equal(material->sphereTint, state.sphereTint)) &&
-            glm::all(glm::equal(material->toonTint, state.toonTint)) &&
+            glm::all(glm::equal(material->toon.edgeColor, state.edgeColor)) &&
+            material->toon.edgeWidth == state.edgeWidth &&
+            glm::all(glm::equal(material->toon.sphereTint, state.sphereTint)) &&
+            glm::all(glm::equal(material->toon.toonTint, state.toonTint)) &&
             material->alphaMode == state.alphaMode;
     };
     const State entry = capture();
@@ -124,10 +124,10 @@ void MaterialPropertyMorph::Apply()
                 material->shininess += offset.shininess * weight;
                 material->ambientColor += offset.ambient * weight;
                 textureTint += offset.textureTint * weight;
-                material->edgeColor += offset.edgeColor * weight;
-                material->edgeWidth += offset.edgeWidth * weight;
-                material->sphereTint += offset.sphereTint * weight;
-                material->toonTint += offset.toonTint * weight;
+                material->toon.edgeColor += offset.edgeColor * weight;
+                material->toon.edgeWidth += offset.edgeWidth * weight;
+                material->toon.sphereTint += offset.sphereTint * weight;
+                material->toon.toonTint += offset.toonTint * weight;
             }
             else
             {
@@ -139,12 +139,12 @@ void MaterialPropertyMorph::Apply()
                     offset.ambient, weight);
                 textureTint *= glm::mix(glm::vec4(1.f),
                     offset.textureTint, weight);
-                material->edgeColor *= glm::mix(glm::vec4(1.f),
+                material->toon.edgeColor *= glm::mix(glm::vec4(1.f),
                     offset.edgeColor, weight);
-                material->edgeWidth *= glm::mix(1.f, offset.edgeWidth, weight);
-                material->sphereTint *= glm::mix(glm::vec4(1.f),
+                material->toon.edgeWidth *= glm::mix(1.f, offset.edgeWidth, weight);
+                material->toon.sphereTint *= glm::mix(glm::vec4(1.f),
                     offset.sphereTint, weight);
-                material->toonTint *= glm::mix(glm::vec4(1.f),
+                material->toon.toonTint *= glm::mix(glm::vec4(1.f),
                     offset.toonTint, weight);
             }
         }

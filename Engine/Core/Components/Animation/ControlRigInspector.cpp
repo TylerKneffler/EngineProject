@@ -1,5 +1,8 @@
 #include "Core/Components/Animation/ControlRig.h"
 #include "Core/Components/Animation/ControlRigBones.h"
+#include "Core/Components/Animation/ControlSet.h"
+#include "Core/Diagnostics/EngineLog.h"
+#include "Core/Inspection/ComponentInspector.h"
 #include "Core/Inspection/IInspectorUi.h"
 #include "Core/Scene/Object.h"
 #include <algorithm>
@@ -84,17 +87,27 @@ bool ControlRig::DrawProperties(Ui& ui)
     if (!keepEdits)
     {
         ui.DisabledLabel("Parameters drive morphs and bones. Move the controls in the Scene View, or key them in the Animation Editor.");
-        changed = DrawAction(ui, "Build Face Controls") || changed;
-        ui.SameLine();
-        changed = DrawAction(ui, "Build Body Controls") || changed;
-        changed = DrawAction(ui, "Build Hand Controls") || changed;
-        ui.SameLine();
-        changed = DrawAction(ui, "Build Layered Character") || changed;
-        changed = DrawAction(ui, "Rebuild Head Turn") || changed;
-        changed = DrawAction(ui, "Build From Rig File") || changed;
-        changed = ui.DragFloat("Head turn", &turnDegrees, .5f, 1.f, 80.f) || changed;
-        if (ui.IsItemHovered()) ui.Tooltip("Layered characters: degrees the drawn head turns to each side. Read by the two buttons above.");
-        changed = ui.DragFloat("Head roundness", &turnRoundness, .01f, 0.f, 1.f) || changed;
+        if (ui.CollapsingHeader("Add controls", parameters.empty() && controls.empty()))
+        {
+            // Only the control sets that find something in this model.
+            const auto sets = Owner ? ControlSets::Fitting(*Owner) : std::vector<ControlSets::SetPointer>();
+            for (size_t i = 0; i < sets.size(); ++i)
+            {
+                if (i % 2) ui.SameLine();
+                changed = DrawAction(ui, ("Add " + sets[i]->name).c_str()) || changed;
+            }
+            if (sets.empty()) ui.DisabledLabel("No control set fits this model. Add parameters and controls below.");
+            std::string other;
+            if (Engine::Core::ComponentInspector::DrawAssetPathPicker(ui, this, "controlSet", "From a file", "controlSet", other) && !other.empty())
+            {
+                std::string message;
+                const auto set = ControlSets::Find(other, message);
+                if (set) { const auto built = ControlSets::Add(*this, *set); changed = built.added || changed; message = built.message; }
+                Engine::Core::EngineLog(set ? Engine::Core::EngineLogLevel::Info : Engine::Core::EngineLogLevel::Warning, "[Rig] " + message);
+            }
+            if (!FindRigFile().empty()) changed = DrawAction(ui, "Build From Rig File") || changed;
+            changed = DrawAction(ui, "Save as Control Set") || changed;
+        }
     }
     changed = EditText(ui, "Rig file", rigFile) || changed;
     if (ui.IsItemHovered()) ui.Tooltip("The character's own rig from Blender (.controlrig), written by tools/blender/export_control_rig.py.");

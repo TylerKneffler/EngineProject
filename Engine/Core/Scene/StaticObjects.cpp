@@ -45,7 +45,7 @@ BatchBuilder& Builder()
 // anything missing here is still caught while playing by MotionWatch.
 const char* const MovingComponents[] = {
     "CharacterController3D", "FirstPersonController", "SplineFollower", "TransformConstraint",
-    "AnimationManager", "Skeleton", "IKBone", "ChainIK", "TwoBoneIK",
+    "AnimationManager", "Skeleton", "BoneContactResponse", "IKBone", "ChainIK", "TwoBoneIK",
     "GroundedFootIK", "CameraTrack", "SceneCameraLightTrack", "Cloth", "PathCamera"};
 
 // Components whose serialized state is large and holds no object names;

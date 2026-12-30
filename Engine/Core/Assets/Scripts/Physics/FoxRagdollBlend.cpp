@@ -1,6 +1,7 @@
 #include "Scripts/Physics/FoxRagdollBlend.h"
 
 #include "Core/Components/Animation/AnimationManager.h"
+#include "Core/Components/Animation/BoneContactResponse.h"
 #include "Core/Components/Animation/IKBone.h"
 #include "Core/Components/Animation/Skeleton.h"
 #include "Core/Components/Physics/RigidBody.h"
@@ -22,6 +23,12 @@ struct FoxRagdollBlendRegistration
     }
 };
 FoxRagdollBlendRegistration g_registration;
+
+Engine::Components::BoneContactResponse* Response(Engine::Core::Object& fox)
+{
+    auto* response = fox.GetComponent<Engine::Components::BoneContactResponse>();
+    return response ? response : fox.AddComponent<Engine::Components::BoneContactResponse>();
+}
 }
 
 FoxRagdollBlend::FoxRagdollBlend()
@@ -61,11 +68,10 @@ bool FoxRagdollBlend::ConfigureFox()
         ? "MeshCollider" : "PerBone";
     if (meshColliderAfterBlend)
     {
-        skeleton->meshRagdollEnabled = false;
-        skeleton->meshContactResponseStrength =
-            std::max(meshContactStrength, 0.f);
-        skeleton->meshContactMaxBend =
-            std::max(meshContactMaxBend, 0.f);
+        auto* response = Response(*fox);
+        response->limp = false;
+        response->strength = std::max(meshContactStrength, 0.f);
+        response->maxBend = std::max(meshContactMaxBend, 0.f);
     }
     skeleton->MarkConfigurationDirty();
     auto* body = fox->GetComponent<Engine::Components::RigidBody>();
@@ -146,17 +152,13 @@ void FoxRagdollBlend::Update()
         {
             if (skeleton)
             {
-                skeleton->meshRagdollEnabled = true;
-                skeleton->meshRagdollGravityStrength =
-                    std::max(meshRagdollGravityStrength, 0.f);
-                skeleton->meshContactMaxBend =
-                    std::max(meshRagdollMaxBend, 0.f);
-                skeleton->meshIKGroundedGravityScale =
-                    std::clamp(meshRagdollBoneGravityScale, 0.f, 1.f);
-                skeleton->meshIKTorqueLimitPerMass =
-                    std::max(meshRagdollContactTorqueLimit, 0.f);
-                skeleton->meshImpactImpulseThreshold =
-                    std::max(meshRagdollImpactThreshold, 0.f);
+                auto* response = Response(*fox);
+                response->limp = true;
+                response->limpGravity = std::max(meshRagdollGravityStrength, 0.f);
+                response->maxBend = std::max(meshRagdollMaxBend, 0.f);
+                response->groundedGravityScale = std::clamp(meshRagdollBoneGravityScale, 0.f, 1.f);
+                response->torqueLimitPerMass = std::max(meshRagdollContactTorqueLimit, 0.f);
+                response->impactThreshold = std::max(meshRagdollImpactThreshold, 0.f);
             }
             for (auto* bone : fox->GetComponentsInChildren<Engine::Components::IKBone>())
                 bone->meshPoseAngularDamping =

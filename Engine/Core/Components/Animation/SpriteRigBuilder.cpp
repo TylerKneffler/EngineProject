@@ -1,4 +1,5 @@
 #include "Core/Components/Animation/SpriteRigBuilder.h"
+#include "Core/Components/Animation/LayeredCharacter.h"
 #include "Core/Components/Animation/ControlRig.h"
 #include "Core/Components/Animation/ControlRigParts.h"
 #include "Core/Components/Animation/Model.h"
@@ -82,7 +83,7 @@ bool Backdrop(const std::string& base)
     return base == "bg";
 }
 
-Character Read(const ControlRig& rig, const Settings& settings)
+Character Read(const ControlRig& rig, const SizeOf& sizeOf)
 {
     Character character;
     if (!rig.Owner) return character;
@@ -120,10 +121,10 @@ Character Read(const ControlRig& rig, const Settings& settings)
             part.shown = shown;
             part.inside = inside;
             part.toRig = toRig * object.transform.GetWorldMatrix();
-            part.size = settings.sizeOf ? settings.sizeOf(*sprite) : sprite->GetWorldSize();
+            part.size = sizeOf ? sizeOf(*sprite) : sprite->GetWorldSize();
             part.pivot = sprite->GetPivotOffset() * part.size / glm::max(sprite->GetWorldSize(), glm::vec2(1e-6f));   // sizeOf may know another
             for (const glm::vec2 corner : { glm::vec2(0.f), glm::vec2(1.f, 0.f), glm::vec2(0.f, 1.f), glm::vec2(1.f) }) part.box.Add(part.At(corner));
-            if (part.box.Empty() || (!settings.sizeOf && sprite->drawMode == "Simple" && !sprite->GetTexture())) ++character.unloaded;
+            if (part.box.Empty() || (!sizeOf && sprite->drawMode == "Simple" && !sprite->GetTexture())) ++character.unloaded;
             else character.parts.push_back(std::move(part));
         }
         if (&object == rig.Owner || &object == character.headGroup) split = {};
@@ -228,11 +229,29 @@ void Shape(const Part& part, const char* name, const std::function<glm::vec2(con
     warp->SetShape(name, std::move(offsets));
 }
 
-void Turn(const Character& character, const Part& part, const Settings& settings)
+// The settings beside the rig, with a depth for every part of the head.
+LayeredCharacter& Look(ControlRig& rig, const Character& character)
 {
-    const auto* warp = part.object->GetComponent<SpriteWarp>();
-    if (!warp) return;
-    const float angle = glm::radians(std::clamp(settings.degrees, 1.f, 80.f)), roundness = std::clamp(settings.roundness, 0.f, 1.f);
+    auto* look = rig.Owner->GetComponent<LayeredCharacter>();
+    if (!look) look = rig.Owner->AddComponent<LayeredCharacter>();
+    for (const auto& part : character.parts)
+    {
+        if (!part.head || look->FindPart(part.object->name)) continue;
+        const bool behind = part.Has({ "back", "behind", "rear" }) && !part.Eye() && !part.Brow() && !part.Mouth() && !part.inside; // the back of the mouth is no such part
+        const float depth = behind ? .1f : part.Has({ "nose" }) ? .22f : part.Has({ "hat", "glasses", "horn" }) ? .18f : part.Hair() ? .14f :
+            part.Eye() || part.Brow() || part.Mouth() ? .03f : 0.f;
+        look->parts.push_back({ part.object->name, depth, behind });
+        look->MarkConfigurationDirty();
+    }
+    return *look;
+}
+
+void Turn(const Character& character, const Part& part, LayeredCharacter& look)
+{
+    if (!part.object->GetComponent<SpriteWarp>()) return;
+    const auto* own = look.FindPart(part.object->name);
+    const float depth = own ? own->depth : 0.f, side = own && own->behind ? -1.f : 1.f;
+    const float angle = glm::radians(std::clamp(look.turnDegrees, 1.f, 80.f)), roundness = std::clamp(look.turnRoundness, 0.f, 1.f);
     for (int which = 0; which < 4; ++which)
     {
         const int axis = which / 2;
@@ -241,7 +260,7 @@ void Turn(const Character& character, const Part& part, const Settings& settings
         {
             // How far ahead of the head's axis this point of the drawing lies.
             const glm::vec2 on = (at - character.middle) / character.radius;
-            const float ahead = (std::sqrt(std::max(0.f, 1.f - glm::dot(on, on))) * roundness + warp->turnDepth) * (warp->behindHead ? -1.f : 1.f);
+            const float ahead = (std::sqrt(std::max(0.f, 1.f - glm::dot(on, on))) * roundness + depth) * side;
             glm::vec2 moved = at;
             moved[axis] = character.middle[axis] + (on[axis] * std::cos(turn) + ahead * std::sin(turn)) * character.radius[axis];
             return moved;
@@ -250,11 +269,11 @@ void Turn(const Character& character, const Part& part, const Settings& settings
 }
 }
 
-Result GroupHead(ControlRig& rig, const Settings& settings)
+Result GroupHead(ControlRig& rig, const SizeOf& sizeOf)
 {
     Result result;
     auto* scene = rig.Owner ? rig.Owner->GetScene() : nullptr;
-    const auto character = Read(rig, settings);
+    const auto character = Read(rig, sizeOf);
     if (!scene || character.parts.empty()) { result.message = "There are no sprites with an image below the object."; return result; }
     if (rig.Owner->GetComponent<Model>()) { result.message = "The character has its bones already. Its head must be put together before it is rigged."; return result; }
     std::unordered_map<const Object*, const Part*> parts;
@@ -325,21 +344,25 @@ Result GroupHead(ControlRig& rig, const Settings& settings)
     return result;
 }
 
-Result RebuildTurn(ControlRig& rig, const Settings& settings)
+Result RebuildTurn(ControlRig& rig, const SizeOf& sizeOf)
 {
     Result result;
-    const auto character = Read(rig, settings);
-    for (const auto& part : character.parts)
-        if (const auto* warp = part.object->GetComponent<SpriteWarp>(); part.head && warp && warp->FindShape(TurnShapes[0])) { Turn(character, part, settings); ++result.added; }
+    const auto character = Read(rig, sizeOf);
+    const auto turns = [](const Part& part) { const auto* warp = part.object->GetComponent<SpriteWarp>(); return part.head && warp && warp->FindShape(TurnShapes[0]); };
+    if (std::any_of(character.parts.begin(), character.parts.end(), turns))
+    {
+        auto& look = Look(rig, character);
+        for (const auto& part : character.parts) if (turns(part)) { Turn(character, part, look); ++result.added; }
+    }
     result.found = result.added != 0;
-    result.message = result.found ? "Made the head turn of " + Counted(result.added, "part") + " again." : "No part has the shapes of a turning head. 'Build Layered Character' makes them.";
+    result.message = result.found ? "Made the head turn of " + Counted(result.added, "part") + " again." : "No part has the shapes of a turning head. 'Build Rig' makes them.";
     return result;
 }
 
-Result Build(ControlRig& rig, const Settings& settings)
+Result Build(ControlRig& rig, const SizeOf& sizeOf)
 {
     Result result;
-    auto character = Read(rig, settings);
+    auto character = Read(rig, sizeOf);
     auto& parts = character.parts;
     if (parts.empty())
     {
@@ -444,6 +467,8 @@ Result Build(ControlRig& rig, const Settings& settings)
 
     // ---- Warps ----
     Builder build { rig };
+    auto& look = Look(rig, character);
+    const float degrees = std::clamp(look.turnDegrees, 1.f, 80.f);
     const size_t parameters = rig.parameters.size(), controls = rig.controls.size();
     size_t warps = 0;
     for (const auto& part : parts)
@@ -453,9 +478,6 @@ Result Build(ControlRig& rig, const Settings& settings)
         const bool wide = part.box.Size().x > character.radius.x * 1.2f;
         if (part.Opening()) warp->SetGrid(8, 2);
         else warp->SetGrid(wide || part.Lip() ? 6 : 4, wide ? 6 : 4);
-        warp->behindHead = part.Has({ "back", "behind", "rear" }) && !part.Eye() && !part.Brow() && !part.Mouth() && !part.inside; // the back of the mouth is no such part
-        warp->turnDepth = warp->behindHead ? .1f : part.Has({ "nose" }) ? .22f : part.Has({ "hat", "glasses", "horn" }) ? .18f : part.Hair() ? .14f :
-            part.Eye() || part.Brow() || part.Mouth() ? .03f : 0.f;
         ++warps;
         ++result.added;
     }
@@ -484,21 +506,21 @@ Result Build(ControlRig& rig, const Settings& settings)
     const auto inHead = [](const Part& part) { return part.head; };
     if (std::any_of(parts.begin(), parts.end(), inHead))
     {
-        for (const auto& part : parts) if (part.head && lacks(part, TurnShapes[0])) Turn(character, part, settings);
+        for (const auto& part : parts) if (part.head && lacks(part, TurnShapes[0])) Turn(character, part, look);
         for (int axis = 0; axis < 2; ++axis)
         {
             const std::string name = axis ? "Angle Y" : "Angle X";
-            if (!build.Parameter(name, Board, -settings.degrees, settings.degrees)) continue;
+            if (!build.Parameter(name, Board, -degrees, degrees)) continue;
             if (!axis) rig.FindParameter(name)->mirrorFlips = true;
-            build.Shape(name, TurnShapes[axis * 2], settings.degrees);
-            build.Shape(name, TurnShapes[axis * 2 + 1], -settings.degrees);
+            build.Shape(name, TurnShapes[axis * 2], degrees);
+            build.Shape(name, TurnShapes[axis * 2 + 1], -degrees);
         }
         build.OnBoard("Head", ControlShape::Circle, { 0.f, .78f }, { .42f, .38f }, .09f, "Angle X", "Angle Y", MiddleColor, false, false, Board);
     }
-    if (character.headGroup && build.Parameter("Angle Z", Board, -settings.degrees, settings.degrees))
+    if (character.headGroup && build.Parameter("Angle Z", Board, -degrees, degrees))
     {
         rig.FindParameter("Angle Z")->mirrorFlips = true;
-        build.Add("Angle Z", *character.headGroup, {}, { 0.f, 0.f, -settings.degrees }, settings.degrees); // to the right is clockwise
+        build.Add("Angle Z", *character.headGroup, {}, { 0.f, 0.f, -degrees }, degrees); // to the right is clockwise
         build.OnBoard("Tilt", ControlShape::ArrowsX, { 0.f, .2f }, { .4f, 0.f }, .1f, "Angle Z", "", MiddleColor, false, false, Board);
     }
 

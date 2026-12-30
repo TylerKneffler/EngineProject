@@ -22,7 +22,7 @@ void DrawSettings(PsdImporter::Settings& settings)
     if (Gui::IsItemHovered()) Gui::SetTooltip("%s", "How many pixels of the drawing are as long as one unit of the scene.");
     changed = Gui::Checkbox("Hidden layers as switched-off objects", &options.hidden) || changed;
     changed = Gui::Checkbox("Rig as a character", &options.rig) || changed;
-    if (Gui::IsItemHovered()) Gui::SetTooltip("%s", "Bones, warps and a board that turns the head, for layers named by what they show:\nFace, Eye White L, Iris L, Brow L, Mouth, Hair Front, Hair Back, Body.\nThe same as Build Layered Character on the control rig later.");
+    if (Gui::IsItemHovered()) Gui::SetTooltip("%s", "Bones, warps and a board that turns the head, for layers named by what they show:\nFace, Eye White L, Iris L, Brow L, Mouth, Hair Front, Hair Back, Body.\nThe same as Build Rig on a Layered Character component later.");
     if (changed) settings = options.Save();
 }
 }

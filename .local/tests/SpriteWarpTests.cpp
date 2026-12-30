@@ -1,6 +1,7 @@
 // SpriteWarp: grids, shapes, weights, saving; and SpriteRigBuilder: a character made of drawn layers.
 #include "Core/Components/Animation/AnimationManager.h"
 #include "Core/Components/Animation/ControlRig.h"
+#include "Core/Components/Animation/LayeredCharacter.h"
 #include "Core/Components/Animation/LipSync.h"
 #include "Core/Components/Animation/Model.h"
 #include "Core/Components/Animation/Skeleton.h"
@@ -190,7 +191,12 @@ void Layers()
     // A part's own depth, and its turn made again.
     c.rig->FindParameter("Jaw")->value = 0.f;
     c.Set("Angle X", 30.f);
-    c.Warp("Mouth")->turnDepth = 1.f;
+    auto* look = c.root->GetComponent<LayeredCharacter>();
+    CHECK(look && look->FindPart("Mouth") && Near(look->FindPart("Mouth")->depth, .03f) && !look->FindPart("Mouth")->behind);
+    look->FindPart("Mouth")->depth = 1.f;
+    LayeredCharacter copy;
+    copy.Deserialize(look->Serialize());
+    CHECK(copy.parts.size() == look->parts.size() && Near(copy.FindPart("Mouth")->depth, 1.f) && Near(copy.turnDegrees, 30.f));
     c.rig->RemoveOffsets();
     CHECK(SpriteRigBuilder::RebuildTurn(*c.rig).found);
     c.Set("Angle X", 30.f);

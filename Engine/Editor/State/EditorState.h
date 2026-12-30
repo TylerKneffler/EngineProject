@@ -33,6 +33,7 @@
 
 namespace Engine::Core { class Window; }
 namespace Engine::Model { struct AnimationClip; }
+namespace Engine::Model::RigTypes { struct Body; }
 namespace Engine::Renderers { class IEditorRenderer; }
 namespace Engine::Components { class Mesh; }
 namespace Engine::Components { class Sprite; }
@@ -40,6 +41,7 @@ namespace Engine::Components { class Material; }
 namespace Engine::Components { class Skeleton; }
 namespace Engine::Components { class AnimationManager; }
 namespace Engine::Components { class ControlRig; }
+namespace Engine::Components::ControlSets { struct Set; }
 namespace Engine::Components::FaceCapture { struct Frame; }
 
 namespace Engine::Editor::AnimationTimelineEditing { struct Playback; }
@@ -588,8 +590,17 @@ private:
     bool DeleteAnimationControlKeys(AnimationDocument& document, const std::vector<std::string>& names);
     // Turns the view to a panel of the control rig, from the front. False without one.
     bool FocusAnimationControls(AnimationDocument& document, const std::string& panel);
-    // Adds the usual controls to the model. False with document.error.
-    bool BuildAnimationControls(AnimationDocument& document, bool face, bool body, bool hands, std::string& message, const std::string& rigFile = {});
+    // Adds control sets, by name or path, or the character's own rig file. False with document.error.
+    bool BuildAnimationControls(AnimationDocument& document, const std::vector<std::string>& sets, std::string& message, const std::string& rigFile = {});
+    // Whether the rig that is edited counts as a human body: by its rig type, or by its bones.
+    bool IsAnimationRigHumanoid(AnimationDocument& document) const;
+    // What the rig that is edited is, and where its parts are. Null without a model.
+    const Engine::Model::RigTypes::Body* AnimationRigBody(AnimationDocument& document) const;
+    // Empty: automatic. A name of RigTypes::Names().
+    void SetAnimationRigType(AnimationDocument& document, const std::string& type);
+    void DrawAnimationRigType(IEditorUi& ui, AnimationDocument& document);
+    // The control sets that find something in the model that is edited.
+    std::vector<std::shared_ptr<const Engine::Components::ControlSets::Set>> FittingControlSets(AnimationDocument& document) const;
     // Turns the edited clip's control keys into bone, morph and switch keys: one undo step.
     bool BakeAnimationControls(AnimationDocument& document, std::string& message);
     // Keys from elsewhere (EditorStateAnimationCapture.cpp), one undo step each: a mouth

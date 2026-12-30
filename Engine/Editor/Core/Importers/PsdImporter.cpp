@@ -65,11 +65,10 @@ Engine::Model::ModelImportResult PsdImporter::Import(const std::string& source, 
         if (const auto more = writer.notes.Text(); !more.empty()) note += "\n" + more;
         if (options.rig)
         {
-            Engine::Components::SpriteRigBuilder::Settings settings;
-            settings.sizeOf = [&](const Sprite& sprite) { return writer.SizeOf(sprite); };
+            const Engine::Components::SpriteRigBuilder::SizeOf sizeOf = [&](const Sprite& sprite) { return writer.SizeOf(sprite); };
             auto* rig = root->AddComponent<Engine::Components::ControlRig>();
-            Engine::Components::SpriteRigBuilder::GroupHead(*rig, settings);
-            const auto rigged = Engine::Components::SpriteRigBuilder::Build(*rig, settings);
+            Engine::Components::SpriteRigBuilder::GroupHead(*rig, sizeOf);
+            const auto rigged = Engine::Components::SpriteRigBuilder::Build(*rig, sizeOf);
             note += "\n" + rigged.message;
         }
         AssetJobCheckpoint(.95f);

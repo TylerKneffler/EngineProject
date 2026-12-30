@@ -1,6 +1,7 @@
 #include "Core/Components/Animation/IKBone.h"
 
 #include "Core/Components/Animation/AnimationBone.h"
+#include "Core/Components/Animation/BoneContactResponse.h"
 #include "Core/Components/Animation/Skeleton.h"
 #include "Core/Components/Animation/SkinnedMesh.h"
 #include "Core/Components/Mesh/Mesh.h"
@@ -651,8 +652,8 @@ void IKBone::ApplyLiveBodySettings()
     m_impl->body->setFriction(std::clamp(friction, 0.f, 1.f));
     if (dynamicMeshRoot && meshSkeleton && m_impl->constraint)
     {
-        const float maxBend = std::max(
-            meshSkeleton->meshContactMaxBend, 0.f);
+        const auto* response = BoneContactResponse::Of(meshSkeleton);
+        const float maxBend = std::max(response ? response->maxBend : BoneContactResponse::DefaultMaxBend, 0.f);
         if (auto* cone = dynamic_cast<btConeTwistConstraint*>(
                 m_impl->constraint.get()))
             cone->setLimit(std::min(swingLimit, maxBend),
@@ -679,6 +680,7 @@ void IKBone::ApplyGroundedPoseGravity()
 {
     if (!m_impl->body || !m_impl->poseOnlyCollision) return;
     glm::vec3 gravity(0.f);
+    const auto* response = BoneContactResponse::Of(m_impl->poseOnlySkeleton);
     if (!m_impl->poseOnlyAnchor)
         if (auto* root = m_impl->poseOnlyRootBody;
             root && root->bodyType == "Dynamic" &&
@@ -686,8 +688,7 @@ void IKBone::ApplyGroundedPoseGravity()
             m_impl->poseOnlySkeleton)
             gravity = root->GetGravityDirection() *
                 (9.81f * std::max(root->gravityScale, 0.f) *
-                    std::max(m_impl->poseOnlySkeleton->meshIKGroundedGravityScale,
-                        0.f));
+                    std::max(response ? response->groundedGravityScale : BoneContactResponse::DefaultGroundedGravityScale, 0.f));
     m_impl->body->setGravity(Engine::Physics::ToBullet(gravity));
 }
 

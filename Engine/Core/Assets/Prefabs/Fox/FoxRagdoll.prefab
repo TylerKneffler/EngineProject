@@ -22,6 +22,7 @@
       <components:Skeleton Skeleton.showBones="true" Skeleton.skinIndex="0" Skeleton.rigPath="Assets/Prefabs/Fox/FoxRagdoll_rig_0.rig" Skeleton.colliderMode="MeshCollider">
         <Skeleton.modelReference expectedType="Model" objectPath="" objectName="" componentType="" componentIndex="0" />
       </components:Skeleton>
+      <components:BoneContactResponse />
       <components:MeshObjectCollider MeshObjectCollider.collisionEnabled="true" MeshObjectCollider.convex="false">
         <MeshObjectCollider.meshReference expectedType="Mesh" objectPath="" objectName="fox" componentType="Mesh" componentIndex="0" />
       </components:MeshObjectCollider>

@@ -1,0 +1,51 @@
+{
+  "name": "Human Hands",
+  "help": "A board beside each hand: a slider for each finger, one for the whole hand, and one that spreads the fingers.",
+  "missing": "No hands with fingers were found (fingers named like 'Index' or 'Pinky').",
+  "panels": [
+    { "name": "{Side} Hand", "sides": true, "board": true, "bone": ["@hand"], "offset": [1.1, 0, 0], "size": 0.55, "extent": [1.05, 0.72] }
+  ],
+  "chains": [
+    { "sides": true, "below": ["@hand"], "skip": ["*meta*", "*carpal*", "*twist*", "*ik*", "*base*", "*helper*"],
+      "palm": { "first": ["Index", "Middle"], "last": ["Little", "Ring", "Middle"], "along": ["Middle", "Index"] },
+      "links": [
+        { "name": "Thumb", "bones": ["*thumb*", "*親指*"], "turns": [
+          { "parameter": "Thumb", "toward": { "palm": 0.6, "thumb": -1 }, "degrees": [20, 35, 55] },
+          { "parameter": "Curl", "toward": { "palm": 0.6, "thumb": -1 }, "degrees": [20, 35, 55] },
+          { "parameter": "Spread", "toward": "thumb", "degrees": [14] } ] },
+        { "name": "Index", "bones": ["*index*", "*人指*", "*人差指*"], "turns": [
+          { "parameter": "Index", "toward": "palm", "degrees": [75, 95, 60] },
+          { "parameter": "Curl", "toward": "palm", "degrees": [75, 95, 60] },
+          { "parameter": "Spread", "toward": "thumb", "degrees": [12] } ] },
+        { "name": "Middle", "bones": ["*middle*", "*中指*"], "turns": [
+          { "parameter": "Middle", "toward": "palm", "degrees": [80, 100, 60] },
+          { "parameter": "Curl", "toward": "palm", "degrees": [80, 100, 60] } ] },
+        { "name": "Ring", "bones": ["*ring*", "*薬指*"], "turns": [
+          { "parameter": "Ring", "toward": "palm", "degrees": [82, 100, 60] },
+          { "parameter": "Curl", "toward": "palm", "degrees": [82, 100, 60] },
+          { "parameter": "Spread", "toward": "thumb", "degrees": [-10] } ] },
+        { "name": "Little", "bones": ["*pinky*", "*little*", "*小指*"], "turns": [
+          { "parameter": "Little", "toward": "palm", "degrees": [85, 95, 60] },
+          { "parameter": "Curl", "toward": "palm", "degrees": [85, 95, 60] },
+          { "parameter": "Spread", "toward": "thumb", "degrees": [-20] } ] }
+      ] }
+  ],
+  "parameters": [
+    { "name": "Curl", "panel": "{Side} Hand", "range": [-0.2, 1] },
+    { "name": "Spread", "panel": "{Side} Hand", "range": [-1, 1] },
+    { "name": "Thumb", "panel": "{Side} Hand", "range": [-1, 1] },
+    { "name": "Index", "panel": "{Side} Hand", "range": [-1, 1] },
+    { "name": "Middle", "panel": "{Side} Hand", "range": [-1, 1] },
+    { "name": "Ring", "panel": "{Side} Hand", "range": [-1, 1] },
+    { "name": "Little", "panel": "{Side} Hand", "range": [-1, 1] }
+  ],
+  "controls": [
+    { "name": "Thumb", "panel": "{Side} Hand", "shape": "Circle", "place": [-0.55, 0.18], "travel": [0, 0.3], "size": 0.07, "y": "Thumb", "down": true },
+    { "name": "Index", "panel": "{Side} Hand", "shape": "Circle", "place": [-0.25, 0.18], "travel": [0, 0.3], "size": 0.07, "y": "Index", "down": true },
+    { "name": "Middle", "panel": "{Side} Hand", "shape": "Circle", "place": [0.05, 0.18], "travel": [0, 0.3], "size": 0.07, "y": "Middle", "down": true },
+    { "name": "Ring", "panel": "{Side} Hand", "shape": "Circle", "place": [0.35, 0.18], "travel": [0, 0.3], "size": 0.07, "y": "Ring", "down": true },
+    { "name": "Little", "panel": "{Side} Hand", "shape": "Circle", "place": [0.65, 0.18], "travel": [0, 0.3], "size": 0.07, "y": "Little", "down": true },
+    { "name": "Curl", "panel": "{Side} Hand", "shape": "Square", "place": [0.88, 0.18], "travel": [0, 0.3], "size": 0.09, "y": "Curl", "down": true, "color": "middle" },
+    { "name": "Spread", "panel": "{Side} Hand", "shape": "ArrowsX", "place": [0, -0.42], "travel": [0.5, 0], "size": 0.1, "x": "Spread", "color": "middle" }
+  ]
+}

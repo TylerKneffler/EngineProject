@@ -14,7 +14,6 @@
 #include "Core/Components/Animation/TwoBoneIK.h"
 #include "Core/Components/Animation/ChainIK.h"
 #include "Core/Components/Animation/AnimationManager.h"
-#include "Core/Components/Animation/RigController.h"
 #include "Core/Components/Animation/RigConstraints.h"
 #include "Core/Components/Animation/RigMorphControls.h"
 #include "Core/Components/Animation/ControlRig.h"
@@ -143,8 +142,7 @@ void Scene::RefreshUpdateRegistry()
         for(auto* component:object->Components) if(component)
         {
             updates|=component->RequiresUpdate();
-            pose|=dynamic_cast<Engine::Components::RigController*>(component) ||
-                dynamic_cast<Engine::Components::MaterialPropertyMorph*>(component) ||
+            pose|=dynamic_cast<Engine::Components::MaterialPropertyMorph*>(component) ||
                 dynamic_cast<Engine::Components::RigConstraints*>(component) ||
                 dynamic_cast<Engine::Components::RigMorphControls*>(component) ||
                 dynamic_cast<Engine::Components::ControlRig*>(component) ||
@@ -301,10 +299,6 @@ void Scene::ApplyPoseConstraints()
 {
     RefreshUpdateRegistry();
     const auto poseObjects = m_poseObjects;
-    for (auto* object : poseObjects)
-        if (object && object->IsEnabledInHierarchy())
-            if (auto* legacy = object->GetComponent<Engine::Components::RigController>())
-                legacy->EnsureComponents();
     // Control rigs drive morph weights and bones below every constraint. Uploads
     // morph weights, so it stays on this thread.
     for (auto* object : poseObjects)

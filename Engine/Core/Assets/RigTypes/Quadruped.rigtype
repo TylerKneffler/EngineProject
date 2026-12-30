@@ -1,0 +1,21 @@
+{
+  "name": "Quadruped",
+  "help": "An animal on four legs: a dog, a fox, a horse, a cat.",
+  "feet": 4,
+  "parts": [
+    { "name": "Hips", "between": 2, "names": ["*pelvis*", "*hip*"] },
+    { "name": "Chest", "between": 1, "names": ["*chest*", "*ribcage*"] },
+    { "name": "Front Upper Leg", "leg": 1, "bone": 1, "names": ["*upperarm*", "*upperleg*", "*thigh*", "*humerus*"], "skip": ["*scapula*", "*clavicle*"] },
+    { "name": "Front Lower Leg", "leg": 1, "bone": 2, "names": ["*forearm*", "*lowerarm*", "*lowerleg*", "*shin*", "*elbow*"], "skip": ["*scapula*", "*clavicle*"] },
+    { "name": "Front Foot", "leg": 1, "bone": "foot" },
+    { "name": "Hind Upper Leg", "leg": 2, "bone": 1, "names": ["*thigh*", "*upperleg*", "*femur*"] },
+    { "name": "Hind Lower Leg", "leg": 2, "bone": 2, "names": ["*shin*", "*calf*", "*lowerleg*", "*tibia*"] },
+    { "name": "Hock", "leg": 2, "bone": 3, "names": ["*hock*"] },
+    { "name": "Hind Foot", "leg": 2, "bone": "foot" },
+    { "name": "Head", "names": ["*head*"], "skip": ["*ik*", "*target*", "*end*", "*top*"] },
+    { "name": "Neck", "names": ["*neck*"], "skip": ["*ik*", "*target*"] },
+    { "name": "Jaw", "names": ["*jaw*"] },
+    { "name": "Ear", "sides": true, "names": ["*ear*"], "skip": ["*forearm*", "*rear*", "*gear*"] },
+    { "name": "Tail", "names": ["*tail*"], "skip": ["*ik*", "*target*"] }
+  ]
+}

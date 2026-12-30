@@ -3,6 +3,8 @@
 
 #include "Core/Components/Animation/ControlRig.h"
 #include "Core/Components/Animation/ControlRigBones.h"
+#include "Core/Components/Animation/ControlSet.h"
+#include "Core/Components/Animation/Model.h"
 #include "Core/Components/Animation/Skeleton.h"
 #include "Core/Scene/Object.h"
 #include "Editor/Commands/EditorCommandText.h"
@@ -127,12 +129,82 @@ CommandOutcome Build(EditorCommandContext& context, const CommandArguments& argu
 {
     AnimationEditing target(context, arguments);
     if (!target.Ok()) return CommandResult::Failure(target.error);
-    const bool body = arguments.Flag("body"), hands = arguments.Flag("hands"), face = arguments.Flag("face") || (!body && !hands && !arguments.Has("file"));
+    auto sets = arguments.Strings("sets");
     const std::string file = arguments.Has("file") ? context.ResolvePath(arguments.String("file"), arguments.callerDirectory) : std::string();
+    if (sets.empty() && file.empty())
+    {
+        const auto fitting = target.FittingSets();
+        std::string fits, others;
+        JsonValue data = JsonValue::MakeArray();
+        for (const auto& set : Engine::Components::ControlSets::All())
+        {
+            const bool fit = std::find(fitting.begin(), fitting.end(), set) != fitting.end();
+            (fit ? fits : others) += "\n  " + set->name + ": " + set->help;
+            JsonValue entry = JsonValue::MakeObject();
+            entry.Set("name", JsonValue(set->name)).Set("path", JsonValue(set->path)).Set("fits", JsonValue(fit));
+            data.Push(std::move(entry));
+        }
+        return CommandResult::Success((fits.empty() ? std::string("No control set fits this model.") : "Control sets that fit this model:" + fits) +
+            (others.empty() ? "" : "\nThat find nothing in it:" + others), std::move(data));
+    }
+    for (auto& set : sets)
+        if (std::filesystem::path(set).extension() == Engine::Components::ControlSets::Extension) set = context.ResolvePath(set, arguments.callerDirectory);
     target.Begin();
     std::string message;
-    if (!target.BuildControls(face, body, hands, message, file)) return CommandResult::Failure(message);
+    if (!target.BuildControls(sets, message, file)) return CommandResult::Failure(message);
     return target.Finish(message);
+}
+
+CommandOutcome RigType(EditorCommandContext& context, const CommandArguments& arguments)
+{
+    namespace Types = Engine::Model::RigTypes;
+    AnimationEditing target(context, arguments);
+    if (!target.Ok()) return CommandResult::Failure(target.error);
+    const bool change = arguments.Has("type");
+    if (change)
+    {
+        const std::string wanted = arguments.String("type"), known = Types::Known(wanted);
+        const bool automatic = wanted == "automatic" || wanted == "Automatic";
+        if (known.empty() && !automatic)
+        {
+            std::string names = "automatic";
+            for (const auto& name : Types::Names()) names += ", " + name;
+            return CommandResult::Failure("There is no rig type '" + wanted + "'. There are: " + names + ".");
+        }
+        target.SetRigType(known);
+    }
+    const std::string type = target.track->humanoid.type;
+    const auto* body = target.Body();
+    JsonValue data = JsonValue::MakeObject(), parts = JsonValue::MakeObject();
+    data.Set("type", JsonValue(type.empty() ? "automatic" : type)).Set("found", JsonValue(body ? body->type : std::string()))
+        .Set("humanoid", JsonValue(target.IsHumanoid()));
+    std::string text = "Rig type of " + target.track->name + ": " + (type.empty() ? "automatic" : type) +
+        (!type.empty() ? Types::Known(type).empty() ? ", which no file describes." : "." : !body || body->type.empty() ? ", its bones are of no known type." : ", its bones say " + body->type + ".");
+    if (body && !body->human)
+    {
+        const auto* model = target.track->sourceSkeleton ? target.track->sourceSkeleton->ResolveModel() : nullptr;
+        data.Set("feet", JsonValue(body->feet));
+        if (body->parts.empty() && body->feet && type != Types::Other) text += " It stands on " + std::to_string(body->feet) + " legs that come in pairs.";
+        for (const auto& [part, node] : body->parts)
+            if (const auto* bone = model ? model->ResolveNode(static_cast<unsigned>(node)) : nullptr)
+            {
+                parts.Set(part, JsonValue(bone->name));
+                text += "\n  " + part + ": " + bone->name;
+            }
+    }
+    data.Set("parts", std::move(parts));
+    return change ? target.Finish(text, std::move(data)) : CommandResult::Success(text, std::move(data));
+}
+
+CommandOutcome SaveSet(EditorCommandContext& context, const CommandArguments& arguments)
+{
+    AnimationEditing target(context, arguments);
+    if (!target.Ok()) return CommandResult::Failure(target.error);
+    const auto* rig = target.Controls();
+    if (!rig) return CommandResult::Failure(NoControls);
+    std::string path, error;
+    if (!Engine::Components::ControlSets::Save(*rig, arguments.String("name"), path, error)) return CommandResult::Failure(error);
+    return CommandResult::Success("Saved " + path + ". 'engine animation controls-build \"" + arguments.String("name") + "\"' adds it to another model.");
 }
 
 CommandOutcome Bake(EditorCommandContext& context, const CommandArguments& arguments)
@@ -466,13 +538,28 @@ void RegisterAnimationControlCommands()
 
     command = {};
     command.name = "animation.controls-build";
-    command.help = "Makes face controls from the model's morphs and eye and jaw bones, and shapes on its main bones. Keeps what is there.";
-    command.arguments = { { "face", ArgumentType::Boolean, "the face board, gaze and morph sliders (the default)" },
-        { "body", ArgumentType::Boolean, "a shape on each main bone" }, { "hands", ArgumentType::Boolean, "a board for each hand that curls and spreads its fingers" },
+    command.help = "Adds the controls of control sets, such as Face or Tail, for the bones and morphs they find. Without a set: lists those that fit the model. Keeps what is there.";
+    command.arguments = { { "sets", ArgumentType::String, "names of control sets, or .controlset files", false, true, true },
         { "file", ArgumentType::Path, "the character's own rig from Blender: a .controlrig of tools/blender/export_control_rig.py" }, rig };
-    command.examples = { "animation controls-build", "animation controls-build --face --body --hands", "animation controls-build --file C:/Work/Hero.controlrig" };
+    command.examples = { "animation controls-build", "animation controls-build Face \"Human Hands\"", "animation controls-build --file C:/Work/Hero.controlrig" };
     command.changesData = true;
     RegisterEditorCommand(command, Build);
+
+    command = {};
+    command.name = "animation.rig-type";
+    command.help = "Shows or sets what kind of body a rig is: automatic (by its bones), Humanoid, a type of a .rigtype file such as Quadruped, or Other. Shows the parts that were found. Decides which control sets are offered; only humanoids take motions of other rigs by body part.";
+    command.arguments = { { "type", ArgumentType::String, "automatic, Humanoid, Other or the name of a rig type; without it the type is shown", false, true }, rig };
+    command.examples = { "animation rig-type", "animation rig-type Quadruped", "animation rig-type automatic" };
+    command.changesData = true;
+    RegisterEditorCommand(command, RigType);
+
+    command = {};
+    command.name = "animation.controls-save";
+    command.help = "Saves the control rig's own parameters, panels, controls, drivers and expressions as a control set, for other models with the same bone and morph names.";
+    command.arguments = { { "name", ArgumentType::String, "the set's name", true, true }, rig };
+    command.examples = { "animation controls-save \"Dragon Wings\"" };
+    command.changesData = true;
+    RegisterEditorCommand(command, SaveSet);
 
     command = {};
     command.name = "animation.control-bake";

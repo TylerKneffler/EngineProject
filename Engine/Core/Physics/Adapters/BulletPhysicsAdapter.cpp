@@ -5,6 +5,7 @@
 #include "Core/Components/Physics/Cloth.h"
 #include "Core/Components/Physics/RigidBody.h"
 #include "Core/Components/Physics/MeshObjectCollider.h"
+#include "Core/Components/Animation/BoneContactResponse.h"
 #include "Core/Components/Animation/IKBone.h"
 #include "Core/Components/Animation/Skeleton.h"
 #include "Core/Components/Physics/RigPhysicsBinding.h"
@@ -1041,8 +1042,8 @@ void BulletPhysicsAdapter::FinishPreparedStep()
     for (Engine::Components::MeshObjectCollider* collider : meshColliders)
         collider->ResolveContactSurfaces();
     if(m_impl->lastSubstepCount>0)
-        for(auto* skeleton:scene.GetComponents<Engine::Components::Skeleton>())
-            skeleton->ApplyMeshContactResponse(static_cast<float>(m_impl->lastSubstepCount*m_impl->fixedStepSeconds));
+        for(auto* response:scene.GetComponents<Engine::Components::BoneContactResponse>())
+            response->Apply(static_cast<float>(m_impl->lastSubstepCount*m_impl->fixedStepSeconds));
     for (Engine::Components::Cloth* cloth : clothBodies)
         if (cloth->collisionMorph)
             cloth->UpdateCollisionMorph(static_cast<float>(boundedDelta));
@@ -1095,9 +1096,9 @@ void BulletPhysicsAdapter::Reset()
                 bone->ResetWiggle();
     for (const auto& object : scene.GetObjects())
         for (Engine::Core::Component* component : object->Components)
-            if (auto* skeleton = dynamic_cast<
-                    Engine::Components::Skeleton*>(component))
-                skeleton->ResetMeshContactResponse();
+            if (auto* response = dynamic_cast<
+                    Engine::Components::BoneContactResponse*>(component))
+                response->Reset();
     for (const auto& object : scene.GetObjects())
         for (Engine::Core::Component* component : object->Components)
             if (auto* collider = dynamic_cast<

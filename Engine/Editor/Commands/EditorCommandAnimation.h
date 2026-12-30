@@ -90,8 +90,12 @@ struct AnimationEditing
     void SetControls(const std::vector<std::pair<std::string, float>>& values) { state.SetAnimationControls(*document, values); }
     bool KeyControls(const std::vector<std::string>& names) { return state.KeyAnimationControls(*document, names); }
     bool DeleteControlKeys(const std::vector<std::string>& names) { return state.DeleteAnimationControlKeys(*document, names); }
-    bool BuildControls(bool face, bool body, bool hands, std::string& message, const std::string& rigFile = {})
-    { return state.BuildAnimationControls(*document, face, body, hands, message, rigFile); }
+    bool BuildControls(const std::vector<std::string>& sets, std::string& message, const std::string& rigFile = {})
+    { return state.BuildAnimationControls(*document, sets, message, rigFile); }
+    auto FittingSets() const { return state.FittingControlSets(*document); }
+    bool IsHumanoid() const { return state.IsAnimationRigHumanoid(*document); }
+    const Engine::Model::RigTypes::Body* Body() const { return state.AnimationRigBody(*document); }
+    void SetRigType(const std::string& type) { state.SetAnimationRigType(*document, type); }
     bool BakeControls(std::string& message) { return state.BakeAnimationControls(*document, message); }
     bool LipSync(const std::string& path, std::string& message) { return state.LipSyncAnimation(*document, path, message); }
     bool ImportFace(const std::string& path, std::string& message) { return state.ImportFaceCapture(*document, path, message); }

@@ -69,7 +69,7 @@ bool EditorState::LipSyncAnimation(AnimationDocument& document, const std::strin
     const auto* rig = AnimationControls(document);
     auto* clip = EditedClip(document);
     const auto fail = [&](const std::string& text) { message = document.error = text; return false; };
-    if (!rig || LipSync::Map(*rig).empty()) return fail("Lip sync needs mouth controls: 'Mouth A', a viseme's name or 'Jaw'. 'Build face controls' makes them.");
+    if (!rig || LipSync::Map(*rig).empty()) return fail("Lip sync needs mouth controls: 'Mouth A', a viseme's name or 'Jaw'. The control set 'Face' makes them.");
     if (!clip) return fail(NeedsClip);
     std::vector<float> samples;
     std::string reason;
@@ -101,7 +101,7 @@ bool EditorState::KeyFaceFrames(AnimationDocument& document, const std::vector<F
     auto* clip = EditedClip(document);
     const auto fail = [&](const std::string& text) { message = document.error = text; return false; };
     const auto links = rig ? FaceCapture::Map(*rig) : std::vector<FaceCapture::Link>{};
-    if (links.empty()) return fail("No control of the rig is one that a captured face moves. 'Build face controls' makes them.");
+    if (links.empty()) return fail("No control of the rig is one that a captured face moves. The control set 'Face' makes them.");
     if (!clip) return fail(NeedsClip);
     if (frames.empty()) return fail("No face was captured.");
     std::vector<std::string> names;
@@ -155,7 +155,7 @@ bool EditorState::StartFaceCapture(AnimationDocument& document, std::string& mes
     auto& capture = document.faceCapture;
     const auto* rig = AnimationControls(document);
     if (!rig || FaceCapture::Map(*rig).empty())
-    { message = document.error = "No control of the rig is one that a captured face moves. 'Build face controls' makes them."; return false; }
+    { message = document.error = "No control of the rig is one that a captured face moves. The control set 'Face' makes them."; return false; }
     // Two editors of one port would each get nothing or half.
     for (const auto& other : m_animationDocuments)
         if (other.get() != &document && other->faceCapture.receiver.Listening() && other->faceCapture.receiver.Listened().port == capture.port) StopFaceCapture(*other, message);
@@ -236,6 +236,8 @@ void EditorState::DrawAnimationCapture(IEditorUi& ui, AnimationDocument& documen
 {
     const auto log = [&](bool done, const std::string& message)
     { if (auto* console = GetConsole()) console->AddLog(done ? ConsoleView::Level::Info : ConsoleView::Level::Warning, "[Animation] " + message); };
+    // Only for a rig with a mouth to key, or a face to move.
+    const auto* rig = AnimationControls(document);
     std::string message;
     const HWND window = m_window ? m_window->GetHWND() : nullptr;
     const auto percent = [&](const char* label, float& value)
@@ -244,7 +246,7 @@ void EditorState::DrawAnimationCapture(IEditorUi& ui, AnimationDocument& documen
         Gui::DragFloat(label, &value, .05f, 0.f, 20.f, "%.2f %%", GuiSliderFlags_AlwaysClamp);
         ui.Tooltip("How far the curve may be from what was heard or seen where a key is left out; 0 keeps every key");
     };
-    if (Gui::TreeNode("Lip sync"))
+    if (rig && !LipSync::Map(*rig).empty() && Gui::TreeNode("Lip sync"))
     {
         auto& settings = document.lipSync;
         ui.DisabledLabel("Keys the mouth from recorded speech, at the playhead.");
@@ -264,7 +266,7 @@ void EditorState::DrawAnimationCapture(IEditorUi& ui, AnimationDocument& documen
         Gui::TreePop();
     }
     auto& capture = document.faceCapture;
-    if (!Gui::TreeNode("Face capture")) return;
+    if (!rig || (!capture.receiver.Listening() && FaceCapture::Map(*rig).empty()) || !Gui::TreeNode("Face capture")) return;
     ui.DisabledLabel("A phone's 52 ARKit shapes move the face controls.");
     const bool listening = capture.receiver.Listening();
     Gui::BeginDisabled(listening);

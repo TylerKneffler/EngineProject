@@ -1,5 +1,5 @@
 #include "Core/Components/Physics/RigPhysicsBinding.h"
-#include "Core/Components/Animation/RigController.h" // legacy scene data conversion
+#include "Core/Serialization/JsonVectors.h"
 #include "Core/Components/Animation/Model.h"
 #include "Core/Components/Physics/RigidBody.h"
 #include "Core/Scene/Object.h"
@@ -113,27 +113,85 @@ bool RigPhysicsBinding::DrawProperties(Engine::Core::IInspectorUi& ui) {
     ui.ValueLabel("Physics joints", joints.c_str());
     return changed;
 }
-RigPhysicsBinding::JsonValue RigPhysicsBinding::Serialize() const {
-    RigController legacy;
-    legacy.physicsBones = physicsBones;
-    legacy.physicsJoints = physicsJoints;
-    JsonValue value = legacy.Serialize();
-    value.Set("type", JsonValue("RigPhysicsBinding"));
-    value.Erase("appends");
-    value.Erase("ikChains");
-    value.Erase("fixedAxes");
-    value.Erase("localAxes");
-    value.Erase("externalParents");
-    value.Erase("boneMorphs");
-    value.Erase("impulseMorphs");
-    return value;
+RigPhysicsBinding::JsonValue RigPhysicsBinding::Serialize() const
+{
+    using namespace Engine::Serialization::JsonVectors;
+    Value result = Component::Serialize();
+    Value bodies = Value::MakeArray();
+    for (const auto& binding : physicsBones)
+        bodies.Push(Value::MakeObject()
+            .Set("bodyName", Value(binding.bodyName))
+            .Set("node", Value(static_cast<int>(binding.nodeIndex)))
+            .Set("mode", Value(static_cast<int>(binding.mode)))
+            .Set("offsetPosition", Vec3Value(binding.offsetPosition))
+            .Set("offsetRotation", QuaternionValue(binding.offsetRotation)));
+    result.Set("physicsBones", std::move(bodies));
+    Value joints = Value::MakeArray();
+    for (const auto& joint : physicsJoints)
+        joints.Push(Value::MakeObject()
+            .Set("name", Value(joint.name))
+            .Set("type", Value(static_cast<int>(joint.type)))
+            .Set("bodyA", Value(joint.bodyA))
+            .Set("bodyB", Value(joint.bodyB))
+            .Set("bodyAName", Value(joint.bodyAName))
+            .Set("bodyBName", Value(joint.bodyBName))
+            .Set("position", Vec3Value(joint.position))
+            .Set("rotation", QuaternionValue(joint.rotation))
+            .Set("linearLower", Vec3Value(joint.linearLower))
+            .Set("linearUpper", Vec3Value(joint.linearUpper))
+            .Set("angularLower", Vec3Value(joint.angularLower))
+            .Set("angularUpper", Vec3Value(joint.angularUpper))
+            .Set("linearSpring", Vec3Value(joint.linearSpring))
+            .Set("angularSpring", Vec3Value(joint.angularSpring))
+            .Set("frameAPosition", Vec3Value(joint.frameAPosition))
+            .Set("frameARotation", QuaternionValue(joint.frameARotation))
+            .Set("frameBPosition", Vec3Value(joint.frameBPosition))
+            .Set("frameBRotation", QuaternionValue(joint.frameBRotation)));
+    result.Set("physicsJoints", std::move(joints));
+    return result;
 }
-void RigPhysicsBinding::Deserialize(const JsonValue& value) {
-    RigController legacy;
-    legacy.Deserialize(value);
+
+void RigPhysicsBinding::Deserialize(const JsonValue& value)
+{
+    using namespace Engine::Serialization::JsonVectors;
     Component::Deserialize(value);
-    physicsBones = std::move(legacy.physicsBones);
-    physicsJoints = std::move(legacy.physicsJoints);
+    physicsBones.clear();
+    physicsJoints.clear();
+    for (size_t i = 0; i < value["physicsBones"].ArraySize(); ++i)
+    {
+        const auto& source = value["physicsBones"].ArrayAt(i);
+        auto& binding = physicsBones.emplace_back();
+        binding.bodyName = source["bodyName"].AsString();
+        binding.nodeIndex = static_cast<unsigned>(source["node"].AsInt());
+        binding.mode = static_cast<Engine::Model::RigidBodyMotion>(
+            source["mode"].AsInt());
+        binding.offsetPosition = ReadVec3(source["offsetPosition"]);
+        binding.offsetRotation = ReadQuaternion(source["offsetRotation"]);
+    }
+    for (size_t i = 0; i < value["physicsJoints"].ArraySize(); ++i)
+    {
+        const auto& source = value["physicsJoints"].ArrayAt(i);
+        auto& joint = physicsJoints.emplace_back();
+        joint.name = source["name"].AsString();
+        joint.type = static_cast<Engine::Model::PhysicsJointKind>(
+            source.Has("type") ? source["type"].AsInt() : 0);
+        joint.bodyA = source["bodyA"].AsInt();
+        joint.bodyB = source["bodyB"].AsInt();
+        joint.bodyAName = source["bodyAName"].AsString();
+        joint.bodyBName = source["bodyBName"].AsString();
+        joint.position = ReadVec3(source["position"]);
+        joint.rotation = ReadQuaternion(source["rotation"]);
+        joint.linearLower = ReadVec3(source["linearLower"]);
+        joint.linearUpper = ReadVec3(source["linearUpper"]);
+        joint.angularLower = ReadVec3(source["angularLower"]);
+        joint.angularUpper = ReadVec3(source["angularUpper"]);
+        joint.linearSpring = ReadVec3(source["linearSpring"]);
+        joint.angularSpring = ReadVec3(source["angularSpring"]);
+        joint.frameAPosition = ReadVec3(source["frameAPosition"]);
+        joint.frameARotation = ReadQuaternion(source["frameARotation"]);
+        joint.frameBPosition = ReadVec3(source["frameBPosition"]);
+        joint.frameBRotation = ReadQuaternion(source["frameBRotation"]);
+    }
     Start();
 }
 }

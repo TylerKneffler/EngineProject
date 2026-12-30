@@ -37,6 +37,7 @@ public:
     // ---- Editor session -------------------------------------------------------
     // Asset searches cover the active project's asset folder.
     static void SetAssetDirectory(const std::string& path);
+    static const std::string& GetAssetDirectory();
     static void ClearReferenceSearches();
     // A reference field can temporarily capture hierarchy or viewport picks.
     static bool HasReferencePick();

@@ -101,6 +101,7 @@ private:
     friend class Engine::Physics::Physics;
     friend class Engine::Physics::BulletPhysicsAdapter;
     friend class Skeleton;
+    friend class BoneContactResponse;
     bool WantsSimulation() const;
     bool UsesMeshColliderPoseOnly() const;
     bool EnsureBody();

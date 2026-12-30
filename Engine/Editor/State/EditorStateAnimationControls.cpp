@@ -17,6 +17,7 @@
 #include "Core/Components/Animation/ControlRigBake.h"
 #include "Core/Components/Animation/ControlRigBones.h"
 #include "Core/Components/Animation/ControlRigBuilder.h"
+#include "Core/Components/Animation/ControlSet.h"
 #include "Core/Components/Camera/Camera.h"
 #include "Core/Renderers/IEditorRenderer.h"
 #include "Core/UI/Gui/Gui.h"
@@ -150,7 +151,15 @@ void EditorState::AnimationControlsChanged(AnimationDocument& document)
     }
 }
 
-bool EditorState::BuildAnimationControls(AnimationDocument& document, bool face, bool body, bool hands, std::string& message, const std::string& rigFile)
+std::vector<Engine::Components::ControlSets::SetPointer> EditorState::FittingControlSets(AnimationDocument& document) const
+{
+    const auto track = std::find_if(document.tracks.begin(), document.tracks.end(), [&](const auto& item) { return item.index == document.rigIndex; });
+    auto* model = track != document.tracks.end() && track->sourceSkeleton ? track->sourceSkeleton->ResolveModel() : nullptr;
+    if (!model || !model->Owner) return {};
+    return Engine::Components::ControlSets::Fitting(*model->Owner, &track->humanoid);
+}
+
+bool EditorState::BuildAnimationControls(AnimationDocument& document, const std::vector<std::string>& sets, std::string& message, const std::string& rigFile)
 {
     const auto track = std::find_if(document.tracks.begin(), document.tracks.end(), [&](const auto& item) { return item.index == document.rigIndex; });
     auto* model = track != document.tracks.end() && track->sourceSkeleton ? track->sourceSkeleton->ResolveModel() : nullptr;
@@ -163,10 +172,11 @@ bool EditorState::BuildAnimationControls(AnimationDocument& document, bool face,
     std::string failure;
     size_t added = 0;
     namespace Builder = Engine::Components::ControlRigBuilder;
-    for (const auto& [wanted, build] : { std::pair{ face, &Builder::BuildFace }, std::pair{ hands, &Builder::BuildHands }, std::pair{ body, &Builder::BuildBody } })
+    for (const auto& name : sets)
     {
-        if (!wanted) continue;
-        const auto built = build(*source, &track->humanoid);
+        std::string problem;
+        const auto set = Engine::Components::ControlSets::Find(name, problem);
+        const auto built = set ? Engine::Components::ControlSets::Add(*source, *set, &track->humanoid) : Builder::Result{ false, 0, problem };
         added += built.added;
         auto& text = built.found ? message : failure;
         text += (text.empty() ? "" : " ") + built.message;
@@ -326,22 +336,25 @@ void EditorState::DrawAnimationControls(IEditorUi& ui, AnimationDocument& docume
     const auto buildButtons = [&]
     {
         std::string message;
-        if (ui.Button("Build face controls")) { const bool done = BuildAnimationControls(document, true, false, false, message); log(done, message); }
-        ui.SameLine();
-        if (ui.Button("Build body controls")) { const bool done = BuildAnimationControls(document, false, true, false, message); log(done, message); }
-        if (ui.Button("Build hand controls")) { const bool done = BuildAnimationControls(document, false, false, true, message); log(done, message); }
-        ui.Tooltip("A board beside each hand that curls and spreads its fingers");
+        const auto sets = FittingControlSets(document);
+        for (size_t i = 0; i < sets.size(); ++i)
+        {
+            if (i % 2) ui.SameLine();
+            if (ui.Button(("Add " + sets[i]->name).c_str())) { const bool done = BuildAnimationControls(document, { sets[i]->path }, message); log(done, message); }
+            ui.Tooltip(sets[i]->help.c_str());
+        }
+        if (sets.empty()) ui.DisabledLabel("No control set fits this model.");
         const auto* existing = AnimationControls(document);
         if (const std::string file = existing ? existing->FindRigFile() : std::string(); !file.empty())
         {
-            if (ui.Button("Build from rig file")) { const bool done = BuildAnimationControls(document, false, false, false, message, file); log(done, message); }
+            if (ui.Button("Build from rig file")) { const bool done = BuildAnimationControls(document, {}, message, file); log(done, message); }
             ui.Tooltip(("The character's own controls, from " + file).c_str());
         }
     };
     auto* rig = AnimationControls(document);
     if (!rig || (!rig->OwnRig() && rig->parameters.empty() && rig->controls.empty() && rig->panels.empty()))
     {
-        ui.DisabledLabel("Sliders, boards and shapes that pose the face and body.");
+        ui.DisabledLabel("Sliders, boards and shapes that pose the model.");
         buildButtons();
         Gui::PopID();
         return;

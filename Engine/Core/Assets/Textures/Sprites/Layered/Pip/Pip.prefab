@@ -7,7 +7,7 @@
       <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
     </transform>
     <components>
-      <components:ControlRig ControlRig.turnDegrees="30" ControlRig.turnRoundness="0.60000002384185791" ControlRig.influence="1" ControlRig.clampMorphs="true" ControlRig.controlScale="1" ControlRig.showNames="false">
+      <components:ControlRig ControlRig.influence="1" ControlRig.clampMorphs="true" ControlRig.controlScale="1" ControlRig.showNames="false">
         <ControlRig.parameters>
           <item name="Angle X" panel="Face" kind="Slider" minimum="-30" maximum="30" value="0" mirrorFlips="true" />
           <item name="Angle Y" panel="Face" kind="Slider" minimum="-30" maximum="30" value="0" />
@@ -187,6 +187,35 @@
           </item>
         </ControlRig.drivers>
       </components:ControlRig>
+      <components:LayeredCharacter LayeredCharacter.turnDegrees="30" LayeredCharacter.turnRoundness="0.60000002384185791">
+        <LayeredCharacter.parts>
+          <item name="Neck" depth="0" behind="false" />
+          <item name="Shirt" depth="0" behind="false" />
+          <item name="Shirt Shade" depth="0" behind="false" />
+          <item name="Ear R" depth="0" behind="false" />
+          <item name="Ear L" depth="0" behind="false" />
+          <item name="Face" depth="0" behind="false" />
+          <item name="Face Blush" depth="0" behind="false" />
+          <item name="Nose" depth="0.2199999988079071" behind="false" />
+          <item name="Eye White R" depth="0.029999999329447746" behind="false" />
+          <item name="Iris R" depth="0.029999999329447746" behind="false" />
+          <item name="Lash R" depth="0.029999999329447746" behind="false" />
+          <item name="Brow R" depth="0.029999999329447746" behind="false" />
+          <item name="Eye White L" depth="0.029999999329447746" behind="false" />
+          <item name="Iris L" depth="0.029999999329447746" behind="false" />
+          <item name="Lash L" depth="0.029999999329447746" behind="false" />
+          <item name="Brow L" depth="0.029999999329447746" behind="false" />
+          <item name="Mouth Inside" depth="0.029999999329447746" behind="false" />
+          <item name="Tongue" depth="0.029999999329447746" behind="false" />
+          <item name="Teeth Top" depth="0.029999999329447746" behind="false" />
+          <item name="Lip Bottom" depth="0.029999999329447746" behind="false" />
+          <item name="Lip Top" depth="0.029999999329447746" behind="false" />
+          <item name="Hair Front" depth="0.14000000059604645" behind="false" />
+          <item name="Hair Shine" depth="0.14000000059604645" behind="false" />
+          <item name="Hair Back" depth="0.10000000149011612" behind="true" />
+          <item name="Mouth Opening" depth="0.029999999329447746" behind="false" />
+        </LayeredCharacter.parts>
+      </components:LayeredCharacter>
       <components:Model>
         <Model.nodePaths>
           <item _valueType="string">0</item>
@@ -748,12 +777,12 @@
               <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
             </transform>
             <components>
-              <components:Sprite Sprite.image="C:/repos/EngineProject/EngineProject/Engine/Core/Assets/Textures/Sprites/Layered/Pip/Layers/Neck.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <components:Sprite Sprite.image="Assets/Textures/Sprites/Layered/Pip/Layers/Neck.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
                 <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
               </components:Sprite>
-              <components:SpriteWarp SpriteWarp.columns="4" SpriteWarp.rows="4" SpriteWarp.subdivisions="3" SpriteWarp.turnDepth="0" SpriteWarp.behindHead="false">
+              <components:SpriteWarp SpriteWarp.columns="4" SpriteWarp.rows="4" SpriteWarp.subdivisions="3">
                 <SpriteWarp.shapes>
                   <item name="Breathe" weight="0">
                     <offsets _arrayEncoding="spaceSeparatedNumbers">-0.0051893685013055801 0.021283447742462158 -0.0026116441003978252 0.021283447742462158 -3.3918149711098522e-05 0.021283447742462158 0.0025438047014176846 0.021283447742462158 0.0051215291023254395 0.021283447742462158 -0.006408479530364275 0.026283416897058487 -0.0032251798547804356 0.026283416897058487 -4.1886356484610587e-05 0.026283416897058487 0.00314140017144382 0.026283416897058487 0.0063246805220842361 0.026283416897058487 -0.0076275910250842571 0.03128344938158989 -0.0038387156091630459 0.03128344938158989 -4.985456689610146e-05 0.03128344938158989 0.0037390151992440224 0.03128344938158989 0.0075278705917298794 0.03128344938158989 -0.008846702054142952 0.036283418536186218 -0.0044522513635456562 0.036283418536186218 -5.7822773669613525e-05 0.036283418536186218 0.0043366104364395142 0.036283418536186218 0.0087310215458273888 0.036283418536186218 -0.010065773501992226 0.041283421218395233 -0.0050657871179282665 0.041283421218395233 -6.5790984081104398e-05 0.041283421218395233 0.004934205673635006 0.041283421218395233 0.0099342120811343193 0.041283421218395233</offsets>
@@ -770,12 +799,12 @@
               <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
             </transform>
             <components>
-              <components:Sprite Sprite.image="C:/repos/EngineProject/EngineProject/Engine/Core/Assets/Textures/Sprites/Layered/Pip/Layers/Shirt.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <components:Sprite Sprite.image="Assets/Textures/Sprites/Layered/Pip/Layers/Shirt.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
                 <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
               </components:Sprite>
-              <components:SpriteWarp SpriteWarp.columns="6" SpriteWarp.rows="6" SpriteWarp.subdivisions="3" SpriteWarp.turnDepth="0" SpriteWarp.behindHead="false">
+              <components:SpriteWarp SpriteWarp.columns="6" SpriteWarp.rows="6" SpriteWarp.subdivisions="3">
                 <SpriteWarp.shapes>
                   <item name="Breathe" weight="0">
                     <offsets _arrayEncoding="spaceSeparatedNumbers">0 0 0 0 0 0 0 0 0 0 0 0 0 0 -0.0011442040558904409 0.0033333615865558386 -0.00076281634392216802 0.0033333615865558386 -0.00038140817196108401 0.0033333615865558386 -8.014824220969885e-11 0.0033333615865558386 0.00038140817196108401 0.0033333615865558386 0.00076281634392216802 0.0033333615865558386 0.0011442040558904409 0.0033333615865558386 -0.002288449089974165 0.0066666333004832268 -0.0015256121987476945 0.0066666333004832268 -0.00076280609937384725 0.0066666333004832268 -8.014824220969885e-11 0.0066666333004832268 0.00076280609937384725 0.0066666333004832268 0.0015256121987476945 0.0066666333004832268 0.002288449089974165 0.0066666333004832268 -0.0034326531458646059 0.0099999941885471344 -0.0022884286008775234 0.0099999941885471344 -0.0011442143004387617 0.0099999941885471344 -1.602964844193977e-10 0.0099999941885471344 0.0011442143004387617 0.0099999941885471344 0.0022884286008775234 0.0099999941885471344 0.0034326531458646059 0.0099999941885471344 -0.0045768572017550468 0.013333356007933617 -0.0030512448865920305 0.013333356007933617 -0.0015256224432960153 0.013333356007933617 -1.602964844193977e-10 0.013333356007933617 0.0015256224432960153 0.013333356007933617 0.0030512448865920305 0.013333356007933617 0.0045768572017550468 0.013333356007933617 -0.0057210610248148441 0.016666673123836517 -0.0038140406832098961 0.016666673123836517 -0.001907020341604948 0.016666673123836517 -2.4044471969020265e-10 0.016666673123836517 0.001907020341604948 0.016666673123836517 0.0038140406832098961 0.016666673123836517 0.0057210610248148441 0.016666673123836517 -0.0068652653135359287 0.019999988377094269 -0.0045768572017550468 0.019999988377094269 -0.0022884286008775234 0.019999988377094269 -2.4044471969020265e-10 0.019999988377094269 0.0022884286008775234 0.019999988377094269 0.0045768572017550468 0.019999988377094269 0.0068652653135359287 0.019999988377094269</offsets>
@@ -792,12 +821,12 @@
               <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
             </transform>
             <components>
-              <components:Sprite Sprite.image="C:/repos/EngineProject/EngineProject/Engine/Core/Assets/Textures/Sprites/Layered/Pip/Layers/Shirt Shade.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Multiply" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="0.78431373834609985">
+              <components:Sprite Sprite.image="Assets/Textures/Sprites/Layered/Pip/Layers/Shirt Shade.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Multiply" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="0.78431373834609985">
                 <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.clipTo expectedType="Transform" objectPath="0.1.1" objectName="Shirt" componentType="Transform" componentIndex="0" />
                 <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
               </components:Sprite>
-              <components:SpriteWarp SpriteWarp.columns="6" SpriteWarp.rows="6" SpriteWarp.subdivisions="3" SpriteWarp.turnDepth="0" SpriteWarp.behindHead="false">
+              <components:SpriteWarp SpriteWarp.columns="6" SpriteWarp.rows="6" SpriteWarp.subdivisions="3">
                 <SpriteWarp.shapes>
                   <item name="Breathe" weight="0">
                     <offsets _arrayEncoding="spaceSeparatedNumbers">0 0 0 0 0 0 0 0 0 0 0 0 0 0 -0.00076981243910267949 0.003333306172862649 -0.00051364838145673275 0.003333306172862649 -0.00025744547019712627 0.003333306172862649 -1.2517655250121607e-06 0.003333306172862649 0.00025494091096334159 0.003333306172862649 0.00051112438086420298 0.003333306172862649 0.00076732732122763991 0.003333306172862649 -0.001539624878205359 0.0066666123457252979 -0.0010272578801959753 0.0066666123457252979 -0.00051487155724316835 0.0066666123457252979 -2.5035310500243213e-06 0.0066666123457252979 0.00050988182192668319 0.0066666123457252979 0.001022248761728406 0.0066666123457252979 0.0015346157597377896 0.0066666123457252979 -0.0023094373755156994 0.010000051930546761 -0.0015409062616527081 0.010000051930546761 -0.00077231699833646417 0.010000051930546761 -3.7552963476628065e-06 0.010000051930546761 0.00076480332063511014 0.010000051930546761 0.0015333732590079308 0.010000051930546761 0.0023019430227577686 0.010000051930546761 -0.0030792886391282082 0.013333357870578766 -0.0020545157603919506 0.013333357870578766 -0.00102976243942976 0.013333357870578766 -5.0070621000486426e-06 0.013333357870578766 0.0010197442024946213 0.013333357870578766 0.0020444975234568119 0.013333357870578766 0.0030692704021930695 0.013333357870578766 -0.0038491010200232267 0.016666663810610771 -0.0025681641418486834 0.016666663810610771 -0.0012872079387307167 0.016666663810610771 -6.2588273976871278e-06 0.016666663810610771 0.0012746851425617933 0.016666663810610771 0.0025556220207363367 0.016666663810610771 0.0038365588989108801 0.016666663810610771 -0.0046189134009182453 0.019999969750642776 -0.0030817738734185696 0.019999969750642776 -0.0015446339966729283 0.019999969750642776 -7.510592695325613e-06 0.019999969750642776 0.0015296260826289654 0.019999969750642776 0.0030667465180158615 0.019999969750642776 0.0046038860455155373 0.019999969750642776</offsets>
@@ -824,12 +853,12 @@
               <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
             </transform>
             <components>
-              <components:Sprite Sprite.image="C:/repos/EngineProject/EngineProject/Engine/Core/Assets/Textures/Sprites/Layered/Pip/Layers/Ear R.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <components:Sprite Sprite.image="Assets/Textures/Sprites/Layered/Pip/Layers/Ear R.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
                 <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
               </components:Sprite>
-              <components:SpriteWarp SpriteWarp.columns="4" SpriteWarp.rows="4" SpriteWarp.subdivisions="3" SpriteWarp.turnDepth="0" SpriteWarp.behindHead="false">
+              <components:SpriteWarp SpriteWarp.columns="4" SpriteWarp.rows="4" SpriteWarp.subdivisions="3">
                 <SpriteWarp.shapes>
                   <item name="Turn Left" weight="0">
                     <offsets _arrayEncoding="spaceSeparatedNumbers">0.45551356673240662 0 0.42201992869377136 0 0.38852649927139282 0 0.35503268241882324 0 0.60483831167221069 0 0.45551356673240662 0 0.42201992869377136 0 0.38852649927139282 0 0.50590991973876953 0 0.69084781408309937 0 0.45551356673240662 0 0.42201992869377136 0 0.38852649927139282 0 0.58332300186157227 0 0.72865265607833862 0 0.45551356673240662 0 0.42201992869377136 0 0.38852649927139282 0 0.58889448642730713 0 0.73180294036865234 0 0.45551356673240662 0 0.42201992869377136 0 0.38852649927139282 0 0.52964186668395996 0 0.70116162300109863 0</offsets>
@@ -855,12 +884,12 @@
               <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
             </transform>
             <components>
-              <components:Sprite Sprite.image="C:/repos/EngineProject/EngineProject/Engine/Core/Assets/Textures/Sprites/Layered/Pip/Layers/Ear L.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <components:Sprite Sprite.image="Assets/Textures/Sprites/Layered/Pip/Layers/Ear L.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
                 <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
               </components:Sprite>
-              <components:SpriteWarp SpriteWarp.columns="4" SpriteWarp.rows="4" SpriteWarp.subdivisions="3" SpriteWarp.turnDepth="0" SpriteWarp.behindHead="false">
+              <components:SpriteWarp SpriteWarp.columns="4" SpriteWarp.rows="4" SpriteWarp.subdivisions="3">
                 <SpriteWarp.shapes>
                   <item name="Turn Left" weight="0">
                     <offsets _arrayEncoding="spaceSeparatedNumbers">-0.038239754736423492 0 -0.35503268241882324 0 -0.38852649927139282 0 -0.42201992869377136 0 -0.45551356673240662 0 0.047769542783498764 0 -0.20415563881397247 0 -0.38852649927139282 0 -0.42201992869377136 0 -0.45551356673240662 0 0.08557458221912384 0 -0.12674231827259064 0 -0.38852649927139282 0 -0.42201992869377136 0 -0.45551356673240662 0 0.088724687695503235 0 -0.12117107212543488 0 -0.38852649927139282 0 -0.42201992869377136 0 -0.45551356673240662 0 0.058083530515432358 0 -0.18042364716529846 0 -0.38852649927139282 0 -0.42201992869377136 0 -0.45551356673240662 0</offsets>
@@ -886,12 +915,12 @@
               <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
             </transform>
             <components>
-              <components:Sprite Sprite.image="C:/repos/EngineProject/EngineProject/Engine/Core/Assets/Textures/Sprites/Layered/Pip/Layers/Face.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <components:Sprite Sprite.image="Assets/Textures/Sprites/Layered/Pip/Layers/Face.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
                 <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
               </components:Sprite>
-              <components:SpriteWarp SpriteWarp.columns="6" SpriteWarp.rows="6" SpriteWarp.subdivisions="3" SpriteWarp.turnDepth="0" SpriteWarp.behindHead="false">
+              <components:SpriteWarp SpriteWarp.columns="6" SpriteWarp.rows="6" SpriteWarp.subdivisions="3">
                 <SpriteWarp.shapes>
                   <item name="Turn Left" weight="0">
                     <offsets _arrayEncoding="spaceSeparatedNumbers">0.066987290978431702 0 0.044658206403255463 0 0.022329103201627731 0 0 0 -0.022329112514853477 0 -0.044658206403255463 0 -0.066987290978431702 0 0.066987290978431702 0 0.094658225774765015 0 0.12232911586761475 0 0.11180340498685837 0 0.077670902013778687 0 0.0053418329916894436 0 -0.066987290978431702 0 0.066987290978431702 0 0.14465823769569397 0 0.15461668372154236 0 0.1414213627576828 0 0.1099584698677063 0 0.055341802537441254 0 -0.066987290978431702 0 0.066987290978431702 0 0.15646162629127502 0 0.16375045478343964 0 0.15000000596046448 0 0.11909221857786179 0 0.067145206034183502 0 -0.066987290978431702 0 0.066987290978431702 0 0.14465820789337158 0 0.15461668372154236 0 0.1414213627576828 0 0.1099584698677063 0 0.055341802537441254 0 -0.066987290978431702 0 0.066987290978431702 0 0.094658225774765015 0 0.12232910841703415 0 0.11180339753627777 0 0.077670902013778687 0 0.0053417971357703209 0 -0.066987290978431702 0 0.066987290978431702 0 0.044658206403255463 0 0.022329103201627731 0 0 0 -0.022329112514853477 0 -0.044658206403255463 0 -0.066987290978431702 0</offsets>
@@ -917,12 +946,12 @@
               <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
             </transform>
             <components>
-              <components:Sprite Sprite.image="C:/repos/EngineProject/EngineProject/Engine/Core/Assets/Textures/Sprites/Layered/Pip/Layers/Face Blush.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Soft Light" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="0.90196079015731812">
+              <components:Sprite Sprite.image="Assets/Textures/Sprites/Layered/Pip/Layers/Face Blush.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Soft Light" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="0.90196079015731812">
                 <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.clipTo expectedType="Transform" objectPath="0.2.2" objectName="Face" componentType="Transform" componentIndex="0" />
                 <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
               </components:Sprite>
-              <components:SpriteWarp SpriteWarp.columns="6" SpriteWarp.rows="6" SpriteWarp.subdivisions="3" SpriteWarp.turnDepth="0" SpriteWarp.behindHead="false">
+              <components:SpriteWarp SpriteWarp.columns="6" SpriteWarp.rows="6" SpriteWarp.subdivisions="3">
                 <SpriteWarp.shapes>
                   <item name="Turn Left" weight="0">
                     <offsets _arrayEncoding="spaceSeparatedNumbers">0.066987298429012299 0 0.13373799622058868 0 0.14656762778759003 0 0.13392241299152374 0 0.10190939158201218 0 0.044421602040529251 0 -0.066987298429012299 0 0.066987298429012299 0 0.14482009410858154 0 0.15473909676074982 0 0.14153587818145752 0 0.11008086055517197 0 0.05550365149974823 0 -0.066987298429012299 0 0.066987298429012299 0 0.15338154137134552 0 0.16132824122905731 0 0.14771851897239685 0 0.11667003482580185 0 0.064065128564834595 0 -0.066987298429012299 0 0.095276668667793274 0 0.15998509526252747 0 0.16655218601226807 0 0.15264433622360229 0 0.12189394235610962 0 0.070668697357177734 0 -0.038697969168424606 0 0.11138300597667694 0 0.16495361924171448 0 0.1705552339553833 0 0.15643203258514404 0 0.12589700520038605 0 0.075637213885784149 0 -0.022591592743992805 0 0.12021177262067795 0 0.16848409175872803 0 0.17343449592590332 0 0.15916293859481812 0 0.12877628207206726 0 0.079167664051055908 0 -0.013762868009507656 0 0.12517552077770233 0 0.17069737613201141 0 0.1752534955739975 0 0.1608908623456955 0 0.13059531152248383 0 0.081380933523178101 0 -0.0087990779429674149 0</offsets>
@@ -948,12 +977,12 @@
               <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
             </transform>
             <components>
-              <components:Sprite Sprite.image="C:/repos/EngineProject/EngineProject/Engine/Core/Assets/Textures/Sprites/Layered/Pip/Layers/Nose.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <components:Sprite Sprite.image="Assets/Textures/Sprites/Layered/Pip/Layers/Nose.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
                 <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
               </components:Sprite>
-              <components:SpriteWarp SpriteWarp.columns="4" SpriteWarp.rows="4" SpriteWarp.subdivisions="3" SpriteWarp.turnDepth="0.2199999988079071" SpriteWarp.behindHead="false">
+              <components:SpriteWarp SpriteWarp.columns="4" SpriteWarp.rows="4" SpriteWarp.subdivisions="3">
                 <SpriteWarp.shapes>
                   <item name="Turn Left" weight="0">
                     <offsets _arrayEncoding="spaceSeparatedNumbers">2.2292892932891846 0 2.1987674236297607 0 2.164680004119873 0 2.1270227432250977 0 2.0857679843902588 0 2.2566318511962891 0 2.2260594367980957 0 2.1919817924499512 0 2.154395580291748 0 2.1132743358612061 0 2.2781491279602051 0 2.2475376129150391 0 2.2134678363800049 0 2.1759359836578369 0 2.1349165439605713 0 2.294069766998291 0 2.2634305953979492 0 2.2293663024902344 0 2.1918737888336182 0 2.1509275436401367 0 2.3045563697814941 0 2.2738993167877197 0 2.2398386001586914 0 2.20237135887146 0 2.1614730358123779 0</offsets>
@@ -979,12 +1008,12 @@
               <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
             </transform>
             <components>
-              <components:Sprite Sprite.image="C:/repos/EngineProject/EngineProject/Engine/Core/Assets/Textures/Sprites/Layered/Pip/Layers/Eye White R.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <components:Sprite Sprite.image="Assets/Textures/Sprites/Layered/Pip/Layers/Eye White R.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
                 <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
               </components:Sprite>
-              <components:SpriteWarp SpriteWarp.columns="4" SpriteWarp.rows="4" SpriteWarp.subdivisions="3" SpriteWarp.turnDepth="0.029999999329447746" SpriteWarp.behindHead="false">
+              <components:SpriteWarp SpriteWarp.columns="4" SpriteWarp.rows="4" SpriteWarp.subdivisions="3">
                 <SpriteWarp.shapes>
                   <item name="Turn Left" weight="0">
                     <offsets _arrayEncoding="spaceSeparatedNumbers">0.48632580041885376 0 0.53231579065322876 0 0.55081695318222046 0 0.55135810375213623 0 0.53781813383102417 0 0.499460369348526 0 0.54270654916763306 0 0.55995261669158936 0 0.55982291698455811 0 0.54593336582183838 0 0.50371360778808594 0 0.54610741138458252 0 0.56295502185821533 0 0.5626104474067688 0 0.54860824346542358 0 0.499460369348526 0 0.54270654916763306 0 0.55995261669158936 0 0.55982291698455811 0 0.54593336582183838 0 0.48632580041885376 0 0.53231579065322876 0 0.55081695318222046 0 0.55135810375213623 0 0.53781813383102417 0</offsets>
@@ -1013,12 +1042,12 @@
               <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
             </transform>
             <components>
-              <components:Sprite Sprite.image="C:/repos/EngineProject/EngineProject/Engine/Core/Assets/Textures/Sprites/Layered/Pip/Layers/Iris R.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <components:Sprite Sprite.image="Assets/Textures/Sprites/Layered/Pip/Layers/Iris R.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
                 <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.clipTo expectedType="Transform" objectPath="0.1.5" objectName="Eye White R" componentType="Transform" componentIndex="0" />
                 <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
               </components:Sprite>
-              <components:SpriteWarp SpriteWarp.columns="4" SpriteWarp.rows="4" SpriteWarp.subdivisions="3" SpriteWarp.turnDepth="0.029999999329447746" SpriteWarp.behindHead="false">
+              <components:SpriteWarp SpriteWarp.columns="4" SpriteWarp.rows="4" SpriteWarp.subdivisions="3">
                 <SpriteWarp.shapes>
                   <item name="Turn Left" weight="0">
                     <offsets _arrayEncoding="spaceSeparatedNumbers">0.80846238136291504 0 0.83955144882202148 0 0.85572779178619385 0 0.86023193597793579 0 0.85492533445358276 0 0.8248407244682312 0 0.85421067476272583 0 0.86928975582122803 0 0.87305831909179688 0 0.86725521087646484 0 0.8301931619644165 0 0.85901999473571777 0 0.87374907732009888 0 0.87728190422058105 0 0.87131905555725098 0 0.8248407244682312 0 0.85421067476272583 0 0.86928975582122803 0 0.87305831909179688 0 0.86725521087646484 0 0.80846238136291504 0 0.83955144882202148 0 0.85572779178619385 0 0.86023193597793579 0 0.85492533445358276 0</offsets>
@@ -1047,12 +1076,12 @@
               <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
             </transform>
             <components>
-              <components:Sprite Sprite.image="C:/repos/EngineProject/EngineProject/Engine/Core/Assets/Textures/Sprites/Layered/Pip/Layers/Lash R.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <components:Sprite Sprite.image="Assets/Textures/Sprites/Layered/Pip/Layers/Lash R.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
                 <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
               </components:Sprite>
-              <components:SpriteWarp SpriteWarp.columns="4" SpriteWarp.rows="4" SpriteWarp.subdivisions="3" SpriteWarp.turnDepth="0.029999999329447746" SpriteWarp.behindHead="false">
+              <components:SpriteWarp SpriteWarp.columns="4" SpriteWarp.rows="4" SpriteWarp.subdivisions="3">
                 <SpriteWarp.shapes>
                   <item name="Turn Left" weight="0">
                     <offsets _arrayEncoding="spaceSeparatedNumbers">0.39479804039001465 0 0.45156034827232361 0 0.47198426723480225 0 0.4712977409362793 0 0.45459496974945068 0 0.39715316891670227 0 0.45322734117507935 0 0.4734032154083252 0 0.47259879112243652 0 0.45584294199943542 0 0.39349424839019775 0 0.45064130425453186 0 0.47120290994644165 0 0.47058162093162537 0 0.45390817523002625 0 0.38349983096122742 0 0.44369208812713623 0 0.46531599760055542 0 0.46519440412521362 0 0.44874507188796997 0 0.36616253852844238 0 0.43206328153610229 0 0.45555350184440613 0 0.45629340410232544 0 0.44022727012634277 0</offsets>
@@ -1081,12 +1110,12 @@
               <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
             </transform>
             <components>
-              <components:Sprite Sprite.image="C:/repos/EngineProject/EngineProject/Engine/Core/Assets/Textures/Sprites/Layered/Pip/Layers/Brow R.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <components:Sprite Sprite.image="Assets/Textures/Sprites/Layered/Pip/Layers/Brow R.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
                 <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
               </components:Sprite>
-              <components:SpriteWarp SpriteWarp.columns="4" SpriteWarp.rows="4" SpriteWarp.subdivisions="3" SpriteWarp.turnDepth="0.029999999329447746" SpriteWarp.behindHead="false">
+              <components:SpriteWarp SpriteWarp.columns="4" SpriteWarp.rows="4" SpriteWarp.subdivisions="3">
                 <SpriteWarp.shapes>
                   <item name="Turn Left" weight="0">
                     <offsets _arrayEncoding="spaceSeparatedNumbers">0.48401451110839844 0 0.54085451364517212 0 0.56605273485183716 0 0.5719066858291626 0 0.56315827369689941 0 0.46569857001304626 0 0.52733123302459717 0 0.55447816848754883 0 0.56134837865829468 0 0.55315154790878296 0 0.44327586889266968 0 0.51140260696411133 0 0.54100382328033447 0 0.54912221431732178 0 0.54159468412399292 0 0.41538482904434204 0 0.49270182847976685 0 0.52542746067047119 0 0.5350831151008606 0 0.52836805582046509 0 0.37929302453994751 0 0.47069478034973145 0 0.5074770450592041 0 0.5190434455871582 0 0.51331895589828491 0</offsets>
@@ -1118,12 +1147,12 @@
               <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
             </transform>
             <components>
-              <components:Sprite Sprite.image="C:/repos/EngineProject/EngineProject/Engine/Core/Assets/Textures/Sprites/Layered/Pip/Layers/Eye White L.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <components:Sprite Sprite.image="Assets/Textures/Sprites/Layered/Pip/Layers/Eye White L.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
                 <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
               </components:Sprite>
-              <components:SpriteWarp SpriteWarp.columns="4" SpriteWarp.rows="4" SpriteWarp.subdivisions="3" SpriteWarp.turnDepth="0.029999999329447746" SpriteWarp.behindHead="false">
+              <components:SpriteWarp SpriteWarp.columns="4" SpriteWarp.rows="4" SpriteWarp.subdivisions="3">
                 <SpriteWarp.shapes>
                   <item name="Turn Left" weight="0">
                     <offsets _arrayEncoding="spaceSeparatedNumbers">0.46088224649429321 0 0.40743494033813477 0 0.33990645408630371 0 0.2544180154800415 0 0.14144064486026764 0 0.46899744868278503 0 0.41589978337287903 0 0.34904202818870544 0 0.26480868458747864 0 0.15457525849342346 0 0.47167232632637024 0 0.41868728399276733 0 0.35204446315765381 0 0.26820957660675049 0 0.15882843732833862 0 0.46899744868278503 0 0.41589978337287903 0 0.34904202818870544 0 0.26480868458747864 0 0.15457525849342346 0 0.46088224649429321 0 0.40743494033813477 0 0.33990645408630371 0 0.2544180154800415 0 0.14144064486026764 0</offsets>
@@ -1152,12 +1181,12 @@
               <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
             </transform>
             <components>
-              <components:Sprite Sprite.image="C:/repos/EngineProject/EngineProject/Engine/Core/Assets/Textures/Sprites/Layered/Pip/Layers/Iris L.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <components:Sprite Sprite.image="Assets/Textures/Sprites/Layered/Pip/Layers/Iris L.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
                 <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.clipTo expectedType="Transform" objectPath="0.1.9" objectName="Eye White L" componentType="Transform" componentIndex="0" />
                 <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
               </components:Sprite>
-              <components:SpriteWarp SpriteWarp.columns="4" SpriteWarp.rows="4" SpriteWarp.subdivisions="3" SpriteWarp.turnDepth="0.029999999329447746" SpriteWarp.behindHead="false">
+              <components:SpriteWarp SpriteWarp.columns="4" SpriteWarp.rows="4" SpriteWarp.subdivisions="3">
                 <SpriteWarp.shapes>
                   <item name="Turn Left" weight="0">
                     <offsets _arrayEncoding="spaceSeparatedNumbers">0.64939677715301514 0 0.58715051412582397 0 0.51500439643859863 0 0.43103605508804321 0 0.3318825364112854 0 0.66175162792205811 0 0.600014328956604 0 0.52862143516540527 0 0.44577929377555847 0 0.34839779138565063 0 0.66582351922988892 0 0.60424989461898804 0 0.53309857845306396 0 0.45061516761779785 0 0.35379338264465332 0 0.66175162792205811 0 0.600014328956604 0 0.52862143516540527 0 0.44577929377555847 0 0.34839779138565063 0 0.64939677715301514 0 0.58715051412582397 0 0.51500439643859863 0 0.43103605508804321 0 0.3318825364112854 0</offsets>
@@ -1186,12 +1215,12 @@
               <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
             </transform>
             <components>
-              <components:Sprite Sprite.image="C:/repos/EngineProject/EngineProject/Engine/Core/Assets/Textures/Sprites/Layered/Pip/Layers/Lash L.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <components:Sprite Sprite.image="Assets/Textures/Sprites/Layered/Pip/Layers/Lash L.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
                 <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
               </components:Sprite>
-              <components:SpriteWarp SpriteWarp.columns="4" SpriteWarp.rows="4" SpriteWarp.subdivisions="3" SpriteWarp.turnDepth="0.029999999329447746" SpriteWarp.behindHead="false">
+              <components:SpriteWarp SpriteWarp.columns="4" SpriteWarp.rows="4" SpriteWarp.subdivisions="3">
                 <SpriteWarp.shapes>
                   <item name="Turn Left" weight="0">
                     <offsets _arrayEncoding="spaceSeparatedNumbers">0.40770384669303894 0 0.35741928219795227 0 0.2911185622215271 0 0.20370730757713318 0 0.079957738518714905 0 0.40895181894302368 0 0.35872042179107666 0 0.29253754019737244 0 0.20537425577640533 0 0.082312822341918945 0 0.4070170521736145 0 0.35670319199562073 0 0.29033714532852173 0 0.20278820395469666 0 0.078653886914253235 0 0.40185394883155823 0 0.35131597518920898 0 0.28445029258728027 0 0.19583909213542938 0 0.068659484386444092 0 0.39333614706993103 0 0.3424149751663208 0 0.27468773722648621 0 0.18421024084091187 0 0.051322180777788162 0</offsets>
@@ -1220,12 +1249,12 @@
               <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
             </transform>
             <components>
-              <components:Sprite Sprite.image="C:/repos/EngineProject/EngineProject/Engine/Core/Assets/Textures/Sprites/Layered/Pip/Layers/Brow L.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <components:Sprite Sprite.image="Assets/Textures/Sprites/Layered/Pip/Layers/Brow L.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
                 <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
               </components:Sprite>
-              <components:SpriteWarp SpriteWarp.columns="4" SpriteWarp.rows="4" SpriteWarp.subdivisions="3" SpriteWarp.turnDepth="0.029999999329447746" SpriteWarp.behindHead="false">
+              <components:SpriteWarp SpriteWarp.columns="4" SpriteWarp.rows="4" SpriteWarp.subdivisions="3">
                 <SpriteWarp.shapes>
                   <item name="Turn Left" weight="0">
                     <offsets _arrayEncoding="spaceSeparatedNumbers">0.45768886804580688 0 0.39945003390312195 0 0.32660865783691406 0 0.23442329466342926 0 0.11059591174125671 0 0.44768220186233521 0 0.3888917863368988 0 0.31503406167030334 0 0.22090001404285431 0 0.092279911041259766 0 0.43612536787986755 0 0.37666547298431396 0 0.30155986547470093 0 0.20497149229049683 0 0.069857276976108551 0 0.42289873957633972 0 0.36262640357017517 0 0.28598341345787048 0 0.18627072870731354 0 0.041966237127780914 0 0.40784958004951477 0 0.34658679366111755 0 0.26803302764892578 0 0.16426368057727814 0 0.0058744815178215504 0</offsets>
@@ -1257,12 +1286,12 @@
               <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
             </transform>
             <components>
-              <components:Sprite Sprite.image="C:/repos/EngineProject/EngineProject/Engine/Core/Assets/Textures/Sprites/Layered/Pip/Layers/Mouth Inside.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <components:Sprite Sprite.image="Assets/Textures/Sprites/Layered/Pip/Layers/Mouth Inside.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
                 <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.clipTo expectedType="Transform" objectPath="0.1.21" objectName="Mouth Opening" componentType="Transform" componentIndex="0" />
                 <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
               </components:Sprite>
-              <components:SpriteWarp SpriteWarp.columns="4" SpriteWarp.rows="4" SpriteWarp.subdivisions="3" SpriteWarp.turnDepth="0.029999999329447746" SpriteWarp.behindHead="false">
+              <components:SpriteWarp SpriteWarp.columns="4" SpriteWarp.rows="4" SpriteWarp.subdivisions="3">
                 <SpriteWarp.shapes>
                   <item name="Turn Left" weight="0">
                     <offsets _arrayEncoding="spaceSeparatedNumbers">0.31424596905708313 0 0.31598669290542603 0 0.29320961236953735 0 0.24899937212467194 0 0.18027132749557495 0 0.3944772481918335 0 0.38773062825202942 0 0.36268165707588196 0 0.32074335217475891 0 0.26050263643264771 0 0.45006692409515381 0 0.43943285942077637 0 0.41325974464416504 0 0.37244558334350586 0 0.31609231233596802 0 0.49144941568374634 0 0.47856718301773071 0 0.451722651720047 0 0.41157984733581543 0 0.35747483372688293 0 0.52274298667907715 0 0.50842827558517456 0 0.48114824295043945 0 0.44144093990325928 0 0.38876843452453613 0</offsets>
@@ -1303,12 +1332,12 @@
               <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
             </transform>
             <components>
-              <components:Sprite Sprite.image="C:/repos/EngineProject/EngineProject/Engine/Core/Assets/Textures/Sprites/Layered/Pip/Layers/Tongue.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <components:Sprite Sprite.image="Assets/Textures/Sprites/Layered/Pip/Layers/Tongue.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
                 <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.clipTo expectedType="Transform" objectPath="0.1.21" objectName="Mouth Opening" componentType="Transform" componentIndex="0" />
                 <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
               </components:Sprite>
-              <components:SpriteWarp SpriteWarp.columns="4" SpriteWarp.rows="4" SpriteWarp.subdivisions="3" SpriteWarp.turnDepth="0.029999999329447746" SpriteWarp.behindHead="false">
+              <components:SpriteWarp SpriteWarp.columns="4" SpriteWarp.rows="4" SpriteWarp.subdivisions="3">
                 <SpriteWarp.shapes>
                   <item name="Turn Left" weight="0">
                     <offsets _arrayEncoding="spaceSeparatedNumbers">0.52552717924118042 0 0.51129615306854248 0 0.48376104235649109 0 0.44346606731414795 0 0.38978749513626099 0 0.58550751209259033 0 0.5689513087272644 0 0.54073101282119751 0 0.50121939182281494 0 0.44998973608016968 0 0.63567793369293213 0 0.61756294965744019 0 0.58887600898742676 0 0.54989761114120483 0 0.50030690431594849 0 0.67862623929977417 0 0.65938544273376465 0 0.63035821914672852 0 0.59176850318908691 0 0.54336023330688477 0 0.7158815860748291 0 0.69578856229782104 0 0.66650199890136719 0 0.6282084584236145 0 0.58069479465484619 0</offsets>
@@ -1349,12 +1378,12 @@
               <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
             </transform>
             <components>
-              <components:Sprite Sprite.image="C:/repos/EngineProject/EngineProject/Engine/Core/Assets/Textures/Sprites/Layered/Pip/Layers/Teeth Top.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <components:Sprite Sprite.image="Assets/Textures/Sprites/Layered/Pip/Layers/Teeth Top.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
                 <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.clipTo expectedType="Transform" objectPath="0.1.21" objectName="Mouth Opening" componentType="Transform" componentIndex="0" />
                 <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
               </components:Sprite>
-              <components:SpriteWarp SpriteWarp.columns="4" SpriteWarp.rows="4" SpriteWarp.subdivisions="3" SpriteWarp.turnDepth="0.029999999329447746" SpriteWarp.behindHead="false">
+              <components:SpriteWarp SpriteWarp.columns="4" SpriteWarp.rows="4" SpriteWarp.subdivisions="3">
                 <SpriteWarp.shapes>
                   <item name="Turn Left" weight="0">
                     <offsets _arrayEncoding="spaceSeparatedNumbers">0.55792456865310669 0 0.54240000247955322 0 0.51474791765213013 0 0.47541269659996033 0 0.42394998669624329 0 0.576915442943573 0 0.56070458889007568 0 0.53283977508544922 0 0.49371728301048279 0 0.44294092059135437 0 0.59390139579772949 0 0.57711887359619141 0 0.5490759015083313 0 0.5101315975189209 0 0.4599267840385437 0 0.60908210277557373 0 0.59181922674179077 0 0.56362605094909668 0 0.52483189105987549 0 0.47510749101638794 0 0.62261408567428589 0 0.60494548082351685 0 0.57662498950958252 0 0.53795814514160156 0 0.48863950371742249 0</offsets>
@@ -1395,12 +1424,12 @@
               <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
             </transform>
             <components>
-              <components:Sprite Sprite.image="C:/repos/EngineProject/EngineProject/Engine/Core/Assets/Textures/Sprites/Layered/Pip/Layers/Lip Bottom.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <components:Sprite Sprite.image="Assets/Textures/Sprites/Layered/Pip/Layers/Lip Bottom.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
                 <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
               </components:Sprite>
-              <components:SpriteWarp SpriteWarp.columns="6" SpriteWarp.rows="4" SpriteWarp.subdivisions="3" SpriteWarp.turnDepth="0.029999999329447746" SpriteWarp.behindHead="false">
+              <components:SpriteWarp SpriteWarp.columns="6" SpriteWarp.rows="4" SpriteWarp.subdivisions="3">
                 <SpriteWarp.shapes>
                   <item name="Turn Left" weight="0">
                     <offsets _arrayEncoding="spaceSeparatedNumbers">0.4300779402256012 0 0.4257257878780365 0 0.41376042366027832 0 0.39482149481773376 0 0.36910223960876465 0 0.33640938997268677 0 0.29610332846641541 0 0.44584548473358154 0 0.44073140621185303 0 0.42835885286331177 0 0.40929129719734192 0 0.38370063900947571 0 0.35141503810882568 0 0.31187084317207336 0 0.46009492874145508 0 0.45434471964836121 0 0.44162896275520325 0 0.42245277762413025 0 0.39697074890136719 0 0.36502832174301147 0 0.32612034678459167 0 0.47299641370773315 0 0.46670863032341003 0 0.45370092988014221 0 0.43443191051483154 0 0.40904271602630615 0 0.37739226222038269 0 0.33902183175086975 0 0.48468253016471863 0 0.47793653607368469 0 0.464678555727005 0 0.44532963633537292 0 0.42002031207084656 0 0.38862013816833496 0 0.35070794820785522 0</offsets>
@@ -1441,12 +1470,12 @@
               <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
             </transform>
             <components>
-              <components:Sprite Sprite.image="C:/repos/EngineProject/EngineProject/Engine/Core/Assets/Textures/Sprites/Layered/Pip/Layers/Lip Top.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <components:Sprite Sprite.image="Assets/Textures/Sprites/Layered/Pip/Layers/Lip Top.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
                 <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
               </components:Sprite>
-              <components:SpriteWarp SpriteWarp.columns="6" SpriteWarp.rows="4" SpriteWarp.subdivisions="3" SpriteWarp.turnDepth="0.029999999329447746" SpriteWarp.behindHead="false">
+              <components:SpriteWarp SpriteWarp.columns="6" SpriteWarp.rows="4" SpriteWarp.subdivisions="3">
                 <SpriteWarp.shapes>
                   <item name="Turn Left" weight="0">
                     <offsets _arrayEncoding="spaceSeparatedNumbers">0.45372423529624939 0 0.44800573587417603 0 0.43523016571998596 0 0.41591274738311768 0 0.39020529389381409 0 0.35793724656105042 0 0.31856930255889893 0 0.46311455965042114 0 0.45699551701545715 0 0.44400456547737122 0 0.42462140321731567 0 0.39898782968521118 0 0.36694449186325073 0 0.32798939943313599 0 0.47180762887001038 0 0.46533432602882385 0 0.45215198397636414 0 0.43271017074584961 0 0.40714237093925476 0 0.37529873847961426 0 0.33670875430107117 0 0.47985005378723145 0 0.47306227684020996 0 0.45970931649208069 0 0.44021520018577576 0 0.41470614075660706 0 0.38304036855697632 0 0.34477439522743225 0 0.48728132247924805 0 0.4802137017250061 0 0.46670839190483093 0 0.44716751575469971 0 0.42171093821525574 0 0.3902040421962738 0 0.35222634673118591 0</offsets>
@@ -1487,12 +1516,12 @@
               <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
             </transform>
             <components>
-              <components:Sprite Sprite.image="C:/repos/EngineProject/EngineProject/Engine/Core/Assets/Textures/Sprites/Layered/Pip/Layers/Hair Front.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+              <components:Sprite Sprite.image="Assets/Textures/Sprites/Layered/Pip/Layers/Hair Front.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
                 <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
               </components:Sprite>
-              <components:SpriteWarp SpriteWarp.columns="6" SpriteWarp.rows="6" SpriteWarp.subdivisions="3" SpriteWarp.turnDepth="0.14000000059604645" SpriteWarp.behindHead="false">
+              <components:SpriteWarp SpriteWarp.columns="6" SpriteWarp.rows="6" SpriteWarp.subdivisions="3">
                 <SpriteWarp.shapes>
                   <item name="Turn Left" weight="0">
                     <offsets _arrayEncoding="spaceSeparatedNumbers">0.096935771405696869 0 0.14216452836990356 0 0.16211408376693726 0 0.15063011646270752 0 0.1174558624625206 0 0.052848149091005325 0 -0.037038847804069519 0 0.096935771405696869 0 0.15460571646690369 0 0.17017517983913422 0 0.15801034867763519 0 0.12551696598529816 0 0.065289326012134552 0 -0.037038847804069519 0 0.096935771405696869 0 0.15057913959026337 0 0.16748091578483582 0 0.15553435683250427 0 0.12282270938158035 0 0.061262756586074829 0 -0.037038847804069519 0 0.096935771405696869 0 0.12637513875961304 0 0.15317341685295105 0 0.14255385100841522 0 0.10851519554853439 0 0.0370587557554245 0 -0.037038847804069519 0 0.096935771405696869 0 0.074606642127037048 0 0.12027986347675323 0 0.11435411125421524 0 0.075621657073497772 0 -0.014709750190377235 0 -0.037038847804069519 0 0.096935771405696869 0 0.074606642127037048 0 0.052277542650699615 0 0.029948452487587929 0 0.0076193320564925671 0 -0.014709750190377235 0 -0.037038847804069519 0 0.096935771405696869 0 0.074606642127037048 0 0.052277542650699615 0 0.029948452487587929 0 0.0076193320564925671 0 -0.014709750190377235 0 -0.037038847804069519 0</offsets>
@@ -1524,12 +1553,12 @@
               <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
             </transform>
             <components>
-              <components:Sprite Sprite.image="C:/repos/EngineProject/EngineProject/Engine/Core/Assets/Textures/Sprites/Layered/Pip/Layers/Hair Shine.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Overlay" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="0.86274510622024536">
+              <components:Sprite Sprite.image="Assets/Textures/Sprites/Layered/Pip/Layers/Hair Shine.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Overlay" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="0.86274510622024536">
                 <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.clipTo expectedType="Transform" objectPath="0.2.18" objectName="Hair Front" componentType="Transform" componentIndex="0" />
                 <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
               </components:Sprite>
-              <components:SpriteWarp SpriteWarp.columns="6" SpriteWarp.rows="6" SpriteWarp.subdivisions="3" SpriteWarp.turnDepth="0.14000000059604645" SpriteWarp.behindHead="false">
+              <components:SpriteWarp SpriteWarp.columns="6" SpriteWarp.rows="6" SpriteWarp.subdivisions="3">
                 <SpriteWarp.shapes>
                   <item name="Turn Left" weight="0">
                     <offsets _arrayEncoding="spaceSeparatedNumbers">0.1011887714266777 0 0.16425904631614685 0 0.17702397704124451 0 0.16360114514827728 0 0.1300666332244873 0 0.068254731595516205 0 -0.032785862684249878 0 0.1011887714266777 0 0.14473134279251099 0 0.16406981647014618 0 0.15163357555866241 0 0.1168290451169014 0 0.04647759348154068 0 -0.032785862684249878 0 0.1011887714266777 0 0.10747722536325455 0 0.14622212946414948 0 0.13554337620735168 0 0.098450608551502228 0 -0.01045672595500946 0 -0.032785862684249878 0 0.1011887714266777 0 0.078859634697437286 0 0.11944574862718582 0 0.11283940821886063 0 0.070263609290122986 0 -0.01045672595500946 0 -0.032785862684249878 0 0.1011887714266777 0 0.078859634697437286 0 0.056530561298131943 0 0.073336213827133179 0 0.011872337199747562 0 -0.01045672595500946 0 -0.032785862684249878 0 0.1011887714266777 0 0.078859634697437286 0 0.056530561298131943 0 0.034201450645923615 0 0.011872337199747562 0 -0.01045672595500946 0 -0.032785862684249878 0 0.1011887714266777 0 0.078859634697437286 0 0.056530561298131943 0 0.034201450645923615 0 0.011872337199747562 0 -0.01045672595500946 0 -0.032785862684249878 0</offsets>
@@ -1569,12 +1598,12 @@
                   <Transform.scale _arrayEncoding="spaceSeparatedNumbers">1 1 1</Transform.scale>
                 </transform>
                 <components>
-                  <components:Sprite Sprite.image="C:/repos/EngineProject/EngineProject/Engine/Core/Assets/Textures/Sprites/Layered/Pip/Layers/Hair Back.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
+                  <components:Sprite Sprite.image="Assets/Textures/Sprites/Layered/Pip/Layers/Hair Back.png" Sprite.sheetAnimation="" Sprite.sheetFrame="0" Sprite.animationManager="SpriteAnimationManager" Sprite.sortingLayer="0" Sprite.sortingLayerName="" Sprite.lit="false" Sprite.normalMap="" Sprite.pixelsPerUnit="100" Sprite.filter="Smooth" Sprite.blend="Alpha" Sprite.clipInverted="false" Sprite.flipX="false" Sprite.flipY="false" Sprite.pivotX="0.5" Sprite.pivotY="0.5" Sprite.drawMode="Simple" Sprite.width="1" Sprite.height="1" Sprite.borderLeft="0" Sprite.borderTop="0" Sprite.borderRight="0" Sprite.borderBottom="0" Sprite.alpha="1">
                     <Sprite.animationManagerReference expectedType="SpriteAnimationManager" objectPath="" objectName="" componentType="" componentIndex="0" />
                     <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
                     <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
                   </components:Sprite>
-                  <components:SpriteWarp SpriteWarp.columns="6" SpriteWarp.rows="6" SpriteWarp.subdivisions="3" SpriteWarp.turnDepth="0.10000000149011612" SpriteWarp.behindHead="true">
+                  <components:SpriteWarp SpriteWarp.columns="6" SpriteWarp.rows="6" SpriteWarp.subdivisions="3">
                     <SpriteWarp.shapes>
                       <item name="Turn Left" weight="0">
                         <offsets _arrayEncoding="spaceSeparatedNumbers">0.049099378287792206 0 0.026770271360874176 0 0.004441162571310997 0 -0.017887931317090988 0 -0.040217041969299316 0 -0.062546133995056152 0 -0.084875218570232391 0 0.049099378287792206 0 0.026770271360874176 0 0.004441162571310997 0 -0.066808246076107025 0 -0.040217041969299316 0 -0.062546133995056152 0 -0.084875218570232391 0 0.049099378287792206 0 0.026770271360874176 0 -0.077474258840084076 0 -0.11385739594697952 0 -0.12213246524333954 0 -0.062546133995056152 0 -0.084875218570232391 0 0.049099378287792206 0 -0.012202560901641846 0 -0.090526625514030457 0 -0.12521398067474365 0 -0.13518480956554413 0 -0.10151899605989456 0 -0.084875218570232391 0 0.049099378287792206 0 0.026770271360874176 0 -0.078138649463653564 0 -0.11442512273788452 0 -0.12279684096574783 0 -0.062546133995056152 0 -0.084875218570232391 0 0.049099378287792206 0 0.026770271360874176 0 -0.0061312243342399597 0 -0.068993464112281799 0 -0.05078936368227005 0 -0.062546133995056152 0 -0.084875218570232391 0 0.049099378287792206 0 0.026770271360874176 0 0.004441162571310997 0 -0.017887931317090988 0 -0.040217041969299316 0 -0.062546133995056152 0 -0.084875218570232391 0</offsets>
@@ -1613,7 +1642,7 @@
                 <Sprite.clipTo expectedType="Transform" objectPath="" objectName="" componentType="" componentIndex="0" />
                 <Sprite.tint _arrayEncoding="spaceSeparatedNumbers">1 1 1</Sprite.tint>
               </components:Sprite>
-              <components:SpriteWarp SpriteWarp.columns="8" SpriteWarp.rows="2" SpriteWarp.subdivisions="3" SpriteWarp.turnDepth="0.029999999329447746" SpriteWarp.behindHead="false">
+              <components:SpriteWarp SpriteWarp.columns="8" SpriteWarp.rows="2" SpriteWarp.subdivisions="3">
                 <SpriteWarp.shapes>
                   <item name="Turn Left" weight="0">
                     <offsets _arrayEncoding="spaceSeparatedNumbers">0.48542457818984985 0 0.48083460330963135 0 0.47251433134078979 0 0.46068841218948364 0 0.44547989964485168 0 0.42692586779594421 0 0.40498268604278564 0 0.37951996922492981 0 0.3503037691116333 0 0.48656618595123291 0 0.48194217681884766 0 0.47359943389892578 0 0.46176090836524963 0 0.4465484619140625 0 0.42799907922744751 0 0.4060693085193634 0 0.38062992691993713 0 0.35144859552383423 0 0.48769733309745789 0 0.4830397367477417 0 0.47467491030693054 0 0.46282383799552917 0 0.44760757684707642 0 0.42906269431114197 0 0.407146155834198 0 0.38172978162765503 0 0.3525831401348114 0</offsets>

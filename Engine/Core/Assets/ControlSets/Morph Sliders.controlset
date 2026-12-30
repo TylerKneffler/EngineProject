@@ -1,0 +1,7 @@
+{
+  "name": "Morph Sliders",
+  "help": "A plain slider in the panel for each morph that nothing drives yet, whatever the model is.",
+  "missing": "The model has no morphs.",
+  "panels": [ { "name": "More Morphs" } ],
+  "others": { "panel": "More Morphs" }
+}

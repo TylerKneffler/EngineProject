@@ -43,6 +43,7 @@
 #include "Editor/State/EditorStateDocuments.h"
 #include <cstdio>
 #include <glm/gtc/matrix_transform.hpp>
+#include <cstring>
 
 namespace Engine::Editor
 {
@@ -107,7 +108,7 @@ void EditorState::DrawAnimationProperties(IEditorUi& ui,
         if (ui.BeginChildRegion("animationSectionOutline", Gui::Px(112.f)))
         {
             for (const char* section : sections)
-                if (ui.Selectable(section))
+                if ((std::strcmp(section, "Humanoid animation mapping") || IsAnimationRigHumanoid(document)) && ui.Selectable(section))
                 {
                     document.propertiesJumpTarget = section;
                     document.propertiesSearch[0] = '\0';
@@ -123,6 +124,7 @@ void EditorState::DrawAnimationProperties(IEditorUi& ui,
         ui.ValueLabel("Rig", rigLabel.c_str());
         ui.ValueLabel("Rig asset", document.rigPath.empty()
             ? "Created when the clip is saved" : document.rigPath.c_str());
+        DrawAnimationRigType(ui, document);
         if (document.boundMeshNames.empty())
             ui.DisabledLabel("No skinned meshes are bound to this skeleton.");
         else

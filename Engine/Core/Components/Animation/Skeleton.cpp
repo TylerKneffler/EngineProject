@@ -1,6 +1,6 @@
 #include "Core/Components/Animation/Skeleton.h"
 #include "Core/Components/Animation/AnimationBone.h"
-#include "Core/Components/Animation/IKBone.h"
+#include "Core/Components/Animation/BoneContactResponse.h"
 #include "Core/Components/Animation/Model.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
@@ -10,64 +10,16 @@
 #include "Core/Model/Animation/RigAsset.h"
 #include "Core/Inspection/IInspectorUi.h"
 #include <algorithm>
-#include <cctype>
-#include <cmath>
 #include <stdexcept>
 
 namespace Engine::Components
 {
-namespace
-{
-std::string LowerJointType(std::string value)
-{
-    std::transform(value.begin(), value.end(), value.begin(),
-        [](unsigned char character) { return static_cast<char>(
-            std::tolower(character)); });
-    return value;
-}
-
-void ClampJointAxis(float& angle, float& velocity, float limit)
-{
-    const float bounded = std::clamp(angle, -std::max(limit, 0.f),
-        std::max(limit, 0.f));
-    if (angle != bounded && velocity * angle > 0.f)
-        velocity = 0.f;
-    angle = bounded;
-}
-
-glm::vec3 ParentLocalTorque(const Engine::Core::Object* bone,
-    const glm::vec3& worldTorque)
-{
-    if (!bone || !bone->Parent) return worldTorque;
-    glm::mat3 basis(bone->Parent->transform.GetWorldMatrix());
-    for (int column = 0; column < 3; ++column)
-    {
-        const float length = glm::length(basis[column]);
-        if (length > 1e-6f) basis[column] /= length;
-    }
-    return glm::transpose(basis) * worldTorque;
-}
-}
-
 Skeleton::Skeleton()
 {
     SetTypeName(COMPONENT_TYPE_NAME(Skeleton));
     RegisterField("modelReference", modelReference);
     RegisterField("colliderMode", colliderMode, "Collision");
     RegisterField("meshColliderReference", meshColliderReference, "Collision");
-    RegisterField("meshContactResponseEnabled", meshContactResponseEnabled, "Collision | Bone Response");
-    RegisterField("meshContactResponseStrength", meshContactResponseStrength, "Collision | Bone Response");
-    RegisterField("meshContactDamping", meshContactDamping, "Collision | Bone Response");
-    RegisterField("meshContactMaxBend", meshContactMaxBend, "Collision | Bone Response");
-    RegisterField("meshImpactImpulseThreshold", meshImpactImpulseThreshold,
-        "Collision | Bone Response");
-    RegisterField("meshIKGroundedGravityScale", meshIKGroundedGravityScale,
-        "Collision | Bone Response");
-    RegisterField("meshIKTorqueLimitPerMass", meshIKTorqueLimitPerMass,
-        "Collision | Bone Response");
-    RegisterField("meshRagdollEnabled", meshRagdollEnabled, "Collision | Bone Response");
-    RegisterField("meshRagdollGravityStrength", meshRagdollGravityStrength,
-        "Collision | Bone Response");
     RegisterField("showBones", showBones);
     RegisterField("rigPath", rigPath);
 }
@@ -128,7 +80,7 @@ void Skeleton::Deserialize(const JsonValue& value)
     }
     m_modelCacheValid = false;
     m_cachedJoints.clear();
-    ResetMeshContactResponse();
+    if (auto* response = BoneContactResponse::Of(this)) response->Reset();
 }
 
 bool Skeleton::DrawProperties(Engine::Core::IInspectorUi& ui)
@@ -159,27 +111,14 @@ bool Skeleton::DrawProperties(Engine::Core::IInspectorUi& ui)
             ui.DisabledLabel("Dynamic mesh collision uses a convex hull of the current pose.");
         else
             ui.DisabledLabel("Mesh collider uses the current skin and morph pose.");
-        changed = ui.Checkbox("Bone Contact Response",
-            &meshContactResponseEnabled) || changed;
-        if (meshContactResponseEnabled)
+        if (Owner && !BoneContactResponse::Of(this))
         {
-            changed = ui.Checkbox("Articulated Gravity",
-                &meshRagdollEnabled) || changed;
-            if (meshRagdollEnabled)
-                changed = ui.DragFloat("Pose Fallback Gravity",
-                    &meshRagdollGravityStrength, 0.1f, 0.f, 20.f) || changed;
-            changed = ui.DragFloat("Contact Strength",
-                &meshContactResponseStrength, 0.1f, 0.f, 100.f) || changed;
-            changed = ui.DragFloat("Contact Damping",
-                &meshContactDamping, 0.1f, 0.f, 100.f) || changed;
-            changed = ui.DragFloat("Maximum Bend (Radians)",
-                &meshContactMaxBend, 0.01f, 0.f, 1.57f) || changed;
-            changed = ui.DragFloat("Impact Impulse Threshold",
-                &meshImpactImpulseThreshold, 0.01f, 0.f, 10.f) || changed;
-            changed = ui.DragFloat("IK Grounded Gravity Scale",
-                &meshIKGroundedGravityScale, 0.001f, 0.f, 1.f) || changed;
-            changed = ui.DragFloat("IK Torque Limit Per Mass",
-                &meshIKTorqueLimitPerMass, 0.001f, 0.f, 1.f) || changed;
+            if (ui.Button("Add Bone Contact Response"))
+            {
+                Owner->AddComponent<BoneContactResponse>();
+                changed = true;
+            }
+            ui.Tooltip("Contacts then bend the bones they hit. A component of its own.");
         }
     }
     const char* label = showBones ? "Hide Bones in Scene" : "Show Bones in Scene";
@@ -200,200 +139,6 @@ bool Skeleton::DrawProperties(Engine::Core::IInspectorUi& ui)
 bool Skeleton::UsesMeshCollider() const
 {
     return colliderMode == "MeshCollider";
-}
-
-void Skeleton::ResetMeshContactResponse()
-{
-    m_contactBoneStates.clear();
-    m_meshIKTorqueEvents = 0;
-}
-
-void Skeleton::ApplyMeshContactResponse(float stepSeconds)
-{
-    MeshObjectCollider* collider = UsesMeshCollider()
-        ? ResolveMeshCollider() : nullptr;
-    RigidBody* rootBody = collider && collider->Owner
-        ? collider->Owner->GetComponent<RigidBody>() : nullptr;
-    if (!meshContactResponseEnabled || !collider || !collider->collisionEnabled ||
-        !rootBody)
-    {
-        ResetMeshContactResponse();
-        return;
-    }
-    if (!std::isfinite(stepSeconds) || stepSeconds <= 0.f) return;
-    const float dt = std::min(stepSeconds, 0.1f);
-    const auto& bones = ResolveBones();
-    for (auto it = m_contactBoneStates.begin();
-        it != m_contactBoneStates.end();)
-        if (std::find(bones.begin(), bones.end(), it->first) == bones.end())
-            it = m_contactBoneStates.erase(it);
-        else
-            ++it;
-    for (AnimationBone* bone : bones)
-        if (bone && bone->Owner)
-        {
-            if (auto* joint = bone->Owner->GetComponent<IKBone>();
-                joint && joint->IsSimulating() &&
-                joint->UsesMeshColliderPoseOnly())
-            {
-                m_contactBoneStates.erase(bone);
-                continue;
-            }
-            auto [it, inserted] = m_contactBoneStates.try_emplace(bone);
-            const glm::quat current(bone->Owner->transform.rotation);
-            // Animation or IK may have written a new pose since the last
-            // physics step. Treat it as the new base while retaining the
-            // accumulated contact bend.
-            if (inserted || !it->second.hasAppliedPose ||
-                std::abs(glm::dot(current,
-                    it->second.lastAppliedRotation)) < 0.99999f)
-                it->second.baseRotation = current;
-        }
-
-    if (meshRagdollEnabled && rootBody->bodyType == "Dynamic" &&
-        rootBody->useGravity)
-        for (AnimationBone* bone : bones)
-        {
-            if (!bone || !bone->Owner || !bone->GetParentBone()) continue;
-            IKBone* joint = bone->Owner->GetComponent<IKBone>();
-            if (!joint || !joint->connectToParent || joint->IsSimulating())
-                continue;
-            const glm::vec3 pivot = bone->Owner->transform.GetWorldPosition();
-            glm::vec3 arm(0.f);
-            unsigned childCount = 0;
-            for (AnimationBone* child : bone->GetChildBones())
-                if (child && child->Owner)
-                {
-                    arm += child->Owner->transform.GetWorldPosition() - pivot;
-                    ++childCount;
-                }
-            if (childCount)
-                arm *= 0.5f / childCount;
-            else if (bone->GetParentBone()->Owner)
-                arm = (pivot - bone->GetParentBone()->Owner->transform.GetWorldPosition()) * 0.5f;
-            const glm::vec3 gravity = rootBody->GetGravityDirection() *
-                (9.81f * std::max(rootBody->gravityScale, 0.f) *
-                    std::max(joint->mass, 0.f));
-            const glm::vec3 torque = ParentLocalTorque(bone->Owner,
-                glm::cross(arm, gravity));
-            if (std::isfinite(torque.x) && std::isfinite(torque.y) &&
-                std::isfinite(torque.z))
-                m_contactBoneStates[bone].angularVelocity += torque *
-                    (std::max(meshRagdollGravityStrength, 0.f) * dt);
-        }
-
-    glm::vec3 rootReaction(0.f);
-    for (const MeshObjectCollider::Contact& contact : collider->GetContacts())
-    {
-        if (!contact.surfaceMapped || contact.normalImpulse <= 0.f) continue;
-        glm::vec3 force = contact.impulseWorld;
-        const float impulseLength = glm::length(force);
-        const float impulseLimit = 5.f *
-            std::max<unsigned>(contact.substepSamples, 1u);
-        if (impulseLength > impulseLimit && impulseLength > 0.f)
-            force *= impulseLimit / impulseLength;
-        for (uint8_t index = 0; index < contact.boneWeightCount; ++index)
-        {
-            const MeshObjectCollider::BoneWeight& influence =
-                contact.boneWeights[index];
-            AnimationBone* bone = influence.bone;
-            if (!bone || !bone->Owner || influence.weight <= 0.f ||
-                std::find(bones.begin(), bones.end(), bone) == bones.end())
-                continue;
-            const glm::vec3 arm = contact.surfacePointWorld -
-                bone->Owner->transform.GetWorldPosition();
-            const glm::vec3 worldTorque = glm::cross(arm, force);
-            if (auto* joint = bone->Owner->GetComponent<IKBone>();
-                joint && joint->IsSimulating() &&
-                joint->UsesMeshColliderPoseOnly())
-            {
-                if (contact.normalImpulse <=
-                    std::max(meshImpactImpulseThreshold, 0.f) *
-                        std::max<unsigned>(contact.substepSamples, 1u))
-                    continue;
-                const glm::vec3 applied = joint->ApplyMeshContactTorque(worldTorque *
-                    influence.weight *
-                    std::max(meshContactResponseStrength, 0.f),
-                    std::max(meshIKTorqueLimitPerMass, 0.f));
-                rootReaction -= applied;
-                if (glm::dot(applied, applied) > 0.f)
-                    ++m_meshIKTorqueEvents;
-                continue;
-            }
-            const glm::vec3 torque = ParentLocalTorque(bone->Owner,
-                worldTorque);
-            if (!std::isfinite(torque.x) || !std::isfinite(torque.y) ||
-                !std::isfinite(torque.z))
-                continue;
-            m_contactBoneStates[bone].angularVelocity +=
-                torque * influence.weight *
-                std::max(meshContactResponseStrength, 0.f);
-        }
-    }
-    if (rootBody->bodyType == "Dynamic" &&
-        glm::dot(rootReaction, rootReaction) > 0.f)
-        rootBody->AddAngularImpulse(rootReaction);
-
-    for (auto& [bone, state] : m_contactBoneStates)
-    {
-        if (!bone || !bone->Owner) continue;
-        const float speed = glm::length(state.angularVelocity);
-        if (speed > 8.f)
-            state.angularVelocity *= 8.f / speed;
-        float spring = 0.f;
-        float damping = std::max(meshContactDamping, 0.f);
-        IKBone* joint = bone->Owner->GetComponent<IKBone>();
-        const bool hasParentJoint = joint && joint->connectToParent &&
-            bone->GetParentBone();
-        const std::string jointType = hasParentJoint
-            ? LowerJointType(joint->jointType) : std::string();
-        if (jointType == "spring" && !joint->IsSimulating())
-        {
-            spring = std::max(joint->springStiffness, 0.f);
-            damping = std::max(damping, 2.f * std::sqrt(spring) *
-                std::clamp(joint->springDamping, 0.f, 1.f));
-        }
-        state.angularVelocity -= spring * state.offset * dt;
-        state.angularVelocity *= std::exp(-damping * dt);
-        state.offset += state.angularVelocity * dt;
-        if (jointType == "fixed")
-        {
-            state.offset = glm::vec3(0.f);
-            state.angularVelocity = glm::vec3(0.f);
-        }
-        else if (jointType == "hinge")
-        {
-            ClampJointAxis(state.offset.x, state.angularVelocity.x, 0.f);
-            ClampJointAxis(state.offset.y, state.angularVelocity.y, 0.f);
-            ClampJointAxis(state.offset.z, state.angularVelocity.z,
-                joint->hingeLimit);
-        }
-        else if (hasParentJoint)
-        {
-            ClampJointAxis(state.offset.x, state.angularVelocity.x,
-                joint->twistLimit);
-            ClampJointAxis(state.offset.y, state.angularVelocity.y,
-                joint->swingLimit);
-            ClampJointAxis(state.offset.z, state.angularVelocity.z,
-                joint->swingLimit);
-        }
-        const float limit = std::max(meshContactMaxBend, 0.f);
-        const float bend = glm::length(state.offset);
-        if (bend > limit && bend > 0.f)
-        {
-            state.offset *= limit / bend;
-            state.angularVelocity *= 0.5f;
-        }
-        const float appliedBend = glm::length(state.offset);
-        const glm::quat bendRotation = appliedBend > 1e-6f
-            ? glm::angleAxis(appliedBend, state.offset / appliedBend)
-            : glm::quat(1.f, 0.f, 0.f, 0.f);
-        state.lastAppliedRotation = glm::normalize(
-            bendRotation * state.baseRotation);
-        state.hasAppliedPose = true;
-        bone->Owner->transform.rotation = glm::eulerAngles(
-            state.lastAppliedRotation);
-    }
 }
 
 MeshObjectCollider* Skeleton::ResolveMeshCollider() const

@@ -1012,6 +1012,7 @@ Engine::Model::ModelImportResult GltfImporter::Import(
                     if (sameNodes)
                     {
                         rig.controls = previous->controls;
+                        rig.humanoid = previous->humanoid;
                         rig.poses = previous->poses;
                         rig.symmetryPairs = previous->symmetryPairs;
                     }

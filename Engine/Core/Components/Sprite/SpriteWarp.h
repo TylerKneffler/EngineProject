@@ -29,10 +29,6 @@ public:
     SpriteWarp();
     int columns = 4, rows = 4;          // cells; one point more each way
     int subdivisions = 3;               // drawn quads along a cell's side: the grid's lines are curves
-    // For the turning head (SpriteRigBuilder): how far this part stands off the
-    // head's surface, in head radii, and whether it hangs behind the head.
-    float turnDepth = 0.f;
-    bool behindHead = false;
     std::vector<Shape> shapes;
 
     bool RequiresUpdate() const override { return false; }

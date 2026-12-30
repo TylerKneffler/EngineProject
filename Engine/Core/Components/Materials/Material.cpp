@@ -33,10 +33,6 @@ Material::Material()
     RegisterField("baseColorAlpha", baseColorAlpha, "Surface");
     RegisterField("baseColorTextureTint", baseColorTextureTint, "Colors");
     RegisterField("baseColorTextureTintAlpha", baseColorTextureTintAlpha, "Colors");
-    RegisterField("edgeWidth", edgeWidth, "MMD");
-    RegisterField("edgeEnabled", edgeEnabled, "MMD");
-    RegisterField("sphereMode", sphereMode, "MMD");
-    RegisterField("builtinToon", builtinToon, "MMD");
     RegisterField("alphaMode", alphaMode, "Surface");
     RegisterField("alphaCutoff", alphaCutoff, "Surface");
     RegisterField("alphaCoverageTransmission", alphaCoverageTransmission, "Alpha");
@@ -116,8 +112,8 @@ Material::Material()
     RegisterField("heightUvSet", heightUvSet, "Texture Coordinates", false);
     RegisterEditorFieldGroup("materialAsset", "Asset Link", false);
     RegisterEditorFieldGroup("baseColorTexture", "Textures");
-    RegisterEditorFieldGroup("sphereTexture", "Textures");
-    RegisterEditorFieldGroup("toonTexture", "Textures");
+    for (const char* entry : ToonLook::Entries) RegisterEditorFieldGroup(entry, "Toon Look", false);
+    RegisterFieldTooltip("toonLook", "Outline, sphere map and shading in steps, as MikuMikuDance models have them. Off, a material has none of it, and what was set is gone.");
     RegisterEditorFieldGroup("metallicRoughnessTexture", "Textures");
     RegisterEditorFieldGroup("normalTexture", "Textures");
     RegisterEditorFieldGroup("heightTexture", "Textures");
@@ -160,17 +156,6 @@ namespace
         if (!v.IsArray() || v.ArraySize() < 3) return def;
         return { v.ArrayAt(0).AsFloat(), v.ArrayAt(1).AsFloat(), v.ArrayAt(2).AsFloat() };
     }
-    Engine::Serialization::JsonValue J4(const glm::vec4& v)
-    {
-        return J3(glm::vec3(v)).Push(Engine::Serialization::JsonValue(v.w));
-    }
-    glm::vec4 from4(const Engine::Serialization::JsonValue& v, glm::vec4 def)
-    {
-        if (!v.IsArray() || v.ArraySize() < 4) return def;
-        return { v.ArrayAt(0).AsFloat(), v.ArrayAt(1).AsFloat(),
-            v.ArrayAt(2).AsFloat(), v.ArrayAt(3).AsFloat() };
-    }
-
     std::string ResolveTexturePathUncached(
         const std::string& materialPath,
         const std::string& texturePath, bool& found)
@@ -355,15 +340,7 @@ bool Material::LoadFromFile(const std::string& path)
         subsurfaceThickness = 0.f;
         subsurfaceTransmission = 0.f;
         specularModel = "MetallicRoughness";
-        edgeColor = glm::vec4(0.f);
-        edgeWidth = 0.f;
-        edgeEnabled = false;
-        sphereTint = glm::vec4(1.f);
-        toonTint = glm::vec4(1.f);
-        sphereMode = 0;
-        builtinToon = -1;
-        sphereTexture.reset();
-        toonTexture.reset();
+        toon = {};
         diffuseColor = from3(root["baseColor"], diffuseColor);
         useVertexColors = !root.Has("useVertexColors") || root["useVertexColors"].AsBool();
         ambientColor = from3(root["ambientColor"], ambientColor);
@@ -403,13 +380,7 @@ bool Material::LoadFromFile(const std::string& path)
             baseColorTextureTint);
         if (root.Has("baseColorTextureTintAlpha"))
             baseColorTextureTintAlpha = root["baseColorTextureTintAlpha"].AsFloat();
-        edgeColor = from4(root["edgeColor"], edgeColor);
-        if (root.Has("edgeWidth")) edgeWidth = root["edgeWidth"].AsFloat();
-        if (root.Has("edgeEnabled")) edgeEnabled = root["edgeEnabled"].AsBool();
-        sphereTint = from4(root["sphereTint"], sphereTint);
-        toonTint = from4(root["toonTint"], toonTint);
-        if (root.Has("sphereMode")) sphereMode = root["sphereMode"].AsInt();
-        if (root.Has("builtinToon")) builtinToon = root["builtinToon"].AsInt();
+        toon.Read(root, [&](const std::string& texture) { return LoadColorTexture(ResolveTexturePath(path, texture)); });
         if (root.Has("alphaMode")) alphaMode = root["alphaMode"].AsString();
         if (root.Has("alphaCutoff")) alphaCutoff = root["alphaCutoff"].AsFloat();
         alphaCoverageTransmission = root.Has("alphaCoverageTransmission")
@@ -474,10 +445,6 @@ bool Material::LoadFromFile(const std::string& path)
         if (root.Has("heightUvSet")) heightUvSet = root["heightUvSet"].AsInt();
         if (root.Has("baseColorTexture")) SetBaseColorTexture(
             ResolveTexturePath(path, root["baseColorTexture"].AsString()));
-        if (root.Has("sphereTexture")) SetSphereTexture(
-            ResolveTexturePath(path, root["sphereTexture"].AsString()));
-        if (root.Has("toonTexture")) SetToonTexture(
-            ResolveTexturePath(path, root["toonTexture"].AsString()));
         if (root.Has("metallicRoughnessTexture")) SetMetallicRoughnessTexture(
             ResolveTexturePath(path, root["metallicRoughnessTexture"].AsString()));
         if (root.Has("normalTexture")) SetNormalTexture(
@@ -541,15 +508,7 @@ Material::JsonValue Material::FileData(bool everything) const
     root.Set("baseColorAlpha", JsonValue(baseColorAlpha));
     root.Set("baseColorTextureTint", J3(baseColorTextureTint));
     root.Set("baseColorTextureTintAlpha", JsonValue(baseColorTextureTintAlpha));
-    root.Set("edgeColor", J4(edgeColor));
-    root.Set("edgeWidth", JsonValue(edgeWidth));
-    root.Set("edgeEnabled", JsonValue(edgeEnabled));
-    root.Set("sphereTint", J4(sphereTint));
-    root.Set("toonTint", J4(toonTint));
-    root.Set("sphereMode", JsonValue(sphereMode));
-    root.Set("builtinToon", JsonValue(builtinToon));
-    root.Set("sphereTexture", JsonValue(TexturePath(sphereTexture)));
-    root.Set("toonTexture", JsonValue(TexturePath(toonTexture)));
+    if (everything || toon.used) toon.Write(root, everything);
     root.Set("alphaMode", JsonValue(alphaMode));
     root.Set("alphaCutoff", JsonValue(alphaCutoff));
     if (everything || alphaCoverageTransmission != 0.f)
@@ -685,17 +644,8 @@ bool Material::DrawShaderProperties(Engine::Core::IInspectorUi& ui, const void* 
     return changed;
 }
 
-void Material::SetSphereTexture(const std::string& path)
-{
-    sphereTexture = path.empty() ? nullptr :
-        Texture::Acquire(ResolveTexturePath(path), true);
-}
-
-void Material::SetToonTexture(const std::string& path)
-{
-    toonTexture = path.empty() ? nullptr :
-        Texture::Acquire(ResolveTexturePath(path), true);
-}
+std::shared_ptr<Texture> Material::LoadColorTexture(const std::string& path)
+{ return path.empty() ? nullptr : Texture::Acquire(ResolveTexturePath(path), true); }
 
 void Material::SetBaseColorTexture(const std::string& path)
 {
@@ -773,7 +723,7 @@ bool Material::NeedsTexturePreparation(const IGraphicsProvider* graphicsProvider
         return true;
     const std::array<const Texture*,10> textures={baseColorTexture.get(), metallicRoughnessTexture.get(),
         normalTexture.get(), heightTexture.get(), occlusionTexture.get(), emissiveTexture.get(),
-        subsurfaceThicknessTexture.get(), sphereTexture.get(), toonTexture.get(), reflectionEnvironmentMap.get()};
+        subsurfaceThicknessTexture.get(), toon.sphereTexture.get(), toon.toonTexture.get(), reflectionEnvironmentMap.get()};
     if (!std::equal(textures.begin(), textures.end(), m_preparedTextures.begin())) return true;
     return !std::all_of(textures.begin(), textures.end(), [&](const Texture* texture) {
         return !texture || texture->IsPreparedFor(graphicsProvider);
@@ -788,7 +738,7 @@ void Material::PrepareTextures(IGraphicsProvider* graphicsProvider)
         SetReflectionEnvironmentTexture(reflectionEnvironmentTexture);
     const std::array<Texture*,10> textures={baseColorTexture.get(), metallicRoughnessTexture.get(),
         normalTexture.get(), heightTexture.get(), occlusionTexture.get(), emissiveTexture.get(),
-        subsurfaceThicknessTexture.get(), sphereTexture.get(), toonTexture.get(), reflectionEnvironmentMap.get()};
+        subsurfaceThicknessTexture.get(), toon.sphereTexture.get(), toon.toonTexture.get(), reflectionEnvironmentMap.get()};
     const bool resident=std::all_of(textures.begin(),textures.end(),[&](const Texture* texture) {
         return !texture || texture->IsPreparedFor(graphicsProvider);
     });
@@ -924,11 +874,7 @@ Material::JsonValue Material::Serialize() const
     JsonValue value = Component::Serialize();
     value.Set("materialAsset", JsonValue(m_filePath));
     value.Set("shader", JsonValue(shader));
-    value.Set("edgeColor", J4(edgeColor));
-    value.Set("sphereTint", J4(sphereTint));
-    value.Set("toonTint", J4(toonTint));
-    value.Set("sphereTexture", JsonValue(TexturePath(sphereTexture)));
-    value.Set("toonTexture", JsonValue(TexturePath(toonTexture)));
+    toon.Write(value);
     value.Set("baseColorTexture", JsonValue(TexturePath(baseColorTexture)));
     value.Set("metallicRoughnessTexture", JsonValue(TexturePath(metallicRoughnessTexture)));
     value.Set("normalTexture", JsonValue(TexturePath(normalTexture)));
@@ -998,9 +944,7 @@ void Material::CopyResolvedStateFrom(const Material& source,
     lodMaterials = source.lodMaterials;
     shader = source.shader;
     shaderError.clear();
-    edgeColor = source.edgeColor;
-    sphereTint = source.sphereTint;
-    toonTint = source.toonTint;
+    toon = source.toon;
     baseColorTexture = source.baseColorTexture;
     metallicRoughnessTexture = source.metallicRoughnessTexture;
     normalTexture = source.normalTexture;
@@ -1008,8 +952,6 @@ void Material::CopyResolvedStateFrom(const Material& source,
     occlusionTexture = source.occlusionTexture;
     emissiveTexture = source.emissiveTexture;
     subsurfaceThicknessTexture = source.subsurfaceThicknessTexture;
-    sphereTexture = source.sphereTexture;
-    toonTexture = source.toonTexture;
     reflectionEnvironmentMap = source.reflectionEnvironmentMap;
     m_validationCached = false;
     m_texturesCached = false;
@@ -1029,17 +971,11 @@ void Material::Deserialize(const JsonValue& value)
         specularModel = (value["useMmdSpecular"].AsBool() ||
             value["useMmdSpecular"].AsString() == "true")
             ? "BlinnPhong" : "MetallicRoughness";
-    edgeColor = from4(value["edgeColor"], edgeColor);
-    sphereTint = from4(value["sphereTint"], sphereTint);
-    toonTint = from4(value["toonTint"], toonTint);
+    toon.Read(value, LoadColorTexture);
     if (value.Has("lodMaterials"))
         lodMaterials = Engine::Serialization::PrefabLod::ReadPaths(value["lodMaterials"]);
     if (value.Has("baseColorTexture"))
         SetBaseColorTexture(value["baseColorTexture"].AsString());
-    if (value.Has("sphereTexture"))
-        SetSphereTexture(value["sphereTexture"].AsString());
-    if (value.Has("toonTexture"))
-        SetToonTexture(value["toonTexture"].AsString());
     if (value.Has("metallicRoughnessTexture"))
         SetMetallicRoughnessTexture(value["metallicRoughnessTexture"].AsString());
     if (value.Has("normalTexture"))

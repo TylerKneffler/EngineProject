@@ -25,11 +25,11 @@ size_t ComponentCategory(const std::string& type,
         type == "BakedLightingData") return 0;
     if (type == "RigidBody" || type == "PrimitiveObjectCollider" ||
         type == "MeshObjectCollider" || type == "Cloth" ||
-        type == "RigPhysicsBinding") return 1;
+        type == "RigPhysicsBinding" || type == "BoneContactResponse") return 1;
     if (type == "Model" || type == "AnimationManager" ||
-        type == "RigController" || type == "RigConstraints" ||
+        type == "RigConstraints" ||
         type == "RigMorphControls" ||
-        type == "ControlRig" ||
+        type == "ControlRig" || type == "LayeredCharacter" ||
         type == "SceneCameraLightTrack" ||
         type == "Skeleton" ||
         type == "AnimationBone" || type == "SkinnedMesh" ||

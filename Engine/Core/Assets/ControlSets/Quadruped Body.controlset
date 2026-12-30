@@ -1,0 +1,22 @@
+{
+  "name": "Quadruped Body",
+  "help": "A shape on each main bone of an animal on four legs. A click picks the bone.",
+  "missing": "No body on four legs was found. Set the rig type under Rig details in the Animation Editor first.",
+  "type": "Quadruped",
+  "panels": [ { "name": "Body" } ],
+  "bones": [
+    { "name": "Hips", "panel": "Body", "bone": ["@hips"], "shape": "Circle", "size": 1.3, "lies": "facing" },
+    { "name": "Chest", "panel": "Body", "bone": ["@chest"], "shape": "Circle", "size": 1.3, "lies": "facing" },
+    { "name": "Neck", "panel": "Body", "bone": ["@neck"], "shape": "Circle", "size": 0.7, "lies": "facing" },
+    { "name": "Head", "panel": "Body", "bone": ["@head"], "shape": "Head", "size": 0.8, "lies": "facing", "offset": [0, 0.3, 0] },
+    { "name": "Jaw", "panel": "Body", "bone": ["@jaw"], "shape": "Circle", "size": 0.25, "lies": "facing" },
+    { "name": "Ear", "panel": "Body", "sides": true, "bone": ["@ear"], "shape": "Circle", "size": 0.2, "lies": "flat" },
+    { "name": "Front Upper Leg", "panel": "Body", "sides": true, "bone": ["@frontupperleg"], "shape": "Circle", "size": 0.55, "lies": "around", "from": "@frontupperleg", "to": "@frontlowerleg" },
+    { "name": "Front Lower Leg", "panel": "Body", "sides": true, "bone": ["@frontlowerleg"], "shape": "Circle", "size": 0.4, "lies": "around", "from": "@frontlowerleg", "to": "@frontfoot" },
+    { "name": "Front Foot", "panel": "Body", "sides": true, "bone": ["@frontfoot"], "shape": "Square", "size": 0.4, "lies": "flat" },
+    { "name": "Hind Upper Leg", "panel": "Body", "sides": true, "bone": ["@hindupperleg"], "shape": "Circle", "size": 0.65, "lies": "around", "from": "@hindupperleg", "to": "@hindlowerleg" },
+    { "name": "Hind Lower Leg", "panel": "Body", "sides": true, "bone": ["@hindlowerleg"], "shape": "Circle", "size": 0.45, "lies": "around", "from": "@hindlowerleg", "to": "@hindfoot" },
+    { "name": "Hock", "panel": "Body", "sides": true, "bone": ["@hock"], "shape": "Circle", "size": 0.35, "lies": "around", "from": "@hock", "to": "@hindfoot" },
+    { "name": "Hind Foot", "panel": "Body", "sides": true, "bone": ["@hindfoot"], "shape": "Square", "size": 0.4, "lies": "flat" }
+  ]
+}

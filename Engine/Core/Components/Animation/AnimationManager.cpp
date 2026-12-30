@@ -6,7 +6,6 @@
 #include "Core/Components/Animation/Skeleton.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Components/Animation/TwoBoneIK.h"
-#include "Core/Components/Animation/RigController.h"
 #include "Core/Components/Animation/RigConstraints.h"
 #include "Core/Components/Animation/RigMorphControls.h"
 #include "Core/Components/Animation/ControlRig.h"
@@ -587,11 +586,6 @@ void AnimationManager::Tick(float frameDelta)
         if (Model* currentModel = ResolveModel())
             if (currentModel->Owner)
             {
-                if (auto* rig = currentModel->Owner->GetComponent<RigController>())
-                {
-                    rig->SetAnimatedIkSwitches({});
-                    rig->SetAnimatedMorphWeights({});
-                }
                 if (auto* constraints = currentModel->Owner->GetComponent<RigConstraints>())
                     constraints->SetAnimatedIkSwitches({});
                 if (auto* morphs = currentModel->Owner->GetComponent<RigMorphControls>())
@@ -1003,16 +997,9 @@ void AnimationManager::Tick(float frameDelta)
         };
         if (const auto* constraints = model->Owner->GetComponent<RigConstraints>())
             overrideChains(constraints->ikChains);
-        else if (const auto* legacy = model->Owner->GetComponent<RigController>())
-            overrideChains(legacy->ikChains);
     }
     if (auto* constraints = model->Owner->GetComponent<RigConstraints>())
         constraints->SetAnimatedIkSwitches(switches);
-    if (auto* rig = model->Owner->GetComponent<RigController>())
-    {
-        rig->SetAnimatedMorphWeights(componentWeights);
-        rig->SetAnimatedIkSwitches(switches);
-    }
 }
 
 AnimationManager::JsonValue AnimationManager::Serialize() const

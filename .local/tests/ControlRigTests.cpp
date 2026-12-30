@@ -1,18 +1,29 @@
 ﻿// ControlRig: parameters, drivers on morphs and bones, clip tracks, saving, and the face and body builders.
 #include "Core/Components/Animation/AnimationManager.h"
+#include "Core/Components/Animation/BoneContactResponse.h"
 #include "Core/Components/Animation/ControlRig.h"
 #include "Core/Components/Animation/ControlRigBake.h"
 #include "Core/Components/Animation/ControlRigBuilder.h"
+#include "Core/Components/Animation/ControlSet.h"
 #include "Core/Components/Animation/Model.h"
 #include "Core/Components/Animation/RigConstraints.h"
+#include "Core/Components/Animation/RigMorphControls.h"
+#include "Core/Components/Animation/Skeleton.h"
+#include "Core/Components/Materials/Material.h"
 #include "Core/Components/Materials/MaterialPropertyMorph.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Scene/Object.h"
 #include "Core/Serialization/SceneSerializer.h"
 #include "Core/Scene/Scene.h"
+#include "Core/Inspection/ComponentInspector.h"
+#include <filesystem>
+#include <fstream>
+#include "Core/Model/Animation/RigAsset.h"
 #include "Core/Model/Animation/AnimationCurve.h"
 #include "Editor/Core/Animation/AnimationClipEditing.h"
 #include <algorithm>
+#include <chrono>
+#include <thread>
 #include <cmath>
 #include <cstdio>
 #include <glm/gtc/quaternion.hpp>
@@ -544,6 +555,14 @@ void Baking()
     CHECK(!ControlRigBake::Bake(*c.rig, baked, 30.f).done); // nothing left
 }
 
+ControlSets::Result AddSet(const char* name, ControlRig& rig, const ControlSets::Mapping* mapping = nullptr)
+{
+    std::string error;
+    const auto set = ControlSets::Find(name, error);
+    if (!set) { std::fprintf(stderr, "%s\n", error.c_str()); return {}; }
+    return ControlSets::Add(rig, *set, mapping);
+}
+
 void Hands()
 {
     // A T pose in both kinds of model: the left hand on +X or on -X, fingers with
@@ -581,7 +600,7 @@ void Hands()
         mapping.leftPositive = side > 0.f;
         mapping.bones[Engine::Model::HumanoidRig::LeftFoot] = index(foot);
         mapping.bones[Engine::Model::HumanoidRig::LeftToe] = index(toe);
-        const auto built = ControlRigBuilder::BuildHands(*c.rig, &mapping);
+        const auto built = AddSet("Human Hands", *c.rig, &mapping);
         if (!built.found) std::fprintf(stderr, "%s\n", built.message.c_str());
         CHECK(built.found && c.rig->Problems().empty() && c.rig->FindParameter("Index L") && c.rig->FindParameter("Index L")->mirror == "Index R" && c.rig->FindPanel("Right Hand"));
         const auto at = [](const Object* bone) { return glm::vec3(bone->transform.GetWorldMatrix()[3]); };
@@ -607,7 +626,7 @@ void Hands()
             const auto sideways = [&](int finger) { return (at(tips[hand][finger].bones[2]).z - at(tips[hand][finger].bones[0]).z) * ahead; };
             CHECK(sideways(1) > .008f && Near(sideways(2), 0.f) && sideways(3) < -.008f && sideways(4) < sideways(3));
         }
-        CHECK(ControlRigBuilder::BuildHands(*c.rig, &mapping).added == 0);
+        CHECK(AddSet("Human Hands", *c.rig, &mapping).added == 0);
     }
 }
 
@@ -648,7 +667,7 @@ void Faces()
             "eyeLookUpLeft", "eyeLookUpRight", "eyeLookDownLeft", "eyeLookDownRight", "eyeLookInLeft", "eyeLookInRight", "eyeLookOutLeft", "eyeLookOutRight",
             "jawOpen", "mouthLeft", "mouthRight", "mouthSmileLeft", "mouthSmileRight", "mouthFrownLeft", "mouthFrownRight", "viseme_aa", "noseSneerLeft" });
         c.Bone("Head", nullptr, { 0.f, 1.6f, 0.f });
-        const auto built = ControlRigBuilder::BuildFace(*c.rig);
+        const auto built = AddSet("Face", *c.rig);
         CHECK(built.found && built.added);
         CHECK(c.rig->Problems().empty());
         for (const auto& problem : c.rig->Problems()) std::fprintf(stderr, "%s\n", problem.c_str());
@@ -667,7 +686,7 @@ void Faces()
         CHECK(Near(weight("eyeWideLeft"), 1.f) && Near(weight("eyeBlinkLeft"), 0.f) && Near(weight("eyeWideRight"), 0.f));
         CHECK(Near(weight("eyeLookOutLeft"), 1.f) && Near(weight("eyeLookInRight"), 1.f) && Near(weight("eyeLookInLeft"), 0.f));
         CHECK(c.rig->FindParameter("noseSneerLeft") && c.rig->FindParameter("noseSneerLeft")->panel == "More Morphs");
-        CHECK(ControlRigBuilder::BuildFace(*c.rig).added == 0 && c.rig->drivers.size() == 25);
+        CHECK(AddSet("Face", *c.rig).added == 0 && c.rig->drivers.size() == 25);
     }
     {
         // An MMD model, which faces -Z, with eyes turned by bones.
@@ -675,7 +694,7 @@ void Faces()
         auto* head = c.Bone("Head", nullptr, { 0.f, 1.5f, 0.f });
         auto* left = c.Bone("Left Eye", head, { -.04f, .06f, -.05f });
         c.Bone("Right Eye", head, { .04f, .06f, -.05f });
-        CHECK(ControlRigBuilder::BuildFace(*c.rig).found && c.rig->Problems().empty());
+        CHECK(AddSet("Face", *c.rig).found && c.rig->Problems().empty());
         CHECK(Driving(*c.rig, u8"ウィンク") && Driving(*c.rig, u8"ウィンク")->parameter == "Blink L");
         CHECK(Driving(*c.rig, u8"ウィンク右")->parameter == "Blink R");
         CHECK(Driving(*c.rig, u8"あ")->parameter == "Mouth A");
@@ -701,7 +720,7 @@ void Faces()
         auto* head = c.Bone("Head", nullptr, { 0.f, 1.5f, 0.f });
         auto* left = c.Bone("Left Eye", head, { .04f * side, .06f, -.05f });
         c.Bone("Right Eye", head, { -.04f * side, .06f, -.05f });
-        CHECK(ControlRigBuilder::BuildFace(*c.rig).found && c.rig->Problems().empty());
+        CHECK(AddSet("Face", *c.rig).found && c.rig->Problems().empty());
         const auto place = [&](const char* name)
         {
             for (const auto& control : c.rig->controls)
@@ -722,7 +741,7 @@ void Faces()
     }
     {
         Character c({});
-        CHECK(!ControlRigBuilder::BuildFace(*c.rig).found);
+        CHECK(!AddSet("Face", *c.rig).found);
     }
     {
         // Rigify: controls and helpers have the names of eyes and head but move nothing, unless something hangs from them.
@@ -732,14 +751,14 @@ void Faces()
         auto* head = c.Bone("head", nullptr, { 0.f, 1.5f, 0.f });
         auto* left = c.Bone("eye.L", head, { .04f, .06f, .05f });
         auto* right = c.Bone("eye.R", head, { -.04f, .06f, .05f });
-        CHECK(ControlRigBuilder::BuildFace(*c.rig).found && !c.rig->FindParameter("Look X"));
+        CHECK(AddSet("Face", *c.rig).found && !c.rig->FindParameter("Look X"));
         for (auto* eye : { left, right })
         {
             auto* ball = c.scene.AddObject("Ball");
             c.scene.SetParentLocal(ball, eye);
             ball->AddComponent<Mesh>();
         }
-        CHECK(ControlRigBuilder::BuildFace(*c.rig).found && c.rig->FindParameter("Look X"));
+        CHECK(AddSet("Face", *c.rig).found && c.rig->FindParameter("Look X"));
     }
 }
 
@@ -759,18 +778,287 @@ void Bodies()
     auto* leg = bone(LeftThigh, "Leg", hips, { .1f, 0.f, 0.f });
     auto* knee = bone(LeftCalf, "Knee", leg, { 0.f, -.5f, 0.f });
     bone(LeftFoot, "Foot", knee, { 0.f, -.45f, 0.f });
-    const auto built = ControlRigBuilder::BuildBody(*c.rig, &mapping);
+    const auto built = AddSet("Human Body", *c.rig, &mapping);
     CHECK(built.found && built.added == 9 && c.rig->Problems().empty());
     for (const auto& control : c.rig->controls)
         if (control.name == "Elbow L") // the ring faces along the arm
             CHECK(std::abs(glm::normalize(glm::vec3(c.rig->ControlMatrix(control)[2])).x) > .99f);
-    CHECK(ControlRigBuilder::BuildBody(*c.rig, &mapping).added == 0);
+    CHECK(AddSet("Human Body", *c.rig, &mapping).added == 0);
+}
+
+bool Offered(Character& c, const char* name)
+{
+    const auto sets = ControlSets::Fitting(*c.rig->Owner);
+    return std::any_of(sets.begin(), sets.end(), [&](const auto& set) { return set->name == name; });
+}
+
+// What older versions wrote: components that were taken apart since, and a look only some materials have.
+void OldFiles()
+{
+    using namespace Engine::Serialization;
+    using Engine::Scene::Scene;
+    const auto load = [](Scene& scene, const std::string& components) -> Object*
+    {
+        const auto file = JsonParse(R"({ "version": 1, "objects": [ { "name": "Old", "components": [)" + components + "] } ] })");
+        return SceneSerializer::LoadFromValue(scene, file) && scene.GetObjects().size() == 1 ? scene.GetObjects().front().get() : nullptr;
+    };
+    const auto again = [&](Scene& scene, const Object& object) { return SceneSerializer::InstantiateObjectFromString(scene, SceneSerializer::SaveObjectToString(object)); };
+    {
+        Scene scene, copy;
+        auto* object = load(scene, R"({ "type": "PmxRigController", "appends": [ { "node": 3, "source": 2, "influence": 0.5, "rotation": true } ],
+            "boneMorphs": [ { "name": "Bow", "weight": 0.25, "offsets": [ { "node": 1, "translation": [1, 2, 3], "rotation": [0, 0, 0, 1] } ] } ], "physicsBones": [] })");
+        const auto* constraints = object ? object->GetComponent<RigConstraints>() : nullptr;
+        const auto* morphs = object ? object->GetComponent<RigMorphControls>() : nullptr;
+        CHECK(constraints && morphs && object->Components.size() == 2 && constraints->appendRules.size() == 1 && constraints->appendRules[0].influence == .5f);
+        CHECK(morphs && morphs->boneMorphs.size() == 1 && morphs->boneMorphs[0].offsets[0].translation == glm::vec3(1.f, 2.f, 3.f));
+        const auto* saved = object ? again(copy, *object) : nullptr;
+        CHECK(saved && saved->GetComponent<RigConstraints>() && saved->GetComponent<RigConstraints>()->appendRules[0].nodeIndex == 3);
+    }
+    {
+        const std::string skeleton = R"({ "type": "Skeleton", "colliderMode": "%", "meshContactResponseEnabled": true, "meshContactMaxBend": 0.2, "meshRagdollEnabled": true })";
+        const auto mode = [&](const char* name) { auto text = skeleton; return text.replace(text.find('%'), 1, name); };
+        Scene mesh, bones, both;
+        auto* object = load(mesh, mode("MeshCollider"));
+        const auto* response = object ? object->GetComponent<BoneContactResponse>() : nullptr;
+        CHECK(response && response->maxBend == .2f && response->limp && response->strength == 8.f && BoneContactResponse::Of(object->GetComponent<Skeleton>()) == response);
+        CHECK(object && SceneSerializer::SaveObjectToString(*object).find("meshRagdollEnabled") == std::string::npos);
+        object = load(bones, mode("PerBone")); // it did nothing there
+        CHECK(object && object->GetComponent<Skeleton>() && !object->GetComponent<BoneContactResponse>());
+        object = load(both, mode("MeshCollider") + R"(, { "type": "BoneContactResponse", "maxBend": 0.6 })");
+        CHECK(object && object->Components.size() == 2 && object->GetComponent<BoneContactResponse>()->maxBend == .6f);
+    }
+    {
+        Scene plain, old, copy, off;
+        auto* object = load(plain, R"({ "type": "Material", "edgeWidth": 0, "edgeEnabled": false, "sphereMode": 0, "builtinToon": -1, "edgeColor": [0, 0, 0, 0],
+            "sphereTint": [1, 1, 1, 1], "toonTint": [1, 1, 1, 1], "sphereTexture": "", "toonTexture": "" })");
+        const auto* material = object ? object->GetComponent<Material>() : nullptr;
+        CHECK(material && !material->toon.used && !material->Serialize()["toonLook"].AsBool() && !material->Serialize().Has("edgeWidth") && !material->FileData().Has("edgeWidth"));
+        CHECK(material && material->FileData(true).Has("edgeWidth"));
+        object = load(old, R"({ "type": "Material", "edgeWidth": 1.5, "edgeEnabled": true, "edgeColor": [0.5, 0, 0, 1], "builtinToon": 4 })");
+        material = object ? object->GetComponent<Material>() : nullptr;
+        CHECK(material && material->toon.used && material->toon.edgeWidth == 1.5f && material->toon.edgeEnabled && material->toon.builtinToon == 4 && material->toon.edgeColor.r == .5f);
+        CHECK(material && material->Serialize()["toonLook"].AsBool() && material->FileData()["builtinToon"].AsInt() == 4);
+        const auto* saved = object ? again(copy, *object)->GetComponent<Material>() : nullptr;
+        CHECK(saved && saved->toon.used && saved->toon.edgeWidth == 1.5f && saved->toon.edgeColor == material->toon.edgeColor);
+        // Switched off it is gone, also when the old entries are still there.
+        object = load(off, R"({ "type": "Material", "toonLook": false, "edgeWidth": 1.5, "edgeEnabled": true })");
+        CHECK(object && !object->GetComponent<Material>()->toon.used && object->GetComponent<Material>()->toon.Neutral());
+        auto data = old.GetObjects().front()->GetComponent<Material>()->Serialize();
+        data.Set("toonLook", JsonValue(false));
+        old.GetObjects().front()->GetComponent<Material>()->Deserialize(data);
+        CHECK(old.GetObjects().front()->GetComponent<Material>()->toon.Neutral());
+    }
+}
+
+// Rig types: found by the bones, whichever way the animal stands and whatever its bones are called.
+void Types()
+{
+    namespace Types = Engine::Model::RigTypes;
+    using Node = Engine::Model::HumanoidRig::Node;
+    // legs: pairs from the front to the back. A leg goes from the body down over joints of these heights.
+    const auto animal = [](int pairs, std::vector<float> heights, float ahead, bool named, bool blades = false)
+    {
+        std::vector<Node> nodes { { -1, { 0.f, 1.f, 0.f }, true, named ? "Spine" : "a" } };
+        nodes.push_back({ 0, { 0.f, 1.4f, 1.3f * ahead }, true, named ? "Head" : "b" });
+        for (int pair = 0; pair < pairs; ++pair)
+        {
+            const float place = (1.f - 2.f * pair / std::max(pairs - 1, 1)) * ahead;
+            nodes.push_back({ 0, { 0.f, 1.f, place }, true, named ? "Body" + std::to_string(pair) : "c" });
+            const int body = static_cast<int>(nodes.size()) - 1;
+            for (const float side : { 1.f, -1.f })
+            {
+                const std::string mark = side * ahead > 0.f ? ".L" : ".R";
+                int parent = body;
+                if (blades && !pair) { nodes.push_back({ parent, { .1f * side, 1.05f, place }, true, "Scapula" + mark }); parent = static_cast<int>(nodes.size()) - 1; }
+                for (size_t i = 0; i < heights.size(); ++i)
+                {
+                    nodes.push_back({ parent, { .2f * side, heights[i], place }, true, named ? "Leg" + std::to_string(pair) + std::to_string(i) + mark : "d" });
+                    parent = static_cast<int>(nodes.size()) - 1;
+                }
+            }
+        }
+        return nodes;
+    };
+    const auto name = [](const std::vector<Node>& nodes, const Types::Body& body, const char* part) { const int bone = body.Find(part); return bone < 0 ? std::string() : nodes[bone].name; };
+    for (const float ahead : { 1.f, -1.f })
+        for (const bool named : { true, false })
+        {
+            const auto nodes = animal(2, { .9f, .6f, .3f, .05f, 0.f }, ahead, named, named);
+            const auto body = Types::Read(nodes);
+            CHECK(body.type == "Quadruped" && body.feet == 4 && body.forward.z == ahead && body.left.x == ahead);
+            CHECK(!named || (name(nodes, body, "frontupperleg.L") == "Leg00.L" && name(nodes, body, "frontfoot.R") == "Leg03.R" && name(nodes, body, "hock.L") == "Leg12.L" && name(nodes, body, "hindfoot.L") == "Leg13.L"));
+            CHECK(!named || (name(nodes, body, "chest") == "Body0" && name(nodes, body, "hips") == "Body1" && name(nodes, body, "head") == "Head"));
+            CHECK(body.Find("hindfoot.L") >= 0 && nodes[body.Find("hindfoot.L")].position.x * ahead > 0.f && nodes[body.Find("frontfoot.L")].position.z * ahead > 0.f);
+        }
+    {
+        // Saved in the middle of a jump, front legs up: the bind pose has all feet on the ground.
+        const auto rest = animal(2, { .9f, .5f, 0.f }, 1.f, true);
+        auto jump = rest;
+        for (auto& node : jump) if (node.name.rfind("Leg0", 0) == 0) node.position.y += .7f;
+        CHECK(Types::Read(jump).type.empty() && Types::Read(jump, {}, &rest).type == "Quadruped");
+    }
+    CHECK(Types::Read(animal(1, { .9f, .5f, 0.f }, 1.f, true)).type.empty());
+    const auto insect = animal(3, { .9f, .5f, 0.f }, 1.f, true);
+    CHECK(Types::Read(insect).type.empty() && Types::Read(insect).feet == 6);
+
+    // A project's own type, which the ones that ask for less do not hide.
+    namespace fs = std::filesystem;
+    const fs::path project = fs::temp_directory_path() / ("RigTypeTests_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::create_directories(project / Types::Folder);
+    const auto write = [&](const char* file, const char* text) { std::ofstream(project / Types::Folder / file) << text; };
+    write("Insect.rigtype", R"({ "name": "Insect", "feet": 6, "parts": [ { "name": "Middle Foot", "leg": 2, "bone": "foot" }, { "name": "Feeler", "sides": true, "names": ["*feeler*"] } ] })");
+    write("Horse.rigtype", R"({ "name": "Horse", "feet": 4, "parts": [ { "name": "Mane", "names": ["*mane*"], "needed": true }, { "name": "Head", "names": ["*head*"] } ] })");
+    std::string error;
+    write("Bad.rigtype", R"({ "name": "Bad", "parts": [ { "name": "Head", "names": ["*head*"] } ] })");
+    CHECK(!Types::Load((project / Types::Folder / "Bad.rigtype").string(), error) && error.find("nothing tells") != std::string::npos);
+    fs::remove(project / Types::Folder / "Bad.rigtype");
+    const std::string before = Engine::Core::ComponentInspector::GetAssetDirectory();
+    Engine::Core::ComponentInspector::SetAssetDirectory(project.string());
+    CHECK(Types::Names() == (std::vector<std::string>{ "Humanoid", "Horse", "Insect", "Quadruped", "Other" }) && Types::Known("hORSE") == "Horse" && Types::Known("Fish").empty());
+    const auto found = Types::Read(insect);
+    CHECK(found.type == "Insect" && name(insect, found, "middlefoot.L") == "Leg12.L" && found.parts.size() == 2);
+    auto horse = animal(2, { .9f, .5f, 0.f }, 1.f, true);
+    CHECK(Types::Read(horse).type == "Quadruped");
+    horse.push_back({ 1, { 0.f, 1.5f, 1.2f }, true, "Mane" });
+    CHECK(Types::Read(horse).type == "Horse");
+    {
+        Engine::Model::RigAsset rig;
+        rig.joints.emplace_back();
+        rig.humanoid.type = "Horse";
+        const std::string file = (project / "Saved.rig").string();
+        CHECK(rig.Save(file) && Engine::Model::RigAsset::Load(file) && Engine::Model::RigAsset::Load(file)->humanoid.type == "Horse");
+        // Saving a prefab writes its rig again: what was set by hand stays.
+        rig.humanoid.bones[Engine::Model::HumanoidRig::Head] = 0;
+        CHECK(rig.Save(file));
+        Engine::Scene::Scene scene;
+        auto* object = scene.AddObject("Horse");
+        object->AddComponent<Model>()->BindNode(0, object);
+        auto* skeleton = object->AddComponent<Skeleton>();
+        skeleton->jointNodes = { 0 };
+        skeleton->inverseBindMatrices = { glm::mat4(1.f) };
+        skeleton->rigPath = file;
+        CHECK(Engine::Serialization::SceneSerializer::SavePrefab(*object, (project / "Horse.prefab").string()));
+        const auto kept = Engine::Model::RigAsset::Load(file);
+        CHECK(kept && !kept->prefabPath.empty() && kept->humanoid.type == "Horse" && kept->humanoid.bones[Engine::Model::HumanoidRig::Head] == 0);
+    }
+    // Set by hand, the parts are found as far as they are there.
+    Engine::Model::HumanoidRig::Mapping settings;
+    settings.type = "Quadruped";
+    CHECK(Types::Read(horse, settings).type == "Quadruped" && Types::Read(insect, settings).Find("head") >= 0);
+    Engine::Core::ComponentInspector::SetAssetDirectory(before);
+    std::error_code ignored;
+    fs::remove_all(project, ignored);
+}
+
+// Control sets: each model is offered what it has, and only that.
+void Sets()
+{
+    namespace fs = std::filesystem;
+    std::string path, error;
+    {
+        // A cat stands on four legs.
+        Character c({ "purr", "openDoor" });
+        auto* hips = c.Bone("Hips", nullptr, { 0.f, .5f, -.4f });
+        auto* chest = c.Bone("Chest", hips, { 0.f, .05f, .8f });
+        auto* neck = c.Bone("Neck", chest, { 0.f, .15f, .15f });
+        c.Bone("Head", neck, { 0.f, .15f, .1f });
+        for (const float side : { 1.f, -1.f })
+        {
+            const std::string mark = side > 0.f ? "_L" : "_R";
+            for (const bool front : { true, false })
+            {
+                auto* upper = c.Bone(((front ? "FrontLeg" : "BackLeg") + mark).c_str(), front ? chest : hips, { .1f * side, -.05f, 0.f });
+                auto* lower = c.Bone(((front ? "FrontKnee" : "BackKnee") + mark).c_str(), upper, { 0.f, -.25f, 0.f });
+                c.Bone(((front ? "FrontPaw" : "BackPaw") + mark).c_str(), lower, { 0.f, front ? -.25f : -.2f, 0.f });
+            }
+        }
+        auto* tail = c.Bone("Tail1", hips, { 0.f, .05f, -.1f });
+        auto* middle = c.Bone("Tail2", tail, { 0.f, 0.f, -.2f });
+        auto* tip = c.Bone("Tail3", middle, { 0.f, 0.f, -.2f });
+        CHECK(Offered(c, "Tail") && Offered(c, "All Bones") && Offered(c, "Morph Sliders"));
+        CHECK(Offered(c, "Quadruped Body"));
+        CHECK(!Offered(c, "Human Body") && !Offered(c, "Human Hands") && !Offered(c, "Face"));
+        CHECK(!AddSet("Face", *c.rig).found && c.rig->parameters.empty() && c.rig->panels.empty());
+        {
+            // The rig type goes over what the bones look like, and is kept with the mapping.
+            ControlSets::Mapping mapping;
+            const auto kept = [&] { return ControlSets::Mapping::Deserialize(mapping.Serialize()).type == mapping.type; };
+            const auto type = [&] { return ControlSets::BodyOf(*c.rig->Owner, &mapping).type; };
+            CHECK(!mapping.Serialize().Has("type") && kept() && type() == "Quadruped" && !Engine::Model::HumanoidRig::IsHumanoid(mapping, {}));
+            const auto body = ControlSets::BodyOf(*c.rig->Owner, &mapping);
+            const auto is = [&](const char* part, const char* name)
+            {
+                const int node = body.Find(part);
+                const auto* bone = node < 0 ? nullptr : c.rig->Owner->GetComponent<Model>()->ResolveNode(static_cast<unsigned>(node));
+                if (bone && bone->name == name) return true;
+                std::fprintf(stderr, "%s is %s\n", part, bone ? bone->name.c_str() : "missing");
+                return false;
+            };
+            CHECK(body.feet == 4 && !body.human && is("hips", "Hips") && is("chest", "Chest") && is("head", "Head") && is("tail", "Tail1"));
+            CHECK(is("frontupperleg.L", "FrontLeg_L") && is("frontlowerleg.R", "FrontKnee_R") && is("frontfoot.R", "FrontPaw_R"));
+            CHECK(is("hindupperleg.R", "BackLeg_R") && is("hindlowerleg.L", "BackKnee_L") && is("hindfoot.L", "BackPaw_L") && body.Find("hock.L") < 0);
+            mapping.type = Engine::Model::RigTypes::Humanoid;
+            CHECK(kept() && type() == "Humanoid" && Engine::Model::HumanoidRig::IsHumanoid(mapping, {}));
+            mapping.type = Engine::Model::RigTypes::Other;
+            mapping.bones.fill(1);
+            CHECK(kept() && type() == "Other" && !Engine::Model::HumanoidRig::IsHumanoid(mapping, {}));
+        }
+        CHECK(AddSet("Tail", *c.rig).found && c.rig->FindParameter("Tail Side") && c.rig->FindParameter("Tail Lift") && c.rig->Problems().empty());
+        const auto place = [&](const Object* bone) { return glm::vec3(bone->transform.GetWorldMatrix()[3]); };
+        const glm::vec3 before = place(tip);
+        c.rig->SetValue("Tail Lift", 1.f);
+        c.scene.ApplyPoseConstraints();
+        CHECK(place(tip).y > before.y + .15f);
+        c.rig->SetValue("Tail Lift", 0.f);
+        c.rig->SetValue("Tail Side", 1.f);
+        c.scene.ApplyPoseConstraints();
+        CHECK(std::abs(place(tip).x) > .15f && Near(place(tip).y, before.y, .01f));
+        c.rig->SetValue("Tail Side", 0.f);
+        c.scene.ApplyPoseConstraints();
+        CHECK(AddSet("Tail", *c.rig).added == 0);
+        const size_t controls = c.rig->controls.size();
+        CHECK(AddSet("All Bones", *c.rig).added == c.nodes && c.rig->controls.size() == controls + c.nodes);
+        CHECK(AddSet("Morph Sliders", *c.rig).added == 2 && c.rig->FindParameter("openDoor"));
+
+        // Saved as a set of its own, it goes on another cat, without what that one lacks.
+        const fs::path project = fs::temp_directory_path() / ("ControlSetTests_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+        Engine::Core::ComponentInspector::SetAssetDirectory(project.string());
+        CHECK(ControlSets::Save(*c.rig, "Cat", path, error) && fs::exists(path));
+        CHECK(!ControlSets::Save(*c.rig, "Cat", path, error)); // keeps what is there
+        Character other({ "purr" });
+        auto* root = other.Bone("Hips", nullptr, { 0.f, .5f, 0.f });
+        auto* first = other.Bone("Tail1", root, { 0.f, 0.f, -.2f });
+        other.Bone("Tail2", first, { 0.f, 0.f, -.2f });
+        CHECK(Offered(other, "Cat"));
+        const auto built = AddSet("cat", *other.rig);
+        CHECK(built.found && other.rig->Problems().empty() && other.rig->FindParameter("purr") && !other.rig->FindParameter("openDoor"));
+        CHECK(other.rig->FindParameter("Tail Lift") && other.rig->drivers.size() == 5); // two bones, two ways, and the morph
+        CHECK(AddSet("Cat", *other.rig).added == 0);
+
+        // A project's file takes the place of the engine's of the same name.
+        std::ofstream(project / "ControlSets" / "Tail.controlset") << "{ \"name\": \"Tail\", \"panels\": [ { \"name\": \"Mine\" } ], \"bones\": [ { \"name\": \"End\", \"panel\": \"Mine\", \"bone\": [\"tail2\"], \"shape\": \"Cube\" } ] }";
+        std::ofstream(project / "ControlSets" / "Broken.controlset") << "{ \"name\": ";
+        std::this_thread::sleep_for(std::chrono::milliseconds(1100)); // the folders are looked at once a second
+        Character third({});
+        auto* base = third.Bone("Hips", nullptr, { 0.f, .5f, 0.f });
+        third.Bone("Tail2", base, { 0.f, 0.f, -.2f });
+        CHECK(AddSet("Tail", *third.rig).added == 1 && third.rig->FindPanel("Mine") && third.rig->controls.size() == 1);
+        CHECK(!ControlSets::Find("Broken", error));
+        Engine::Core::ComponentInspector::SetAssetDirectory("");
+        std::error_code ignored;
+        fs::remove_all(project, ignored);
+    }
+    {
+        // Nothing to hold on to.
+        Character c({});
+        CHECK(ControlSets::Fitting(*c.rig->Owner).empty());
+    }
 }
 }
 
 int main()
 {
-    Values(); Morphs(); MaterialMorphs(); Bones(); BelowConstraints(); Places(); Saving(); Clips(); Eases(); Expressions(); Correctives(); Baking(); Hands(); Splitting(); Faces(); Bodies();
+    Values(); Morphs(); MaterialMorphs(); Bones(); BelowConstraints(); Places(); Saving(); Clips(); Eases(); Expressions(); Correctives(); Baking(); Hands(); Splitting(); Faces(); Bodies(); OldFiles(); Types(); Sets();
     if (failures) { std::fprintf(stderr, "%d checks failed\n", failures); return 1; }
     std::puts("Control rig tests passed");
     return 0;

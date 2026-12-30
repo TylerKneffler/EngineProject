@@ -249,8 +249,48 @@ void Humanoid()
             CHECK(is(RightThigh, "DEF-thigh.R") && is(RightCalf, "DEF-shin.R") && is(RightFoot, "DEF-foot.R") && is(RightToe, "DEF-toe.R"));
             CHECK(found.mapping.leftPositive == (side > 0.f));
             CHECK(found.issues.empty());
+            // The rig type: by the bones, unless it is set.
+            Mapping type;
+            CHECK(IsHumanoid(type, nodes) && DetectHuman(nodes, type).mapping.bones == found.mapping.bones);
+            type.type = Other;
+            CHECK(!IsHumanoid(type, nodes) && !DetectHuman(nodes, type).mapping.HasAssignments());
             for (const auto& issue : found.issues) std::fprintf(stderr, "%s\n", issue.c_str());
         }
+}
+
+// A Mixamo walk without a rest pose: the names say what hangs where.
+void HumanoidByName()
+{
+    using namespace HumanoidRig;
+    const auto person = [](const char* left, float hands)
+    {
+        const std::string other = std::string(left) == "Left" ? "Right" : "Left";
+        std::vector<Node> nodes { { -1, { 0.f, 0.f, 0.f }, false, "Node 1" }, { 0, { 0.f, 105.f, 2.f }, true, "mixamorig_Hips" }, { 1, { 1.f, 115.f, 2.f }, true, "mixamorig_Spine" },
+            { 2, { 2.f, 134.f, 0.f }, true, "mixamorig_Spine2" }, { 3, { 3.f, 151.f, -1.f }, true, "mixamorig_Neck" }, { 4, { 3.f, 161.f, 0.f }, true, "mixamorig_Head" } };
+        for (const float side : { 1.f, -1.f })
+        {
+            const std::string name = "mixamorig_" + (side > 0.f ? std::string(left) : other);
+            const int at = static_cast<int>(nodes.size());
+            nodes.push_back({ 3, { 15.f * side, 143.f, -4.f }, true, name + "Arm" });
+            nodes.push_back({ at, { 22.f * side, 115.f, -2.f }, true, name + "ForeArm" });
+            nodes.push_back({ at + 1, { 28.f * side, hands, 6.f }, true, name + "Hand" });
+            nodes.push_back({ 1, { 8.f * side, 98.f, 0.f }, true, name + "UpLeg" });
+            nodes.push_back({ at + 3, { 4.f * side, 57.f, side > 0.f ? 21.f : 8.f }, true, name + "Leg" });
+            nodes.push_back({ at + 4, { 3.f * side, side > 0.f ? 22.f : 13.f, -3.f }, true, name + "Foot" });
+        }
+        return nodes;
+    };
+    for (const char* left : { "Left", "Right" })
+    {
+        const auto nodes = person(left, 92.f);
+        const auto found = DetectHuman(nodes);
+        CHECK(!HasLimbs(Detect(nodes).mapping) && IsHumanoid({}, nodes) && found.mapping.leftPositive == (std::string(left) == "Left"));
+        CHECK(nodes[found.mapping.bones[LeftHand]].name == "mixamorig_LeftHand" && nodes[found.mapping.bones[RightCalf]].name == "mixamorig_RightLeg");
+    }
+    CHECK(!IsHumanoid({}, person("Left", 20.f))); // an animal with a person's names stands on its hands
+    auto bare = person("Left", 92.f);
+    for (auto& node : bare) node.name = "bone";
+    CHECK(!IsHumanoid({}, bare));
 }
 
 // Blender writes the names of Japanese shape keys as escapes.
@@ -270,6 +310,7 @@ int main()
     Motions();
     Others();
     Humanoid();
+    HumanoidByName();
     if (failures) std::fprintf(stderr, "%d checks failed\n", failures);
     else std::printf("DeformBones: all checks passed\n");
     return failures ? 1 : 0;

@@ -1,0 +1,19 @@
+{
+  "name": "Tail",
+  "help": "A handle at the tail that lifts it and swings it to the sides, bone after bone.",
+  "missing": "No bones named like 'Tail' were found.",
+  "panels": [ { "name": "Tail" } ],
+  "chains": [
+    { "skip": ["*ik*", "*target*", "*helper*", "*hair*", "*pony*", "*pigtail*", "*twintail*", "*detail*"],
+      "links": [ { "name": "Tail", "bones": ["*tail*", "*尾*"], "turns": [
+        { "parameter": "Tail Side", "toward": "left", "degrees": 100 },
+        { "parameter": "Tail Lift", "toward": "up", "degrees": 100 } ] } ] }
+  ],
+  "parameters": [
+    { "name": "Tail Side", "panel": "Tail", "range": [-1, 1], "flips": true },
+    { "name": "Tail Lift", "panel": "Tail", "range": [-1, 1] }
+  ],
+  "controls": [
+    { "name": "Tail", "panel": "Tail", "shape": "Sphere", "bone": ["*tail*", "*尾*"], "offset": [0, 0.6, -0.6], "travel": 0.5, "size": 0.15, "x": "Tail Side", "y": "Tail Lift" }
+  ]
+}

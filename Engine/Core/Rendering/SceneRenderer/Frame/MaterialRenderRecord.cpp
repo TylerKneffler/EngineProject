@@ -18,12 +18,13 @@ namespace Engine::Rendering
 namespace
 {
 using Material = Engine::Components::Material;
-using TextureField = std::shared_ptr<Engine::Components::Texture> Material::*;
-// MaterialRenderRecord::TextureField order.
-constexpr std::array<TextureField, MaterialRenderRecord::TextureFieldCount> kTextureFields{
-    &Material::baseColorTexture, &Material::sphereTexture, &Material::toonTexture,
-    &Material::metallicRoughnessTexture, &Material::normalTexture, &Material::occlusionTexture,
-    &Material::emissiveTexture, &Material::subsurfaceThicknessTexture, &Material::heightTexture};
+// In MaterialRenderRecord::TextureField order.
+std::array<const std::shared_ptr<Engine::Components::Texture>*, MaterialRenderRecord::TextureFieldCount> TextureFields(const Material& material)
+{
+    return { &material.baseColorTexture, &material.toon.sphereTexture, &material.toon.toonTexture,
+        &material.metallicRoughnessTexture, &material.normalTexture, &material.occlusionTexture,
+        &material.emissiveTexture, &material.subsurfaceThicknessTexture, &material.heightTexture };
+}
 
 // 64-bit running hash of the key values (order matters), as Mesh::RenderStateKey.
 struct KeyHash
@@ -51,14 +52,14 @@ void AddLiveFields(KeyHash& key, const Material& material)
     key.Add(material.textureFilter);
     key.Add(static_cast<uint64_t>(
         (material.doubleSided ? 1u : 0u) | (material.castsShadows ? 2u : 0u) |
-        (material.shadowCasterOnly ? 4u : 0u) | (material.edgeEnabled ? 8u : 0u) |
+        (material.shadowCasterOnly ? 4u : 0u) | (material.toon.edgeEnabled ? 8u : 0u) |
         (material.shaderUsesTime ? 16u : 0u) | (material.parallaxDepthOffset ? 32u : 0u) |
         (material.useVertexColors ? 64u : 0u) | (material.impostorBillboard ? 128u : 0u) |
         (material.overrideTextureLod ? 256u : 0u) | (material.textureLod.enabled ? 512u : 0u) |
         (material.textureLod.simplifyShading ? 1024u : 0u) |
         (material.textureLod.disableAlphaAtFar ? 2048u : 0u)));
-    key.Add(material.edgeWidth);
-    key.Add(material.edgeColor);
+    key.Add(material.toon.edgeWidth);
+    key.Add(material.toon.edgeColor);
     key.Add(material.alphaCoverageTransmission);
     key.Add(material.alphaEdgeFade);
     key.Add(material.baseColorAlpha);
@@ -83,9 +84,9 @@ uint64_t MaterialRecordKey(const Material& material, uint64_t shaderGeneration, 
     KeyHash key;
     key.Add(material.GetConfigurationRevision());
     AddLiveFields(key, material);
-    for (const auto field : kTextureFields)
+    for (const auto* field : TextureFields(material))
     {
-        const auto& texture = material.*field;
+        const auto& texture = *field;
         key.Add(texture.get());
         key.Add(texture ? static_cast<const void*>(texture->GetGraphicsTexture()) : nullptr);
     }
@@ -135,9 +136,10 @@ const MaterialRenderRecord* SceneRenderer::HoldFrameMaterialRecord(Engine::Compo
     {
         auto record = std::make_shared<MaterialRenderRecord>();
         auto& r = *record;
-        for (size_t field = 0; field < kTextureFields.size(); ++field)
+        const auto textures = TextureFields(material);
+        for (size_t field = 0; field < textures.size(); ++field)
         {
-            const auto& texture = material.*kTextureFields[field];
+            const auto& texture = *textures[field];
             r.textures[field].texture = texture.get();
             r.textures[field].graphics = texture ? texture->GetGraphicsTextureOwner() : nullptr;
         }
@@ -163,9 +165,9 @@ const MaterialRenderRecord* SceneRenderer::HoldFrameMaterialRecord(Engine::Compo
         r.subsurfaceRadius = material.subsurfaceRadius;
         r.subsurfaceColor = material.subsurfaceColor;
         r.baseColorTextureTint = material.baseColorTextureTint;
-        r.edgeColor = material.edgeColor;
-        r.sphereTint = material.sphereTint;
-        r.toonTint = material.toonTint;
+        r.edgeColor = material.toon.edgeColor;
+        r.sphereTint = material.toon.sphereTint;
+        r.toonTint = material.toon.toonTint;
         r.shininess = material.shininess;
         r.metallicFactor = material.metallicFactor;
         r.roughnessFactor = material.roughnessFactor;
@@ -198,7 +200,7 @@ const MaterialRenderRecord* SceneRenderer::HoldFrameMaterialRecord(Engine::Compo
         r.reflectionEnvironmentRotation = material.reflectionEnvironmentRotation;
         r.baseColorAlpha = material.baseColorAlpha;
         r.baseColorTextureTintAlpha = material.baseColorTextureTintAlpha;
-        r.edgeWidth = material.edgeWidth;
+        r.edgeWidth = material.toon.edgeWidth;
         r.alphaCutoff = material.alphaCutoff;
         r.normalScale = material.normalScale;
         r.heightScale = material.heightScale;
@@ -206,8 +208,8 @@ const MaterialRenderRecord* SceneRenderer::HoldFrameMaterialRecord(Engine::Compo
         r.heightMinSteps = material.heightMinSteps;
         r.heightMaxSteps = material.heightMaxSteps;
         r.occlusionStrength = material.occlusionStrength;
-        r.sphereMode = material.sphereMode;
-        r.builtinToon = material.builtinToon;
+        r.sphereMode = material.toon.sphereMode;
+        r.builtinToon = material.toon.builtinToon;
         r.lightingChannels = material.lightingChannels;
         r.baseColorUvSet = material.baseColorUvSet;
         r.metallicRoughnessUvSet = material.metallicRoughnessUvSet;
@@ -221,7 +223,7 @@ const MaterialRenderRecord* SceneRenderer::HoldFrameMaterialRecord(Engine::Compo
         r.groundOverlayPaint = material.groundOverlayPaint;
         r.impostorBillboard = material.impostorBillboard;
         r.interiorEnabled = material.interiorEnabled;
-        r.edgeEnabled = material.edgeEnabled;
+        r.edgeEnabled = material.toon.edgeEnabled;
         r.heightIsDepth = material.heightIsDepth;
         r.parallaxSelfShadow = material.parallaxSelfShadow;
         r.parallaxClampUv = material.parallaxClampUv;

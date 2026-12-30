@@ -1,4 +1,5 @@
 #include "Core/Serialization/SceneSerializerInternal.h"
+#include "Core/Serialization/Scene/Object/OldComponents.h"
 #include "Core/Serialization/Json.h"
 #include "Core/Serialization/PrefabLoadProfile.h"
 #include "Core/Serialization/PreparedPrefab.h"
@@ -24,7 +25,6 @@
 #include "Core/Components/Sprite/SpriteAnimationManager.h"
 #include "Core/Components/Animation/Model.h"
 #include "Core/Components/Animation/AnimationManager.h"
-#include "Core/Components/Animation/RigController.h"
 #include "Core/Components/Animation/RigConstraints.h"
 #include "Core/Components/Animation/RigMorphControls.h"
 #include "Core/Components/Physics/RigPhysicsBinding.h"
@@ -49,35 +49,6 @@ namespace Engine::Serialization::Detail
 {
 namespace
 {
-std::string CurrentComponentType(const std::string& type)
-{
-    if (type == "PmxRigController") return "RigController";
-    if (type == "PmxMaterialMorph") return "MaterialPropertyMorph";
-    if (type == "VmdSceneTrack") return "SceneCameraLightTrack";
-    return type;
-}
-
-JsonValue CurrentComponentData(const JsonValue& source)
-{
-    if (source["type"].AsString() != "VmdSceneTrack") return source;
-    JsonValue migrated = source;
-    migrated.Set("type", JsonValue("SceneCameraLightTrack"));
-    if (source["interpolationEncoding"].AsString() == "normalized")
-        return migrated;
-    JsonValue cameras = JsonValue::MakeArray();
-    for (size_t i = 0; i < source["cameras"].ArraySize(); ++i)
-    {
-        JsonValue key = source["cameras"].ArrayAt(i);
-        JsonValue controls = JsonValue::MakeArray();
-        for (size_t j = 0; j < key["interpolation"].ArraySize(); ++j)
-            controls.Push(JsonValue(key["interpolation"].ArrayAt(j).AsFloat() / 127.f));
-        key.Set("interpolation", std::move(controls));
-        cameras.Push(std::move(key));
-    }
-    migrated.Set("cameras", std::move(cameras));
-    return migrated;
-}
-
 bool DeserializeExpandedObject(
     Engine::Core::Object& object,
     Engine::Scene::Scene& scene,
@@ -194,10 +165,13 @@ bool DeserializeExpandedObjectShallow(
     SceneObjectBehavior::DeserializeTransform(object.transform, node["transform"]);
 
     const JsonValue& components = node["components"];
-    for (std::size_t i = 0; i < components.ArraySize(); ++i)
+    const std::vector<JsonValue> split = OldComponents::Split(components);
+    for (std::size_t i = 0; i < components.ArraySize() + split.size(); ++i)
     {
-        const JsonValue& componentNode = components.ArrayAt(i);
-        const std::string type = CurrentComponentType(
+        const JsonValue& componentNode = i < components.ArraySize()
+            ? components.ArrayAt(i) : split[i - components.ArraySize()];
+        if (OldComponents::Gone(componentNode["type"].AsString())) continue;
+        const std::string type = OldComponents::Name(
             componentNode["type"].AsString());
         const SceneSerializer::Factory* factory =
             ComponentRegistryBehavior::FindFactory(registry, type);
@@ -237,11 +211,8 @@ bool DeserializeExpandedObjectShallow(
                 ? "component_" + type : "");
             if (!prepared)
             {
-                if (componentNode["type"].AsString() == "VmdSceneTrack")
-                {
-                    const JsonValue migrated = CurrentComponentData(componentNode);
-                    component->Deserialize(migrated);
-                }
+                if (OldComponents::Changed(componentNode["type"].AsString()))
+                    component->Deserialize(OldComponents::Current(componentNode));
                 else component->Deserialize(componentNode);
             }
             component->OnAfterDeserialize(nullptr);
@@ -255,11 +226,6 @@ bool DeserializeExpandedObjectShallow(
     // Object::AddComponent. Publish the completed owner to existing typed,
     // render and update caches, including caches warmed by a previous scene.
     object.NotifyStructureChanged();
-
-    // Convert old serialized rig payloads after the component loop so the
-    // new components can participate in normal runtime evaluation.
-    if (auto* legacy = object.GetComponent<Engine::Components::RigController>())
-        legacy->EnsureComponents();
 
     return true;
 }
@@ -679,7 +645,7 @@ bool SceneObjectBehavior::ApplyObjectState(Engine::Core::Object& object, const J
         auto existing = object.Components.begin();
         for (size_t i = 0; i < components.ArraySize(); ++i, ++existing)
             if (!*existing || (*existing)->GetTypeName() !=
-                CurrentComponentType(components.ArrayAt(i)["type"].AsString()))
+                OldComponents::Name(components.ArrayAt(i)["type"].AsString()))
             {
                 componentLayoutChanged = true;
                 break;
@@ -692,7 +658,7 @@ bool SceneObjectBehavior::ApplyObjectState(Engine::Core::Object& object, const J
         for (size_t i = 0; i < components.ArraySize(); ++i)
         {
             auto replacement = std::unique_ptr<Engine::Core::Component>(
-                SceneSerializer::CreateRegisteredComponent(CurrentComponentType(
+                SceneSerializer::CreateRegisteredComponent(OldComponents::Name(
                     components.ArrayAt(i)["type"].AsString())));
             if (!replacement) return false;
             replacement->Owner = &object;
@@ -723,16 +689,13 @@ bool SceneObjectBehavior::ApplyObjectState(Engine::Core::Object& object, const J
     {
         const JsonValue& source = components.ArrayAt(i);
         if (!*component || (*component)->GetTypeName() !=
-            CurrentComponentType(source["type"].AsString())) return false;
+            OldComponents::Name(source["type"].AsString())) return false;
         // A transform/enabled override must not reload every mesh, material,
         // rig and animation asset in the prefab.
         if (!componentLayoutChanged && JsonEquals((*component)->Serialize(), source))
             continue;
-        if (source["type"].AsString() == "VmdSceneTrack")
-        {
-            const JsonValue migrated = CurrentComponentData(source);
-            (*component)->Deserialize(migrated);
-        }
+        if (OldComponents::Changed(source["type"].AsString()))
+            (*component)->Deserialize(OldComponents::Current(source));
         else (*component)->Deserialize(source);
         (*component)->OnAfterDeserialize(nullptr);
         if (graphicsProvider && object.GetScene())

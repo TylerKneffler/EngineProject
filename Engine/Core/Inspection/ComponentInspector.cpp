@@ -60,6 +60,8 @@ void ComponentInspector::ClearReferenceSearches()
     s_referencePick = {};
 }
 
+const std::string& ComponentInspector::GetAssetDirectory() { return s_editorAssetDirectory; }
+
 bool ComponentInspector::HasReferencePick()
 {
     return s_referencePick.reference != nullptr;
@@ -464,6 +466,8 @@ static bool IsCompatiblePathAsset(const std::string& property,
             extension == ".gltf" || extension == ".glb" || extension == ".fbx";
     if (name == "sprite")
         return extension == ".spritesheet" || IsCompatiblePathAsset("texture", path);
+    if (name == "controlset")
+        return extension == ".controlset";
     if (name == "tileset")
         return extension == ".tileset";
     if (name.find("texture") != std::string::npos)

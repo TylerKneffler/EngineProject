@@ -25,18 +25,20 @@ struct Registration
 GroundedFootIK::GroundedFootIK()
 {
     SetTypeName(COMPONENT_TYPE_NAME(GroundedFootIK));
+    RegisterField("probeAbove", probeAbove);
+    RegisterField("probeBelow", probeBelow);
 }
 
 void GroundedFootIK::SetLeg(unsigned index, Engine::Core::Object* upper,
     Engine::Core::Object* lower, Engine::Core::Object* foot)
 {
-    if (index >= m_legs.size()) return;
+    if (index >= m_legs.size()) m_legs.resize(index + 1);
     m_legs[index] = { upper, lower, foot };
 }
 
 void GroundedFootIK::Clear()
 {
-    m_legs = {};
+    m_legs.clear();
 }
 
 bool GroundedFootIK::SampleGround(const glm::vec3& position,
@@ -52,8 +54,8 @@ bool GroundedFootIK::FindGround(const glm::vec3& position,
 {
     if (!Owner || !Owner->GetScene()) return false;
     const auto hits = Owner->GetScene()->GetPhysics().RaycastAll(
-        position + glm::vec3(0.f, 2.f, 0.f),
-        glm::vec3(0.f, -1.f, 0.f), 4.5f);
+        position + glm::vec3(0.f, probeAbove, 0.f),
+        glm::vec3(0.f, -1.f, 0.f), probeAbove + probeBelow);
     for (const auto& hit : hits)
     {
         if (!hit.rigidBody || !hit.object ||
@@ -96,7 +98,7 @@ void GroundedFootIK::RotateToward(Engine::Core::Object& joint,
 }
 
 void GroundedFootIK::Solve(Engine::Core::Object& character,
-    const std::array<float, 4>& phases, float supportFraction,
+    const std::vector<float>& phases, float supportFraction,
     float footClearance, float influence, float deltaSeconds)
 {
     const float support = std::clamp(supportFraction, 0.2f, 0.85f);
@@ -105,7 +107,7 @@ void GroundedFootIK::Solve(Engine::Core::Object& character,
         const float t = std::clamp(value, 0.f, 1.f);
         return t * t * (3.f - 2.f * t);
     };
-    for (unsigned index = 0; index < m_legs.size(); ++index)
+    for (unsigned index = 0; index < std::min(m_legs.size(), phases.size()); ++index)
     {
         Leg& leg = m_legs[index];
         leg.lastPoseToIKPercent = 0.f;
@@ -127,7 +129,7 @@ void GroundedFootIK::Solve(Engine::Core::Object& character,
             glm::distance(leg.lower->transform.GetWorldPosition(),
                 animatedFoot);
         // A support point lasts for the whole stance. Replanting when the
-        // animated limb bends short makes the paw jump every few frames.
+        // animated limb bends short makes the foot jump every few frames.
         if (stance && found && (!leg.planted ||
             (groundBody != leg.supportBody &&
                 ground.y > leg.plantedPoint.y + 0.06f)))
@@ -167,7 +169,7 @@ void GroundedFootIK::Solve(Engine::Core::Object& character,
         else if (found)
         {
             // Preserve the animated swing arc and horizontal stride. Only
-            // lift the paw when the clip would put it through the terrain.
+            // lift the foot when the clip would put it through the terrain.
             target.y = std::max(animatedFoot.y, ground.y + footClearance);
         }
         // Animation supplies the base pose every frame. Correct only the two
@@ -180,7 +182,7 @@ void GroundedFootIK::Solve(Engine::Core::Object& character,
                 target, influence);
         }
         // Rotating two joints can leave a small residual on steep steps or
-        // near full extension. Keep the paw above the actual support even
+        // near full extension. Keep the foot above the actual support even
         // when the animated limb cannot reach its exact target.
         glm::vec3 contact;
         RigidBody* contactBody = nullptr;

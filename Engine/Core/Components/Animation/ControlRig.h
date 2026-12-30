@@ -191,8 +191,6 @@ public:
     // Takes off what the drivers that watch bones added after the constraints, so that
     // those find the bones as they left them.
     void RemoveCorrectives();
-    // How 'Build Layered Character' and 'Rebuild Head Turn' turn a drawn head: as far as this, on a ball (1) or a card (0).
-    float turnDegrees = 30.f, turnRoundness = .6f;
     // Takes the drivers' offsets off the bones and morphs, for keying or capturing the pose below them.
     void RemoveOffsets();
     bool HasOffsets() const;

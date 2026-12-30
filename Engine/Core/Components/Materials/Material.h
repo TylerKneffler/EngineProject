@@ -1,6 +1,7 @@
 #pragma once
 #include "Core/Model/Settings/TextureLodSettings.h"
 #include "Core/Components/Component.h"
+#include "Core/Components/Materials/ToonLook.h"
 #include "Core/Components/PropertyMacros.h"
 #include <glm/glm.hpp>
 #include <memory>
@@ -258,20 +259,8 @@ public:
     glm::vec3 baseColorTextureTint { 1.f };
     PROPERTY(Inspector, EditAnywhere, Category = "Material | Color")
     float baseColorTextureTintAlpha { 1.f };
-    PROPERTY(Inspector, EditAnywhere, Category = "Material | MMD")
-    glm::vec4 edgeColor { 0.f };
-    PROPERTY(Inspector, EditAnywhere, Category = "Material | MMD")
-    float edgeWidth { 0.f };
-    PROPERTY(Inspector, EditAnywhere, Category = "Material | MMD")
-    bool edgeEnabled { false };
-    PROPERTY(Inspector, EditAnywhere, Category = "Material | MMD")
-    glm::vec4 sphereTint { 1.f };
-    PROPERTY(Inspector, EditAnywhere, Category = "Material | MMD")
-    glm::vec4 toonTint { 1.f };
-    std::shared_ptr<Texture> sphereTexture;
-    std::shared_ptr<Texture> toonTexture;
-    int sphereMode = 0; // PMX: 1 multiply, 2 add, 3 additional UV.
-    int builtinToon = -1;
+    // Outline, sphere map and shading in steps: only where it is used.
+    ToonLook toon;
     
     PROPERTY(Inspector, EditAnywhere, Category = "Material | Properties")
     float     alphaCutoff { 0.5f };
@@ -415,8 +404,8 @@ public:
     static void InvalidateFiles();
     const std::string& GetFilePath() const { return m_filePath; }
     void SetBaseColorTexture(const std::string& path);
-    void SetSphereTexture(const std::string& path);
-    void SetToonTexture(const std::string& path);
+    // For the textures of its toon look.
+    static std::shared_ptr<Texture> LoadColorTexture(const std::string& path);
     void SetMetallicRoughnessTexture(const std::string& path);
     
     void SetNormalTexture(const std::string& path);

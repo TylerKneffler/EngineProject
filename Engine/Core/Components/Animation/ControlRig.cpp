@@ -1,7 +1,7 @@
 #include "Core/Components/Animation/ControlRig.h"
 #include "Core/Components/Animation/ControlRigBones.h"
 #include "Core/Components/Animation/ControlRigBuilder.h"
-#include "Core/Components/Animation/SpriteRigBuilder.h"
+#include "Core/Components/Animation/ControlSet.h"
 #include "Core/Components/Animation/Model.h"
 #include "Core/Components/Animation/RigConstraints.h"
 #include "Core/Components/Animation/RigMorphControls.h"
@@ -125,8 +125,6 @@ bool Same(const glm::vec3& a, const glm::vec3& b) { return glm::distance(a, b) <
 ControlRig::ControlRig()
 {
     SetTypeName(COMPONENT_TYPE_NAME(ControlRig));
-    RegisterField("turnDegrees", turnDegrees);
-    RegisterField("turnRoundness", turnRoundness);
     singlecomponent = true;
 }
 
@@ -1082,7 +1080,7 @@ void ControlRig::Deserialize(const JsonValue& value)
 std::vector<ControlRig::Action> ControlRig::GetActions()
 {
     std::vector<Action> actions;
-    const auto add = [&](const char* name, const char* help, auto&& build, bool needsModel = true)
+    const auto add = [&](const std::string& name, const std::string& help, auto&& build)
     {
         Action action;
         action.name = name;
@@ -1090,21 +1088,18 @@ std::vector<ControlRig::Action> ControlRig::GetActions()
         action.run = [this, build]
         {
             ActionResult result;
-            const auto built = build(*this);
+            const ControlRigBuilder::Result built = build(*this);
             result.changed = built.added != 0;
             result.failed = !built.found;
             result.message = built.message;
             return result;
         };
-        if (needsModel && !ResolveModel()) action.unavailable = "The object needs a Model component.";
         actions.push_back(std::move(action));
     };
-    add("Build Face Controls", "Makes a face board, parameters and drivers from the model's morphs and eye and jaw bones. Keeps what is there.",
-        [](ControlRig& rig) { return ControlRigBuilder::BuildFace(rig); });
-    add("Build Hand Controls", "Makes a board for each hand with sliders that curl and spread its fingers. Keeps what is there.",
-        [](ControlRig& rig) { return ControlRigBuilder::BuildHands(rig); });
-    add("Build Body Controls", "Puts a shape on each main bone (head, chest, hands...). Keeps what is there.",
-        [](ControlRig& rig) { return ControlRigBuilder::BuildBody(rig); });
+    // What this kind of model takes, from the control sets.
+    if (Owner && ResolveModel())
+        for (const auto& set : ControlSets::Fitting(*Owner))
+            add("Add " + set->name, set->help + " Keeps what is there.", [set](ControlRig& rig) { return ControlSets::Add(rig, *set); });
     add("Build From Rig File", "Uses the character's own rig, as it is in Blender: its controls, constraints and properties, from the .controlrig file "
         "that tools/blender/export_control_rig.py writes. Without a rig file set: the one in the model's folder. Keeps what is there.",
         [](ControlRig& rig)
@@ -1113,15 +1108,19 @@ std::vector<ControlRig::Action> ControlRig::GetActions()
             if (file.empty()) return ControlRigBuilder::Result{ false, 0, "Set the rig file first: the model's folder has none, or more than one." };
             return ControlRigBuilder::BuildFromFile(rig, file);
         });
-    const auto turn = [](const ControlRig& rig) { return SpriteRigBuilder::Settings{ rig.turnDegrees, rig.turnRoundness, {} }; };
-    add("Group Head", "For a layered character, before it is rigged: puts the parts of its head below an object named Head, so a control can tilt it. "
-        "Nothing moves, and the order stays.",
-        [turn](ControlRig& rig) { return SpriteRigBuilder::GroupHead(rig, turn(rig)); }, false);
-    add("Build Layered Character", "Rigs a character made of Sprites below this object, named by what they show (Face, Eye L, Hair Front): "
-        "bones, Sprite Warps and a board that turns the head. Keeps what is there.",
-        [turn](ControlRig& rig) { return SpriteRigBuilder::Build(rig, turn(rig)); }, false);
-    add("Rebuild Head Turn", "Makes the turning head's shapes of a layered character again, after a part moved or its Turn Depth changed.",
-        [turn](ControlRig& rig) { return SpriteRigBuilder::RebuildTurn(rig, turn(rig)); }, false);
+    if (!ResolveModel()) actions.back().unavailable = "The object needs a Model component.";
+    add("Save as Control Set", "Saves these parameters, panels, controls and drivers as a control set in the project's ControlSets folder, "
+        "for other models with the same bone and morph names.",
+        [](ControlRig& rig)
+        {
+            ControlRigBuilder::Result result;
+            std::string path;
+            // The file is made; the rig stays as it is.
+            result.found = ControlSets::Save(rig, rig.Owner ? rig.Owner->name : std::string("Controls"), path, result.message);
+            if (result.found) result.message = "Saved " + path + ".";
+            return result;
+        });
+    if (parameters.empty() && controls.empty() && drivers.empty()) actions.back().unavailable = "There is nothing to save yet.";
     return actions;
 }
 }

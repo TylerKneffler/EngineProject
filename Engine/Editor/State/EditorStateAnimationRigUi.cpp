@@ -23,6 +23,7 @@
 #include "Core/Components/Animation/RigConstraints.h"
 #include "Core/Components/Animation/ControlShape.h"
 #include "Core/Components/Animation/ControlRigBones.h"
+#include "Core/Components/Animation/ControlSet.h"
 #include "Editor/Core/Animation/ControlRigOffsets.h"
 #include "Core/Components/Animation/TwoBoneIK.h"
 #include "Core/Components/Animation/ChainIK.h"
@@ -154,6 +155,91 @@ void EditorState::DrawAnimationRigToolbar(IEditorUi& ui,
         ? document.rigName.c_str() : "Drop a prefab, scene object, or .anim here");
 }
 
+namespace
+{
+std::vector<Engine::Model::HumanoidRig::Node> RestNodes(const std::string& rigPath, const Engine::Components::Skeleton& skeleton, const Engine::Components::Model& model)
+{
+    const auto stored = Engine::Model::RigAsset::Load(rigPath, skeleton.skinIndex);
+    return Engine::Model::HumanoidRig::Nodes(stored && !stored->bindNodes.empty() ? stored->bindNodes :
+        Engine::Model::AnimationClipAsset::CaptureBaseSkeleton(model), skeleton.jointNodes);
+}
+}
+
+bool EditorState::IsAnimationRigHumanoid(AnimationDocument& document) const
+{
+    const auto track = std::find_if(document.tracks.begin(), document.tracks.end(), [&](const auto& item) { return item.index == document.rigIndex; });
+    if (track == document.tracks.end()) return false;
+    if (!track->humanoid.type.empty() || track->humanoid.HasAssignments()) return Engine::Model::HumanoidRig::IsHumanoid(track->humanoid, {});
+    const auto* body = AnimationRigBody(document);
+    return body && body->human;
+}
+
+const Engine::Model::RigTypes::Body* EditorState::AnimationRigBody(AnimationDocument& document) const
+{
+    const auto track = std::find_if(document.tracks.begin(), document.tracks.end(), [&](const auto& item) { return item.index == document.rigIndex; });
+    if (track == document.tracks.end()) return nullptr;
+    const uint64_t types = Engine::Model::RigTypes::Version();
+    if (!track->body || track->bodyTypes != types)
+    {
+        const auto* model = track->sourceSkeleton ? track->sourceSkeleton->ResolveModel() : nullptr;
+        if (!model || !model->Owner) return nullptr;
+        track->body = Engine::Components::ControlSets::BodyOf(*model->Owner, &track->humanoid);
+        track->bodyTypes = types;
+    }
+    return &*track->body;
+}
+
+void EditorState::SetAnimationRigType(AnimationDocument& document, const std::string& type)
+{
+    for (auto& track : document.tracks)
+        if (track.index == document.rigIndex && track.humanoid.type != type)
+        {
+            track.humanoid.type = type;
+            track.body.reset();
+            track.controlsDirty = document.dirty = true;
+            RefreshAnimationDocumentTitle(document);
+        }
+}
+
+void EditorState::DrawAnimationRigType(IEditorUi& ui, AnimationDocument& document)
+{
+    namespace Types = Engine::Model::RigTypes;
+    const auto track = std::find_if(document.tracks.begin(), document.tracks.end(), [&](const auto& item) { return item.index == document.rigIndex; });
+    if (track == document.tracks.end()) return;
+    const auto names = Types::Names();
+    const std::string chosen = track->humanoid.type;
+    const auto* body = AnimationRigBody(document);
+    const std::string known = Types::Known(chosen);
+    std::vector<std::string> labels { !chosen.empty() || !body ? "Automatic" : "Automatic (" + (body->type.empty() ? std::string("no known type") : body->type) + ")" };
+    labels.insert(labels.end(), names.begin(), names.end());
+    int type = chosen.empty() ? 0 : 1 + static_cast<int>(std::find(names.begin(), names.end(), known) - names.begin());
+    if (!chosen.empty() && known.empty()) labels.push_back(chosen + " (its file is missing)");
+    std::vector<const char*> items;
+    for (const auto& label : labels) items.push_back(label.c_str());
+    if (ui.Combo("Rig type", &type, items.data(), static_cast<int>(items.size())) && type <= static_cast<int>(names.size()))
+    {
+        SetAnimationRigType(document, type ? names[type - 1] : std::string());
+        body = AnimationRigBody(document);
+    }
+    ui.Tooltip("What kind of body this is. It decides which control sets are offered. Humanoids also get the body mapping, and motions of other humanoids by body part. "
+        "Other: none of that, bones are matched by name only. Automatic goes by the bones. More types are files in a folder RigTypes of the project's assets. Saved with the rig.");
+    if (!body || body->human) return;
+    const auto described = Types::Find(body->type);
+    if (!described || !Gui::TreeNode("Body parts")) return;
+    if (!described->help.empty()) ui.DisabledLabel(described->help.c_str());
+    auto* model = document.poseSkeleton ? document.poseSkeleton->ResolveModel() : nullptr;
+    for (const auto& part : described->parts)
+        for (const char* side : part.sides ? std::vector<const char*>{ ".L", ".R" } : std::vector<const char*>{ "" })
+        {
+            const int node = body->Find(part.key + side);
+            const auto* bone = model && node >= 0 ? model->ResolveNode(static_cast<unsigned>(node)) : nullptr;
+            const std::string label = (*side ? std::string(side[1] == 'L' ? "Left " : "Right ") : std::string()) + part.label;
+            if (!bone) { ui.DisabledLabel((label + ": not found").c_str()); continue; }
+            if (ui.Selectable((label + ": " + bone->name + "##" + part.key + side).c_str())) SelectAnimationBone(document, bone);
+        }
+    Gui::TreePop();
+}
+
 void EditorState::DrawAnimationRigControls(IEditorUi& ui,
     AnimationDocument& document)
 {
@@ -164,16 +250,14 @@ void EditorState::DrawAnimationRigControls(IEditorUi& ui,
     auto& controls = track->controls;
     const auto& joints = document.poseSkeleton->ResolveJoints();
     const auto& palette = document.poseSkeleton->jointNodes;
-    if (AnimationPropertiesHeader(document, "Humanoid animation mapping"))
+    // Another rig gets it with the rig type, under Rig details.
+    if (IsAnimationRigHumanoid(document) && AnimationPropertiesHeader(document, "Humanoid animation mapping"))
     {
         namespace H = Engine::Model::HumanoidRig;
         auto& mapping = track->humanoid;
         auto* model = document.poseSkeleton->ResolveModel();
         if (!model) { ui.DisabledLabel("This skeleton has no model to map."); return; }
-        auto stored = Engine::Model::RigAsset::Load(track->path, document.poseSkeleton->skinIndex);
-        const auto rest = stored && !stored->bindNodes.empty() ? stored->bindNodes :
-            Engine::Model::AnimationClipAsset::CaptureBaseSkeleton(*model);
-        const auto nodes = H::Nodes(rest, palette);
+        const auto nodes = RestNodes(track->path, *document.poseSkeleton, *model);
         bool edited = false;
         ui.DisabledLabel("Assign body parts once, then reuse this rig for animations with different bone names. Detection uses rest positions and parent chains.");
         static const char* axes[] = {"X", "Y", "Z"};
@@ -254,6 +338,7 @@ void EditorState::DrawAnimationRigControls(IEditorUi& ui,
             ui.ColoredLabel(issue.c_str(), {1.f,.65f,.3f,1.f});
         if (edited)
         {
+            track->body.reset();
             track->controlsDirty = true; document.dirty = true;
             RefreshAnimationDocumentTitle(document);
         }

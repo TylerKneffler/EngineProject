@@ -420,13 +420,12 @@ Engine::Model::ModelImportResult PsdImporter::Update(const std::string& prefabPa
         {
             std::unordered_map<const Object*, glm::vec2> sizes;
             for (const auto& layer : now) if (layer.object && !layer.Group()) sizes[layer.object] = layer.size;
-            Engine::Components::SpriteRigBuilder::Settings settings;
-            settings.sizeOf = [&](const Sprite& sprite)
+            const Engine::Components::SpriteRigBuilder::SizeOf sizeOf = [&](const Sprite& sprite)
             {
                 const auto found = sizes.find(sprite.Owner);
                 return found != sizes.end() ? found->second : PngSize(Engine::Components::Mesh::ResolveFilePath(sprite.image)) / std::max(sprite.pixelsPerUnit, .01f);
             };
-            say("The new layers in the rig: " + Engine::Components::SpriteRigBuilder::Build(*rig, settings).message);
+            say("The new layers in the rig: " + Engine::Components::SpriteRigBuilder::Build(*rig, sizeOf).message);
         }
 
         // All or nothing up to here; then the images, and the prefab last.

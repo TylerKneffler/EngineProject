@@ -271,7 +271,7 @@ void FoxProceduralWalk::Update()
         m_fox->transform.rotation = glm::eulerAngles(
             tiltRotation * m_startRotation);
         const float cycle = m_travel / distancePerCycle;
-        const std::array<float, 4> phases {
+        const std::vector<float> phases {
             cycle, cycle + 0.5f, cycle + 0.5f, cycle
         };
         footIK->Solve(*m_fox, phases, 0.55f, 0.03f, 1.f, dt);

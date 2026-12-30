@@ -296,9 +296,10 @@ inline Result Map(const AnimationClipAsset& source,
         const auto fillMissing = [&](HumanoidRig::Mapping& mapping,
             const std::vector<HumanoidRig::Node>& nodes)
         {
+            if (!mapping.type.empty() && mapping.type != HumanoidRig::Humanoid) { mapping.bones.fill(-1); return; }
             if (std::all_of(mapping.bones.begin(), mapping.bones.end(),
                     [](int node) { return node >= 0; })) return;
-            const auto inferred = conservative(HumanoidRig::Detect(nodes, mapping));
+            const auto inferred = conservative(HumanoidRig::DetectHuman(nodes, mapping));
             for (size_t role = 0; role < HumanoidRig::Count; ++role)
                 if (mapping.bones[role] < 0) mapping.bones[role] = inferred.bones[role];
         };

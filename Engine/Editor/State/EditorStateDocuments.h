@@ -4,6 +4,7 @@
 #include "Core/Model/Animation/AnimationKeyReduction.h"
 #include "Core/Model/Animation/AnimationClip.h"
 #include "Core/Model/Animation/RigAsset.h"
+#include "Core/Model/Animation/RigType.h"
 #include "Core/Scene/Scene.h"
 #include "Editor/Core/Animation/AnimationClipEditing.h"
 #include "Editor/Core/Animation/AnimationTimelineEditing.h"
@@ -293,6 +294,9 @@ struct EditorState::AnimationRigTrack : AnimationTimelineEditing::Playback
     Engine::Model::RigAsset::ControlMap controls;
     Engine::Model::HumanoidRig::Mapping humanoid;
     std::array<float, Engine::Model::HumanoidRig::Count> humanoidConfidence{};
+    // What the rig is by its type and bones, once looked at with these rig types.
+    std::optional<Engine::Model::RigTypes::Body> body;
+    uint64_t bodyTypes = 0;
     char humanoidSearch[128]{};
     std::vector<Engine::Model::RigAsset::Pose> poses;
     std::vector<Engine::Model::RigAsset::SymmetryPair> symmetryPairs;

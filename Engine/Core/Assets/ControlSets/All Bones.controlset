@@ -1,0 +1,9 @@
+{
+  "name": "All Bones",
+  "help": "A ring around every bone that moves something, for any skeleton: animals, machines, props. Named as the bones are.",
+  "missing": "The model has no bones.",
+  "panels": [ { "name": "Bones" } ],
+  "bones": [
+    { "panel": "Bones", "each": true, "bone": ["*"], "shape": "Circle", "length": 0.3, "lies": "around" }
+  ]
+}

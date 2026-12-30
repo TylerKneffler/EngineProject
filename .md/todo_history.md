@@ -2360,3 +2360,21 @@ What it is and how it works: `base_ui.md`.
   ImGui is gone from the sources, the build and the libraries; fonts are read with stb_truetype 1.26 from stb's own repository.
 - [x] An object in the Hierarchy can be dragged by its name. Only the icon and the arrow started a drag since the name got a button of its own.
 - [x] Animation timeline: the playhead's line leaves out unfolded clip settings instead of running through them.
+
+## Rig-specific controls out of the general components (user request, 2026-12-29)
+
+- [x] `ControlRig` no longer knows faces, hands or bodies. Those are control sets, JSON files in `ControlSets` of the engine's or a project's assets,
+  and a model is offered only the sets that find something in it. Sets: Face, Human Hands, Human Body, All Bones, Morph Sliders, Tail.
+- [x] A rig can be saved as a control set and added to other models (`animation controls-save`, "Save as Control Set").
+- [x] The layered character's buttons, head turn settings and each layer's depth are in a component of their own, `LayeredCharacter`.
+- [x] `GroundedFootIK` takes any number of legs, and how far it looks for the ground can be set.
+- [x] Pip.prefab names its images as `Assets/...` instead of by their place on one PC.
+- [x] A rig has a type (Automatic, Humanoid, Other). "Humanoid animation mapping", the control sets for people and motions by body part are for humanoids only;
+  Automatic goes by the bones, and does not take four-legged animals for people.
+- [x] Rig types are files (`RigTypes/*.rigtype` in the engine's or a project's assets), so other bodies need no code. The first is Quadruped, with the control set
+  "Quadruped Body". Legs are found in pairs from where the bones were when the mesh was bound, whatever the bones are called. A type can also ask for bones by name.
+- [x] `RigController` is gone. It only read and wrote for `RigConstraints`, `RigMorphControls` and `RigPhysicsBinding`, which now do so themselves; old files load as those three.
+- [x] The outline, sphere map and toon ramp of MMD models are no longer fields of every material. They are a "Toon Look" that a material has or not (`Material::toon`);
+  files with such values load as before.
+- [x] How bones give way to contacts, and the ragdoll of the mesh collider mode, left `Skeleton` for a component of their own, `BoneContactResponse`. Old files get it where it did something.
+- [x] Saving a prefab, or importing a glTF model again, no longer forgets the body mapping in the rig file: bones assigned by hand and the rig type.

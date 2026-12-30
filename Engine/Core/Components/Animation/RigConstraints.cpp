@@ -1,5 +1,5 @@
 #include "Core/Components/Animation/RigConstraints.h"
-#include "Core/Components/Animation/RigController.h" // legacy scene data conversion
+#include "Core/Serialization/JsonVectors.h"
 #include "Core/Components/Animation/Model.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
@@ -15,33 +15,6 @@ namespace
 {
 using Value = Engine::Serialization::JsonValue;
 using Engine::Core::Object;
-
-Value Vec3Value(const glm::vec3& vector)
-{
-    return Value::MakeArray().Push(Value(vector.x)).Push(Value(vector.y))
-        .Push(Value(vector.z));
-}
-
-glm::vec3 ReadVec3(const Value& value)
-{
-    if (value.ArraySize() != 3) return glm::vec3(0.f);
-    return { value.ArrayAt(0).AsFloat(), value.ArrayAt(1).AsFloat(),
-        value.ArrayAt(2).AsFloat() };
-}
-
-Value QuaternionValue(const glm::quat& rotation)
-{
-    return Value::MakeArray().Push(Value(rotation.x)).Push(Value(rotation.y))
-        .Push(Value(rotation.z)).Push(Value(rotation.w));
-}
-
-glm::quat ReadQuaternion(const Value& value)
-{
-    if (value.ArraySize() != 4) return { 1.f, 0.f, 0.f, 0.f };
-    return glm::normalize(glm::quat(value.ArrayAt(3).AsFloat(),
-        value.ArrayAt(0).AsFloat(), value.ArrayAt(1).AsFloat(),
-        value.ArrayAt(2).AsFloat()));
-}
 
 glm::quat ConstrainToAxis(const glm::quat& rotation, const glm::vec3& axis)
 {
@@ -439,31 +412,144 @@ bool RigConstraints::DrawProperties(Engine::Core::IInspectorUi& ui)
 
 RigConstraints::JsonValue RigConstraints::Serialize() const
 {
-    RigController legacy;
-    legacy.appendRules = appendRules;
-    legacy.ikChains = ikChains;
-    legacy.fixedAxes = fixedAxes;
-    legacy.localAxes = localAxes;
-    legacy.externalParents = externalParents;
-    JsonValue value = legacy.Serialize();
-    value.Set("type", JsonValue("RigConstraints"));
-    value.Erase("physicsBones");
-    value.Erase("physicsJoints");
-    value.Erase("boneMorphs");
-    value.Erase("impulseMorphs");
-    return value;
+    using namespace Engine::Serialization::JsonVectors;
+    Value result = Component::Serialize();
+    Value appends = Value::MakeArray();
+    for (const auto& rule : appendRules)
+        appends.Push(Value::MakeObject()
+            .Set("node", Value(static_cast<int>(rule.nodeIndex)))
+            .Set("source", Value(static_cast<int>(rule.sourceNodeIndex)))
+            .Set("sourceRest", Vec3Value(rule.sourceRestTranslation))
+            .Set("influence", Value(rule.influence))
+            .Set("layer", Value(rule.deformLayer))
+            .Set("order", Value(rule.deformOrder))
+            .Set("afterPhysics", Value(rule.afterPhysics))
+            .Set("rotation", Value(rule.rotation))
+            .Set("translation", Value(rule.translation)));
+    result.Set("appends", std::move(appends));
+    Value chains = Value::MakeArray();
+    for (const auto& chain : ikChains)
+    {
+        Value links = Value::MakeArray();
+        for (const auto& link : chain.links)
+            links.Push(Value::MakeObject()
+                .Set("node", Value(static_cast<int>(link.nodeIndex)))
+                .Set("limited", Value(link.limited))
+                .Set("minimum", Vec3Value(link.minimum))
+                .Set("maximum", Vec3Value(link.maximum))
+                .Set("fixedAxis", Value(link.fixedAxis))
+                .Set("axis", Vec3Value(link.axis)));
+        chains.Push(Value::MakeObject()
+            .Set("controller", Value(static_cast<int>(chain.controllerNodeIndex)))
+            .Set("effector", Value(static_cast<int>(chain.effectorNodeIndex)))
+            .Set("enabled", Value(chain.enabled))
+            .Set("iterations", Value(chain.iterations))
+            .Set("angleLimit", Value(chain.angleLimit))
+            .Set("layer", Value(chain.deformLayer))
+            .Set("order", Value(chain.deformOrder))
+            .Set("afterPhysics", Value(chain.afterPhysics))
+            .Set("links", std::move(links)));
+    }
+    result.Set("ikChains", std::move(chains));
+    Value axes = Value::MakeArray();
+    for (const auto& fixed : fixedAxes)
+        axes.Push(Value::MakeObject()
+            .Set("node", Value(static_cast<int>(fixed.nodeIndex)))
+            .Set("axis", Vec3Value(fixed.axis)));
+    result.Set("fixedAxes", std::move(axes));
+    Value localAxisValues = Value::MakeArray();
+    for (const auto& local : localAxes)
+        localAxisValues.Push(Value::MakeObject()
+            .Set("node", Value(static_cast<int>(local.nodeIndex)))
+            .Set("x", Vec3Value(local.x))
+            .Set("z", Vec3Value(local.z))
+            .Set("restTranslation", Vec3Value(local.restTranslation)));
+    result.Set("localAxes", std::move(localAxisValues));
+    Value parents = Value::MakeArray();
+    for (const auto& binding : externalParents)
+        parents.Push(Value::MakeObject()
+            .Set("node", Value(static_cast<int>(binding.nodeIndex)))
+            .Set("key", Value(binding.key))
+            .Set("layer", Value(binding.deformLayer))
+            .Set("order", Value(binding.deformOrder))
+            .Set("afterPhysics", Value(binding.afterPhysics))
+            .Set("targetName", Value(binding.targetName)));
+    result.Set("externalParents", std::move(parents));
+    return result;
 }
 
 void RigConstraints::Deserialize(const JsonValue& value)
 {
-    RigController legacy;
-    legacy.Deserialize(value);
+    using namespace Engine::Serialization::JsonVectors;
     Component::Deserialize(value);
-    appendRules = std::move(legacy.appendRules);
-    ikChains = std::move(legacy.ikChains);
-    fixedAxes = std::move(legacy.fixedAxes);
-    localAxes = std::move(legacy.localAxes);
-    externalParents = std::move(legacy.externalParents);
+    appendRules.clear();
+    ikChains.clear();
+    fixedAxes.clear();
+    localAxes.clear();
+    externalParents.clear();
+    for (size_t i = 0; i < value["appends"].ArraySize(); ++i)
+    {
+        const auto& item = value["appends"].ArrayAt(i);
+        auto& rule = appendRules.emplace_back();
+        rule.nodeIndex = static_cast<unsigned>(item["node"].AsInt());
+        rule.sourceNodeIndex = static_cast<unsigned>(item["source"].AsInt());
+        rule.sourceRestTranslation = ReadVec3(item["sourceRest"]);
+        rule.influence = item["influence"].AsFloat();
+        rule.deformLayer = item["layer"].AsInt();
+        rule.deformOrder = item.Has("order") ? item["order"].AsInt() : -1;
+        rule.afterPhysics = item["afterPhysics"].AsBool();
+        rule.rotation = item["rotation"].AsBool();
+        rule.translation = item["translation"].AsBool();
+    }
+    for (size_t i = 0; i < value["ikChains"].ArraySize(); ++i)
+    {
+        const auto& item = value["ikChains"].ArrayAt(i);
+        auto& chain = ikChains.emplace_back();
+        chain.controllerNodeIndex = static_cast<unsigned>(item["controller"].AsInt());
+        chain.effectorNodeIndex = static_cast<unsigned>(item["effector"].AsInt());
+        chain.enabled = !item.Has("enabled") || item["enabled"].AsBool();
+        chain.iterations = item["iterations"].AsInt();
+        chain.angleLimit = item["angleLimit"].AsFloat();
+        chain.deformLayer = item["layer"].AsInt();
+        chain.deformOrder = item.Has("order") ? item["order"].AsInt() : -1;
+        chain.afterPhysics = item["afterPhysics"].AsBool();
+        for (size_t j = 0; j < item["links"].ArraySize(); ++j)
+        {
+            const auto& source = item["links"].ArrayAt(j);
+            auto& link = chain.links.emplace_back();
+            link.nodeIndex = static_cast<unsigned>(source["node"].AsInt());
+            link.limited = source["limited"].AsBool();
+            link.minimum = ReadVec3(source["minimum"]);
+            link.maximum = ReadVec3(source["maximum"]);
+            link.fixedAxis = source["fixedAxis"].AsBool();
+            link.axis = ReadVec3(source["axis"]);
+        }
+    }
+    for (size_t i = 0; i < value["fixedAxes"].ArraySize(); ++i)
+    {
+        const auto& source = value["fixedAxes"].ArrayAt(i);
+        fixedAxes.push_back({ static_cast<unsigned>(source["node"].AsInt()),
+            ReadVec3(source["axis"]) });
+    }
+    for (size_t i = 0; i < value["localAxes"].ArraySize(); ++i)
+    {
+        const auto& source = value["localAxes"].ArrayAt(i);
+        localAxes.push_back({ static_cast<unsigned>(source["node"].AsInt()),
+            ReadVec3(source["x"]), ReadVec3(source["z"]),
+            ReadVec3(source["restTranslation"]) });
+    }
+    for (size_t i = 0; i < value["externalParents"].ArraySize(); ++i)
+    {
+        const auto& source = value["externalParents"].ArrayAt(i);
+        auto& binding = externalParents.emplace_back();
+        binding.nodeIndex = static_cast<unsigned>(source["node"].AsInt());
+        binding.key = source["key"].AsInt();
+        binding.deformLayer = source["layer"].AsInt();
+        binding.deformOrder = source.Has("order") ?
+            source["order"].AsInt() : -1;
+        binding.afterPhysics = source["afterPhysics"].AsBool();
+        binding.targetName = source["targetName"].AsString();
+    }
     Start();
 }
 }

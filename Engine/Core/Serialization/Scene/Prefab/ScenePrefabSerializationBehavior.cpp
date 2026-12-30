@@ -85,6 +85,7 @@ bool SaveRigAssets(std::vector<RigSave>& rigs, const std::string& prefabPath)
             if (!existing->bindNodes.empty())
                 rig.bindNodes = std::move(existing->bindNodes);
             rig.controls = existing->controls;
+            rig.humanoid = existing->humanoid;
             rig.poses = existing->poses;
             rig.symmetryPairs = existing->symmetryPairs;
         }

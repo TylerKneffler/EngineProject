@@ -1,0 +1,25 @@
+{
+  "name": "Human Body",
+  "help": "A shape on each main bone of a body with two arms and two legs. A click picks the bone.",
+  "missing": "No body with two arms and two legs was found. Set the humanoid mapping in the Animation Editor first.",
+  "type": "Humanoid",
+  "panels": [ { "name": "Body" } ],
+  "bones": [
+    { "name": "Root", "panel": "Body", "bone": ["@root"], "shape": "Arrows", "size": 1.6, "lies": "flat" },
+    { "name": "Hips", "panel": "Body", "bone": ["@pelvis"], "shape": "Square", "size": 1.05, "lies": "flat" },
+    { "name": "Spine", "panel": "Body", "bone": ["@spine1"], "shape": "Circle", "size": 0.85, "lies": "flat" },
+    { "name": "Chest", "panel": "Body", "bone": ["@spine2"], "shape": "Circle", "size": 0.95, "lies": "flat" },
+    { "name": "Upper Chest", "panel": "Body", "bone": ["@spine3"], "shape": "Circle", "size": 1, "lies": "flat" },
+    { "name": "Neck", "panel": "Body", "bone": ["@neck"], "shape": "Circle", "size": 0.45, "lies": "flat" },
+    { "name": "Head", "panel": "Body", "bone": ["@head"], "shape": "Head", "size": 0.8, "lies": "facing", "offset": [0, 0.5, 0] },
+    { "name": "Shoulder", "panel": "Body", "sides": true, "bone": ["@clavicle"], "shape": "ArrowsY", "size": 0.25, "lies": "facing", "offset": [0, 0.45, 0] },
+    { "name": "Upper Arm", "panel": "Body", "sides": true, "bone": ["@upperarm"], "shape": "Circle", "size": 0.42, "lies": "around", "from": "@upperarm", "to": "@lowerarm" },
+    { "name": "Elbow", "panel": "Body", "sides": true, "bone": ["@lowerarm"], "shape": "Circle", "size": 0.34, "lies": "around", "from": "@lowerarm", "to": "@hand" },
+    { "name": "Hand", "panel": "Body", "sides": true, "bone": ["@hand"], "shape": "Cube", "size": 0.3, "lies": "around", "from": "@lowerarm", "to": "@hand" },
+    { "name": "Thigh", "panel": "Body", "sides": true, "bone": ["@thigh"], "shape": "Circle", "size": 0.55, "lies": "around", "from": "@thigh", "to": "@calf" },
+    { "name": "Knee", "panel": "Body", "sides": true, "bone": ["@calf"], "shape": "Circle", "size": 0.42, "lies": "around", "from": "@calf", "to": "@foot" },
+    { "name": "Foot", "panel": "Body", "sides": true, "bone": ["@foot"], "shape": "Square", "size": 0.45, "lies": "flat", "offset": [0, 0, 0.3] },
+    { "name": "Toes", "panel": "Body", "sides": true, "bone": ["@toe"], "shape": "Square", "size": 0.28, "lies": "flat", "offset": [0, 0, 0.15] },
+    { "name": "Eye", "panel": "Body", "sides": true, "bone": ["@eye"], "shape": "Circle", "size": 0.11, "lies": "facing", "offset": [0, 0, 0.9] }
+  ]
+}

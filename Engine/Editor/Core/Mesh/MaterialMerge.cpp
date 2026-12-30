@@ -37,7 +37,7 @@ const std::shared_ptr<Texture>& SlotTexture(const Material& material, int slot)
 bool Supported(const Material& material)
 {
     return material.shader.empty() && !material.interiorEnabled && !material.heightTexture &&
-        !material.sphereTexture && !material.toonTexture && !material.subsurfaceThicknessTexture &&
+        !material.toon.sphereTexture && !material.toon.toonTexture && !material.subsurfaceThicknessTexture &&
         !(material.triplanarScale > 0.f) && material.baseColorUvSet == 0 && material.metallicRoughnessUvSet == 0 &&
         material.normalUvSet == 0 && material.occlusionUvSet == 0 && material.emissiveUvSet == 0;
 }

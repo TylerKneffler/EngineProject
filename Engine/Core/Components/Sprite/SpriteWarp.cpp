@@ -17,8 +17,6 @@ SpriteWarp::SpriteWarp()
     RegisterField("columns", columns);
     RegisterField("rows", rows);
     RegisterField("subdivisions", subdivisions);
-    RegisterField("turnDepth", turnDepth);
-    RegisterField("behindHead", behindHead);
 }
 
 glm::vec2 SpriteWarp::PointPlace(size_t point) const
@@ -229,9 +227,6 @@ bool SpriteWarp::DrawProperties(Engine::Core::IInspectorUi& ui)
     if (ui.SliderInt("Rows", &cells[1], 1, MaximumCells) || acrossChanged) { SetGrid(cells[0], cells[1]); changed = true; }
     changed = ui.SliderInt("Subdivisions", &subdivisions, 1, 8) || changed;
     if (ui.IsItemHovered()) ui.Tooltip("Quads drawn along the side of a cell: more bend more smoothly");
-    changed = ui.DragFloat("Turn Depth", &turnDepth, .01f, -2.f, 4.f) || changed;
-    if (ui.IsItemHovered()) ui.Tooltip("How far it stands off the head's surface, in head radii. 'Rebuild Head Turn' on the Control Rig reads it.");
-    changed = ui.Checkbox("Behind Head", &behindHead) || changed;
     size_t removed = shapes.size();
     for (size_t i = 0; i < shapes.size(); ++i)
     {

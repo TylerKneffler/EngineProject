@@ -1,5 +1,5 @@
 #include "Core/Components/Animation/RigMorphControls.h"
-#include "Core/Components/Animation/RigController.h" // legacy scene data conversion
+#include "Core/Serialization/JsonVectors.h"
 #include "Core/Components/Animation/Model.h"
 #include "Core/Components/Materials/MaterialPropertyMorph.h"
 #include "Core/Components/Mesh/Mesh.h"
@@ -213,27 +213,83 @@ bool RigMorphControls::DrawProperties(Engine::Core::IInspectorUi& ui) {
     if (changed) MarkConfigurationDirty();
     return changed;
 }
-RigMorphControls::JsonValue RigMorphControls::Serialize() const {
-    RigController legacy;
-    legacy.boneMorphs = boneMorphs;
-    legacy.impulseMorphs = impulseMorphs;
-    JsonValue value = legacy.Serialize();
-    value.Set("type", JsonValue("RigMorphControls"));
-    value.Erase("appends");
-    value.Erase("ikChains");
-    value.Erase("fixedAxes");
-    value.Erase("localAxes");
-    value.Erase("externalParents");
-    value.Erase("physicsBones");
-    value.Erase("physicsJoints");
-    return value;
+RigMorphControls::JsonValue RigMorphControls::Serialize() const
+{
+    using namespace Engine::Serialization::JsonVectors;
+    Value result = Component::Serialize();
+    Value morphs = Value::MakeArray();
+    for (const auto& morph : boneMorphs)
+    {
+        Value offsets = Value::MakeArray();
+        for (const auto& offset : morph.offsets)
+            offsets.Push(Value::MakeObject()
+                .Set("node", Value(static_cast<int>(offset.nodeIndex)))
+                .Set("translation", Vec3Value(offset.translation))
+                .Set("rotation", QuaternionValue(offset.rotation)));
+        morphs.Push(Value::MakeObject()
+            .Set("name", Value(morph.name))
+            .Set("weight", Value(morph.weight))
+            .Set("offsets", std::move(offsets)));
+    }
+    result.Set("boneMorphs", std::move(morphs));
+    Value impulses = Value::MakeArray();
+    for (const auto& morph : impulseMorphs)
+    {
+        Value offsets = Value::MakeArray();
+        for (const auto& offset : morph.offsets)
+            offsets.Push(Value::MakeObject()
+                .Set("body", Value(offset.bodyIndex))
+                .Set("bodyName", Value(offset.bodyName))
+                .Set("local", Value(offset.local))
+                .Set("velocity", Vec3Value(offset.velocity))
+                .Set("torque", Vec3Value(offset.torque)));
+        impulses.Push(Value::MakeObject()
+            .Set("name", Value(morph.name))
+            .Set("weight", Value(morph.weight))
+            .Set("offsets", std::move(offsets)));
+    }
+    result.Set("impulseMorphs", std::move(impulses));
+    return result;
 }
-void RigMorphControls::Deserialize(const JsonValue& value) {
-    RigController legacy;
-    legacy.Deserialize(value);
+
+void RigMorphControls::Deserialize(const JsonValue& value)
+{
+    using namespace Engine::Serialization::JsonVectors;
     Component::Deserialize(value);
-    boneMorphs = std::move(legacy.boneMorphs);
-    impulseMorphs = std::move(legacy.impulseMorphs);
+    boneMorphs.clear();
+    impulseMorphs.clear();
+    for (size_t i = 0; i < value["boneMorphs"].ArraySize(); ++i)
+    {
+        const auto& item = value["boneMorphs"].ArrayAt(i);
+        auto& morph = boneMorphs.emplace_back();
+        morph.name = item["name"].AsString();
+        morph.weight = item["weight"].AsFloat();
+        for (size_t j = 0; j < item["offsets"].ArraySize(); ++j)
+        {
+            const auto& source = item["offsets"].ArrayAt(j);
+            auto& offset = morph.offsets.emplace_back();
+            offset.nodeIndex = static_cast<unsigned>(source["node"].AsInt());
+            offset.translation = ReadVec3(source["translation"]);
+            offset.rotation = ReadQuaternion(source["rotation"]);
+        }
+    }
+    for (size_t i = 0; i < value["impulseMorphs"].ArraySize(); ++i)
+    {
+        const auto& source = value["impulseMorphs"].ArrayAt(i);
+        auto& morph = impulseMorphs.emplace_back();
+        morph.name = source["name"].AsString();
+        morph.weight = source["weight"].AsFloat();
+        for (size_t j = 0; j < source["offsets"].ArraySize(); ++j)
+        {
+            const auto& item = source["offsets"].ArrayAt(j);
+            auto& offset = morph.offsets.emplace_back();
+            offset.bodyIndex = item["body"].AsInt();
+            offset.bodyName = item["bodyName"].AsString();
+            offset.local = item["local"].AsBool();
+            offset.velocity = ReadVec3(item["velocity"]);
+            offset.torque = ReadVec3(item["torque"]);
+        }
+    }
     Start();
 }
 }

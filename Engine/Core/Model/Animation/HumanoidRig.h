@@ -30,8 +30,14 @@ inline constexpr std::array<const char*, Count> Labels {
     "Right thigh", "Right knee", "Right foot", "Right toe"
 };
 
+// Types of rigs; those of other bodies come from files (RigType.h).
+inline constexpr const char* Humanoid = "Humanoid";
+inline constexpr const char* Other = "Other";
+
 struct Mapping
 {
+    // Empty: automatic, by the bones: assigned ones, else what Detect finds.
+    std::string type;
     // Indices refer to Model nodes, never to display names or palette order.
     std::array<int, Count> bones;
     int upAxis = 1;
@@ -61,6 +67,13 @@ struct Detection
 // ties between coincident primary and explicitly suffixed helper copies, and in
 // Rigify's rigs (DeformBones.h) tell the bones that move the mesh from helpers.
 Detection Detect(const std::vector<Node>& nodes, const Mapping& settings = {});
+// Detect, for a rig nobody has said anything about: none in a rig of another type,
+// nor, when the type is automatic, in one that stands on its hands, as animals do.
+Detection DetectHuman(const std::vector<Node>& nodes, const Mapping& settings = {});
+// Both arms and both legs are there.
+bool HasLimbs(const Mapping& mapping);
+// Whether the rig counts as a human body, by its type.
+bool IsHumanoid(const Mapping& mapping, const std::vector<Node>& nodes);
 std::vector<std::string> Validate(const Mapping& mapping, const std::vector<Node>& nodes);
 
 // BaseNode-like inputs keep this independent of animation/rig asset headers.

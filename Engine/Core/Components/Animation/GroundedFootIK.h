@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Core/Component.h"
-#include <array>
+#include <vector>
 #include <cstdint>
 #include <glm/glm.hpp>
 
@@ -9,9 +9,9 @@ namespace Engine::Core { class Object; }
 namespace Engine::Components
 {
 class RigidBody;
-// Adds a bounded two-joint correction to an animated quadruped pose. The
-// caller owns gait timing and root motion; this component owns ground queries
-// and the joint solve.
+// Adds a bounded two-joint correction to the animated legs of a body, however many
+// it has. The caller, a script, owns gait timing and root motion and names the
+// legs; this component owns ground queries and the joint solve.
 class GroundedFootIK final : public Engine::Core::Component
 {
 public:
@@ -26,23 +26,27 @@ public:
         bool planted = false;
         uint64_t plantSequence = 0;
         float plantAgeSeconds = 0.f;
-        // Paw displacement from the animated pose, as a percentage of the
-        // animated upper-to-lower-to-paw chain length for this frame.
+        // Foot displacement from the animated pose, as a percentage of the
+        // animated upper-to-lower-to-foot chain length for this frame.
         float lastPoseToIKPercent = 0.f;
     };
 
     GroundedFootIK();
+    // World units above and below a foot that the ground is looked for in.
+    float probeAbove = 2.f, probeBelow = 2.5f;
     void SetLeg(unsigned index, Engine::Core::Object* upper,
         Engine::Core::Object* lower, Engine::Core::Object* foot);
     void Clear();
     bool SampleGround(const glm::vec3& position,
         const Engine::Core::Object& character, glm::vec3& point) const;
-    // phase is normalized to [0,1); supportFraction controls stance duration.
+    // One phase for each leg, normalized to [0,1); a leg without one is left alone.
+    // supportFraction controls stance duration.
     // Ground queries ignore the moving character and accept any upward-facing
     // static or kinematic collider.
     void Solve(Engine::Core::Object& character,
-        const std::array<float, 4>& phases, float supportFraction,
+        const std::vector<float>& phases, float supportFraction,
         float footClearance, float influence, float deltaSeconds);
+    size_t LegCount() const { return m_legs.size(); }
     const Leg& GetLeg(unsigned index) const { return m_legs.at(index); }
 
 private:
@@ -50,6 +54,6 @@ private:
         glm::vec3& point, RigidBody*& body) const;
     static void RotateToward(Engine::Core::Object& joint,
         const glm::vec3& foot, const glm::vec3& target, float weight);
-    std::array<Leg, 4> m_legs;
+    std::vector<Leg> m_legs;
 };
 }

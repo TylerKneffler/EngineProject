@@ -2,6 +2,7 @@
 #include "Editor/Commands/EditorCommandScene.h"
 
 #include "Core/Components/Animation/ControlRig.h"
+#include "Core/Components/Animation/LayeredCharacter.h"
 #include "Core/Components/Animation/SpriteRigBuilder.h"
 #include "Core/Components/Sprite/Sprite.h"
 #include "Core/Components/Sprite/SpriteClip.h"
@@ -98,24 +99,32 @@ CommandOutcome RigLayers(EditorCommandContext& context, const CommandArguments& 
     if (!rig && arguments.Flag("turn-only")) return CommandResult::Failure(ObjectPath(*object) + " has no ControlRig. Leave out --turn-only to make one.");
     const bool made = !rig;
     if (made) rig = object->AddComponent<ControlRig>();
-    if (arguments.Has("degrees")) rig->turnDegrees = std::clamp(static_cast<float>(arguments.Number("degrees")), 1.f, 80.f);
-    if (arguments.Has("roundness")) rig->turnRoundness = std::clamp(static_cast<float>(arguments.Number("roundness")), 0.f, 1.f);
-    const Engine::Components::SpriteRigBuilder::Settings settings { rig->turnDegrees, rig->turnRoundness, {} };
+    auto* look = object->GetComponent<Engine::Components::LayeredCharacter>();
+    const bool dressed = !look;
+    if (dressed) look = object->AddComponent<Engine::Components::LayeredCharacter>();
+    if (arguments.Has("degrees")) look->turnDegrees = std::clamp(static_cast<float>(arguments.Number("degrees")), 1.f, 80.f);
+    if (arguments.Has("roundness")) look->turnRoundness = std::clamp(static_cast<float>(arguments.Number("roundness")), 0.f, 1.f);
+    const auto takeBack = [&]
+    {
+        auto* properties = context.state.GetProperties();
+        if (dressed && properties) properties->RemoveComponent(*object, *look);
+        if (made && properties) properties->RemoveComponent(*object, *rig);
+    };
     std::string grouped;
     if (arguments.Flag("head"))
     {
-        const auto head = Engine::Components::SpriteRigBuilder::GroupHead(*rig, settings);
+        const auto head = Engine::Components::SpriteRigBuilder::GroupHead(*rig);
         if (!head.found)
         {
-            if (auto* properties = context.state.GetProperties(); made && properties) properties->RemoveComponent(*object, *rig);
+            takeBack();
             return CommandResult::Failure(ObjectPath(*object) + ": " + head.message);
         }
         grouped = head.message + " ";
     }
-    const auto result = arguments.Flag("turn-only") ? Engine::Components::SpriteRigBuilder::RebuildTurn(*rig, settings) : Engine::Components::SpriteRigBuilder::Build(*rig, settings);
+    const auto result = arguments.Flag("turn-only") ? Engine::Components::SpriteRigBuilder::RebuildTurn(*rig) : Engine::Components::SpriteRigBuilder::Build(*rig);
     if (!result.found)
     {
-        if (auto* properties = context.state.GetProperties(); made && properties) properties->RemoveComponent(*object, *rig);
+        takeBack();
         return CommandResult::Failure(ObjectPath(*object) + ": " + result.message);
     }
     return Finish(context, *object, grouped + result.message);
@@ -270,7 +279,7 @@ void RegisterSpriteRigCommands()
     command.arguments = { object, { "degrees", ArgumentType::Number, "the head turns this far to each side (30)" },
         { "roundness", ArgumentType::Number, "0: like a card, 1: like a ball (0.6)" },
         { "head", ArgumentType::Boolean, "first put the parts of the head below an object named Head, for a control that tilts it" },
-        { "turn-only", ArgumentType::Boolean, "only make the turning head's shapes again, after a part moved or its Turn Depth changed" } };
+        { "turn-only", ArgumentType::Boolean, "only make the turning head's shapes again, after a part moved or its depth changed" } };
     command.examples = { "sprite rig Hero --head", "sprite rig Hero --degrees 25 --turn-only" };
     command.changesData = true;
     RegisterEditorCommand(command, RigLayers);

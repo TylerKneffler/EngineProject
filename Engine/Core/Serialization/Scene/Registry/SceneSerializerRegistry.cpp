@@ -60,16 +60,17 @@
 #include "Core/Components/Cinematics/SceneCameraLightTrack.h"
 #include "Core/Components/Animation/Skeleton.h"
 #include "Core/Components/Animation/AnimationBone.h"
+#include "Core/Components/Animation/BoneContactResponse.h"
 #include "Core/Components/Animation/BoneGroup.h"
 #include "Core/Components/Animation/SkinnedMesh.h"
 #include "Core/Components/Animation/SoftTissueSurface.h"
 #include "Core/Components/Animation/IKBone.h"
 #include "Core/Components/Animation/TwoBoneIK.h"
 #include "Core/Components/Animation/ChainIK.h"
-#include "Core/Components/Animation/RigController.h"
 #include "Core/Components/Animation/RigConstraints.h"
 #include "Core/Components/Animation/RigMorphControls.h"
 #include "Core/Components/Animation/ControlRig.h"
+#include "Core/Components/Animation/LayeredCharacter.h"
 #include "Core/Components/Sprite/SpriteWarp.h"
 #include "Core/Components/Physics/RigPhysicsBinding.h"
 #include "Core/Components/Materials/MaterialPropertyMorph.h"
@@ -274,6 +275,7 @@ void SceneSerializer::EnsureBuiltinsRegistered()
     RegisterComponentType<Engine::Components::AnimationManager>();
     RegisterComponentType<Engine::Components::SceneCameraLightTrack>();
     RegisterComponentType<Engine::Components::Skeleton>();
+    RegisterComponentType<Engine::Components::BoneContactResponse>();
     RegisterComponentType<Engine::Components::AnimationBone>();
     RegisterComponentType<Engine::Components::BoneGroup>();
     RegisterComponentType<Engine::Components::SkinnedMesh>();
@@ -281,10 +283,10 @@ void SceneSerializer::EnsureBuiltinsRegistered()
     RegisterComponentType<Engine::Components::IKBone>();
     RegisterComponentType<Engine::Components::TwoBoneIK>();
     RegisterComponentType<Engine::Components::ChainIK>();
-    RegisterComponentType<Engine::Components::RigController>();
     RegisterComponentType<Engine::Components::RigConstraints>();
     RegisterComponentType<Engine::Components::RigMorphControls>();
     RegisterComponentType<Engine::Components::ControlRig>();
+    RegisterComponentType<Engine::Components::LayeredCharacter>();
     RegisterComponentType<Engine::Components::SpriteWarp>();
     RegisterComponentType<Engine::Components::RigPhysicsBinding>();
     RegisterComponentType<Engine::Components::MaterialPropertyMorph>();

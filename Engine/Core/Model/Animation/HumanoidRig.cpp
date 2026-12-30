@@ -1,4 +1,5 @@
 #include "Core/Model/Animation/HumanoidRig.h"
+#include "Core/Model/Animation/AnimationRigMapping.h"
 #include "Core/Model/Animation/DeformBones.h"
 #include <algorithm>
 #include <cmath>
@@ -20,14 +21,17 @@ Engine::Serialization::JsonValue Mapping::Serialize() const
     using J = Engine::Serialization::JsonValue;
     auto roles = J::MakeObject();
     for (size_t i = 0; i < Count; ++i) roles.Set(Keys[i], J(bones[i]));
-    return J::MakeObject().Set("version", J(1)).Set("upAxis", J(upAxis))
+    auto result = J::MakeObject().Set("version", J(1)).Set("upAxis", J(upAxis))
         .Set("forwardAxis", J(forwardAxis)).Set("leftPositive", J(leftPositive))
         .Set("bones", std::move(roles));
+    if (!type.empty()) result.Set("type", J(type));
+    return result;
 }
 Mapping Mapping::Deserialize(const Engine::Serialization::JsonValue& value)
 {
     Mapping result;
     if (!value.IsObject()) return result;
+    if (value["type"].IsString()) result.type = value["type"].AsString();
     if (value["upAxis"].IsNumber()) result.upAxis = value["upAxis"].AsInt();
     if (value["forwardAxis"].IsNumber()) result.forwardAxis = value["forwardAxis"].AsInt();
     if (value["leftPositive"].IsBool()) result.leftPositive = value["leftPositive"].AsBool();
@@ -377,6 +381,69 @@ Detection Detect(const std::vector<Node>& nodes, const Mapping& settings)
         named.leftPositive = own[static_cast<size_t>(left)].position[sideAxis] >= own[static_cast<size_t>(right)].position[sideAxis];
     }
     return DetectJoints(own, named, limbsNamed);
+}
+
+namespace
+{
+// Files without a rest pose hold their bones in the middle of a step, with the arms
+// down. Usual names (Mixamo, Unreal, MMD) tell the body parts then, if both arms and
+// both legs have them. What comes from names alone is worth less than a rest pose.
+void NameLimbs(const std::vector<Node>& nodes, Detection& found)
+{
+    Mapping named = found.mapping;
+    named.bones.fill(-1);
+    for (size_t i = 0; i < nodes.size(); ++i)
+    {
+        if (!nodes[i].joint || nodes[i].name.empty()) continue;
+        const auto role = std::find(Keys.begin(), Keys.end(), AnimationRigMapping::Role(nodes[i].name));
+        if (role == Keys.end()) continue;
+        int& bone = named.bones[static_cast<size_t>(role - Keys.begin())];
+        bone = bone == -1 ? static_cast<int>(i) : -2; // two of a name are none
+    }
+    for (int& bone : named.bones) bone = std::max(bone, -1);
+    for (const Role limb : { LeftUpperArm, RightUpperArm, LeftThigh, RightThigh })
+        for (int i = 0; i < 3; ++i)
+            if (named.bones[limb + i] < 0 || (i && !Descendant(nodes, named.bones[limb + i], named.bones[limb + i - 1]))) return;
+    if (AxesValid(named))
+    {
+        const int side = 3 - named.upAxis - named.forwardAxis;
+        const auto apart = [&](Role left, Role right) { return nodes[named.bones[left]].position[side] - nodes[named.bones[right]].position[side]; };
+        named.leftPositive = apart(LeftUpperArm, RightUpperArm) + apart(LeftThigh, RightThigh) >= 0.f;
+    }
+    found.mapping = named;
+    for (size_t role = 0; role < Count; ++role) found.confidence[role] = named.bones[role] < 0 ? 0.f : .7f;
+    found.issues = Validate(named, nodes);
+}
+}
+
+Detection DetectHuman(const std::vector<Node>& nodes, const Mapping& settings)
+{
+    Detection none;
+    none.mapping = settings;
+    none.mapping.bones.fill(-1);
+    if (!settings.type.empty() && settings.type != Humanoid) return none;
+    auto found = Detect(nodes, settings);
+    if (!settings.HasAssignments() && !HasLimbs(found.mapping)) NameLimbs(nodes, found);
+    if (settings.type == Humanoid || settings.HasAssignments()) return found;
+    const auto& bones = found.mapping.bones;
+    for (const Role role : { LeftHand, RightHand, LeftFoot, RightFoot }) if (bones[role] < 0) return found;
+    const auto high = [&](size_t node) { return nodes[node].position[settings.upAxis]; };
+    float top = -1e30f;
+    for (size_t i = 0; i < nodes.size(); ++i) if (nodes[i].joint) top = std::max(top, high(i));
+    const float ground = std::min(high(bones[LeftFoot]), high(bones[RightFoot]));
+    return std::max(high(bones[LeftHand]), high(bones[RightHand])) - ground < (top - ground) * .25f ? none : found;
+}
+
+bool HasLimbs(const Mapping& mapping)
+{
+    const auto& bones = mapping.bones;
+    return bones[LeftUpperArm] >= 0 && bones[RightUpperArm] >= 0 && bones[LeftThigh] >= 0 && bones[RightThigh] >= 0;
+}
+
+bool IsHumanoid(const Mapping& mapping, const std::vector<Node>& nodes)
+{
+    if (!mapping.type.empty()) return mapping.type == Humanoid;
+    return mapping.HasAssignments() || HasLimbs(DetectHuman(nodes, mapping).mapping);
 }
 
 std::vector<std::string> Validate(const Mapping& map, const std::vector<Node>& nodes)
