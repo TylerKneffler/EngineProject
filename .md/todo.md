@@ -154,7 +154,7 @@ Done when a Windows game exports through the new page with Vulkan alone, no Dire
 
 The editor's only UI since 2026-12-29. Parts and how to check it: `base_ui.md`.
 
-- [ ] Look at it by hand: a long session, dragging panels between two monitors, one of them scaled to 125 or 150 %. The
+- [x] Look at it by hand: a long session, dragging panels between two monitors, one of them scaled to 125 or 150 %. The
   scaling is only tested without real monitors.
 
 ## Own physics engine
@@ -174,10 +174,3 @@ The editor's only UI since 2026-12-29. Parts and how to check it: `base_ui.md`.
 Characters rigged in Blender keep their own controls (2026-12-29, README and todo_history.md). Still open:
 
 - [ ] Maya, through a script of its own that writes the same `.controlrig` file. Needs a PC with Maya to test on; this one has none.
-
-## Rig types
-
-Quadruped was the first type besides people (2026-12-29, README "Rig types"). Left out so far, as nobody asked for it yet:
-
-- [ ] Motions from one animal to another by body part, as between people. They go by bone name for now.
-- [ ] Choosing the bone of a body part by hand when it was found wrong. For people this is under "Humanoid animation mapping".
