@@ -13,7 +13,7 @@ paths:
   change.
 - Test targets are `EXCLUDE_FROM_ALL`: `cmake --build --preset devoptimized --target <Name>Tests`, then run
   `build/RelWithDebInfo/<Name>Tests.exe`.
-- 3D physics runs on two engines: test changes to it with `ENGINE_PHYSICS=bullet` and `=dynamics` (`.md/physics.md`).
+- 3D physics is the engine's own: `.md/physics.md` lists its tests.
 
 ## GameBackendCapture (captures of the game)
 

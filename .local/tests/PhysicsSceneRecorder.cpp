@@ -1,5 +1,5 @@
 // Steps the physics of scenes and writes where everything ends up, to compare
-// two builds or two physics engines number by number.
+// two builds number by number.
 //   PhysicsSceneRecorder --check                             (the test: passes or fails)
 //   PhysicsSceneRecorder <output file> <steps> <scene>...
 // RECORD_EVERY=1 writes every step instead of every 30th.
@@ -171,7 +171,6 @@ void Build(Scene& scene, bool bones)
     Object* sheet = Add(scene, "Sheet", { 0.f, 2.2f, 8.f });
     Grid(sheet, 11, .22f, false);
     sheet->AddComponent<Cloth>()->pinMode = "None";
-    sheet->GetComponent<Cloth>()->clusterCount = 6;
     Solid(Add(scene, "Weight", { 3.f, 2.9f, -8.f }), "Dynamic", "Box", glm::vec3(.3f), .5f);
     Object* rope = Add(scene, "Rope", { 3.f, 4.f, -8.f });
     Grid(rope, 7, .3f, true);
@@ -250,11 +249,9 @@ void Change(Scene& scene, int step, std::FILE* out)
         lo.x, lo.y, lo.z, hi.x, hi.y, hi.z, point.x, point.y, point.z);
 }
 
-// The built scene on one engine, or changing between both while it runs:
-// everything stays finite, together and above the ground.
-int CheckBuilt(const char* name, std::vector<Engine::Physics::PhysicsEngine> engines)
+// The built scene: everything stays finite, together and above the ground.
+int CheckBuilt()
 {
-    using Engine::Physics::PhysicsEngine;
     std::FILE* nowhere = std::fopen("NUL", "w");
     if (!nowhere) return 1;
     Scene scene;
@@ -262,14 +259,12 @@ int CheckBuilt(const char* name, std::vector<Engine::Physics::PhysicsEngine> eng
     int failures = 0;
     const auto fail = [&](int step, const std::string& what, float value)
     {
-        if (++failures <= 10) std::printf("  FAIL %s, step %d: %s (%.4f)\n", name, step, what.c_str(), value);
+        if (++failures <= 10) std::printf("  FAIL step %d: %s (%.4f)\n", step, what.c_str(), value);
     };
     const auto world = [](const Object* object, glm::vec3 local) { return glm::vec3(object->transform.GetWorldMatrix() * glm::vec4(local, 1.f)); };
-    const int steps = 360, part = steps / int(engines.size());
+    const int steps = 360;
     for (int step = 1; step <= steps; ++step)
     {
-        const PhysicsEngine engine = engines[std::min(size_t((step - 1) / part), engines.size() - 1)];
-        scene.GetPhysics().SetEngine(engine);
         Change(scene, step, nowhere);
         scene.GetPhysics().Step(1.0 / 60.0);
         const Object* last = nullptr;
@@ -288,8 +283,7 @@ int CheckBuilt(const char* name, std::vector<Engine::Physics::PhysicsEngine> eng
             if (bone && bone->IsSimulating() && last && object->Parent == last)
                 if (const float gap = std::abs(glm::distance(p, world(last, glm::vec3(0.f))) - .5f); gap > .1f) fail(step, object->name + " came off", gap);
             last = bone ? object.get() : nullptr;
-            // Bullet lets the sheet made of clusters fall through everything: not asked of it.
-            if (const auto* cloth = object->GetComponent<Cloth>(); cloth && (object->name != "Sheet" || engines[0] == PhysicsEngine::Dynamics))
+            if (object->GetComponent<Cloth>())
                 for (const auto& v : object->GetComponent<Mesh>()->GetVertices())
                     if (const float y = world(object.get(), { v.pos[0], v.pos[1], v.pos[2] }).y; !(y > -.15f && y < 6.f)) { fail(step, object->name + " is torn or lost", y); break; }
         }
@@ -299,11 +293,9 @@ int CheckBuilt(const char* name, std::vector<Engine::Physics::PhysicsEngine> eng
             const Object* b = Find(scene, "Joint arm " + std::to_string(i));
             if (const float gap = glm::distance(world(a, { .4f, 0.f, 0.f }), world(b, { -.4f, 0.f, 0.f })); gap > .06f) fail(step, b->name + " came off", gap);
         }
-        if (std::string(scene.GetPhysics().GetAdapterName()).find(Engine::Physics::PhysicsEngineName(engine)) == std::string::npos)
-            fail(step, "runs on " + std::string(scene.GetPhysics().GetAdapterName()), 0.f);
     }
     std::fclose(nowhere);
-    std::printf("%s: %s\n", name, failures ? "FAILED" : "ok");
+    std::printf("built scene: %s\n", failures ? "FAILED" : "ok");
     return failures;
 }
 }
@@ -311,21 +303,21 @@ int CheckBuilt(const char* name, std::vector<Engine::Physics::PhysicsEngine> eng
 namespace
 {
 // Two balls over a still plate that belongs to the family of the first: that one falls through.
-int CheckFamily(Engine::Physics::PhysicsEngine engine)
+int CheckFamily()
 {
     using namespace Engine::Physics;
-    const auto backend = CreatePhysicsBackend(engine);
+    const auto backend = CreatePhysicsBackend();
     ShapePart plate, ball;
     plate.half = { 5.f, .5f, 5.f };
     ball.kind = ShapePart::Kind::Sphere;
     BodyDescription d;
     const int first = 0, second = 0;
     d.motion = Motion::Static;
-    d.shape = BuildCollisionShape(engine, { plate });
+    d.shape = BuildCollisionShape({ plate });
     d.family = &first;
     const auto still = backend->CreateBody(d);
     d.motion = Motion::Dynamic;
-    d.shape = BuildCollisionShape(engine, { ball });
+    d.shape = BuildCollisionShape({ ball });
     d.pose.p = { -2.f, 2.f, 0.f };
     const auto same = backend->CreateBody(d);
     d.pose.p.x = 2.f;
@@ -334,14 +326,14 @@ int CheckFamily(Engine::Physics::PhysicsEngine engine)
     for (int i = 0; i < 90; ++i) backend->Step(1.f / 60.f);
     const float fell = same->GetPose().p.y, stayed = other->GetPose().p.y;
     const bool good = fell < -2.f && std::abs(stayed - 1.f) < .05f;
-    std::printf("bodies of one family on %s: %s\n", PhysicsEngineName(engine), good ? "ok" : "FAILED");
+    std::printf("bodies of one family: %s\n", good ? "ok" : "FAILED");
     // Half of a spinning box with the mass of the whole: its middle flies straight.
     ShapePart half, whole;
     half.pose.p = { .25f, 0.f, 0.f };
     half.half = { .25f, .5f, .5f };
     whole.half = glm::vec3(.5f);
-    d.shape = BuildCollisionShape(engine, { half });
-    d.massShape = BuildCollisionShape(engine, { whole });
+    d.shape = BuildCollisionShape({ half });
+    d.massShape = BuildCollisionShape({ whole });
     d.gravity = glm::vec3(0.f);
     d.pose.p = { 0.f, 50.f, 0.f };
     d.linearVelocity = { 1.f, 0.f, 0.f };
@@ -349,7 +341,7 @@ int CheckFamily(Engine::Physics::PhysicsEngine engine)
     const auto piece = backend->CreateBody(d);
     for (int i = 0; i < 60; ++i) backend->Step(1.f / 60.f);
     const float off = glm::distance(piece->GetPose().p, glm::vec3(1.f, 50.f, 0.f));
-    std::printf("piece of a whole on %s: %s\n", PhysicsEngineName(engine), off < .001f ? "ok" : "FAILED");
+    std::printf("piece of a whole: %s\n", off < .001f ? "ok" : "FAILED");
     return (good ? 0 : 1) + (off < .001f ? 0 : 1);
 }
 }
@@ -357,14 +349,7 @@ int CheckFamily(Engine::Physics::PhysicsEngine engine)
 int main(int count, char** arguments)
 {
     if (count == 2 && std::string(arguments[1]) == "--check")
-    {
-        using Engine::Physics::PhysicsEngine;
-        int failures = CheckBuilt("on Bullet", { PhysicsEngine::Bullet });
-        failures += CheckFamily(PhysicsEngine::Bullet) + CheckFamily(PhysicsEngine::Dynamics);
-        failures += CheckBuilt("on Dynamics", { PhysicsEngine::Dynamics });
-        failures += CheckBuilt("changing between them", { PhysicsEngine::Bullet, PhysicsEngine::Dynamics, PhysicsEngine::Bullet, PhysicsEngine::Dynamics });
-        return failures ? 1 : 0;
-    }
+        return CheckBuilt() + CheckFamily() ? 1 : 0;
     if (count < 4) { std::printf("PhysicsSceneRecorder <output file> <steps> <scene>...\n"); return 2; }
     std::FILE* out = std::fopen(arguments[1], "w");
     if (!out) return 1;

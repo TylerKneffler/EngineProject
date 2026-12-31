@@ -1037,7 +1037,6 @@ int VideoExportApplication::Run(HINSTANCE instance)
         std::cerr << "Could not create the off-screen export target or readback queue.\n";
         return 6;
     }
-    Engine::Physics::SetDefaultPhysicsEngine(Engine::Physics::PhysicsEngineFromName(settings.physicsEngine));
     Engine::Scene::Scene scene;
     if (!imageSequence &&
         !Engine::Audio::AudioMixer::Get().ConfigureOffline(48000u, 2u))

@@ -127,7 +127,7 @@ template <class SolverBody> void Joint::Build(const SolverBody* bodies, float h,
         pointLocked = false;
         const Vec3 x = axesA[0];
         const float angle = std::atan2(glm::dot(glm::cross(axesA[1], axesB[1]), x), glm::dot(axesA[1], axesB[1]));
-        if (s.angularMotor) motor(13, none, x, x, -s.angularSpeed, s.angularTorque);   // Bullet's direction, which saved scenes rely on
+        if (s.angularMotor) motor(13, none, x, x, -s.angularSpeed, s.angularTorque);   // against x: saved scenes rely on it
         axis(7, none, x, x, angle, s.angularLower.x, s.angularUpper.x);
         align(x, axesB[0], axesA[1], axesA[2]);
         for (int i = 0; i < 3; ++i)

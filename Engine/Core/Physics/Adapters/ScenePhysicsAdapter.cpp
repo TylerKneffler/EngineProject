@@ -8,7 +8,6 @@
 #include "Core/Components/Physics/RigPhysicsBinding.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
-#include "Core/Diagnostics/EngineLog.h"
 #include "Core/Physics/Internal/PhysicsInternal.h"
 #include "Core/Threading/JobScheduler.h"
 #include <algorithm>
@@ -49,10 +48,9 @@ uint64_t ContactIdentity(const ContactPoint& point, const BackendBody* other)
 struct ScenePhysicsAdapter::Impl
 {
     explicit Impl(Engine::Scene::Scene& owner)
-        : scene(&owner), backend(CreatePhysicsBackend(DefaultPhysicsEngine())) {}
+        : scene(&owner), backend(CreatePhysicsBackend()) {}
     Engine::Scene::Scene* scene = nullptr;
     std::unique_ptr<PhysicsBackend> backend;
-    bool ownChoice = false;   // SetEngine was called: the default no longer matters
     double fixedStepSeconds = 1.0 / 60.0;
     double accumulatorSeconds = 0.0;
     uint32_t maximumSubsteps = 6u;
@@ -109,24 +107,7 @@ void ScenePhysicsAdapter::ClearPmxJoints()
     m_impl->pmxBindings.clear();
 }
 PhysicsBackend& ScenePhysicsAdapter::GetBackend() { return *m_impl->backend; }
-PhysicsEngine ScenePhysicsAdapter::GetEngine() const { return m_impl->backend->Kind(); }
-const char* ScenePhysicsAdapter::Name() const { return PhysicsEngineName(GetEngine()); }
-void ScenePhysicsAdapter::SetEngine(PhysicsEngine engine)
-{
-    if (m_impl->stepPrepared)
-        throw std::logic_error("The physics engine can not change during a step");
-    m_impl->ownChoice = true;
-    ChangeEngine(engine);
-}
-void ScenePhysicsAdapter::ChangeEngine(PhysicsEngine engine)
-{
-    if (engine == GetEngine()) return;
-    const PhysicsEngine before = GetEngine();
-    // Bodies, joints and cloth begin anew where their objects are.
-    ResetOn(engine);
-    Engine::Core::EngineLog(Engine::Core::EngineLogLevel::Info, std::string("[Physics] The scene now runs on ") +
-        PhysicsEngineName(engine) + " instead of " + PhysicsEngineName(before) + ".");
-}
+const char* ScenePhysicsAdapter::Name() const { return "Dynamics"; }
 
 std::unique_ptr<IPhysicsAdapter> CreateScenePhysicsAdapter(
     Engine::Scene::Scene& scene)
@@ -419,7 +400,6 @@ void ScenePhysicsAdapter::PrepareStep(double deltaTime)
     if (m_impl->stepPrepared)
         throw std::logic_error("A physics step is already prepared");
     m_impl->preparedDeltaTime = deltaTime;
-    if (!m_impl->ownChoice) ChangeEngine(DefaultPhysicsEngine());
     if (m_impl->profilingEnabled)
         m_impl->lastStepTimings = {};
     const auto stepBegin = m_impl->profilingEnabled
@@ -563,7 +543,6 @@ void ScenePhysicsAdapter::PrepareStep(double deltaTime)
             d.first = first ? first->GetBackendBody() : nullptr;
             d.second = second ? second->GetBackendBody() : nullptr;
             if ((first && !d.first) || (second && !d.second)) continue;
-            d.imported = true;
             auto& s = d.settings;
             const auto frame = [scale](const glm::vec3& position,
                 const glm::quat& rotation)
@@ -606,11 +585,6 @@ void ScenePhysicsAdapter::PrepareStep(double deltaTime)
                 s.twist = span.x;
                 s.swingY = span.y;
                 s.swingZ = span.z;
-                d.softness = imported.linearSpring.x;
-                d.bias = imported.linearSpring.y;
-                d.relaxation = imported.linearSpring.z;
-                d.damping = imported.linearLower.x;
-                d.fixThreshold = imported.linearUpper.x;
                 if (imported.linearLower.z != 0.f)
                 {
                     s.poseMotor = true;
@@ -644,9 +618,6 @@ void ScenePhysicsAdapter::PrepareStep(double deltaTime)
                 s.frameB.q = s.frameB.q * xToZ;
                 s.angularLower.z = imported.angularLower.x;
                 s.angularUpper.z = imported.angularUpper.x;
-                d.softness = imported.linearSpring.x;
-                d.bias = imported.linearSpring.y;
-                d.relaxation = imported.linearSpring.z;
                 s.angularMotor = imported.angularSpring.x != 0.f;
                 s.angularSpeed = imported.angularSpring.y;
                 s.angularTorque = std::abs(imported.angularSpring.z) * 60.f;
@@ -864,11 +835,6 @@ void ScenePhysicsAdapter::AbortPreparedStep()
 
 void ScenePhysicsAdapter::Reset()
 {
-    ResetOn(m_impl->ownChoice ? GetEngine() : DefaultPhysicsEngine());
-}
-
-void ScenePhysicsAdapter::ResetOn(PhysicsEngine engine)
-{
     AbortPreparedStep();
     m_impl->bodyRegistryRevision=UINT64_MAX; m_impl->activityRevision=UINT64_MAX;
     m_impl->activeBodies.clear(); m_impl->activeColliders.clear();
@@ -899,7 +865,7 @@ void ScenePhysicsAdapter::ResetOn(PhysicsEngine engine)
     // Kept until every component let go of it.
     const std::unique_ptr<PhysicsBackend> previous = std::move(m_impl->backend);
     previous->Close();
-    m_impl->backend = CreatePhysicsBackend(engine);
+    m_impl->backend = CreatePhysicsBackend();
     m_impl->backend->SetIterations(static_cast<int>(m_impl->solverIterations));
     for (const auto& object : scene.GetObjects())
         for (Engine::Core::Component* component : object->Components)

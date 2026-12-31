@@ -1968,7 +1968,6 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
     ::Engine::Scene::Scene scene;
     scene.SetDeferredGraphicsRetirement(true);
     scene.Init(renderer->GetGraphicsProvider());
-    Engine::Physics::SetDefaultPhysicsEngine(Engine::Physics::PhysicsEngineFromName(settings.physicsEngine));
     scene.GetPhysics().ConfigureStepBudget(settings.physicsTargetMilliseconds,
         settings.physicsMaximumSubsteps);
     Engine::Rendering::RenderSystem::For(scene).SetRealtimeShadowSettings(settings.realtimeShadows);

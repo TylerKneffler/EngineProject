@@ -9,15 +9,13 @@ The editor's only UI since 2026-12-29. Parts and how to check it: `base_ui.md`.
 
 ## Own physics engine
 
-`Engine::Dynamics` runs 3D physics since 2026-12-30 (the default; Bullet can be chosen in Project Preferences). How it works, tests, times: `physics.md`.
+`Engine::Dynamics` runs all 3D physics since 2026-12-30. How it works, tests, times: `physics.md`.
 
 - [ ] Play the projects' scenes on it (ragdolls and cloth of MMD, characters and dropped weapons of FPS).
 - [ ] One cloth runs on one thread (several run side by side).
-- [ ] Ragdolls that move are about a quarter slower than Bullet on one thread (twice as fast on all).
-- [ ] LandscapeCity's own `GameApplication.cpp` does not read the setting yet: its game runs on Dynamics even when the project chooses Bullet.
+- [ ] Ragdolls that move: 100 of them take 3.6 ms on one thread (1.5 ms on all).
 - [ ] `Server.exe` moves no bodies in short runs: it computes frames faster than real time, and `Scene::UpdateWorldReadyGate`
-  holds physics until half a second of real time has passed. Both engines alike.
-- [ ] Remove Bullet. Only when the user says so.
+  holds physics until half a second of real time has passed.
 
 ## Control rigs from other programs
 

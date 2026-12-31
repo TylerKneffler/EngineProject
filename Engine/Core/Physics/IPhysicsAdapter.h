@@ -19,8 +19,6 @@ public:
     virtual const char* Name() const = 0;
     // The simulation behind it, as the physics components use it.
     virtual PhysicsBackend& GetBackend() = 0;
-    virtual PhysicsEngine GetEngine() const = 0;
-    virtual void SetEngine(PhysicsEngine engine) = 0;
     virtual void Step(double deltaTime) = 0;
     virtual void PrepareStep(double deltaTime) = 0;
     virtual void SimulatePreparedStep() = 0;

@@ -56,7 +56,7 @@ void ApplyPmxPhysicsQuality(Engine::Model::ImportedModel& model,
         report.importedPhysicsJoints = 0;
         report.importedSoftBodies = 0;
         report.springMotionBones = static_cast<int>(model.secondaryMotionNodes.size());
-        report.warnings.push_back("No PMX colliders or Bullet bodies imported; " +
+        report.warnings.push_back("No PMX colliders or physics bodies imported; " +
             std::to_string(report.springMotionBones) +
             " bones use pose-following springs without contacts");
         return;
@@ -79,7 +79,7 @@ void ApplyPmxPhysicsQuality(Engine::Model::ImportedModel& model,
     for (const auto& skin : model.skins)
         for (unsigned node : skin.jointNodes)
             if (node < skinnedNode.size()) skinnedNode[node] = true;
-    // A surviving Bullet body and a spring must never drive the same bone.
+    // A surviving physics body and a spring must never drive the same bone.
     std::vector<bool> protectedNode(model.nodes.size(), false);
     for (size_t index = 0; index < count; ++index)
     {
@@ -153,7 +153,7 @@ void ApplyPmxPhysicsQuality(Engine::Model::ImportedModel& model,
     report.importedPhysicsJoints = static_cast<int>(model.physicsJoints.size());
     report.springMotionBones = static_cast<int>(model.secondaryMotionNodes.size());
     report.warnings.push_back(std::to_string(report.springMotionBones) +
-        " bones use pose-following spring motion without Bullet contacts");
+        " bones use pose-following spring motion without contacts");
 }
 }
 

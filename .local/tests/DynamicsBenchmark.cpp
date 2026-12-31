@@ -1,5 +1,5 @@
-// How long a step takes in Bullet, in Engine::Dynamics on one thread and on
-// all of them. The same bodies in the same places; the median of the steps
+// How long a step of Engine::Dynamics takes on one thread and on all of them.
+// The same bodies in the same places; the median of the steps
 // while everything moves, and after it has come to rest (sleep turned off).
 #include "DynamicsSims.h"
 #include <chrono>
@@ -78,21 +78,21 @@ void Ragdolls(Sim& s, int count)
         }
     }
 }
-template <class F> void Compare(const char* name, F&& build, int steps)
+template <class F> void Measure(const char* name, F&& build, int steps)
 {
     // Step by step in turn, so that whatever else the computer does hits all alike.
-    std::unique_ptr<Sim> sims[3] = { std::make_unique<BulletSim>(), std::make_unique<OwnSim>(false), std::make_unique<OwnSim>(true) };
-    std::vector<float> times[3][2];
-    for (auto& s : sims) build(*s);
+    Sim sims[2] { Sim(false), Sim(true) };
+    std::vector<float> times[2][2];
+    for (auto& s : sims) build(s);
     for (int i = 0; i < steps; ++i)
-        for (int which = 0; which < 3; ++which)
+        for (int which = 0; which < 2; ++which)
         {
             const auto start = Clock::now();
-            sims[which]->Step();
+            sims[which].Step();
             times[which][i * 2 >= steps].push_back(std::chrono::duration<float, std::milli>(Clock::now() - start).count());
         }
-    float medians[3][2];
-    for (int which = 0; which < 3; ++which)
+    float medians[2][2];
+    for (int which = 0; which < 2; ++which)
         for (int half = 0; half < 2; ++half)
         {
             auto& t = times[which][half];
@@ -101,8 +101,8 @@ template <class F> void Compare(const char* name, F&& build, int steps)
         }
     std::printf("%-30s", name);
     for (int half = 0; half < 2; ++half)
-        std::printf("  %s: Bullet %6.2f, ours %6.2f, threads %5.2f ms", half ? "resting" : "moving", medians[0][half], medians[1][half], medians[2][half]);
-    const WorldStatistics& x = static_cast<OwnSim&>(*sims[1]).world.Statistics();
+        std::printf("  %s: one thread %6.2f, all %5.2f ms", half ? "resting" : "moving", medians[0][half], medians[1][half]);
+    const WorldStatistics& x = sims[0].world.Statistics();
     std::printf("\n    %d patches, %d colors; pairs %.2f, shapes %.2f, solver %.2f, rest %.2f, soft %.2f ms\n",
         x.patches, x.colors, x.broadMs, x.narrowMs, x.solveMs, x.finishMs, x.softMs);
 }
@@ -110,7 +110,7 @@ template <class F> void Compare(const char* name, F&& build, int steps)
 int main(int count, char** arguments)
 {
     const auto wanted = [&](const char* name) { return count < 2 || std::strstr(name, arguments[1]); };
-    const auto run = [&](const char* name, int steps, auto&& build) { if (wanted(name)) Compare(name, build, steps); };
+    const auto run = [&](const char* name, int steps, auto&& build) { if (wanted(name)) Measure(name, build, steps); };
     run("1000 mixed bodies on a box", 360, [](Sim& s) { Pile(s, 1000, false, false); });
     run("1000 boxes on a box", 360, [](Sim& s) { Pile(s, 1000, false, true); });
     run("1000 mixed bodies on hills", 360, [](Sim& s) { Pile(s, 1000, true, false); });

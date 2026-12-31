@@ -6,8 +6,7 @@
 
 namespace Engine::Physics
 {
-// Connects a scene's components to the simulation. Which engine simulates is
-// behind PhysicsBackend: the project setting, or the scene's own choice.
+// Connects a scene's components to the simulation behind PhysicsBackend.
 class ScenePhysicsAdapter final : public IPhysicsAdapter
 {
 public:
@@ -17,8 +16,6 @@ public:
     ~ScenePhysicsAdapter() override;
     const char* Name() const override;
     PhysicsBackend& GetBackend() override;
-    PhysicsEngine GetEngine() const override;
-    void SetEngine(PhysicsEngine engine) override;
     void Step(double deltaTime) override;
     void PrepareStep(double deltaTime) override;
     void SimulatePreparedStep() override;
@@ -85,8 +82,6 @@ public:
     void DestroyIKBone(Engine::Components::IKBone& bone) override;
 
 private:
-    void ChangeEngine(PhysicsEngine engine);
-    void ResetOn(PhysicsEngine engine);
     void EnsureRigidBodyState(Engine::Components::RigidBody& body);
     void EnsureClothState(Engine::Components::Cloth& cloth);
     void EnsureIKBoneState(Engine::Components::IKBone& bone);

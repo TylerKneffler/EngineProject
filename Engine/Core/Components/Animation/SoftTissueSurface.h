@@ -42,7 +42,7 @@ public:
     void Disabled() override { Reset(); }
     void Enabled() override { Start(); }
     void PostPhysicsUpdate(float fixedDelta);
-    // For mapped impulses produced outside the bound Bullet collider.
+    // For mapped impulses produced outside the bound collider.
     void QueueMappedContact(const MeshObjectCollider::Contact& contact);
     void Reset();
     bool IsBoundUnder(const Engine::Core::Object* root) const;

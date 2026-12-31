@@ -1,6 +1,5 @@
-// Engine::Dynamics against known physics, with Bullet beside it as the
-// baseline. Each row has the error of both engines and the largest one ours
-// may have; a row fails when ours is over it.
+// Engine::Dynamics against known physics. Each row has the error and the
+// largest one allowed; a row fails when it is over that.
 #include "DynamicsSims.h"
 #include <cstdio>
 #include <cstring>
@@ -10,32 +9,28 @@ using namespace Sims;
 
 namespace
 {
-int failures = 0, worse = 0, rows = 0;
+int failures = 0, rows = 0;
 const char* only = nullptr;
 unsigned firstScene = 1, lastScene = 16;   // of the soak test, to split it over processes
 
-// Errors: zero is right. slack: a difference to Bullet not worth a note.
-void Row(const char* what, float bullet, float ours, float allowed, const char* unit = "")
+// Errors: zero is right.
+void Row(const char* what, float error, float allowed, const char* unit = "")
 {
     ++rows;
-    const bool good = ours <= allowed;
-    const bool behind = good && ours > bullet * 1.1f + .1f * allowed;
+    const bool good = error <= allowed;   // not for a broken number
     failures += !good;
-    worse += behind;
-    std::printf("  %-58s %11.5f %11.5f %11.5f %-6s %s\n", what, bullet, ours, allowed, unit, !good ? "FAIL" : behind ? "behind Bullet" : "ok");
+    std::printf("  %-58s %11.5f %11.5f %-6s %s\n", what, error, allowed, unit, good ? "ok" : "FAIL");
 }
 void Check(const char* what, bool ok)
 {
     ++rows;
     failures += !ok;
-    std::printf("  %-58s %37s %-6s %s\n", what, "", "", ok ? "ok" : "FAIL");
+    std::printf("  %-58s %23s %-6s %s\n", what, "", "", ok ? "ok" : "FAIL");
 }
-template <class F> void Both(const char* what, float allowed, const char* unit, F&& scenario)
+template <class F> void Scenario(const char* what, float allowed, const char* unit, F&& scenario)
 {
-    BulletSim bullet;
-    OwnSim ours;
-    const float b = scenario(static_cast<Sim&>(bullet)), o = scenario(static_cast<Sim&>(ours));
-    Row(what, b, o, allowed, unit);
+    Sim sim;
+    Row(what, scenario(sim), allowed, unit);
 }
 bool Section(const char* name)
 {
@@ -82,13 +77,13 @@ Part Grid(int n, float size)
 void Movement()
 {
     if (!Section("Free movement")) return;
-    Both("fall of 2 s: height", .1f, "m", [](Sim& s)
+    Scenario("fall of 2 s: height", .1f, "m", [](Sim& s)
     {
         const int b = s.Add(Dynamic(Ball(.5f), { 0, 100, 0 }));
         s.Run(2.f);
         return std::abs(s.GetPose(b).p.y - (100.f - .5f * 9.81f * 4.f));
     });
-    Both("linear damping .3 for 2 s: speed of 10 m/s", .01f, "m/s", [](Sim& s)
+    Scenario("linear damping .3 for 2 s: speed of 10 m/s", .01f, "m/s", [](Sim& s)
     {
         BodySpec b = Dynamic(Ball(.5f), {});
         b.gravity = Vec3(0.f);
@@ -119,9 +114,9 @@ void Movement()
         }
         return most;
     };
-    Both("tumbling 10 s: change of angular momentum", .02f, "", [&](Sim& s) { return tumble(s, false); });
-    Both("tumbling 10 s: change of energy", .02f, "", [&](Sim& s) { return tumble(s, true); });
-    Both("force of 6 N on 2 kg for 1 s: speed", .01f, "m/s", [](Sim& s)
+    Scenario("tumbling 10 s: change of angular momentum", .02f, "", [&](Sim& s) { return tumble(s, false); });
+    Scenario("tumbling 10 s: change of energy", .02f, "", [&](Sim& s) { return tumble(s, true); });
+    Scenario("force of 6 N on 2 kg for 1 s: speed", .01f, "m/s", [](Sim& s)
     {
         BodySpec b = Dynamic(Box(Vec3(.5f)), {}, 2.f);
         b.gravity = Vec3(0.f);
@@ -151,12 +146,12 @@ void Inertia()
         return std::abs(glm::dot(s.GetPose(i).p - b.pose.p, along) - .5f * expected * 9.81f) / std::max(.5f * expected * 9.81f, .1f);
     };
     const float sine = std::sin(glm::radians(20.f)), cosine = std::cos(glm::radians(20.f));
-    Both("ball rolls down 20 degrees: way after 1 s (part)", .04f, "", [&](Sim& s) { return slope(s, Ball(.5f), 1.f, .5f, sine * 5.f / 7.f); });
-    Both("cylinder rolls down: way after 1 s (part)", .05f, "", [&](Sim& s)
+    Scenario("ball rolls down 20 degrees: way after 1 s (part)", .04f, "", [&](Sim& s) { return slope(s, Ball(.5f), 1.f, .5f, sine * 5.f / 7.f); });
+    Scenario("cylinder rolls down: way after 1 s (part)", .05f, "", [&](Sim& s)
         { return slope(s, Cylinder(.5f, .5f), 1.f, .5f, sine * 2.f / 3.f, Turn(1.5707963f, { 1, 0, 0 })); });
-    Both("box slides, friction .2: way after 1 s (part)", .04f, "", [&](Sim& s) { return slope(s, Box(Vec3(.5f)), .2f, .5f, sine - .2f * cosine); });
-    Both("box holds, friction .4: way after 1 s", .02f, "", [&](Sim& s) { return slope(s, Box(Vec3(.5f)), .4f, .5f, 0.f); });
-    Both("spinning puck, friction .3: time to stop (part)", .1f, "", [](Sim& s)
+    Scenario("box slides, friction .2: way after 1 s (part)", .04f, "", [&](Sim& s) { return slope(s, Box(Vec3(.5f)), .2f, .5f, sine - .2f * cosine); });
+    Scenario("box holds, friction .4: way after 1 s", .02f, "", [&](Sim& s) { return slope(s, Box(Vec3(.5f)), .4f, .5f, 0.f); });
+    Scenario("spinning puck, friction .3: time to stop (part)", .1f, "", [](Sim& s)
     {
         s.Add(Ground(1.f));
         BodySpec b = Dynamic(Box({ .5f, .1f, .5f }), { 0, .1f, 0 });
@@ -177,7 +172,7 @@ void Impacts()
     {
         char name[96];
         std::snprintf(name, sizeof(name), "ball from 5 m, restitution %.1f: height of the bounce (part)", e);
-        Both(name, .06f, "", [&](Sim& s)
+        Scenario(name, .06f, "", [&](Sim& s)
         {
             s.Add(Ground(1.f, 1.f));
             BodySpec b = Dynamic(Ball(.25f), { 0, 5.25f, 0 });
@@ -196,7 +191,7 @@ void Impacts()
             return std::abs(top - e * e * 5.f) / 5.f;
         });
     }
-    Both("two balls head-on, 3 kg into 1 kg: speeds after", .05f, "m/s", [](Sim& s)
+    Scenario("two balls head-on, 3 kg into 1 kg: speeds after", .05f, "m/s", [](Sim& s)
     {
         BodySpec a = Dynamic(Ball(.5f), { -2, 0, 0 }, 3.f), b = Dynamic(Ball(.5f), { 2, 0, 0 }, 1.f);
         a.gravity = b.gravity = Vec3(0.f);
@@ -206,7 +201,7 @@ void Impacts()
         s.Run(2.f);
         return std::max(std::abs(s.Velocity(i).x - 2.f), std::abs(s.Velocity(j).x - 6.f));
     });
-    Both("box of 1 m dropped 10 m: deepest it gets into the ground", .05f, "m", [](Sim& s)
+    Scenario("box of 1 m dropped 10 m: deepest it gets into the ground", .05f, "m", [](Sim& s)
     {
         s.Add(Ground());
         const int i = s.Add(Dynamic(Box(Vec3(.5f)), { 0, 10.5f, 0 }));
@@ -228,9 +223,9 @@ void Impacts()
         s.Run(.5f);
         return s.GetPose(i).p.x > 0.f ? 1.f : 0.f;
     };
-    Both("ball at 200 m/s, continuous: passes a 10 cm wall", 0.f, "", [&](Sim& s) { return wall(s, Ball(.1f), true); });
-    Both("box at 200 m/s, continuous: passes the wall", 0.f, "", [&](Sim& s) { return wall(s, Box({ .3f, .05f, .05f }), true); });
-    Both("ball at 200 m/s, not flagged: passes the wall", 0.f, "", [&](Sim& s) { return wall(s, Ball(.1f), false); });
+    Scenario("ball at 200 m/s, continuous: passes a 10 cm wall", 0.f, "", [&](Sim& s) { return wall(s, Ball(.1f), true); });
+    Scenario("box at 200 m/s, continuous: passes the wall", 0.f, "", [&](Sim& s) { return wall(s, Box({ .3f, .05f, .05f }), true); });
+    Scenario("ball at 200 m/s, not flagged: passes the wall", 0.f, "", [&](Sim& s) { return wall(s, Ball(.1f), false); });
 }
 
 void Resting()
@@ -247,7 +242,7 @@ void Resting()
         {
             char name[96];
             std::snprintf(name, sizeof(name), "%s on a %s: height after 3 s", shape.name, mesh ? "mesh" : "box");
-            Both(name, .006f, "m", [&](Sim& s)
+            Scenario(name, .006f, "m", [&](Sim& s)
             {
                 BodySpec ground = Ground();
                 if (mesh) { ground.parts = { Grid(20, 10.f) }; ground.pose.p = Vec3(0.f); }
@@ -282,11 +277,11 @@ void Resting()
         }
         return most;
     };
-    Both("tower of 10 boxes, 10 s: sideways", .02f, "m", [&](Sim& s) { return tower(s, 10, 1.f, true); });
-    Both("tower of 10 boxes, 10 s: sinking", .06f, "m", [&](Sim& s) { return tower(s, 10, 1.f, false); });
-    Both("tower of 30 boxes, 10 s: sideways", .05f, "m", [&](Sim& s) { return tower(s, 30, 1.f, true); });
-    Both("10 boxes, the top one 50 times heavier: sinking", .15f, "m", [&](Sim& s) { return tower(s, 10, 50.f, false); });
-    Both("pyramid of 15 rows, 10 s: farthest slip", .05f, "m", [](Sim& s)
+    Scenario("tower of 10 boxes, 10 s: sideways", .02f, "m", [&](Sim& s) { return tower(s, 10, 1.f, true); });
+    Scenario("tower of 10 boxes, 10 s: sinking", .06f, "m", [&](Sim& s) { return tower(s, 10, 1.f, false); });
+    Scenario("tower of 30 boxes, 10 s: sideways", .05f, "m", [&](Sim& s) { return tower(s, 30, 1.f, true); });
+    Scenario("10 boxes, the top one 50 times heavier: sinking", .15f, "m", [&](Sim& s) { return tower(s, 10, 50.f, false); });
+    Scenario("pyramid of 15 rows, 10 s: farthest slip", .05f, "m", [](Sim& s)
     {
         s.Add(Ground());
         std::vector<std::pair<int, Vec3>> boxes;
@@ -302,7 +297,7 @@ void Resting()
         for (const auto& [i, p] : boxes) most = std::max(most, glm::distance(s.GetPose(i).p, p));
         return most;
     });
-    Both("two overlapping boxes: speed they part with", 3.5f, "m/s", [](Sim& s)
+    Scenario("two overlapping boxes: speed they part with", 3.5f, "m/s", [](Sim& s)
     {
         BodySpec a = Dynamic(Box(Vec3(.5f)), { 0, 0, 0 }), b = Dynamic(Box(Vec3(.5f)), { .5f, .02f, .01f });
         a.gravity = b.gravity = Vec3(0.f);
@@ -322,7 +317,7 @@ void Surfaces()
     {
         char name[96];
         std::snprintf(name, sizeof(name), "%s across a flat mesh at 5 m/s: jumps up", shape.name);
-        Both(name, .004f, "m", [&](Sim& s)
+        Scenario(name, .004f, "m", [&](Sim& s)
         {
             BodySpec ground = Ground(0.f);
             ground.parts = { Grid(60, 30.f) };
@@ -338,7 +333,7 @@ void Surfaces()
             return most;
         });
         std::snprintf(name, sizeof(name), "%s across a flat mesh at 5 m/s: speed lost", shape.name);
-        Both(name, .02f, "m/s", [&](Sim& s)
+        Scenario(name, .02f, "m/s", [&](Sim& s)
         {
             BodySpec ground = Ground(0.f);
             ground.parts = { Grid(60, 30.f) };
@@ -392,7 +387,7 @@ void HillEnergy()
         {
             char name[96];
             std::snprintf(name, sizeof(name), "30 %s drops, 5 s: %s", shape.name, through ? "deepest center below the ground" : "energy gained (J/kg)");
-            Both(name, through ? .015f : .05f, through ? "m" : "", [&](Sim& s)
+            Scenario(name, through ? .015f : .05f, through ? "m" : "", [&](Sim& s)
             {
                 BodySpec ground = Ground();
                 ground.parts = { Mesh(points, indices) };
@@ -443,7 +438,7 @@ void HillEnergy()
         {
             char name[96];
             std::snprintf(name, sizeof(name), "100 %s on bumps%s: largest kick", shape.name, turned ? ", wound either way" : "");
-            Both(name, 2.5f, "J/kg", [&](Sim& s)
+            Scenario(name, 2.5f, "J/kg", [&](Sim& s)
             {
                 BodySpec ground = Ground();
                 ground.parts = { Mesh(bumps, turned ? mixed : even) };
@@ -477,7 +472,7 @@ void HillEnergy()
                 return kick;
             });
         }
-    Both("400 bodies in a heap on hills, 5 s: fastest at the end", 3.5f, "m/s", [&](Sim& s)
+    Scenario("400 bodies in a heap on hills, 5 s: fastest at the end", 3.5f, "m/s", [&](Sim& s)
     {
         BodySpec ground = Ground();
         ground.parts = { Mesh(points, indices) };
@@ -503,7 +498,7 @@ void HillEnergy()
 void Joints()
 {
     if (!Section("Joints")) return;
-    Both("pendulum of 1 m from 10 degrees: period (part)", .02f, "", [](Sim& s)
+    Scenario("pendulum of 1 m from 10 degrees: period (part)", .02f, "", [](Sim& s)
     {
         BodySpec b = Dynamic(Ball(.02f), { std::sin(.17453f), -std::cos(.17453f), 0 });
         b.allowSleep = false;
@@ -526,7 +521,7 @@ void Joints()
         const float expected = 6.2831853f * std::sqrt(1.f / 9.81f) * (1.f + .17453f * .17453f / 16.f);
         return std::abs(period / expected - 1.f);
     });
-    Both("pendulum with a ball of 30 cm: period (part)", .02f, "", [](Sim& s)
+    Scenario("pendulum with a ball of 30 cm: period (part)", .02f, "", [](Sim& s)
     {
         BodySpec b = Dynamic(Ball(.3f), { std::sin(.17453f), -std::cos(.17453f), 0 });
         b.allowSleep = false;
@@ -550,7 +545,7 @@ void Joints()
         const float expected = 6.2831853f * std::sqrt((1.f + .4f * .09f) / 9.81f) * (1.f + .17453f * .17453f / 16.f);
         return std::abs(period / expected - 1.f);
     });
-    Both("the same pendulum: height kept after 20 s (part lost)", .1f, "", [](Sim& s)
+    Scenario("the same pendulum: height kept after 20 s (part lost)", .1f, "", [](Sim& s)
     {
         BodySpec b = Dynamic(Ball(.02f), { std::sin(.17453f), -std::cos(.17453f), 0 });
         b.allowSleep = false;
@@ -597,10 +592,10 @@ void Joints()
         }
         return most;
     };
-    Both("chain of 20 swinging down: widest gap in a joint", .02f, "m", [&](Sim& s) { return chain(s, .5f, JointType::Point); });
-    Both("the same with 50 kg at its end (100 to 1): widest gap", .2f, "m", [&](Sim& s) { return chain(s, 50.f, JointType::Point); });
-    Both("chain of cone-twist joints: widest gap", .02f, "m", [&](Sim& s) { return chain(s, .5f, JointType::ConeTwist); });
-    Both("beam of 6 boxes, fixed joints, held at one end: sag", .1f, "m", [](Sim& s)
+    Scenario("chain of 20 swinging down: widest gap in a joint", .02f, "m", [&](Sim& s) { return chain(s, .5f, JointType::Point); });
+    Scenario("the same with 50 kg at its end (100 to 1): widest gap", .2f, "m", [&](Sim& s) { return chain(s, 50.f, JointType::Point); });
+    Scenario("chain of cone-twist joints: widest gap", .02f, "m", [&](Sim& s) { return chain(s, .5f, JointType::ConeTwist); });
+    Scenario("beam of 6 boxes, fixed joints, held at one end: sag", .1f, "m", [](Sim& s)
     {
         int before = -1;
         for (int i = 0; i < 6; ++i)
@@ -617,7 +612,7 @@ void Joints()
         s.Run(5.f);
         return -s.GetPose(before).p.y;
     });
-    Both("spring of 100 N/m, 1 kg: period (part)", .02f, "", [](Sim& s)
+    Scenario("spring of 100 N/m, 1 kg: period (part)", .02f, "", [](Sim& s)
     {
         BodySpec b = Dynamic(Ball(.1f), { .3f, 0, 0 });
         b.gravity = Vec3(0.f);
@@ -641,7 +636,7 @@ void Joints()
         if (crossings.size() < 3) return 1.f;
         return std::abs((crossings.back() - crossings.front()) / float(crossings.size() - 1) / .62831853f - 1.f);
     });
-    Both("weight on that spring: length at rest (part)", .02f, "", [](Sim& s)
+    Scenario("weight on that spring: length at rest (part)", .02f, "", [](Sim& s)
     {
         BodySpec b = Dynamic(Ball(.1f), { 0, 0, 0 });
         b.linearDamping = .9f;
@@ -658,49 +653,42 @@ void Joints()
     });
 }
 
-// Which way angles, positions and motors count must be the same as in
-// Bullet: imported joints rely on it.
+// Which way angles, positions and motors count: saved scenes and imported
+// joints rely on it. Pushed to a limit, a body stands exactly there.
 void JointDirections()
 {
-    if (!Section("Joint limits and motors, same direction as Bullet")) return;
-    // The end state after pushing in both directions, compared directly.
-    const auto difference = [](const char* what, const JointSettings& settings, const Vec3& torque, const Vec3& force, float allowed)
+    if (!Section("Joint limits and motors, their direction")) return;
+    const auto pushed = [](const char* what, const JointSettings& settings, const Vec3& torque, const Vec3& force, const Pose& end, float allowed)
     {
-        Pose ends[2];
-        int at = 0;
-        BulletSim bullet;
-        OwnSim ours;
-        for (Sim* s : { static_cast<Sim*>(&bullet), static_cast<Sim*>(&ours) })
+        Sim s;
+        BodySpec b = Dynamic(Box({ .5f, .4f, .3f }), {});
+        b.gravity = force;
+        b.linearDamping = b.angularDamping = .6f;
+        b.allowSleep = false;
+        const int i = s.Add(b);
+        s.Join(settings, -1, i);
+        for (int step = 0; step < 240; ++step)
         {
-            BodySpec b = Dynamic(Box({ .5f, .4f, .3f }), {});
-            b.gravity = force;
-            b.linearDamping = b.angularDamping = .6f;
-            b.allowSleep = false;
-            const int i = s->Add(b);
-            s->Join(settings, -1, i);
-            for (int step = 0; step < 240; ++step)
-            {
-                if (s == &bullet) bullet.bodies[i]->applyTorque(B(torque)); else ours.bodies[i]->AddTorque(torque);
-                s->Step();
-            }
-            ends[at++] = s->GetPose(i);
+            s.bodies[i]->AddTorque(torque);
+            s.Step();
         }
-        const float turn = glm::length(RotationBetween(ends[0].q, ends[1].q)), way = glm::distance(ends[0].p, ends[1].p);
-        Row(what, 0.f, std::max(turn, way), allowed, "m, rad");
+        const Pose at = s.GetPose(i);
+        Row(what, std::max(glm::length(RotationBetween(end.q, at.q)), glm::distance(end.p, at.p)), allowed, "m, rad");
     };
+    const Vec3 x(1, 0, 0), y(0, 1, 0), z(0, 0, 1);
     JointSettings j;
     j.type = JointType::Hinge;
     j.angularLower = { 0, 0, -.3f };
     j.angularUpper = { 0, 0, .8f };
-    difference("hinge pushed to its upper limit", j, { 0, 0, 5 }, {}, .04f);
-    difference("hinge pushed to its lower limit", j, { 0, 0, -5 }, {}, .04f);
+    pushed("hinge pushed to its upper limit", j, { 0, 0, 5 }, {}, { {}, Turn(.8f, z) }, .04f);
+    pushed("hinge pushed to its lower limit", j, { 0, 0, -5 }, {}, { {}, Turn(-.3f, z) }, .04f);
     j.type = JointType::Slider;
     j.linearLower = { -.4f, 0, 0 };
     j.linearUpper = { .7f, 0, 0 };
     j.angularLower = { -.2f, 0, 0 };
     j.angularUpper = { .5f, 0, 0 };
-    difference("slider pushed and turned up", j, { 5, 0, 0 }, { 5, 0, 0 }, .04f);
-    difference("slider pushed and turned down", j, { -5, 0, 0 }, { -5, 0, 0 }, .04f);
+    pushed("slider pushed and turned up", j, { 5, 0, 0 }, { 5, 0, 0 }, { { .7f, 0, 0 }, Turn(.5f, x) }, .04f);
+    pushed("slider pushed and turned down", j, { -5, 0, 0 }, { -5, 0, 0 }, { { -.4f, 0, 0 }, Turn(-.2f, x) }, .04f);
     j = {};
     j.type = JointType::SixDof;
     j.linearLower = { -.1f, -.2f, -.3f };
@@ -712,44 +700,40 @@ void JointDirections()
             JointSettings one = j;
             one.angularLower[axis] = -.25f;
             one.angularUpper[axis] = .6f;
-            Vec3 torque(0.f), force(0.f);
+            Vec3 torque(0.f), force(0.f), about(0.f), way(0.f);
+            about[axis] = 1.f;
+            way[axis] = sign > 0 ? one.linearUpper[axis] : one.linearLower[axis];
             torque[axis] = 5.f * sign;
             force[axis] = 5.f * sign;
             std::snprintf(name, sizeof(name), "six axes: %c pushed %s", "xyz"[axis], sign > 0 ? "up" : "down");
-            difference(name, one, torque, force, .04f);
+            // The angles are those of the world seen from the body: the other way round.
+            pushed(name, one, torque, force, { way, Turn(sign > 0 ? .25f : -.6f, about) }, .04f);
         }
     JointSettings all = j;
     all.angularLower = { -.3f, -.4f, -.2f };
     all.angularUpper = { .5f, .3f, .6f };
-    difference("six axes: all pushed at once", all, { 4, 5, 3 }, { 3, -4, 5 }, .06f);
+    pushed("six axes: all pushed at once", all, { 4, 5, 3 }, { 3, -4, 5 },
+        { { .2f, -.2f, .4f }, Quat(.96718f, .12612f, .21008f, .0672f) }, .06f);
     j = {};
     j.type = JointType::ConeTwist;
     j.swingY = .3f;
     j.swingZ = .7f;
     j.twist = .4f;
-    difference("cone twist: swing about y", j, { 0, 5, 0 }, {}, .06f);
-    difference("cone twist: swing about z", j, { 0, 0, 5 }, {}, .06f);
-    difference("cone twist: twist", j, { 5, 0, 0 }, {}, .06f);
+    pushed("cone twist: swing about y", j, { 0, 5, 0 }, {}, { {}, Turn(.3f, y) }, .06f);
+    pushed("cone twist: swing about z", j, { 0, 0, 5 }, {}, { {}, Turn(.7f, z) }, .06f);
+    pushed("cone twist: twist", j, { 5, 0, 0 }, {}, { {}, Turn(.4f, x) }, .06f);
 
-    const auto motor = [](const char* what, const JointSettings& settings, bool linear, float allowed)
+    const auto motor = [](const char* what, const JointSettings& settings, bool linear, float speed, float allowed)
     {
-        float speeds[2];
-        int at = 0;
-        BulletSim bullet;
-        OwnSim ours;
-        for (Sim* s : { static_cast<Sim*>(&bullet), static_cast<Sim*>(&ours) })
-        {
-            BodySpec b = Dynamic(Box({ .5f, .4f, .3f }), {});
-            b.gravity = Vec3(0.f);
-            b.allowSleep = false;
-            const int i = s->Add(b);
-            s->Join(settings, -1, i);
-            s->Run(2.f);
-            const Vec3 v = linear ? s->Velocity(i) : s->Spin(i);
-            speeds[at++] = v.x + v.y + v.z;
-        }
-        std::printf("    %s: Bullet %.3f, ours %.3f\n", what, speeds[0], speeds[1]);
-        Row(what, 0.f, std::abs(speeds[0] - speeds[1]), allowed, "/s");
+        Sim s;
+        BodySpec b = Dynamic(Box({ .5f, .4f, .3f }), {});
+        b.gravity = Vec3(0.f);
+        b.allowSleep = false;
+        const int i = s.Add(b);
+        s.Join(settings, -1, i);
+        s.Run(2.f);
+        const Vec3 v = linear ? s.Velocity(i) : s.Spin(i);
+        Row(what, std::abs(v.x + v.y + v.z - speed), allowed, "/s");
     };
     j = {};
     j.type = JointType::Hinge;
@@ -758,7 +742,7 @@ void JointDirections()
     j.angularMotor = true;
     j.angularSpeed = 2.f;
     j.angularTorque = 50.f;
-    motor("hinge motor at 2 rad/s", j, false, .05f);
+    motor("hinge motor at 2 rad/s", j, false, 2.f, .05f);
     j = {};
     j.type = JointType::Slider;
     j.linearLower = { 1, 0, 0 };
@@ -766,7 +750,7 @@ void JointDirections()
     j.linearMotor = true;
     j.linearSpeed = 1.5f;
     j.linearForce = 50.f;
-    motor("slider motor at 1.5 m/s", j, true, .05f);
+    motor("slider motor at 1.5 m/s", j, true, 1.5f, .05f);
     j = {};
     j.type = JointType::Slider;
     j.angularLower = { 1, 0, 0 };
@@ -774,7 +758,7 @@ void JointDirections()
     j.angularMotor = true;
     j.angularSpeed = 1.5f;
     j.angularTorque = 50.f;
-    motor("slider turn motor at 1.5 rad/s", j, false, .05f);
+    motor("slider turn motor at 1.5 rad/s, against x", j, false, -1.5f, .05f);
 }
 
 // The exact distance to a shape, to judge rays and sweeps by.
@@ -847,12 +831,12 @@ void Queries()
             };
             char name[128];
             std::snprintf(name, sizeof(name), "%s: %s off the surface by", shape.name, radius > 0.f ? "sweeps end" : "rays end");
-            Both(name, .002f, "m", [&](Sim& s) { return measure(s, false); });
+            Scenario(name, .002f, "m", [&](Sim& s) { return measure(s, false); });
             std::snprintf(name, sizeof(name), "%s: %s wrongly hit or missed (part)", shape.name, radius > 0.f ? "sweeps" : "rays");
-            Both(name, .001f, "", [&](Sim& s) { return measure(s, true); });
+            Scenario(name, .001f, "", [&](Sim& s) { return measure(s, true); });
         }
     }
-    OwnSim s;
+    Sim s;
     BodySpec b;
     b.parts = { Box(Vec3(1.f)) };
     b.motion = Motion::Static;
@@ -870,7 +854,7 @@ void Behaviour()
 {
     if (!Section("Sleep, triggers, layers, moving ground")) return;
     {
-        OwnSim s;
+        Sim s;
         const int ground = s.Add(Ground());
         std::vector<int> boxes;
         for (int i = 0; i < 5; ++i) boxes.push_back(s.Add(Dynamic(Box(Vec3(.5f)), { 0, .5f + i, 0 })));
@@ -888,7 +872,7 @@ void Behaviour()
         Check("without its ground it falls", s.GetPose(boxes[0]).p.y < -1.f);
     }
     {
-        OwnSim s;
+        Sim s;
         BodySpec zone;
         zone.parts = { Box(Vec3(1.f)) };
         zone.motion = Motion::Static;
@@ -908,7 +892,7 @@ void Behaviour()
         Check("a trigger notices a kinematic body", s.Touching(trigger, kinematic));
     }
     {
-        OwnSim s;
+        Sim s;
         BodySpec ground = Ground();
         ground.layer = 2;
         s.Add(ground);
@@ -921,7 +905,7 @@ void Behaviour()
         s.Run(2.f);
         Check("masks decide who collides", s.GetPose(through).p.y < -3.f && s.GetPose(stays).p.y > 0.f);
     }
-    Both("box on a platform moving at 2 m/s: slips behind in 3 s", .15f, "m", [](Sim& s)
+    Scenario("box on a platform moving at 2 m/s: slips behind in 3 s", .15f, "m", [](Sim& s)
     {
         BodySpec p;
         p.parts = { Box({ 3, .25f, 3 }) };
@@ -935,7 +919,7 @@ void Behaviour()
         for (int step = 0; step < 180; ++step) { x += 2.f / 60.f; s.SetPose(platform, { { x, 0, 0 }, { 1, 0, 0, 0 } }); s.Step(); }
         return std::max(0.f, std::abs(x - s.GetPose(i).p.x) - 4.f / (2.f * .4f * 9.81f));   // less what starting up costs
     });
-    Both("lift going up at 3 m/s: box off its floor", .03f, "m", [](Sim& s)
+    Scenario("lift going up at 3 m/s: box off its floor", .03f, "m", [](Sim& s)
     {
         BodySpec p;
         p.parts = { Box({ 3, .25f, 3 }) };
@@ -956,15 +940,18 @@ void Behaviour()
         // The same pile on one and on many threads, to the last bit.
         const auto pile = [](bool threads)
         {
-            OwnSim s(threads);
+            Sim s(threads);
             s.Add(Ground());
             std::mt19937 random(3);
             std::uniform_real_distribution<float> unit(-1.f, 1.f);
             for (int i = 0; i < 600; ++i)
             {
-                const Vec3 at(unit(random) * 3.f, 1.f + i * .08f, unit(random) * 3.f);
+                // One number after the other: a compiler may take a call's arguments in any order.
+                const float atZ = unit(random) * 3.f, atX = unit(random) * 3.f;
+                const Vec3 at(atX, 1.f + i * .08f, atZ);
                 BodySpec b = Dynamic(i % 4 == 0 ? Ball(.25f) : i % 4 == 1 ? Capsule(.15f, .2f) : i % 4 == 2 ? Cylinder(.2f, .2f) : Box({ .25f, .2f, .3f }), at);
-                b.pose.q = Turn(unit(random) * 3.f, { unit(random), 1.1f, unit(random) });
+                const float axisX = unit(random), axisZ = unit(random), angle = unit(random) * 3.f;
+                b.pose.q = Turn(angle, { axisX, 1.1f, axisZ });
                 s.Add(b);
             }
             s.Run(4.f);
@@ -987,7 +974,7 @@ void Behaviour()
 void Cloth()
 {
     if (!Section("Cloth")) return;
-    Both("20 x 20 nodes hung from one side: longest stretch (part)", .06f, "", [](Sim& s)
+    Scenario("20 x 20 nodes hung from one side: longest stretch (part)", .06f, "", [](Sim& s)
     {
         s.Cloth(20, .1f, 3.f, 1.f, 1, 10, .02f);
         s.Run(5.f);
@@ -997,7 +984,7 @@ void Cloth()
             most = std::max(most, glm::distance(nodes[z * 20 + x], nodes[(z + 1) * 20 + x]) / .1f - 1.f);
         return most;
     });
-    Both("swinging 5 s: highest above its hold", .05f, "m", [](Sim& s)
+    Scenario("swinging 5 s: highest above its hold", .05f, "m", [](Sim& s)
     {
         s.Cloth(20, .1f, 3.f, 1.f, 1, 10, .02f);
         float most = 0.f;
@@ -1011,7 +998,7 @@ void Cloth()
         }
         return most;
     });
-    Both("dropped on a ball: deepest node inside it", .005f, "m", [](Sim& s)
+    Scenario("dropped on a ball: deepest node inside it", .005f, "m", [](Sim& s)
     {
         BodySpec b;
         b.parts = { Ball(.5f) };
@@ -1022,14 +1009,14 @@ void Cloth()
         for (int i = 0; i < 150; ++i) { s.Step(); for (const Vec3& p : s.ClothNodes()) most = std::max(most, .5f - glm::length(p)); }
         return most;
     });
-    Both("trampoline: how far a 1 kg ball sags into it", 1.f, "m", [](Sim& s)
+    Scenario("trampoline: how far a 1 kg ball sags into it", 1.f, "m", [](Sim& s)
     {
         s.Cloth(20, .1f, 1.f, 1.f, 3, 10, .02f);
         const int i = s.Add(Dynamic(Ball(.25f), { 0, 1.5f, 0 }));
         s.Run(5.f);
         return std::abs(s.GetPose(i).p.y - 1.25f);
     });
-    Both("small ball (r 6 cm) on a net of 20 cm: falls through", 0.f, "", [](Sim& s)
+    Scenario("small ball (r 6 cm) on a net of 20 cm: falls through", 0.f, "", [](Sim& s)
     {
         s.Cloth(10, .2f, 1.f, 1.f, 3, 10, .02f);
         const int i = s.Add(Dynamic(Ball(.06f), { .1f, 1.4f, .07f }, .1f));
@@ -1044,22 +1031,25 @@ void Soak(bool crush)
 {
     // crush: the paddle presses bodies into the ground with a force nothing can resist.
     if (!Section(crush ? "Crushing soak" : "Soak")) return;
-    float fastest[2] = {}, gap[2] = {}, lowest[2] = {};
-    int broken[2] = {}, differing = 0;
+    float fastest = 0.f, gap = 0.f, lowest = 0.f;
+    int broken = 0, differing = 0;
     for (unsigned scene = firstScene; scene <= lastScene; ++scene)
     {
         uint64_t hashes[2] = {};
-        for (int run = 0; run < 3; ++run)   // Bullet, ours, ours with threads
+        for (const bool threads : { false, true })
         {
-            std::unique_ptr<Sim> sim;
-            if (run) sim = std::make_unique<OwnSim>(run == 2); else sim = std::make_unique<BulletSim>();
-            Sim& s = *sim;
-            const int who = run ? 1 : 0;
+            Sim s(threads);
             std::vector<char> gone(1000, 0);
             std::mt19937 random(scene);
             std::uniform_real_distribution<float> unit(-1.f, 1.f);
             const auto size = [&] { return .15f + .1f * (unit(random) + 1.f); };
-            const auto turn = [&] { return Turn(3.f * unit(random), { unit(random), 1.1f, unit(random) }); };
+            // Numbers are drawn one after the other: a compiler may take a call's arguments in any order,
+            // and Windows and Linux would test other scenes.
+            const auto turn = [&]
+            {
+                const float axisX = unit(random), axisZ = unit(random), angle = 3.f * unit(random);
+                return Turn(angle, { axisX, 1.1f, axisZ });
+            };
             BodySpec ground = Ground();
             if (scene & 1) { ground.parts = { Grid(40, 40.f) }; ground.pose.p = Vec3(0.f); }
             s.Add(ground);
@@ -1085,12 +1075,16 @@ void Soak(bool crush)
                 {
                 case 0: part = Box({ size(), size(), size() }); break;
                 case 1: part = Ball(size()); break;
-                case 2: part = Capsule(size() * .7f, size()); break;
-                case 3: part = Cylinder(size(), size()); break;
+                case 2: { const float height = size(), radius = size() * .7f; part = Capsule(radius, height); break; }
+                case 3: { const float height = size(), radius = size(); part = Cylinder(radius, height); break; }
                 default:
                 {
                     std::vector<Vec3> points;
-                    for (int i = 0; i < 12; ++i) points.push_back(Vec3(unit(random), unit(random), unit(random)) * .3f);
+                    for (int i = 0; i < 12; ++i)
+                    {
+                        const float z = unit(random), y = unit(random), x = unit(random);
+                        points.push_back(Vec3(x, y, z) * .3f);
+                    }
                     part = Hull(std::move(points));
                 }
                 }
@@ -1107,7 +1101,8 @@ void Soak(bool crush)
             for (int chain = 0; chain < 6; ++chain)
             {
                 int before = -1;
-                const Vec3 start(unit(random) * 3.f, 5.f + chain, unit(random) * 3.f);
+                const float startZ = unit(random) * 3.f, startX = unit(random) * 3.f;
+                const Vec3 start(startX, 5.f + chain, startZ);
                 for (int i = 0; i < 5; ++i)
                 {
                     const int now = add(start + Vec3(0, i * .8f, 0));
@@ -1139,17 +1134,17 @@ void Soak(bool crush)
                 for (int i : live)
                 {
                     const Vec3 p = s.GetPose(i).p;
-                    if (!IsFinite(p) || !IsFinite(s.Spin(i))) { ++broken[who]; continue; }
-                    if (step > 200) fastest[who] = std::max(fastest[who], glm::length(s.Velocity(i)));
-                    if (run == 1 && std::getenv("DYNAMICS_TRACE") && (p.y < -.05f || (step > 200 && glm::length(s.Velocity(i)) > 14.f)))
+                    if (!IsFinite(p) || !IsFinite(s.Spin(i))) { ++broken; continue; }
+                    if (step > 200) fastest = std::max(fastest, glm::length(s.Velocity(i)));
+                    if (!threads && std::getenv("DYNAMICS_TRACE") && (p.y < -.05f || (step > 200 && glm::length(s.Velocity(i)) > 14.f)))
                         std::printf("    scene %u step %d body %d at %.2f %.2f %.2f, %.1f m/s, spin %.1f\n", scene, step, i, p.x, p.y, p.z,
                             glm::length(s.Velocity(i)), glm::length(s.Spin(i)));
-                    lowest[who] = std::max(lowest[who], -p.y);
+                    lowest = std::max(lowest, -p.y);
                 }
                 if (step > 200)
                     for (const Link& link : links)
                         if (!gone[link.a] && !gone[link.b])
-                            gap[who] = std::max(gap[who], glm::distance(Transform(s.GetPose(link.a), link.onA), Transform(s.GetPose(link.b), link.onB)));
+                            gap = std::max(gap, glm::distance(Transform(s.GetPose(link.a), link.onA), Transform(s.GetPose(link.b), link.onB)));
             }
             uint64_t hash = 1469598103934665603ull;
             for (int i : live)
@@ -1159,15 +1154,15 @@ void Soak(bool crush)
                 std::memcpy(bytes, &pose, sizeof(pose));
                 for (unsigned char byte : bytes) hash = (hash ^ byte) * 1099511628211ull;
             }
-            if (run) hashes[run - 1] = hash;
+            hashes[threads] = hash;
         }
         differing += hashes[0] != hashes[1];
     }
-    Row("random scenes: broken numbers", float(broken[0]), float(broken[1]), 0.f);
-    Row("fastest body once things have settled", fastest[0], fastest[1], crush ? 25.f : 20.f, "m/s");
-    Row("deepest center below the ground", lowest[0], lowest[1], crush ? .3f : .05f, "m");
-    Row("widest gap in a joint", gap[0], gap[1], crush ? .6f : .12f, "m");
-    Row("scenes that differ with threads", 0.f, float(differing), 0.f);
+    Row("random scenes: broken numbers", float(broken), 0.f);
+    Row("fastest body once things have settled", fastest, crush ? 25.f : 20.f, "m/s");
+    Row("deepest center below the ground", lowest, crush ? .3f : .05f, "m");
+    Row("widest gap in a joint", gap, crush ? .6f : .12f, "m");
+    Row("scenes that differ with threads", float(differing), 0.f);
 }
 }
 
@@ -1175,7 +1170,7 @@ int main(int count, char** arguments)
 {
     if (count > 1) only = arguments[1];
     if (count > 3) { firstScene = unsigned(std::atoi(arguments[2])); lastScene = unsigned(std::atoi(arguments[3])); }
-    std::printf("  %-58s %11s %11s %11s\n", "error of", "Bullet", "ours", "allowed");
+    std::printf("  %-58s %11s %11s\n", "error of", "is", "allowed");
     Movement();
     Inertia();
     Impacts();
@@ -1189,6 +1184,6 @@ int main(int count, char** arguments)
     Cloth();
     Soak(false);
     Soak(true);
-    std::printf("%d checks, %d failed, %d behind Bullet\n", rows, failures, worse);
+    std::printf("%d checks, %d failed\n", rows, failures);
     return failures ? 1 : 0;
 }

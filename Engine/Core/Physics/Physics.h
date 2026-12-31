@@ -1,6 +1,5 @@
 #pragma once
 
-#include "Core/Physics/PhysicsEngine.h"
 #include <cstddef>
 #include <cstdint>
 #include <glm/glm.hpp>
@@ -113,10 +112,6 @@ public:
     IPhysicsAdapter& GetAdapter();
     const IPhysicsAdapter& GetAdapter() const;
     const char* GetAdapterName() const;
-    // Which simulation runs this scene. A choice made here stays, whatever
-    // the project setting says; its bodies start anew. Not during a step.
-    PhysicsEngine GetEngine() const;
-    void SetEngine(PhysicsEngine engine);
 
 private:
     std::unique_ptr<IPhysicsAdapter> m_adapter;

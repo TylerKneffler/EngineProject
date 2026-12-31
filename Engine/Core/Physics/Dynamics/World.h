@@ -147,7 +147,7 @@ struct JointSettings
     bool bodiesCollide = false;
     // Lower above upper: free. Equal: locked.
     // SixDof: position of b along the axes of frame A, and the angles by
-    // which frame A is turned seen from frame B (as Bullet and PMX count).
+    // which frame A is turned seen from frame B (as PMX counts).
     // Slider: x only. Hinge: angular z only, of b seen from a.
     Vec3 linearLower { 0.f }, linearUpper { 0.f };
     Vec3 angularLower { 0.f }, angularUpper { 0.f };

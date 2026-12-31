@@ -219,7 +219,6 @@ std::vector<std::string> Choices(const EditorCommandContext& context, const std:
             if (option.available) choices.push_back(option.name);
     }
     else if (path == "project.GraphicsDevice") choices = Engine::Renderers::RendererFactory::GetGraphicsDevices();
-    else if (path == "project.PhysicsEngine") choices = { "Dynamics", "Bullet" };
     else if (path == "project.AspectRatioMode") choices = { "Free", "Locked", "Hardcoded" };
     else if (path == "project.EditorTheme") choices = Gui::Themes();
     else if (path == "project.EditorUi")

@@ -179,7 +179,7 @@ std::vector<std::string> BuildWeightFittedColliderMeshes(
             }
             if (localPoints.size() < 4) continue;
             // Directional support points retain the convex envelope while
-            // bounding the generated asset and Bullet hull build cost.
+            // bounding the generated asset and hull build cost.
             std::set<size_t> extremes;
             for (int x = -3; x <= 3; ++x)
                 for (int y = -3; y <= 3; ++y)
@@ -743,10 +743,6 @@ Engine::Model::ModelImportResult ModelAssetWriter::Write(const Engine::Model::Im
             cloth->drag = std::max(imported.drag, 0.f);
             cloth->friction = std::clamp(imported.friction, 0.f, 1.f);
             cloth->solverIterations = std::max(imported.solverIterations, 1);
-            cloth->clusterCount = imported.clusterCount;
-            cloth->clusterIterations = std::max(imported.clusterIterations, 1);
-            cloth->clusterHardness = imported.clusterHardness;
-            cloth->clusterImpulseSplit = imported.clusterImpulseSplit;
             cloth->collisionLayer = 1 << imported.collisionGroup;
             cloth->collisionMask = (~imported.nonCollisionMask) & 0xffff;
             cloth->pinMode = "Explicit";

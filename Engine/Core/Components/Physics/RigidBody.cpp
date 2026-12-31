@@ -275,7 +275,6 @@ std::shared_ptr<void> Engine::Components::RigidBody::PrepareBoxesAndTriangles(co
     {
         ShapePart part;
         part.half = glm::max(box.halfExtents * factor, glm::vec3(1e-3f));
-        part.margin = std::min({ 0.04f, part.half.x, part.half.y, part.half.z });
         glm::mat3 axes = box.axes;
         if (glm::determinant(axes) < 0.f) axes[0] = -axes[0];   // the same box
         part.pose = { box.center * factor, glm::normalize(glm::quat_cast(axes)) };
@@ -294,9 +293,7 @@ std::shared_ptr<void> Engine::Components::RigidBody::PrepareBoxesAndTriangles(co
         parts.push_back(std::move(mesh));
     }
     if (parts.empty()) return nullptr;
-    // For the engine scenes run on; one that runs on the other converts it.
-    return std::static_pointer_cast<void>(Engine::Physics::BuildCollisionShape(
-        Engine::Physics::DefaultPhysicsEngine(), parts, !boxes.empty()));
+    return std::static_pointer_cast<void>(Engine::Physics::BuildCollisionShape(parts));
 }
 
 glm::vec3 Engine::Components::RigidBody::BodyScale(const Engine::Core::Object& object)
@@ -603,7 +600,7 @@ bool Engine::Components::RigidBody::EnsureBody()
 
     Engine::Physics::BodyDescription description;
     if (!parts.empty())
-        description.shape = Engine::Physics::BuildCollisionShape(backend.Kind(), parts);
+        description.shape = Engine::Physics::BuildCollisionShape(parts);
     if (!description.shape)
     {
         DestroyBody();

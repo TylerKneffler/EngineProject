@@ -1,7 +1,6 @@
 #pragma once
 
 #include "Core/Physics/Dynamics/World.h"
-#include "Core/Physics/PhysicsEngine.h"
 #include <array>
 #include <functional>
 #include <memory>
@@ -9,9 +8,9 @@
 
 namespace Engine::Components { class RigidBody; }
 
-// What the scene's physics needs from a physics engine. The components
-// (RigidBody, IKBone, Cloth) and ScenePhysicsAdapter use only this; Bullet is
-// known to BulletBackend.cpp alone and Engine::Dynamics to DynamicsBackend.cpp.
+// What the scene's physics needs from the simulation. The components
+// (RigidBody, IKBone, Cloth) and ScenePhysicsAdapter use only this; the bodies,
+// joints and shapes of Engine::Dynamics are known to DynamicsBackend.cpp alone.
 namespace Engine::Physics
 {
 using Dynamics::Motion;
@@ -30,7 +29,6 @@ struct ShapePart
     std::vector<glm::vec3> points;      // hull, triangles
     std::vector<uint32_t> indices;      // triangles; none: every three points are one
     std::shared_ptr<const CollisionShape> prepared;
-    float margin = -1.f;                // Bullet's rounding of boxes and hulls; negative: its own choice
     bool simplify = false;              // hull: few corners are enough
 };
 
@@ -38,18 +36,10 @@ struct ShapePart
 class CollisionShape
 {
 public:
-    explicit CollisionShape(PhysicsEngine value) : engine(value) {}
     virtual ~CollisionShape() = default;
-    // What it was made of, for a scene that runs on the other engine.
-    virtual std::vector<ShapePart> Parts() const = 0;
-    const PhysicsEngine engine;
 };
-// Null when nothing solid is left of the parts. Bullet alone minds whether a
-// single part is wrapped in a compound; it changes the inertia.
-std::shared_ptr<CollisionShape> BuildCollisionShape(PhysicsEngine engine, const std::vector<ShapePart>& parts,
-    bool compound = true);
-std::shared_ptr<CollisionShape> BuildBulletShape(const std::vector<ShapePart>& parts, bool compound);
-std::shared_ptr<CollisionShape> BuildDynamicsShape(const std::vector<ShapePart>& parts);
+// Null when nothing solid is left of the parts.
+std::shared_ptr<CollisionShape> BuildCollisionShape(const std::vector<ShapePart>& parts);
 
 struct BodyDescription
 {
@@ -70,7 +60,7 @@ struct BodyDescription
     // piece of a RigidBody somewhere else in the scene gives that RigidBody.
     const void* family = nullptr;
     // The whole that shape is a piece of: mass and inertia are those of the
-    // whole. Null: of the shape. Bullet always takes the shape.
+    // whole. Null: of the shape.
     std::shared_ptr<CollisionShape> massShape;
 };
 
@@ -121,10 +111,6 @@ struct JointDescription
     Dynamics::JointSettings settings;
     BackendBody* first = nullptr;       // null: the world
     BackendBody* second = nullptr;
-    // How Bullet softens its limits (hinge, cone twist); negative: its own values.
-    float softness = -1.f, bias = -1.f, relaxation = -1.f;
-    float damping = -1.f, fixThreshold = -1.f;   // cone twist
-    bool imported = false;              // from a model file, with frames as Bullet's old joints count
 };
 class BackendJoint
 {
@@ -146,9 +132,6 @@ struct ClothDescription
     int iterations = 8;
     bool selfCollision = false;
     int layer = 1, mask = -1;
-    // Bullet's clusters. Engine::Dynamics collides with the faces and needs none.
-    int clusterCount = 0, clusterIterations = 1;
-    glm::vec3 clusterHardness { 0.f }, clusterImpulseSplit { 0.f };
 };
 class BackendCloth
 {
@@ -162,7 +145,6 @@ public:
     virtual int Links() const = 0;
     virtual int Faces() const = 0;
     virtual int Attachments() const = 0;
-    virtual int Clusters() const = 0;
 };
 
 struct BackendHit
@@ -189,14 +171,13 @@ class PhysicsBackend
 {
 public:
     virtual ~PhysicsBackend() = default;
-    virtual PhysicsEngine Kind() const = 0;
     virtual std::unique_ptr<BackendBody> CreateBody(const BodyDescription& description) = 0;
     virtual std::unique_ptr<BackendJoint> CreateJoint(const JointDescription& description) = 0;
     virtual std::unique_ptr<BackendCloth> CreateCloth(const ClothDescription& description) = 0;
     // The scene's solver iterations: more are stiffer and slower.
     virtual void SetIterations(int count) = 0;
     virtual void Step(float seconds) = 0;
-    // Every hit, in any order. Bullet knows sixteen layers only.
+    // Every hit, in any order.
     virtual void RayCast(const glm::vec3& from, const glm::vec3& to, uint32_t mask, std::vector<BackendHit>& hits) const = 0;
     virtual void SphereCast(const glm::vec3& from, const glm::vec3& to, float radius, uint32_t mask,
         std::vector<BackendHit>& hits) const = 0;
@@ -205,7 +186,5 @@ public:
     // The world goes away before its bodies do: they stop taking leave of it.
     virtual void Close() = 0;
 };
-std::unique_ptr<PhysicsBackend> CreateBulletBackend();
-std::unique_ptr<PhysicsBackend> CreateDynamicsBackend();
-std::unique_ptr<PhysicsBackend> CreatePhysicsBackend(PhysicsEngine engine);
+std::unique_ptr<PhysicsBackend> CreatePhysicsBackend();
 }

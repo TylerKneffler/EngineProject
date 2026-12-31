@@ -8,7 +8,7 @@
 #include <glm/gtc/quaternion.hpp>
 
 // Engine::Dynamics is the engine's own rigid and soft body simulation. It
-// knows nothing about scenes, components or Bullet: the physics backend
+// knows nothing about scenes or components: the physics backend
 // (Core/Physics/Backend) connects it to them.
 namespace Engine::Dynamics
 {

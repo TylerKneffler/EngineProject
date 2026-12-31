@@ -342,7 +342,7 @@ void Scene::ApplyPoseConstraints()
         const auto* binding = object->GetComponent<Engine::Components::RigPhysicsBinding>();
         if (!constraints && !morphs && !binding) continue;
         // Top-level rigs own disjoint transform trees. External parents and
-        // impulse/physics bindings can read or change another tree or Bullet,
+        // impulse/physics bindings can read or change another tree or the simulation,
         // so they retain their original owner-thread position in the order.
         const bool independent = !object->Parent &&
             !binding &&

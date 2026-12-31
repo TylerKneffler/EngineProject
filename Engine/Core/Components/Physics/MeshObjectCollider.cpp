@@ -105,7 +105,7 @@ bool MeshObjectCollider::IsActiveForBody(const RigidBody* body) const
         if (auto* skeleton = ancestor->GetComponent<Skeleton>();
             skeleton && skeleton->ResolveMeshCollider() == this)
             return skeleton->UsesMeshCollider();
-    // Bullet reports the owner body, not which child of a compound shape
+    // The simulation reports the owner body, not which child of a compound shape
     // produced a manifold point. Do not attribute mixed-shape contacts to
     // this mesh until child-shape attribution is available.
     for (Component* component : Owner->Components)

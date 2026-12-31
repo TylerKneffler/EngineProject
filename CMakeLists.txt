@@ -366,39 +366,6 @@ set_source_files_properties(${miniaudio_SOURCE_DIR}/extras/stb_vorbis.c PROPERTI
     SKIP_PRECOMPILE_HEADERS ON
 )
 
-# Runtime rigid-body collision and dynamics.
-set(BUILD_BULLET2_DEMOS OFF CACHE BOOL "" FORCE)
-set(BUILD_BULLET3 OFF CACHE BOOL "" FORCE)
-set(BUILD_CPU_DEMOS OFF CACHE BOOL "" FORCE)
-set(BUILD_OPENGL3_DEMOS OFF CACHE BOOL "" FORCE)
-set(BUILD_UNIT_TESTS OFF CACHE BOOL "" FORCE)
-set(BUILD_EXTRAS OFF CACHE BOOL "" FORCE)
-set(INSTALL_LIBS OFF CACHE BOOL "" FORCE)
-set(USE_MSVC_RUNTIME_LIBRARY_DLL ON CACHE BOOL "" FORCE)
-set(USE_MSVC_DISABLE_RTTI OFF CACHE BOOL "" FORCE)
-option(ENGINE_OPTIMIZE_BULLET_IN_DEBUG
-    "Optimize Bullet libraries in MSVC Debug builds while retaining debug symbols" ON)
-# MSVC rejects /O2 when /RTC1 is present, even if /RTC- follows it. Bullet's
-# child directory inherits these variables when FetchContent adds its targets;
-# restore them immediately afterward for the engine and editor targets.
-if(MSVC AND ENGINE_OPTIMIZE_BULLET_IN_DEBUG)
-    set(_engine_debug_cxx_flags "${CMAKE_CXX_FLAGS_DEBUG}")
-    set(_engine_debug_c_flags "${CMAKE_C_FLAGS_DEBUG}")
-    string(REPLACE "/RTC1" "" CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG}")
-    string(REPLACE "/RTC1" "" CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG}")
-endif()
-engine_fetch_library(
-    bullet
-    GIT_REPOSITORY https://github.com/bulletphysics/bullet3.git
-    GIT_TAG        3.25
-)
-if(MSVC AND ENGINE_OPTIMIZE_BULLET_IN_DEBUG)
-    set(CMAKE_CXX_FLAGS_DEBUG "${_engine_debug_cxx_flags}")
-    set(CMAKE_C_FLAGS_DEBUG "${_engine_debug_c_flags}")
-    unset(_engine_debug_cxx_flags)
-    unset(_engine_debug_c_flags)
-endif()
-
 # 2D physics (Core/Physics2D): Box2D v3, the C library alone.
 set(BOX2D_SAMPLES OFF CACHE BOOL "" FORCE)
 set(BOX2D_BENCHMARKS OFF CACHE BOOL "" FORCE)
@@ -433,18 +400,6 @@ if(TARGET manifold AND MSVC)
     target_compile_options(manifold PRIVATE /w)
 endif()
 
-# Bullet's unoptimized Debug solver can take longer than a 60 Hz step for a
-# single animated character. Keep symbols and the Debug CRT, but optimize the
-# third-party simulation libraries so Editor Play does not enter a catch-up
-# loop solely because Bullet was built with /Od.
-if(MSVC AND ENGINE_OPTIMIZE_BULLET_IN_DEBUG)
-    foreach(bullet_target IN ITEMS BulletDynamics BulletCollision BulletSoftBody LinearMath)
-        target_compile_options(${bullet_target} PRIVATE
-            $<$<CONFIG:Debug>:/O2>
-            $<$<CONFIG:Debug>:/Ob2>)
-    endforeach()
-endif()
-
 # ---------------------------------------------------------------------------
 
 # Executables land in build/<config>/ in a project build too (the engine is a
@@ -472,7 +427,6 @@ target_include_directories(Engine SYSTEM PRIVATE
     ${tinyexr_SOURCE_DIR}
     ${miniaudio_SOURCE_DIR}
     ${miniaudio_SOURCE_DIR}/extras
-    ${bullet_SOURCE_DIR}/src
 )
 target_precompile_headers(Engine PRIVATE Engine/pch.h)
 if(TARGET ShaderMerge)
@@ -494,10 +448,6 @@ target_link_libraries(Engine PUBLIC
     ktx_read
     bc7enc
     miniaudio
-    BulletDynamics
-    BulletCollision
-    BulletSoftBody
-    LinearMath
     box2d
 )
 target_compile_definitions(Engine PUBLIC
@@ -1580,7 +1530,7 @@ if(NOT ENGINE_PROJECT_DIR AND
     add_test(NAME DeformBones COMMAND DeformBonesTests)
 endif()
 
-# Engine::Dynamics beside Bullet: known physics (DynamicsTests), times
+# Engine::Dynamics: known physics (DynamicsTests), times
 # (DynamicsBenchmark) and whole scenes (PhysicsSceneRecorder).
 if(NOT ENGINE_PROJECT_DIR AND
    EXISTS "${ENGINE_LOCAL_TEST_ROOT}/DynamicsTests.cpp")
@@ -1590,8 +1540,7 @@ if(NOT ENGINE_PROJECT_DIR AND
             "${ENGINE_LOCAL_TEST_ROOT}/${name}.cpp")
         target_link_libraries(${name} PRIVATE Engine)
         target_include_directories(${name} PRIVATE
-            "${ENGINE_ROOT}/Engine"
-            "${bullet_SOURCE_DIR}/src")
+            "${ENGINE_ROOT}/Engine")
     endforeach()
     add_test(NAME Dynamics COMMAND DynamicsTests)
     add_test(NAME PhysicsScene COMMAND PhysicsSceneRecorder --check)

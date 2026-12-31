@@ -199,10 +199,6 @@ struct ImportedSoftBody
     float drag = .01f;
     float friction = .5f;
     int solverIterations = 8;
-    int clusterCount = 0;
-    int clusterIterations = 4;
-    glm::vec3 clusterHardness { .1f, 1.f, .5f };
-    glm::vec3 clusterImpulseSplit { .5f };
     std::vector<glm::vec3> pinnedVertices;
     std::vector<Anchor> anchors;
 };

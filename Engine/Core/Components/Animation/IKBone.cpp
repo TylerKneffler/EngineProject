@@ -409,7 +409,6 @@ bool IKBone::EnsureBody()
             ShapePart hull;
             hull.kind = ShapePart::Kind::Hull;
             hull.simplify = true;
-            hull.margin = 0.03f;
             for (const Mesh::Vertex& vertex : vertices)
             {
                 float influence = 0.f;
@@ -433,13 +432,13 @@ bool IKBone::EnsureBody()
             }
             if (hull.points.size() >= 4)
             {
-                bodyShape = Engine::Physics::BuildCollisionShape(backend.Kind(), { hull }, false);
+                bodyShape = Engine::Physics::BuildCollisionShape({ hull });
                 m_impl->fittedSkinnedCollider = bodyShape != nullptr;
             }
         }
     }
     if (!bodyShape)
-        bodyShape = Engine::Physics::BuildCollisionShape(backend.Kind(), { part }, false);
+        bodyShape = Engine::Physics::BuildCollisionShape({ part });
     Engine::Physics::BodyDescription description;
     description.motion = poseOnlyAnchor ? Engine::Physics::Motion::Kinematic : Engine::Physics::Motion::Dynamic;
     description.shape = bodyShape;

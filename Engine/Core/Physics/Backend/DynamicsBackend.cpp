@@ -16,54 +16,11 @@ using namespace Engine::Dynamics;
 class DynamicsShape final : public CollisionShape
 {
 public:
-    DynamicsShape() : CollisionShape(PhysicsEngine::Dynamics) {}
     void Finish()
     {
         const bool plain = children.size() == 1 && children[0].pose.p == Vec3(0.f) && children[0].pose.q == Quat(1.f, 0.f, 0.f, 0.f);
         root = plain ? children[0].shape : CompoundShape::Create(children);
     }
-    std::vector<ShapePart> Parts() const override
-    {
-        std::vector<ShapePart> parts;
-        for (const auto& child : children)
-        {
-            ShapePart part;
-            part.pose = child.pose;
-            const Shape* shape = child.shape.get();
-            if (const auto* sphere = dynamic_cast<const SphereShape*>(shape))
-            {
-                part.kind = ShapePart::Kind::Sphere;
-                part.radius = sphere->radius;
-            }
-            else if (const auto* capsule = dynamic_cast<const CapsuleShape*>(shape))
-            {
-                part.kind = ShapePart::Kind::Capsule;
-                part.radius = capsule->radius;
-                part.halfHeight = capsule->halfHeight;
-            }
-            else if (const auto* cylinder = dynamic_cast<const CylinderShape*>(shape))
-            {
-                part.kind = ShapePart::Kind::Cylinder;
-                part.radius = cylinder->radius;
-                part.halfHeight = cylinder->halfHeight;
-            }
-            else if (const auto* box = dynamic_cast<const BoxShape*>(shape)) part.half = box->half;
-            else if (const auto* hull = dynamic_cast<const HullShape*>(shape))
-            {
-                part.kind = ShapePart::Kind::Hull;
-                part.points = hull->Hull().vertices;
-            }
-            else if (const auto* triangles = dynamic_cast<const TriangleMeshShape*>(shape))
-            {
-                part.kind = ShapePart::Kind::Triangles;
-                part.points = triangles->Vertices();
-                part.indices = triangles->Indices();
-            }
-            parts.push_back(std::move(part));
-        }
-        return parts;
-    }
-
     std::vector<CompoundShape::Child> children;
     ShapePtr root;
     std::vector<Vec3> hullPoints;                  // of a single hull: what it was made of
@@ -77,7 +34,7 @@ ShapePtr MakeHull(const std::vector<Vec3>& points, bool simplify)
 }
 }
 
-std::shared_ptr<CollisionShape> BuildDynamicsShape(const std::vector<ShapePart>& parts)
+std::shared_ptr<CollisionShape> BuildCollisionShape(const std::vector<ShapePart>& parts)
 {
     auto result = std::make_shared<DynamicsShape>();
     for (const ShapePart& part : parts)
@@ -118,10 +75,7 @@ std::shared_ptr<CollisionShape> BuildDynamicsShape(const std::vector<ShapePart>&
         case ShapePart::Kind::Prepared:
         {
             if (!part.prepared) break;
-            std::shared_ptr<const CollisionShape> prepared = part.prepared;
-            if (prepared->engine != PhysicsEngine::Dynamics) prepared = BuildDynamicsShape(prepared->Parts());
-            if (!prepared) break;
-            for (const auto& child : static_cast<const DynamicsShape&>(*prepared).children)
+            for (const auto& child : static_cast<const DynamicsShape&>(*part.prepared).children)
                 result->children.push_back({ Multiply(part.pose, child.pose), child.shape });
             break;
         }
@@ -302,7 +256,6 @@ public:
     int Links() const override { return int(m_soft->Links().size()); }
     int Faces() const override { return int(m_soft->FaceCount()); }
     int Attachments() const override { return int(m_soft->AttachmentCount()); }
-    int Clusters() const override { return 0; }
 
 private:
     std::unique_ptr<World>& m_home;
@@ -329,19 +282,13 @@ public:
             restitution = a.Restitution() * b.Restitution();
         };
     }
-    PhysicsEngine Kind() const override { return PhysicsEngine::Dynamics; }
-    std::unique_ptr<BackendBody> CreateBody(const BodyDescription& description) override
-    {
-        BodyDescription d = description;
-        if (d.shape && d.shape->engine != PhysicsEngine::Dynamics) d.shape = BuildDynamicsShape(d.shape->Parts());
-        if (!d.shape) return nullptr;
-        return std::make_unique<DynamicsBody>(m_world, d);
-    }
+    std::unique_ptr<BackendBody> CreateBody(const BodyDescription& d) override
+    { return d.shape ? std::make_unique<DynamicsBody>(m_world, d) : nullptr; }
     std::unique_ptr<BackendJoint> CreateJoint(const JointDescription& d) override
     { return d.first == d.second ? nullptr : std::make_unique<DynamicsJoint>(m_world, d); }
     std::unique_ptr<BackendCloth> CreateCloth(const ClothDescription& d) override
     { return std::make_unique<DynamicsCloth>(m_world, d); }
-    // Bullet's default of ten iterations stands for the usual eight short steps.
+    // The setting's default of ten iterations stands for the usual eight short steps.
     void SetIterations(int count) override
     { m_world->settings.substeps = std::clamp(int(std::lround(.8f * float(count))), 4, 64); }
     void Step(float seconds) override { m_world->Step(seconds); }
@@ -393,5 +340,5 @@ private:
 };
 }
 
-std::unique_ptr<PhysicsBackend> CreateDynamicsBackend() { return std::make_unique<DynamicsBackend>(); }
+std::unique_ptr<PhysicsBackend> CreatePhysicsBackend() { return std::make_unique<DynamicsBackend>(); }
 }

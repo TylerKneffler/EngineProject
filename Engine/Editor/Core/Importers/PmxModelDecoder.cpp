@@ -891,6 +891,7 @@ bool PmxModelDecoder::Decode(const std::string& sourcePath,
         }
         int softBodyCount = 0;
         int unavailableSoftBodies = 0;
+        bool softBodyClusters = false;
         int unavailableSoftAttachments = 0;
         std::unordered_set<int> importedSoftMaterials;
         if (version > 2.05f)
@@ -912,7 +913,7 @@ bool PmxModelDecoder::Decode(const std::string& sourcePath,
                 soft.nonCollisionMask = reader.Read<uint16_t>();
                 reader.Read<uint8_t>(); // B-link, cluster, link-crossing flags.
                 reader.Read<int32_t>(); // B-link distance.
-                soft.clusterCount = reader.Read<int32_t>();
+                softBodyClusters |= reader.Read<int32_t>() > 0; // Cluster count.
                 soft.mass = reader.Read<float>();
                 soft.collisionMargin = reader.Read<float>();
                 reader.Read<int32_t>(); // Aerodynamics model.
@@ -922,14 +923,11 @@ bool PmxModelDecoder::Decode(const std::string& sourcePath,
                 reader.Skip(4 * 3); // Lift, pressure, volume conservation.
                 soft.friction = reader.Read<float>();
                 reader.Skip(4 * 5); // Pose match and contact hardness values.
-                for (int channel = 0; channel < 3; ++channel)
-                    soft.clusterHardness[channel] = reader.Read<float>();
-                for (int channel = 0; channel < 3; ++channel)
-                    soft.clusterImpulseSplit[channel] = reader.Read<float>();
+                reader.Skip(4 * 6); // Cluster hardness and impulse split.
                 reader.Read<int32_t>(); // Velocity iterations.
                 soft.solverIterations = reader.Read<int32_t>();
                 reader.Read<int32_t>(); // Drift iterations.
-                soft.clusterIterations = reader.Read<int32_t>();
+                reader.Read<int32_t>(); // Cluster iterations.
                 soft.linearStiffness = reader.Read<float>();
                 soft.bendingStiffness = reader.Read<float>();
                 reader.Read<float>(); // Volume stiffness.
@@ -942,14 +940,7 @@ bool PmxModelDecoder::Decode(const std::string& sourcePath,
                     !std::isfinite(soft.damping) ||
                     !std::isfinite(soft.drag) ||
                     !std::isfinite(soft.friction) ||
-                    soft.solverIterations < 0 || soft.clusterCount < 0 ||
-                    soft.clusterIterations < 0 ||
-                    !std::isfinite(soft.clusterHardness.x) ||
-                    !std::isfinite(soft.clusterHardness.y) ||
-                    !std::isfinite(soft.clusterHardness.z) ||
-                    !std::isfinite(soft.clusterImpulseSplit.x) ||
-                    !std::isfinite(soft.clusterImpulseSplit.y) ||
-                    !std::isfinite(soft.clusterImpulseSplit.z))
+                    soft.solverIterations < 0)
                     throw std::runtime_error("Invalid PMX soft body settings");
                 const auto vertexInMaterial = [&](int vertex)
                 {
@@ -1033,7 +1024,7 @@ bool PmxModelDecoder::Decode(const std::string& sourcePath,
             report->importedSoftBodies =
                 static_cast<int>(model.softBodies.size());
             if (report->importedPhysicsJoints)
-                report->warnings.push_back("PMX joints use Bullet constraints; "
+                report->warnings.push_back("PMX joints run on the engine's own physics; "
                     "MMD motion parity remains unverified");
             if (!options.dynamicPhysics)
                 warn(dynamicRigidCount, "gravity-driven rigid bodies");
@@ -1049,14 +1040,12 @@ bool PmxModelDecoder::Decode(const std::string& sourcePath,
             warn(unavailableSoftAttachments,
                 "soft-body anchors or pins outside imported rigid bodies/material surfaces");
             if (!model.softBodies.empty())
-                report->warnings.push_back("PMX soft bodies use Bullet mesh or "
+                report->warnings.push_back("PMX soft bodies use cloth mesh or "
                     "rope links with two-way rigid-body anchors; near-anchor "
                     "semantics and MMD motion parity remain unverified");
-            if (std::any_of(model.softBodies.begin(), model.softBodies.end(),
-                [](const auto& soft) { return soft.shape ==
-                    Engine::Model::SoftBodyTopology::Rope && soft.clusterCount > 0; }))
-                report->warnings.push_back("PMX rope cluster settings are not "
-                    "applied; Bullet rope simulation uses links only");
+            if (softBodyClusters)
+                report->warnings.push_back("PMX soft-body cluster settings are not "
+                    "applied; cloth collides with its faces and ropes with their links");
             if (toonMaterials)
                 report->warnings.push_back(std::to_string(toonMaterials) +
                     " toon materials use a PBR lighting approximation");

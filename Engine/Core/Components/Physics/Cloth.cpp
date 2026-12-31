@@ -79,10 +79,6 @@ Engine::Components::Cloth::Cloth()
     RegisterField("gravityScale", gravityScale);
     RegisterField("collisionMargin", collisionMargin);
     RegisterField("solverIterations", solverIterations);
-    RegisterField("clusterCount", clusterCount);
-    RegisterField("clusterIterations", clusterIterations);
-    RegisterField("clusterHardness", clusterHardness);
-    RegisterField("clusterImpulseSplit", clusterImpulseSplit);
     RegisterField("collisionLayer", collisionLayer, "Filtering", false);
     RegisterField("collisionMask", collisionMask, "Filtering", false);
     RegisterField("selfCollision", selfCollision);
@@ -154,12 +150,6 @@ bool Engine::Components::Cloth::IsSimulating() const
     if (Owner && Owner->GetScene())
         return Owner->GetScene()->GetPhysics().IsClothSimulating(*this);
     return NativeIsSimulating();
-}
-
-int Engine::Components::Cloth::GetActiveClusterCount() const
-{
-    return m_impl && m_impl->softBody
-        ? m_impl->softBody->Clusters() : 0;
 }
 
 int Engine::Components::Cloth::GetActiveAnchorCount() const
@@ -417,11 +407,6 @@ bool Engine::Components::Cloth::EnsureSoftBody()
     description.selfCollision = selfCollision;
     description.layer = collisionLayer;
     description.mask = collisionMask;
-    description.clusterCount = std::min(clusterCount,
-        static_cast<int>(m_impl->nodeLocalPositions.size()));
-    description.clusterIterations = std::max(1, clusterIterations);
-    description.clusterHardness = glm::clamp(clusterHardness, 0.f, 1.f);
-    description.clusterImpulseSplit = glm::clamp(clusterImpulseSplit, 0.f, 1.f);
 
     const std::string pin = Engine::Physics::Lower(pinMode);
     if ((pin == "top" || pin == "bottom" || pin == "left" ||

@@ -2402,3 +2402,14 @@ What it is and how it works: `base_ui.md`.
   - Blender's glTF and FBX exporters split a skewed bone in two different ways, and `Compare` knew only FBX's, so Snow's clip was left as it was, up to 113 mm off;
   - the export script gave channels an action has no keys for (one axis of a location) what the action before it had left there: 4 of Snow's clips, up to 16 mm;
   - actions that the rig's own Action constraints play are no longer exported to glTF as clips of the model (32 for Snow). FBX still gets them.
+
+## Own physics engine, Bullet removed (user decision, 2026-12-30)
+
+- [x] `Engine::Dynamics` was built against Bullet 3.25 as the baseline, became the default the same day, and then the only 3D
+  engine. With Bullet went its CMake download, the setting `<PhysicsEngine>` (Preferences, `project.PhysicsEngine`,
+  `ENGINE_PHYSICS`), `Physics::SetEngine`, and what only Bullet read: cloth clusters, collision margins of boxes and hulls,
+  softness of imported joint limits. The last build with both is engine commit efa67c973.
+- How they compared, Release, ms a step at rest (Bullet / ours on one thread / ours on all): 1000 mixed bodies on a box
+  9.83 / 7.28 / 1.85; on hills 13.95 / 10.41 / 2.45; 100 moving ragdolls 2.84 / 3.55 / 1.45; cloth 40 x 40 on a ball
+  1.02 / 0.95 / 0.94. Of the checks against known physics ours passed all.
+- `DynamicsTests` keeps the way joints turn and drive: the places Bullet pushed them to, which are exactly the limits.
