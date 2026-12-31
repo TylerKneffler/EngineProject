@@ -1,6 +1,5 @@
 #pragma once
 
-#include <Windows.h>
 #include <array>
 #include <cstdint>
 #include <filesystem>
@@ -118,6 +117,7 @@ struct GameBenchmarkOptions
 class GameApplication
 {
 public:
-    static int Run(HINSTANCE instance, const GameBenchmarkOptions* benchmark = nullptr);
+    // instance: the HINSTANCE on Windows, null elsewhere.
+    static int Run(void* instance, const GameBenchmarkOptions* benchmark = nullptr);
 };
 }

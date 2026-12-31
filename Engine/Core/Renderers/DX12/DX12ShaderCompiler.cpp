@@ -1,6 +1,6 @@
 #include "Core/Renderers/DX12/DX12ShaderCompiler.h"
 #include "Core/Renderers/D3DShaderCache.h"
-#include <d3dcompiler.h>
+#include "Core/Renderers/D3D.h"
 #include <cstdlib>
 #include <sstream>
 
@@ -18,7 +18,8 @@ std::unique_ptr<Engine::Graphics::IShader> D3D12ShaderCompiler::CompileFromFile(
     // fxc's 5.0 for A/B and for a machine without dxcompiler.dll).
     static const bool dxc = [] {
         const char* value = std::getenv("ENGINE_SHADER_DXC");
-        const bool use = !(value && value[0] == '0') && D3DShaderCache::DxcAvailable();
+        const bool use = !(value && value[0] == '0') &&
+            (D3DShaderCache::PackagedModel6() || D3DShaderCache::DxcAvailable());
         if (use) D3DShaderCache::PreferShaderModel6();
         return use;
     }();

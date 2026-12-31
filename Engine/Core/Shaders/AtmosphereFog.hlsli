@@ -38,7 +38,12 @@ float AtmosphereOpticalDepth(float densityAtStart, float falloff, float dirY,
     // Integral of exp(-falloff * dirY * t) over [0, rayLength], divided by
     // rayLength. Clamped so long downward rays cannot overflow.
     const float k = clamp(falloff * dirY * rayLength, -60.0, 60.0);
+#ifdef WEBGPU
+    // A constant 0 / 0 in the branch not taken is an error in WGSL.
+    const float shape = abs(k) > 1e-4 ? (1.0 - exp(-k)) / (abs(k) > 1e-4 ? k : 1.0) : 1.0 - 0.5 * k;
+#else
     const float shape = abs(k) > 1e-4 ? (1.0 - exp(-k)) / k : 1.0 - 0.5 * k;
+#endif
     return densityAtStart * rayLength * shape;
 }
 

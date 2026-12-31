@@ -120,6 +120,7 @@ void RegisterEngineCommands()
     RegisterToolCommands();
     RegisterBakeCommands();
     RegisterExportCommands();
+    RegisterTargetCommands();
     RegisterPerformanceCommands();
 }
 }

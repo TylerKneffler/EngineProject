@@ -1,4 +1,5 @@
 #include "Core/Serialization/SceneSerializerInternal.h"
+#include "Core/Platform/DebugOutput.h"
 #include "Core/Serialization/Json.h"
 #include "Core/Serialization/PrefabLoadProfile.h"
 #include "Core/Serialization/PreparedPrefab.h"
@@ -528,7 +529,7 @@ Engine::Core::Object* SceneSerializer::InstantiatePrefabFromValue(
     const std::string prefabKey = PrefabDocumentKey(resolvedPath);
     if (std::find(prefabStack.begin(), prefabStack.end(), prefabKey) != prefabStack.end())
     {
-        OutputDebugStringA(("[SceneSerializer] Cyclic prefab reference: " +
+        Engine::Core::DebugOutput(("[SceneSerializer] Cyclic prefab reference: " +
             path + "\n").c_str());
         return nullptr;
     }
@@ -633,7 +634,7 @@ Engine::Core::Object* SceneSerializer::InstantiatePrefabFromValue(
     {
         if (rootObject)
             scene.RemoveObject(rootObject);
-        OutputDebugStringA((std::string("[SceneSerializer] Failed to instantiate prefab '") +
+        Engine::Core::DebugOutput((std::string("[SceneSerializer] Failed to instantiate prefab '") +
             path + "': " + error.what() + "\n").c_str());
         return nullptr;
     }
@@ -728,7 +729,7 @@ bool SceneSerializer::RefreshPrefabInstances(
     }
     catch (const std::exception& error)
     {
-        OutputDebugStringA((
+        Engine::Core::DebugOutput((
             std::string("[SceneSerializer] Failed to refresh prefab '") +
             path + "': " + error.what() + "\n").c_str());
         return false;

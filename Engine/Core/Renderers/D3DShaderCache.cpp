@@ -5,7 +5,9 @@
 
 #include <dxcapi.h>
 
+#include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
@@ -266,10 +268,82 @@ void Store(const fs::path& path, ID3DBlob* blob)
 }
 }
 
+namespace { std::string g_packaged; }
+
+void D3DShaderCache::SetPackagedDirectory(const std::string& directory)
+{
+    std::error_code error;
+    g_packaged = fs::is_directory(directory, error) ? directory : std::string();
+    if (!g_packaged.empty()) SetRecordRequests(false);
+}
+
+std::string D3DShaderCache::PackagedFile(const std::string& directory, const std::string& filePath,
+    const char* entryPoint, const char* target)
+{
+    std::error_code error;
+    fs::path relative = fs::path(filePath).lexically_normal();
+    if (relative.is_absolute()) relative = relative.lexically_relative(fs::current_path(error));
+    if (relative.empty() || *relative.begin() == "..") return {};
+    return (fs::path(directory) / (IsDxcTarget(target) ? "dxil" : "dxbc") / relative.parent_path() /
+        (relative.filename().string() + "." + entryPoint + "." + target + ".dxbc")).generic_string();
+}
+
+bool D3DShaderCache::PackagedModel6()
+{
+    std::error_code error;
+    return !g_packaged.empty() && fs::is_directory(fs::path(g_packaged) / "dxil", error);
+}
+
+const char* D3DShaderCache::StageOf(const std::string& entryPoint)
+{
+    if (entryPoint.size() < 3) return "";
+    for (const auto& name : { entryPoint.substr(0, 2), entryPoint.substr(entryPoint.size() - 2) })
+        for (const char* stage : { "VS", "PS", "CS" }) if (name == stage) return stage;
+    return "";
+}
+
+std::vector<std::string> D3DShaderCache::EntryPoints(const std::string& filePath)
+{
+    std::vector<std::string> entries;
+    std::ifstream stream(filePath, std::ios::binary);
+    const std::string source((std::istreambuf_iterator<char>(stream)), {});
+    HlslFileInclude includes(filePath);
+    Microsoft::WRL::ComPtr<ID3DBlob> text, errors;
+    if (source.empty() || FAILED(D3DPreprocess(source.data(), source.size(), filePath.c_str(), nullptr, &includes, &text, &errors)) || !text)
+        return entries;
+    std::istringstream lines(std::string(static_cast<const char*>(text->GetBufferPointer()), text->GetBufferSize()));
+    const auto word = [](char c) { return std::isalnum(static_cast<unsigned char>(c)) || c == '_'; };
+    // "PSOutput PSMain(" at the start of a line.
+    for (std::string line; std::getline(lines, line);)
+    {
+        size_t at = 0;
+        while (at < line.size() && word(line[at])) ++at;
+        if (at == 0 || at >= line.size() || line[at] != ' ' || line.compare(0, at, "return") == 0) continue;
+        while (at < line.size() && line[at] == ' ') ++at;
+        const size_t begin = at;
+        while (at < line.size() && word(line[at])) ++at;
+        const std::string name = line.substr(begin, at - begin);
+        while (at < line.size() && line[at] == ' ') ++at;
+        if (at >= line.size() || line[at] != '(' || name.size() < 3) continue;
+        if (*StageOf(name) && std::find(entries.begin(), entries.end(), name) == entries.end()) entries.push_back(name);
+    }
+    return entries;
+}
+
 Microsoft::WRL::ComPtr<ID3DBlob> D3DShaderCache::CompileFromFile(
     const std::string& filePath, const char* entryPoint, const char* target,
     UINT flags, std::string& error)
 {
+    if (!g_packaged.empty() && entryPoint && target)
+    {
+        const std::string file = PackagedFile(g_packaged, filePath, entryPoint, target);
+        if (auto blob = file.empty() ? nullptr : Load(file))
+        {
+            error.clear();
+            return blob;
+        }
+        std::fprintf(stderr, "[ShaderCache] not in the package, compiled now: %s %s %s\n", filePath.c_str(), entryPoint, target);
+    }
     // The first request warms every recorded one in parallel (see header).
     // An atomic, not call_once: the warm's own workers come back through
     // here and must pass straight on.
@@ -277,7 +351,7 @@ Microsoft::WRL::ComPtr<ID3DBlob> D3DShaderCache::CompileFromFile(
     if (g_recordRequests && !warmStarted.exchange(true))
         WarmRecordedRequests();
     error.clear();
-    if (CacheEnabled() && !CacheDirectory().empty())
+    if (g_recordRequests && CacheEnabled() && !CacheDirectory().empty())
         RecordRequest(filePath, entryPoint, target, flags);
     const std::wstring widePath = Wide(filePath);
     if (widePath.empty())

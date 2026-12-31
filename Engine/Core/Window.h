@@ -1,5 +1,7 @@
 #pragma once
 #include "pch.h"
+#ifdef _WIN32
+#include "Core/Platform/WinApi.h"
 
 namespace Engine::Core
 {
@@ -133,3 +135,4 @@ private:
 
 };
 }
+#endif

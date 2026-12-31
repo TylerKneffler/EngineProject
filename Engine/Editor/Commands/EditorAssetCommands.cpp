@@ -9,9 +9,14 @@
 #include "Editor/Core/AssetReferences.h"
 #include "Editor/Core/View/Views/AssetsExplorerView.h"
 #include "Editor/Core/View/Views/ConsoleView.h"
+#include "Editor/Export/AssetPaths.h"
 #include "Editor/State/EditorState.h"
 
 #include <algorithm>
+
+#ifndef ENGINE_ASSETS_PATH
+#define ENGINE_ASSETS_PATH "Engine/Core/Assets/"
+#endif
 
 namespace Engine::Editor
 {
@@ -398,6 +403,42 @@ CommandOutcome Delete(EditorCommandContext& context, const CommandArguments& arg
     return Done(context, "Deleted " + shown, shown);
 }
 
+CommandOutcome CheckPaths(EditorCommandContext& context, const CommandArguments& arguments)
+{
+    const fs::path engineAssets = fs::absolute(ENGINE_ASSETS_PATH).lexically_normal();
+    const fs::path projectAssets = context.projectFile.empty() ? fs::path() : fs::path(context.projectFile).parent_path() / "Assets";
+    std::vector<fs::path> folders;
+    if (!projectAssets.empty()) folders.push_back(projectAssets);
+    if (projectAssets.empty() || arguments.Flag("engine")) folders.push_back(engineAssets);
+    const auto problems = FindAssetCaseProblems(folders, projectAssets, engineAssets);
+    JsonValue list = JsonValue::MakeArray();
+    std::string text;
+    for (const auto& problem : problems)
+    {
+        JsonValue item = JsonValue::MakeObject();
+        item.Set("file", JsonValue(problem.file.generic_string()));
+        item.Set("line", JsonValue(static_cast<double>(problem.line)));
+        item.Set("written", JsonValue(problem.written));
+        item.Set("actual", JsonValue(problem.actual));
+        list.Push(std::move(item));
+        if (list.ArraySize() <= 50) text += problem.file.generic_string() + ":" + std::to_string(problem.line) + "  " + problem.written + "  ->  " + problem.actual + "\n";
+    }
+    JsonValue data = JsonValue::MakeObject();
+    data.Set("problems", std::move(list));
+    if (problems.empty()) return CommandResult::Success("Every asset is written as its file is.", std::move(data));
+    if (!arguments.Flag("fix"))
+    {
+        CommandResult result = CommandResult::Failure(text + std::to_string(problems.size()) +
+            " paths differ from their files in upper or lower case. Linux, Android and the web do not find those. '--fix' writes the files' spelling.");
+        result.data = std::move(data);
+        return result;
+    }
+    std::string error;
+    const size_t fixed = FixAssetCaseProblems(problems, error);
+    if (!error.empty()) return CommandResult::Failure(error);
+    return Done(context, text + "Corrected " + std::to_string(fixed) + " paths. Open the scene again if it was one of these files.", {});
+}
+
 CommandOutcome Split(EditorCommandContext& context, const CommandArguments& arguments)
 {
     const Target target(context, arguments, "asset");
@@ -514,6 +555,15 @@ void RegisterAssetCommands()
     command.examples = { "asset copy Assets/Materials/Brick.material BrickWet.material" };
     command.changesData = true;
     RegisterEditorCommand(command, Copy);
+
+    command = {};
+    command.name = "asset.check-paths";
+    command.help = "Finds assets that scenes, prefabs, materials and scripts write with other upper or lower case than the file has. "
+        "Windows does not mind; Linux, Android and the web do not find them.";
+    command.arguments = { { "fix", ArgumentType::Boolean, "write the files' own spelling" },
+        { "engine", ArgumentType::Boolean, "look through the engine's assets too" } };
+    command.examples = { "asset check-paths", "asset check-paths --fix" };
+    RegisterEditorCommand(command, CheckPaths);
 
     command = {};
     command.name = "asset.delete";

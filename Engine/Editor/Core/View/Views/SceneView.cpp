@@ -1,4 +1,5 @@
 #include "Editor/Core/CreateObjectPresets.h"
+#include "Core/Platform/WinApi.h"
 #include "Editor/State/EditorViewState.h"
 #include "Core/Rendering/RenderSystem.h"
 #include "Core/Rendering/SceneRenderer.h"

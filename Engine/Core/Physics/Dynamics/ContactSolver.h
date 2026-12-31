@@ -43,8 +43,8 @@ struct WideBody
         for (int i = 0; i < 4; ++i) p[i] = reinterpret_cast<const float*>(bodies + index[i]);
         const auto row = [&](int at, F4& a, F4& b, F4& c, F4& d)
         {
-            a.v = _mm_load_ps(p[0] + at); b.v = _mm_load_ps(p[1] + at); c.v = _mm_load_ps(p[2] + at); d.v = _mm_load_ps(p[3] + at);
-            _MM_TRANSPOSE4_PS(a.v, b.v, c.v, d.v);
+            a = Dynamics::Load(p[0] + at); b = Dynamics::Load(p[1] + at); c = Dynamics::Load(p[2] + at); d = Dynamics::Load(p[3] + at);
+            Transpose(a, b, c, d);
         };
         F4 skip, skip2, skip3;
         row(0, v.x, v.y, v.z, w.x);
@@ -57,17 +57,17 @@ struct WideBody
     }
     template <class SolverBody> void Store(SolverBody* bodies, const int* index, int dynamicCount) const
     {
-        __m128 a = v.x.v, b = v.y.v, c = v.z.v, d = w.x.v;
-        _MM_TRANSPOSE4_PS(a, b, c, d);
-        const __m128 lo = _mm_unpacklo_ps(w.y.v, w.z.v), hi = _mm_unpackhi_ps(w.y.v, w.z.v);
-        const __m128 rows[4] = { a, b, c, d };
+        F4 a = v.x, b = v.y, c = v.z, d = w.x;
+        Transpose(a, b, c, d);
+        const F4 lo = LowPairs(w.y, w.z), hi = HighPairs(w.y, w.z);
+        const F4 rows[4] = { a, b, c, d };
         for (int i = 0; i < 4; ++i)
         {
             if (index[i] >= dynamicCount) continue;
             float* p = reinterpret_cast<float*>(bodies + index[i]);
-            _mm_store_ps(p, rows[i]);
-            if (i & 1) _mm_storeh_pi(reinterpret_cast<__m64*>(p + 4), i < 2 ? lo : hi);
-            else _mm_storel_pi(reinterpret_cast<__m64*>(p + 4), i < 2 ? lo : hi);
+            Dynamics::Store(p, rows[i]);
+            if (i & 1) StoreSecondPair(p + 4, i < 2 ? lo : hi);
+            else StoreFirstPair(p + 4, i < 2 ? lo : hi);
         }
     }
     Wide3 Turn(const Wide3& u) const
@@ -170,7 +170,7 @@ template <class SolverBody> void SolveContact(WideContact& c, SolverBody* bodies
     {
         // Also where nothing presses any more: that takes the old friction back.
         pressing();
-        rub(_mm_andnot_ps(known.v, _mm_castsi128_ps(_mm_set1_epi32(-1))));
+        rub(Not(known));
     }
     a.Store(bodies, c.a, dynamicCount);
     b.Store(bodies, c.b, dynamicCount);

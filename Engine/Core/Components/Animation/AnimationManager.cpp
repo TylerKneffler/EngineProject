@@ -1,4 +1,5 @@
 #include "Core/Components/Animation/AnimationManager.h"
+#include "Core/Platform/Text.h"
 #include "Core/Model/Animation/AnimationCurve.h"
 #include "Core/Rendering/RenderSystem.h"
 #include "Core/Rendering/SceneRenderer.h"
@@ -1227,7 +1228,7 @@ bool AnimationManager::DrawProperties(Engine::Core::IInspectorUi& ui)
     {
         UseDefaultPackPath();
         char destination[1024]{};
-        strncpy_s(destination, sizeof(destination), packExportPath.c_str(), _TRUNCATE);
+        Engine::Core::CopyText(destination, packExportPath);
         if (ui.InputText("Pack Path", destination, sizeof(destination)))
             packExportPath = destination;
         changed = DrawAction(ui, "Export Animation Pack") || changed;
@@ -1250,7 +1251,7 @@ bool AnimationManager::DrawProperties(Engine::Core::IInspectorUi& ui)
         ui.Indent(12.f);
         {
             char clipName[256]{};
-            strncpy_s(clipName, sizeof(clipName), layer.clip.c_str(), _TRUNCATE);
+            Engine::Core::CopyText(clipName, layer.clip);
             if (ui.InputText("Clip", clipName, sizeof(clipName)))
             {
                 layer.clip = clipName;
@@ -1269,7 +1270,7 @@ bool AnimationManager::DrawProperties(Engine::Core::IInspectorUi& ui)
                 maskText << layer.nodeMask[maskIndex];
             }
             char mask[512]{};
-            strncpy_s(mask, sizeof(mask), maskText.str().c_str(), _TRUNCATE);
+            Engine::Core::CopyText(mask, maskText.str());
             if (ui.InputText("Node Mask", mask, sizeof(mask)))
             {
                 layer.nodeMask.clear();

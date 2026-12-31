@@ -4,10 +4,12 @@
 #include "Core/UI/Kit/ThemeFile.h"
 #include "Core/UI/UITextFlow.h"
 
+#include <cfloat>
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <utility>
 
 using namespace Engine;
 using namespace Engine::UiKit;

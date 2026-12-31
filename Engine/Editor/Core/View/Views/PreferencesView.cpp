@@ -2,11 +2,13 @@
 #include "Core/Rendering/Textures/MaterialCachePolicy.h"
 #include "Editor/Core/View/Views/PreferencesView.h"
 #include "Editor/CodeEditorLink.h"
+#include "Editor/Export/GameExporter.h"
 #include "Editor/UI/IEditorUi.h"
 #include "Editor/Input/EditorKeyBindings.h"
 #include "Editor/UI/EditorUiPackages.h"
 #include "Core/UI/Gui/Gui.h"
 #include "Core/Renderers/RendererFactory.h"
+#include "Core/Serialization/BuildTargetsXml.h"
 #include <pugixml.hpp>
 #include <algorithm>
 #include <chrono>
@@ -18,79 +20,11 @@
 #include <limits>
 #include <sstream>
 
-#ifndef ENGINE_SHADERS_PATH
-#define ENGINE_SHADERS_PATH "Engine/Core/Shaders/"
-#endif
-
 namespace Engine::Editor
 {
 namespace
 {
 namespace fs = std::filesystem;
-
-enum ExportStage
-{
-    ExportConfiguring,
-    ExportBuilding,
-    ExportPackaging
-};
-
-const char* ExportStageLabel(int stage)
-{
-    switch (stage)
-    {
-    case ExportConfiguring: return "Configuring portable Release build...";
-    case ExportBuilding: return "Building the standalone game...";
-    case ExportPackaging: return "Packaging executable, assets, and shaders...";
-    default: return "Preparing export...";
-    }
-}
-
-// The flag that stops the export this thread runs.
-thread_local const std::atomic<bool>* exportCancelled = nullptr;
-
-bool RunExportCommand(const std::wstring& command, const fs::path& workingDirectory,
-    const fs::path& logFile)
-{
-    HANDLE log = CreateFileW(logFile.c_str(), FILE_APPEND_DATA,
-        FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_ALWAYS,
-        FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (log == INVALID_HANDLE_VALUE)
-        return false;
-    SetHandleInformation(log, HANDLE_FLAG_INHERIT, HANDLE_FLAG_INHERIT);
-
-    STARTUPINFOW startup{};
-    startup.cb = sizeof(startup);
-    startup.dwFlags = STARTF_USESTDHANDLES;
-    startup.hStdOutput = log;
-    startup.hStdError = log;
-    startup.hStdInput = GetStdHandle(STD_INPUT_HANDLE);
-    PROCESS_INFORMATION process{};
-    std::vector<wchar_t> mutableCommand(command.begin(), command.end());
-    mutableCommand.push_back(L'\0');
-    const BOOL created = CreateProcessW(nullptr, mutableCommand.data(), nullptr, nullptr,
-        TRUE, CREATE_NO_WINDOW | CREATE_SUSPENDED, nullptr, workingDirectory.c_str(), &startup, &process);
-    CloseHandle(log);
-    if (!created)
-        return false;
-
-    // Stopping it must also stop the compilers it started.
-    HANDLE job = CreateJobObjectW(nullptr, nullptr);
-    if (job) AssignProcessToJobObject(job, process.hProcess);
-    ResumeThread(process.hThread);
-    while (WaitForSingleObject(process.hProcess, 100) == WAIT_TIMEOUT)
-        if (exportCancelled && *exportCancelled)
-        {
-            if (job) TerminateJobObject(job, 1);
-            else TerminateProcess(process.hProcess, 1);
-        }
-    if (job) CloseHandle(job);
-    DWORD exitCode = 1;
-    GetExitCodeProcess(process.hProcess, &exitCode);
-    CloseHandle(process.hThread);
-    CloseHandle(process.hProcess);
-    return exitCode == 0;
-}
 
 std::wstring QuoteCommandArgument(const std::wstring& value)
 {
@@ -147,7 +81,7 @@ struct VideoExportRequest
 };
 
 std::pair<bool, std::string> BuildAndRunVideoExport(
-    const VideoExportRequest& request)
+    const VideoExportRequest& request, const std::atomic<bool>* cancelled)
 {
     try
     {
@@ -161,13 +95,13 @@ std::pair<bool, std::string> BuildAndRunVideoExport(
             QuoteCommandArgument(projectRoot.wstring()) + L" -B " +
             QuoteCommandArgument(buildDirectory.wstring()) +
             L" -G \"Visual Studio 17 2022\" -A x64";
-        if (!RunExportCommand(configure, projectRoot, logFile))
+        if (!RunExportCommand(configure, projectRoot, logFile, cancelled))
             return { false, "Video-export configuration failed. See " +
                 logFile.string() };
         const std::wstring build = L"cmake --build " +
             QuoteCommandArgument(buildDirectory.wstring()) +
             L" --config Release --target VideoExporter --parallel";
-        if (!RunExportCommand(build, projectRoot, logFile))
+        if (!RunExportCommand(build, projectRoot, logFile, cancelled))
             return { false, "Video-export build failed. See " + logFile.string() };
 
         fs::path executable = buildDirectory / "Engine" / "Release" /
@@ -224,132 +158,13 @@ std::pair<bool, std::string> BuildAndRunVideoExport(
         if (!request.codec.empty())
             command << L" --codec " << QuoteCommandArgument(
                 fs::path(request.codec).wstring());
-        if (!RunExportCommand(command.str(), projectRoot, logFile))
+        if (!RunExportCommand(command.str(), projectRoot, logFile, cancelled))
             return { false, "Video rendering failed. See " + logFile.string() };
         return { true, "Video ready: " + output.string() };
     }
     catch (const std::exception& error)
     {
         return { false, std::string("Video export failed: ") + error.what() };
-    }
-}
-
-void CopyRuntimeAssets(const fs::path& source, const fs::path& destination)
-{
-    for (const auto& entry : fs::recursive_directory_iterator(source))
-    {
-        const fs::path relative = fs::relative(entry.path(), source);
-        const fs::path output = destination / relative;
-        if (entry.is_directory())
-        {
-            fs::create_directories(output);
-            continue;
-        }
-        if (!entry.is_regular_file())
-            continue;
-
-        std::string extension = entry.path().extension().string();
-        std::transform(extension.begin(), extension.end(), extension.begin(),
-            [](unsigned char character) { return static_cast<char>(std::tolower(character)); });
-        if (extension == ".cpp" || extension == ".c" || extension == ".h" ||
-            extension == ".hpp" || extension == ".inl")
-            continue;
-        fs::create_directories(output.parent_path());
-        fs::copy_file(entry.path(), output, fs::copy_options::overwrite_existing);
-    }
-}
-
-void MakePackagedProjectPortable(const fs::path& projectFile)
-{
-    pugi::xml_document document;
-    if (!document.load_file(projectFile.c_str()))
-        throw std::runtime_error("Could not update the packaged project settings");
-    const auto project = document.child("Project");
-    for (auto group : project.children("PropertyGroup"))
-    {
-        if (auto engine = group.child("EngineDirectory"))
-            engine.text().set(".");
-        if (auto shaders = group.child("ShadersDirectory"))
-            shaders.text().set("Engine/Shaders/");
-        if (auto build = group.child("BuildDirectory"))
-            build.text().set("");
-        group.remove_child("Libraries"); // may name a folder of this PC
-    }
-    if (!document.save_file(projectFile.c_str(), "  "))
-        throw std::runtime_error("Could not save the packaged project settings");
-}
-
-std::pair<bool, std::string> BuildPortableExport(const std::string& projectFile,
-    const std::shared_ptr<std::atomic<float>>& progress,
-    const std::shared_ptr<std::atomic<int>>& stage)
-{
-    try
-    {
-        const fs::path projectPath = fs::weakly_canonical(projectFile);
-        const fs::path projectRoot = projectPath.parent_path();
-        const fs::path buildDirectory = projectRoot / "build" / "Export";
-        const fs::path exportDirectory = projectRoot / "Export";
-        const fs::path logFile = projectRoot / "export-build.log";
-        std::ofstream(logFile, std::ios::trunc)
-            << "Building portable export for " << projectPath.string() << '\n';
-
-        stage->store(ExportConfiguring);
-        progress->store(0.10f);
-        const bool hasPresets = fs::is_regular_file(projectRoot / "CMakePresets.json");
-        const std::wstring configure = hasPresets
-            ? L"cmake --preset export"
-            : L"cmake -S \"" + projectRoot.wstring() + L"\" -B \"" +
-                buildDirectory.wstring() +
-                L"\" -G \"Visual Studio 17 2022\" -A x64 -DENGINE_PORTABLE_EXPORT=ON";
-        if (!RunExportCommand(configure, projectRoot, logFile))
-            return { false, "Export configuration failed. See " + logFile.string() };
-
-        stage->store(ExportBuilding);
-        progress->store(0.35f);
-        const std::wstring build = hasPresets
-            ? L"cmake --build --preset export --target Game --parallel"
-            : L"cmake --build \"" + buildDirectory.wstring() +
-                L"\" --config Release --target Game --parallel";
-        if (!RunExportCommand(build, projectRoot, logFile))
-            return { false, "Export build failed. See " + logFile.string() };
-
-        const fs::path gameExecutable = buildDirectory / "Release" / "Game.exe";
-        if (!fs::is_regular_file(gameExecutable))
-            return { false, "Game.exe was not produced. See " + logFile.string() };
-
-        if (exportCancelled && *exportCancelled) return { false, "The export was stopped." };
-        stage->store(ExportPackaging);
-        progress->store(0.82f);
-        std::error_code error;
-        fs::remove_all(exportDirectory, error);
-        if (error)
-            return { false, "Could not replace the Export folder: " + error.message() };
-        fs::create_directories(exportDirectory / "Engine");
-
-        const std::string gameName = projectPath.stem().string();
-        fs::copy_file(gameExecutable, exportDirectory / (gameName + ".exe"),
-            fs::copy_options::overwrite_existing);
-        const fs::path packagedProject = exportDirectory / projectPath.filename();
-        fs::copy_file(projectPath, packagedProject,
-            fs::copy_options::overwrite_existing);
-        MakePackagedProjectPortable(packagedProject);
-        CopyRuntimeAssets(projectRoot / "Assets", exportDirectory / "Assets");
-        fs::copy(fs::path(ENGINE_SHADERS_PATH), exportDirectory / "Engine" / "Shaders",
-            fs::copy_options::recursive | fs::copy_options::overwrite_existing);
-
-        const fs::path vulkanShaders = buildDirectory / "VulkanShaders";
-        if (fs::is_directory(vulkanShaders))
-            fs::copy(vulkanShaders, exportDirectory / "VulkanShaders",
-                fs::copy_options::recursive | fs::copy_options::overwrite_existing);
-
-        std::ofstream(exportDirectory / "README.txt", std::ios::trunc)
-            << "Run " << gameName << ".exe from this folder.\n";
-        progress->store(1.f);
-        return { true, "Portable export ready: " + exportDirectory.string() };
-    }
-    catch (const std::exception& error)
-    {
-        return { false, std::string("Export failed: ") + error.what() };
     }
 }
 
@@ -599,6 +414,12 @@ void PreferencesView::DrawWindow(IEditorUi& ui, bool& isOpen)
             if (ui.BeginTab("Debug"))
             {
                 DrawDiagnosticsSection(ui);
+                ui.EndTab();
+            }
+
+            if (ui.BeginTab("Build Targets"))
+            {
+                DrawBuildTargetsSection(ui);
                 ui.EndTab();
             }
 
@@ -900,38 +721,6 @@ void PreferencesView::DrawEditorSection(IEditorUi& ui)
 
 void PreferencesView::DrawExportSection(IEditorUi& ui)
 {
-    ui.Label("Portable Game Export");
-    ui.Separator();
-    ui.Label("Builds a Release game and packages its executable, project settings, assets, and shaders into the project's Export folder.");
-    ui.Spacing();
-    if (!m_projFilePath.empty())
-    { std::string output = "Output: " + (std::filesystem::path(m_projFilePath).parent_path() / "Export").string(); ui.DisabledLabel(output.c_str()); }
-    else
-        ui.DisabledLabel("Portable export requires a project file.");
-
-    ui.Spacing();
-    ui.BeginDisabled(m_exporting || m_projFilePath.empty());
-    if (ui.Button("Build Portable Export", 190.f, 34.f))
-        StartPortableExport();
-    ui.EndDisabled();
-
-    if (m_exporting)
-    {
-        ui.Spacing();
-        ui.Label(ExportStageLabel(m_exportStage ? m_exportStage->load() : 0));
-        ui.Progress(m_exportProgress ? m_exportProgress->load() : 0.f);
-        ui.DisabledLabel("Build details: export-build.log");
-    }
-    else if (!m_exportStatus.empty())
-    {
-        ui.Spacing();
-        ui.ColoredLabel(m_exportStatus.c_str(), m_exportSucceeded
-            ? EditorUiColor{.35f,.85f,.45f,1.f} : EditorUiColor{1.f,.35f,.35f,1.f});
-    }
-
-
-    ui.Spacing();
-    ui.Separator();
     ui.Label("Offline Video Export");
     ui.Label("Renders a selected scene and its normal scene transitions at a fixed frame rate. The safety timeout always stops menus and looping scenes.");
     ui.InputText("Starting Scene", m_videoSceneBuf, sizeof(m_videoSceneBuf));
@@ -992,7 +781,7 @@ void PreferencesView::DrawExportSection(IEditorUi& ui)
 
 void PreferencesView::StartExport(Export kind)
 {
-    if (kind == Export::Game) StartPortableExport();
+    if (kind == Export::Game) StartGameExport(m_buildTarget);
     else StartVideoExport();
 }
 
@@ -1002,8 +791,8 @@ PreferencesView::ExportStatus PreferencesView::GetExportStatus(Export kind) cons
     if (kind == Export::Game)
     {
         status.succeeded = m_exportSucceeded;
-        if (m_exporting && m_exportProgress) status.fraction = m_exportProgress->load();
-        status.message = m_exporting ? ExportStageLabel(m_exportStage ? m_exportStage->load() : 0) : m_exportStatus;
+        if (m_exporting && m_exportProgress) status.fraction = m_exportProgress->fraction;
+        status.message = m_exporting && m_exportProgress ? m_exportProgress->stage.load() : m_exportStatus;
     }
     else
     {
@@ -1015,47 +804,9 @@ PreferencesView::ExportStatus PreferencesView::GetExportStatus(Export kind) cons
 
 void PreferencesView::CancelExport(Export kind)
 {
-    const auto& cancel = kind == Export::Game ? m_exportCancel : m_videoExportCancel;
-    if (IsExporting(kind) && cancel) *cancel = true;
-}
-
-void PreferencesView::StartPortableExport()
-{
-    if (m_exporting || m_projFilePath.empty())
-        return;
-    if (!SaveSettings())
-    {
-        m_exportSucceeded = false;
-        m_exportStatus = "Save the project settings before exporting.";
-        return;
-    }
-
-    m_exporting = true;
-    m_exportSucceeded = false;
-    m_exportStatus.clear();
-    m_exportProgress = std::make_shared<std::atomic<float>>(0.f);
-    m_exportStage = std::make_shared<std::atomic<int>>(ExportConfiguring);
-    m_exportCancel = std::make_shared<std::atomic<bool>>(false);
-    const std::string projectFile = m_projFilePath;
-    const auto progress = m_exportProgress;
-    const auto stage = m_exportStage;
-    m_exportFuture = std::async(std::launch::async,
-        [projectFile, progress, stage, cancel = m_exportCancel]()
-        {
-            exportCancelled = cancel.get();
-            return BuildPortableExport(projectFile, progress, stage);
-        });
-}
-
-void PreferencesView::UpdatePortableExport()
-{
-    if (!m_exporting || !m_exportFuture.valid() ||
-        m_exportFuture.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
-        return;
-    const auto result = m_exportFuture.get();
-    m_exporting = false;
-    m_exportSucceeded = result.first;
-    m_exportStatus = result.second;
+    if (!IsExporting(kind)) return;
+    if (kind == Export::Game && m_exportProgress) m_exportProgress->cancelled = true;
+    if (kind == Export::Video && m_videoExportCancel) *m_videoExportCancel = true;
 }
 
 void PreferencesView::StartVideoExport()
@@ -1128,8 +879,7 @@ void PreferencesView::StartVideoExport()
     m_videoExportFuture = std::async(std::launch::async,
         [request, cancel = m_videoExportCancel]()
         {
-            exportCancelled = cancel.get();
-            return BuildAndRunVideoExport(request);
+            return BuildAndRunVideoExport(request, cancel.get());
         });
 }
 
@@ -2638,6 +2388,7 @@ void PreferencesView::WriteSettings(pugi::xml_node projectNode) const
                 m_settings.materialCache.descriptorSetsPerPool);
             cacheNode.append_attribute("DescriptorCacheLimit").set_value(
                 m_settings.materialCache.descriptorCacheLimit);
+            Engine::Serialization::WriteBuildTargets(prop, m_settings.buildTargets);
         }
 
         auto modeNode = prop.child("AspectRatioMode");

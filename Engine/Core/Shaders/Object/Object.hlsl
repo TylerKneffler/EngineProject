@@ -50,10 +50,10 @@ float4 PSMain(
     float4 uvChannels4 : TEXCOORD7,
     nointerpolation uint objectIndex : TEXCOORD11,
     float instanceLodDistance : TEXCOORD12,
-    bool frontFace : SV_IsFrontFace,
-    uint primitiveId : SV_PrimitiveID) : SV_TARGET
+    bool frontFace : SV_IsFrontFace
+    PRIMITIVE_ID_INPUT) : SV_TARGET
 {
-    g_primitiveId = primitiveId;
+    READ_PRIMITIVE_ID;
     ReadInstanceLodDistance(instanceLodDistance);
     ReadPlacementOpacity(uvChannels4);
     return ApplyObjectAtmosphereFog(ObjectSurfacePS(pos, worldPos, normal, uv,
@@ -138,11 +138,11 @@ TerrainVirtualTextureOutput PSTerrainVirtualTexture(
     float4 uvChannels4 : TEXCOORD7,
     nointerpolation uint objectIndex : TEXCOORD11,
     float instanceLodDistance : TEXCOORD12,
-    bool frontFace : SV_IsFrontFace,
-    uint primitiveId : SV_PrimitiveID)
+    bool frontFace : SV_IsFrontFace
+    PRIMITIVE_ID_INPUT)
 {
     g_terrainVirtualTextureFill = true;
-    g_primitiveId = primitiveId;
+    READ_PRIMITIVE_ID;
     ReadInstanceLodDistance(instanceLodDistance);
     g_terrainVtAlbedo = 0.0;
     g_terrainVtNormal = 0.0;
@@ -160,7 +160,9 @@ TerrainVirtualTextureOutput PSTerrainVirtualTexture(
 // Only used with depth-equal testing and depth writes disabled, after the
 // matching alpha/LOD coverage pass. Early rejection avoids lighting hidden
 // leaf layers; discards cannot write depth through transparent leaf holes.
+#ifndef WEBGPU   // WGSL has no such attribute; the image is the same
 [earlydepthstencil]
+#endif
 float4 PSDepthEqualMain(
     float4 pos : SV_POSITION, float3 worldPos : TEXCOORD2,
     float3 normal : NORMAL, float2 uv : TEXCOORD, float2 uv1 : TEXCOORD1,
@@ -170,11 +172,11 @@ float4 PSDepthEqualMain(
     float4 uvChannels4 : TEXCOORD7,
     nointerpolation uint objectIndex : TEXCOORD11,
     float instanceLodDistance : TEXCOORD12,
-    bool frontFace : SV_IsFrontFace,
-    uint primitiveId : SV_PrimitiveID) : SV_TARGET
+    bool frontFace : SV_IsFrontFace
+    PRIMITIVE_ID_INPUT) : SV_TARGET
 {
     g_noTerrain = true;
-    g_primitiveId = primitiveId;
+    READ_PRIMITIVE_ID;
     ReadInstanceLodDistance(instanceLodDistance);
     ReadPlacementOpacity(uvChannels4);
     return ApplyObjectAtmosphereFog(ObjectSurfacePS(pos, worldPos, normal, uv,
@@ -188,7 +190,10 @@ float4 PSDepthEqualMain(
 // keeps early-Z rejection against geometry already in front of the flat
 // surface.
 float4 PSParallaxDepthMain(
-    noperspective centroid float4 pos : SV_POSITION, float3 worldPos : TEXCOORD2,
+#ifndef WEBGPU   // Tint does not take them on the position, which has both anyway
+    noperspective centroid
+#endif
+    float4 pos : SV_POSITION, float3 worldPos : TEXCOORD2,
     float3 normal : NORMAL, float2 uv : TEXCOORD, float2 uv1 : TEXCOORD1,
     float4 vertexColor : COLOR, float4 tangent : TANGENT,
     float4 uvChannels0 : TEXCOORD3, float4 uvChannels1 : TEXCOORD4,
@@ -196,12 +201,16 @@ float4 PSParallaxDepthMain(
     float4 uvChannels4 : TEXCOORD7,
     nointerpolation uint objectIndex : TEXCOORD11,
     float instanceLodDistance : TEXCOORD12,
-    bool frontFace : SV_IsFrontFace,
-    uint primitiveId : SV_PrimitiveID,
+    bool frontFace : SV_IsFrontFace
+    PRIMITIVE_ID_INPUT,
+#ifdef WEBGPU
+    out float depth : SV_Depth) : SV_TARGET
+#else
     out float depth : SV_DepthLessEqual) : SV_TARGET
+#endif
 {
     g_noTerrain = true;
-    g_primitiveId = primitiveId;
+    READ_PRIMITIVE_ID;
     ReadInstanceLodDistance(instanceLodDistance);
     ReadPlacementOpacity(uvChannels4);
     float4 color = ObjectSurfacePS(pos, worldPos, normal, uv, uv1, vertexColor,

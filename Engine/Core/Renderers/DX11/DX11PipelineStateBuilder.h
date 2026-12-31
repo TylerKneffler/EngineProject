@@ -1,7 +1,6 @@
 #pragma once
 #include "Core/Graphics/IPipelineState.h"
-#include <wrl/client.h>
-#include <d3d11.h>
+#include "Core/Renderers/D3D.h"
 #include <vector>
 
 namespace Engine::Renderers

@@ -15,6 +15,7 @@
 #include "Editor/Diagnostics/EditorFrameProfiler.h"
 #include <pdh.h>
 #include <pdhmsg.h>
+#include "Core/Platform/WinApi.h"
 #include <psapi.h>
 #include <algorithm>
 #include <cmath>

@@ -2,6 +2,7 @@
 #include "Core/Graphics/DepthConvention.h"
 #if defined(ENGINE_VULKAN_ENABLED)
 #include "Core/Renderers/Vulkan/VulkanPostProcess.h"
+#include "Core/Renderers/Vulkan/VulkanPipelineCompiler.h"
 #include "Core/Renderers/Vulkan/VulkanRenderCore.h"
 #include "Core/Renderers/Vulkan/VulkanRenderPassScope.h"
 #include "Core/Renderers/Vulkan/VulkanGraphicsTexture.h"
@@ -111,7 +112,7 @@ VkPipeline VulkanPostProcess::CreatePipeline(VkShaderModule vs, VkShaderModule p
     info.pColorBlendState = &blend; info.pDepthStencilState = &depth; info.pDynamicState = &dynamic;
     info.layout = m_pipelineLayout; info.renderPass = renderPass;
     VkPipeline pipeline = VK_NULL_HANDLE;
-    VkCheck(vkCreateGraphicsPipelines(m_device, VK_NULL_HANDLE, 1, &info, nullptr, &pipeline), "vkCreateGraphicsPipelines(post process)");
+    VkCheck(vkCreateGraphicsPipelines(m_device, VulkanPipelineCacheOf(m_device), 1, &info, nullptr, &pipeline), "vkCreateGraphicsPipelines(post process)");
     return pipeline;
 }
 
@@ -376,6 +377,7 @@ void VulkanPostProcess::CreateImages(uint32_t width, uint32_t height)
         createTarget(DofTileExtent(width), DofTileExtent(height), m_dofImages[index], m_dofFramebuffers[index]);
     createTarget(Engine::Graphics::LensFlareExtent(width), Engine::Graphics::LensFlareExtent(height),
         m_flare, m_flareFramebuffer);
+    m_composeImagesReady = false;
 
     // Each set's unused image bindings point at the scene, which is always
     // shader-readable while post-processing renders.
@@ -768,21 +770,32 @@ void VulkanPostProcess::BeginComposition(VkCommandBuffer command, VkFramebuffer 
     uint32_t width, uint32_t height, const float clearColor[4])
 {
     auto settings = Engine::Graphics::GetPostProcessSettings();
+    // Clear passes move images into the shader-read layout every descriptor set
+    // referencing them expects.
+    const auto clearImage = [command](VkRenderPass pass, VkFramebuffer framebuffer,
+        uint32_t imageWidth, uint32_t imageHeight)
+    {
+        VkClearValue clear{};
+        VkRenderPassBeginInfo begin{ VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO };
+        begin.renderPass = pass; begin.framebuffer = framebuffer;
+        begin.renderArea.extent = { imageWidth, imageHeight };
+        begin.clearValueCount = 1; begin.pClearValues = &clear;
+        vkCmdBeginRenderPass(command, &begin, VK_SUBPASS_CONTENTS_INLINE);
+        vkCmdEndRenderPass(command);
+    };
+    if (!m_composeImagesReady && m_bloom.image)
+    {
+        // The composition names bloom and flare also while they are off.
+        for (uint32_t level = 0; level < m_bloomLevels; ++level)
+            clearImage(m_bloomClearPass, m_bloomFramebuffers[level],
+                std::max(1u, Engine::Graphics::BloomLevelExtent(m_width, 0) >> level),
+                std::max(1u, Engine::Graphics::BloomLevelExtent(m_height, 0) >> level));
+        clearImage(m_bloomClearPass, m_flareFramebuffer,
+            Engine::Graphics::LensFlareExtent(m_width), Engine::Graphics::LensFlareExtent(m_height));
+        m_composeImagesReady = true;
+    }
     if (!m_exposureImagesReady)
     {
-        // Clear passes move the exposure images into the shader-read layout
-        // every descriptor set referencing them expects.
-        VkClearValue clear{};
-        const auto clearImage = [&](VkRenderPass pass, VkFramebuffer framebuffer,
-            uint32_t imageWidth, uint32_t imageHeight)
-        {
-            VkRenderPassBeginInfo begin{ VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO };
-            begin.renderPass = pass; begin.framebuffer = framebuffer;
-            begin.renderArea.extent = { imageWidth, imageHeight };
-            begin.clearValueCount = 1; begin.pClearValues = &clear;
-            vkCmdBeginRenderPass(command, &begin, VK_SUBPASS_CONTENTS_INLINE);
-            vkCmdEndRenderPass(command);
-        };
         clearImage(m_bloomClearPass, m_exposureMapFramebuffer,
             Engine::Graphics::ExposureMapWidth, Engine::Graphics::ExposureMapHeight);
         clearImage(m_bloomClearPass, m_exposureHistogramFramebuffer,

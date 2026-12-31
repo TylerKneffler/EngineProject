@@ -20,10 +20,10 @@ std::string Lower(std::string text)
 std::string NumberText(double number)
 {
     char text[40];
-    if (number == std::floor(number) && std::abs(number) < 1e15) { sprintf_s(text, "%.0f", number); return text; }
+    if (number == std::floor(number) && std::abs(number) < 1e15) { std::snprintf(text, sizeof(text), "%.0f", number); return text; }
     for (int precision = 6; precision < 10; ++precision)
     {
-        sprintf_s(text, "%.*g", precision, number);
+        std::snprintf(text, sizeof(text), "%.*g", precision, number);
         if (std::strtof(text, nullptr) == static_cast<float>(number)) return text;
     }
     return text;

@@ -1,6 +1,5 @@
 #pragma once
-#include <d3dcompiler.h>
-#include <wrl/client.h>
+#include "Core/Renderers/D3D.h"
 #include <string>
 #include <vector>
 
@@ -59,5 +58,20 @@ public:
     // keeps the one-at-a-time compiles (A/B). The build's ShaderPrecompile
     // step does the same ahead of launch.
     static void WarmRecordedRequests();
+
+    // An exported game brings its shaders compiled, in this folder beside it
+    // (ShaderPrecompile --package). They are found by file, entry point and
+    // target, relative to the working directory, without reading the source;
+    // one that is missing there compiles as above. Requests are not recorded.
+    static void SetPackagedDirectory(const std::string& directory);
+    static std::string PackagedFile(const std::string& directory, const std::string& filePath,
+        const char* entryPoint, const char* target);
+    // The package has shader model 6: DX12 then needs no dxcompiler.dll.
+    static bool PackagedModel6();
+    // Functions of a shader and its includes named as entry points are here
+    // (VSMain, PSShadowMain, BloomUpsamplePS), each once; "VS", "PS" or "CS"
+    // for such a name, else "".
+    static const char* StageOf(const std::string& entryPoint);
+    static std::vector<std::string> EntryPoints(const std::string& filePath);
 };
 }

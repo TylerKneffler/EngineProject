@@ -105,20 +105,20 @@ void SoftBody::SolveLinks()
             a[i] = i < group.count ? &m_nodes[group.a[i]].position.x : nothing;
             b[i] = i < group.count ? &m_nodes[group.b[i]].position.x : nothing;
         }
-        __m128 ax = _mm_loadu_ps(a[0]), ay = _mm_loadu_ps(a[1]), az = _mm_loadu_ps(a[2]), aw = _mm_loadu_ps(a[3]);
-        __m128 bx = _mm_loadu_ps(b[0]), by = _mm_loadu_ps(b[1]), bz = _mm_loadu_ps(b[2]), bw = _mm_loadu_ps(b[3]);
-        _MM_TRANSPOSE4_PS(ax, ay, az, aw);
-        _MM_TRANSPOSE4_PS(bx, by, bz, bw);
+        F4 ax = Load(a[0]), ay = Load(a[1]), az = Load(a[2]), aw = Load(a[3]);
+        F4 bx = Load(b[0]), by = Load(b[1]), bz = Load(b[2]), bw = Load(b[3]);
+        Transpose(ax, ay, az, aw);
+        Transpose(bx, by, bz, bw);
         const Wide3 pa { ax, ay, az }, pb { bx, by, bz }, d = pb - pa;
-        const F4 weight = F4(aw) + F4(bw), length = Sqrt(Dot(d, d)), works = (weight > F4()) & (length > 1e-9f);
+        const F4 weight = aw + bw, length = Sqrt(Dot(d, d)), works = (weight > F4()) & (length > 1e-9f);
         const F4 share = works & ((length - group.rest) * group.stiffness / Max(length * weight, 1e-30f));
-        const Wide3 push = d * share, na = pa + push * F4(aw), nb = pb - push * F4(bw);
-        ax = na.x.v; ay = na.y.v; az = na.z.v;
-        bx = nb.x.v; by = nb.y.v; bz = nb.z.v;
-        _MM_TRANSPOSE4_PS(ax, ay, az, aw);
-        _MM_TRANSPOSE4_PS(bx, by, bz, bw);
-        const __m128 newA[4] = { ax, ay, az, aw }, newB[4] = { bx, by, bz, bw };
-        for (int i = 0; i < group.count; ++i) { _mm_storeu_ps(a[i], newA[i]); _mm_storeu_ps(b[i], newB[i]); }
+        const Wide3 push = d * share, na = pa + push * aw, nb = pb - push * bw;
+        ax = na.x; ay = na.y; az = na.z;
+        bx = nb.x; by = nb.y; bz = nb.z;
+        Transpose(ax, ay, az, aw);
+        Transpose(bx, by, bz, bw);
+        const F4 newA[4] = { ax, ay, az, aw }, newB[4] = { bx, by, bz, bw };
+        for (int i = 0; i < group.count; ++i) { Store(a[i], newA[i]); Store(b[i], newB[i]); }
     }
 }
 

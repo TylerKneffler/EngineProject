@@ -2,7 +2,7 @@
 
 #include "Core/UI/Kit/Context.h"
 #include "Editor/UI/Base/Rendering/UiRenderer.h"
-#include <Windows.h>
+#include "Core/Platform/WinApi.h"
 #include <functional>
 
 namespace Engine::Editor

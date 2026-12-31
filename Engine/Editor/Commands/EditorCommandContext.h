@@ -110,6 +110,9 @@ void RegisterMeshCommands();
 void RegisterToolCommands();
 void RegisterBakeCommands();
 void RegisterExportCommands();
+void RegisterTargetCommands();
+// The names in Core/Model/Settings/BuildTargets.h, for an argument's choices.
+std::vector<std::string> BuildTargetNames();
 void RegisterPerformanceCommands();
 
 // Give the work the editor's own buttons start a job as well

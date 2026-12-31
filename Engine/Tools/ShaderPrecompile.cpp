@@ -11,10 +11,16 @@
 // ENGINE_SHADER_PRECOMPILE=0 skips it.
 //
 // Usage: ShaderPrecompile [--list]
+//        ShaderPrecompile --package <DirectX12;DirectX11>
+//
+// --package compiles the shaders of an exported game, whose folder is the
+// working directory, into CompiledShaders there (GameExporter.cpp), so that a
+// player's first start compiles nothing. It finds the shaders and their entry
+// points by itself. Compiles are cached as above: the next export is quick.
 
 #include "Core/Renderers/D3DShaderCache.h"
 
-#include <windows.h>
+#include "Core/Platform/WinApi.h"
 
 #include <algorithm>
 #include <atomic>
@@ -22,6 +28,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <map>
 #include <mutex>
 #include <set>
@@ -30,12 +37,95 @@
 
 using Engine::Renderers::D3DShaderCache;
 
+namespace
+{
+namespace fs = std::filesystem;
+using Microsoft::WRL::ComPtr;
+
+int Package(const std::string& renderers)
+{
+    struct Job { std::string file, entry, target; bool required = false; };
+    std::vector<Job> jobs;
+    const bool dx12 = renderers.find("DirectX12") != std::string::npos, dx11 = renderers.find("DirectX11") != std::string::npos;
+    const bool model6 = dx12 && D3DShaderCache::DxcAvailable();
+    if (dx12 && !model6) std::printf("ShaderPrecompile: no dxcompiler.dll here; DirectX 12 uses shader model 5 like DirectX 11.\n");
+    const auto add = [&](const std::string& file, const std::string& entry, bool postProcess, bool required) {
+        std::string stage = D3DShaderCache::StageOf(entry);
+        for (char& c : stage) c = static_cast<char>(c + ('a' - 'A'));
+        // Post-processing is shader model 5 in DirectX 12 too.
+        if (dx11 || (dx12 && (!model6 || postProcess))) jobs.push_back({ file, entry, stage + "_5_0", required });
+        if (model6 && !postProcess) jobs.push_back({ file, entry, stage + "_6_0", required });
+    };
+    const auto shaders = [](const char* root) {
+        std::vector<fs::path> files;
+        std::error_code error;
+        if (fs::is_directory(root, error))
+            for (const auto& file : fs::recursive_directory_iterator(root, error))
+                if (file.path().extension() == ".hlsl") files.push_back(file.path());
+        return files;
+    };
+    // The engine's own shaders, all entry points.
+    for (const auto& file : shaders("Engine/Shaders"))
+        for (const auto& entry : D3DShaderCache::EntryPoints(file.string()))
+            add(file.string(), entry, file.stem() == "PostProcess", false);
+    // Material shaders: the entry points a mesh is drawn with
+    // (SceneRendererMaterialShaders.cpp), also those of an included shader.
+    for (const char* root : { "Assets", "Engine/Core/Assets" })
+        for (const auto& file : shaders(root))
+        {
+            const auto entries = D3DShaderCache::EntryPoints(file.string());
+            const auto has = [&](const char* name) { return std::find(entries.begin(), entries.end(), name) != entries.end(); };
+            if (!has("VSMain") || !has("PSMain")) continue;
+            for (const char* entry : { "VSMain", "PSMain", "VSTerrainMain", "VSSurfaceMain" }) if (has(entry)) add(file.string(), entry, false, true);
+        }
+
+    const auto start = std::chrono::steady_clock::now();
+    std::atomic<size_t> next{0};
+    std::atomic<int> written{0}, failed{0};
+    std::mutex print;
+    std::vector<std::thread> threads;
+    for (unsigned t = 0; t < std::min<size_t>(std::max(1u, std::thread::hardware_concurrency()), jobs.size()); ++t)
+        threads.emplace_back([&] {
+            for (size_t i; (i = next++) < jobs.size();)
+            {
+                const auto& job = jobs[i];
+                const UINT flags = D3DCOMPILE_ENABLE_STRICTNESS | D3DCOMPILE_DEBUG | D3DCOMPILE_OPTIMIZATION_LEVEL3;
+                std::string message;
+                ComPtr<ID3DBlob> code = D3DShaderCache::CompileFromFile(job.file, job.entry.c_str(), job.target.c_str(), flags, message);
+                // Shader model 5 keeps names and paths for debuggers: not for players.
+                ComPtr<ID3DBlob> stripped;
+                if (code && job.target[3] == '5' && SUCCEEDED(D3DStripShader(code->GetBufferPointer(), code->GetBufferSize(),
+                    D3DCOMPILER_STRIP_DEBUG_INFO, &stripped))) code = stripped;
+                const fs::path output = D3DShaderCache::PackagedFile("CompiledShaders", job.file, job.entry.c_str(), job.target.c_str());
+                std::error_code error;
+                fs::create_directories(output.parent_path(), error);
+                std::ofstream file;
+                if (code) file.open(output, std::ios::binary | std::ios::trunc);
+                if (code && file.write(static_cast<const char*>(code->GetBufferPointer()), static_cast<std::streamsize>(code->GetBufferSize()))) { ++written; continue; }
+                ++failed;
+                std::lock_guard lock(print);
+                std::printf("ShaderPrecompile: %s %s %s %s\n%s\n", job.required ? "FAILED" : "left out", job.file.c_str(),
+                    job.entry.c_str(), job.target.c_str(), message.c_str());
+            }
+        });
+    for (auto& thread : threads) thread.join();
+    std::printf("ShaderPrecompile: %d shaders in CompiledShaders in %.1f s, %d not\n", written.load(),
+        std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(), failed.load());
+    return 0;
+}
+}
+
 int main(int argc, char** argv)
 {
     if (argc > 1 && std::strcmp(argv[1], "--help") == 0)
     {
-        std::printf("usage: ShaderPrecompile [--list]\n--list shows what it would compile.\n");
+        std::printf("usage: ShaderPrecompile [--list | --package <DirectX12;DirectX11>]\n--list shows what it would compile.\n--package compiles the shaders of the exported game in this folder.\n");
         return 0;
+    }
+    if (argc > 2 && std::strcmp(argv[1], "--package") == 0)
+    {
+        D3DShaderCache::SetRecordRequests(false);
+        return Package(argv[2]);
     }
     char skip[8]{};
     if (GetEnvironmentVariableA("ENGINE_SHADER_PRECOMPILE", skip, sizeof(skip)) > 0 && skip[0] == '0')

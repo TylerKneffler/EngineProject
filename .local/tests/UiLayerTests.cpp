@@ -5,8 +5,10 @@
 #include "Core/Components/UI/UIText.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
+#include "Core/UI/SafeArea.h"
 #include "Core/UI/UIInteraction.h"
 #include "Core/UI/UILayout.h"
+#include <cmath>
 #include <iostream>
 #include <string>
 
@@ -91,6 +93,22 @@ int main()
     Check(!Engine::UI::IsShown(popupButton) && Engine::UI::IsShown(plainChild), "a hidden parent hides its children");
     const auto without = Engine::UI::FindPointerWidgets(scene, { .01f, .01f }, 16.f / 9.f);
     Check(without.top == plain && !without.blocker, "and the pointer does not find them");
+
+    // A phone's notch at the left and its bar at the bottom.
+    auto* corner = plain->GetComponent<UIObject>();
+    corner->anchorMin = corner->anchorMax = corner->pivot = { 0.f, 1.f, 0.f };
+    Engine::UI::SetSafeAreaInsets({ .1f, 0.f, 0.f, .05f });
+    Engine::UI::UILayout::Resolve(scene, 16.f / 9.f);
+    const auto full = corner->GetComputedRect();
+    corner->keepInSafeArea = true;
+    Engine::UI::UILayout::Resolve(scene, 16.f / 9.f);
+    const auto kept = corner->GetComputedRect();
+    Check(full.x == 0.f && std::abs(full.y - 980.f) < .01f, "a widget reaches the screen's edges");
+    Check(std::abs(kept.x - 192.f) < .01f && std::abs(kept.y - 926.f) < .01f && kept.width == full.width,
+        "one kept in the safe area stays clear of the notch");
+    Engine::UI::SetSafeAreaInsets({});
+    Engine::UI::UILayout::Resolve(scene, 16.f / 9.f);
+    Check(corner->GetComputedRect().x == full.x && corner->GetComputedRect().y == full.y, "without insets nothing changes");
 
     std::cout << (failures ? "UiLayerTests: " + std::to_string(failures) + " failed" : std::string("UiLayerTests: all passed")) << "\n";
     return failures ? 1 : 0;

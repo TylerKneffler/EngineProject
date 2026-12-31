@@ -46,17 +46,19 @@ public:
         const std::string& typeName);
 };
 
+struct ObjectDeserializeOptions
+{
+    bool assignDefaultNameIfMissing = false;
+    bool allowLegacyModelBindings = false;
+    std::vector<std::pair<Engine::Core::Object*, unsigned>>* legacyModelBindings = nullptr;
+};
+
 // Encodes and applies individual object graphs. It also owns the structural
 // prefab-diff representation because those patches operate on object trees.
 class SceneObjectBehavior
 {
 public:
-    struct DeserializeOptions
-    {
-        bool assignDefaultNameIfMissing = false;
-        bool allowLegacyModelBindings = false;
-        std::vector<std::pair<Engine::Core::Object*, unsigned>>* legacyModelBindings = nullptr;
-    };
+    using DeserializeOptions = ObjectDeserializeOptions;
 
     static JsonValue SerializeTransform(
         const Engine::Components::Transform& transform);

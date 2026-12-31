@@ -1,10 +1,13 @@
 #include "Core/Startup/LaunchActivation.h"
 
+#ifdef _WIN32
 #include <TlHelp32.h>
+#endif
 
 #include <atomic>
 #include <cstdlib>
-#include <cstring>
+#include <cctype>
+#include <string>
 
 namespace Engine::Core
 {
@@ -14,6 +17,7 @@ namespace
 std::atomic<int> g_background{ -1 };
 std::atomic<bool> g_hidden{ false };
 
+#ifdef _WIN32
 DWORD ParentProcessId(DWORD process)
 {
     HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
@@ -54,17 +58,19 @@ bool LaunchedFromForegroundApp()
     return false;
 }
 
+#endif
+
 bool DetectBackgroundLaunch()
 {
-    char* value = nullptr;
-    size_t length = 0;
-    if (_dupenv_s(&value, &length, "ENGINE_LAUNCH_BACKGROUND") == 0 && value)
+    if (const char* value = std::getenv("ENGINE_LAUNCH_BACKGROUND"))
     {
-        const bool background = value[0] && std::strcmp(value, "0") != 0 &&
-            _stricmp(value, "false") != 0 && _stricmp(value, "off") != 0;
-        std::free(value);
-        return background;
+        std::string text(value);
+        for (char& c : text) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+        return !text.empty() && text != "0" && text != "false" && text != "off";
     }
+#ifndef _WIN32
+    return false;
+#else
     STARTUPINFOW startup{};
     startup.cb = sizeof(startup);
     GetStartupInfoW(&startup);
@@ -87,6 +93,7 @@ bool DetectBackgroundLaunch()
     // Editor starting the Game): a focused launch. Shells and scripts behind
     // another app, test runners and agents start in the background.
     return !LaunchedFromForegroundApp();
+#endif
 }
 }
 
@@ -119,6 +126,10 @@ void SetHiddenLaunch()
     SetBackgroundLaunch(true);
 }
 
+#ifndef _WIN32
+bool DisablePowerThrottling() { return false; }
+bool IsAnotherProcessInForeground() { return false; }
+#else
 bool DisablePowerThrottling()
 {
     PROCESS_POWER_THROTTLING_STATE state{};
@@ -165,4 +176,5 @@ void ShowStartupWindow(HWND window, int showCommand)
         SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_SHOWWINDOW |
         (behind ? 0u : static_cast<UINT>(SWP_NOZORDER)));
 }
+#endif
 }

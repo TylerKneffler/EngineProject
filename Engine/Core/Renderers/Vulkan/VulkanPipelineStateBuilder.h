@@ -2,6 +2,7 @@
 #if defined(ENGINE_VULKAN_ENABLED)
 #include "Core/Graphics/IPipelineState.h"
 #include "Core/Renderers/Vulkan/VulkanCommon.h"
+#include <atomic>
 #include <memory>
 #include <mutex>
 #include <vector>
@@ -16,9 +17,18 @@ public:
     VulkanPipelineState(VkDevice device, VkPipeline pipeline, VkPipelineLayout layout,
         VkDescriptorSetLayout materialLayout = VK_NULL_HANDLE)
         : m_device(device), m_pipeline(pipeline), m_layout(layout), m_materialLayout(materialLayout) {}
+    // Compiled when it is first drawn with, or before that by VulkanPipelineCompiler.h.
+    VulkanPipelineState(VkDevice device, std::shared_ptr<const VulkanPipelineStateBuilder> source, VkPipelineLayout layout,
+        VkDescriptorSetLayout materialLayout);
     ~VulkanPipelineState() override;
-    void* GetNativeHandle() const override { return reinterpret_cast<void*>(m_pipeline); }
-    VkPipeline GetPipeline() const { return m_pipeline; }
+    void* GetNativeHandle() const override { return reinterpret_cast<void*>(GetPipeline()); }
+    // Throws when it could not be compiled.
+    VkPipeline GetPipeline() const
+    {
+        const VkPipeline pipeline = m_pipeline.load(std::memory_order_acquire);
+        return pipeline ? pipeline : Compile();
+    }
+    VkDevice GetDevice() const { return m_device; }
     VkPipelineLayout GetLayout() const { return m_layout; }
     // Pipelines built with the same material set layout have identically defined (compatible)
     // pipeline layouts: a set bound for one stays bound for the next (VulkanTextureSystem::IsBound).
@@ -29,8 +39,11 @@ public:
     VkPipeline GetDepthOnlyPipeline() const;
     void SetDepthOnlySource(std::shared_ptr<const VulkanPipelineStateBuilder> source) { m_source = std::move(source); }
 private:
+    VkPipeline Compile() const;
     VkDevice m_device;
-    VkPipeline m_pipeline;
+    mutable std::atomic<VkPipeline> m_pipeline;
+    mutable std::mutex m_compileMutex;
+    std::shared_ptr<const VulkanPipelineStateBuilder> m_deferred;
     VkPipelineLayout m_layout;
     VkDescriptorSetLayout m_materialLayout = VK_NULL_HANDLE;
     std::shared_ptr<const VulkanPipelineStateBuilder> m_source;

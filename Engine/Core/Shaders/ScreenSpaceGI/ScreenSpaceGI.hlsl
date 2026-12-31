@@ -29,6 +29,8 @@
 // params: radius (m), thickness (m), steps per side, frame index
 // params2: weight of this frame against history (1 = no history), brightest
 //          light a sample gives, unused
+#include "../Portable.hlsli"
+
 #ifdef VULKAN
 struct ScreenSpaceGIConstants
 {
@@ -253,7 +255,7 @@ void CSMain(uint3 id : SV_DispatchThreadID)
     }
     const float3 position = ViewPosition(float2(chosen) + 0.5, depth);
     float3 light = GatherLight(chosen, float2(halfPixel) + 0.5, position);
-    if (any(isnan(light)) || any(isinf(light)))
+    if (ANY_NOT_FINITE(light))
         light = 0.0;
 
     // Temporal accumulation through the history's camera.

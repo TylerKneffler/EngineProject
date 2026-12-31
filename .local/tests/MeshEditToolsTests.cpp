@@ -96,7 +96,8 @@ bool Closed(const MeshEditGeometry& g)
         if (glm::length(glm::cross(b - a, c - a)) < 1.e-9f) return false;
         for (int j = 0; j < 3; ++j)
         {
-            auto e = std::minmax(Key(P(g.vertices[g.indices[t + j]])), Key(P(g.vertices[g.indices[t + (j + 1) % 3]])));
+            // Its type written out: `auto` would keep references to the two keys, which are gone after this line.
+            const std::pair<std::array<int64_t, 3>, std::array<int64_t, 3>> e = std::minmax(Key(P(g.vertices[g.indices[t + j]])), Key(P(g.vertices[g.indices[t + (j + 1) % 3]])));
             ++incidence[e];
         }
     }
@@ -225,7 +226,7 @@ int main()
         const auto edges = strip.EdgeList();
         uint32_t middle = 0;
         for (uint32_t i = 0; i < edges.size(); ++i)
-            if (std::minmax(edges[i].first, edges[i].second) == std::pair<uint32_t, uint32_t>(1, 4)) middle = i;
+            if (std::min(edges[i].first, edges[i].second) == 1 && std::max(edges[i].first, edges[i].second) == 4) middle = i;
         const float area = Area(strip);
         Check(strip.DissolveEdges({middle}));
         Check(strip.FaceCount() == 2 && std::abs(Area(strip) - area) < 1.e-5f && Outward(strip));

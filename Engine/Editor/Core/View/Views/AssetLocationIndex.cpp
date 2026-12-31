@@ -2,7 +2,7 @@
 #include "Core/Serialization/Json.h"
 #include "Core/AssetRecord.h"
 #include "Core/Threading/JobScheduler.h"
-#include <Windows.h>
+#include "Core/Platform/WinApi.h"
 #include <algorithm>
 #include <chrono>
 #include <fstream>

@@ -644,7 +644,7 @@ std::shared_ptr<const BoneRig> BoneRig::Read(const JsonValue& file, std::string&
 
 std::shared_ptr<const BoneRig> BoneRig::Load(const std::string& path, std::string& error)
 {
-    struct Loaded { std::filesystem::file_time_type written; std::shared_ptr<const BoneRig> rig; };
+    struct Loaded { std::filesystem::file_time_type written; std::uintmax_t size; std::shared_ptr<const BoneRig> rig; };
     static std::mutex mutex;
     static std::unordered_map<std::string, Loaded> all;
     const std::lock_guard lock(mutex);
@@ -652,7 +652,9 @@ std::shared_ptr<const BoneRig> BoneRig::Load(const std::string& path, std::strin
     const std::filesystem::path file = std::filesystem::u8path(path);
     const auto written = std::filesystem::last_write_time(file, missing);
     if (missing) { error = "There is no file " + path + "."; return nullptr; }
-    if (const auto found = all.find(path); found != all.end() && found->second.written == written) return found->second.rig;
+    // Some file systems tell the time in steps of milliseconds; the size tells two quick saves apart.
+    const auto size = std::filesystem::file_size(file, missing);
+    if (const auto found = all.find(path); found != all.end() && found->second.written == written && found->second.size == size) return found->second.rig;
     std::ifstream stream(file, std::ios::binary);
     std::stringstream text;
     text << stream.rdbuf();
@@ -660,7 +662,7 @@ std::shared_ptr<const BoneRig> BoneRig::Load(const std::string& path, std::strin
     try { rig = Read(Engine::Serialization::JsonParse(text.str()), error); }
     catch (const std::exception& failure) { error = failure.what(); }
     if (!rig) { error = path + ": " + error; return nullptr; }
-    all[path] = { written, rig };
+    all[path] = { written, size, rig };
     return rig;
 }
 

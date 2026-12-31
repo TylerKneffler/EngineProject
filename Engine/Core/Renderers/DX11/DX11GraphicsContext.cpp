@@ -1,7 +1,7 @@
 #include "pch.h"
 #include "Core/Renderers/DX11/DX11GraphicsContext.h"
 #include "Core/Model/Settings/GraphicsQualitySettings.h"
-#include <d3dcompiler.h>
+#include "Core/Renderers/D3D.h"
 #include <d3d11_2.h>
 #include "Core/Renderers/DX11/DX11GraphicsBuffer.h"
 #include "Core/Renderers/DX11/DX11PipelineStateBuilder.h"

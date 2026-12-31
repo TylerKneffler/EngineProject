@@ -19,6 +19,7 @@
 #include "Core/Serialization/SceneSerializer.h"
 #include "Editor/Core/View/Focus/WindowFocusHandler.h"
 #include "Editor/Core/View/Templates/Properties/PropertiesViewTemplateHelpers.h"
+#include "Core/Platform/WinApi.h"
 #include <filesystem>
 #include <algorithm>
 #include <cstdio>

@@ -163,7 +163,7 @@ float CanopyTap(ObjectData objectData, uint cascade, float3 position, float marg
 // the light.
 float CanopySelfMargin(ObjectData objectData, uint cascade, float3 surfaceNormal)
 {
-    const float4x4 m = objectData.shadowViewProjections[cascade];
+    const float4x4 m = MATRIX_ROWS(objectData.shadowViewProjections[cascade]);
     const float3 r0 = m[0].xyz, r1 = m[1].xyz, r2 = m[2].xyz;
     const float3 clipNormal = float3(dot(surfaceNormal, cross(r1, r2)),
         dot(surfaceNormal, cross(r2, r0)), dot(surfaceNormal, cross(r0, r1)));

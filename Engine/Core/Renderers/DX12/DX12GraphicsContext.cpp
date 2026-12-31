@@ -9,7 +9,7 @@
 #include "Core/Renderers/DX12/DX12GraphicsTexture.h"
 #include <algorithm>
 #include <chrono>
-#include <d3dcompiler.h>
+#include "Core/Renderers/D3D.h"
 #include <mutex>
 #include <stdexcept>
 #include <string>

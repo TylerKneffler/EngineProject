@@ -169,6 +169,7 @@ private:
     // History images start undefined; cleared into the shader-read layout
     // before the first resolve reads one.
     bool m_historyImagesReady = false;
+    bool m_composeImagesReady = false;   // bloom and flare
     uint32_t m_width = 0, m_height = 0;
 };
 }

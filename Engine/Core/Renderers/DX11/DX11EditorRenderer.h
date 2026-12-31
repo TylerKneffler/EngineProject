@@ -1,9 +1,7 @@
 #pragma once
 #include "Core/Renderers/IEditorRenderer.h"
 #include "Core/Renderers/DX11/DX11GraphicsProvider.h"
-#include <wrl/client.h>
-#include <d3d11.h>
-#include <dxgi.h>
+#include "Core/Renderers/D3D.h"
 #include <vector>
 #include <deque>
 

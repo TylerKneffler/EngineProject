@@ -74,6 +74,10 @@ public:
     // objects in the scene are not picked (Engine::Input::Pointer). For panels and popups.
     PROPERTY(Inspector, EditAnywhere, Category = "UI")
     bool blocksPointer = false;
+    // Anchored to the part of its parent that a phone's notch, rounded corners and system bars leave free
+    // (Core/UI/SafeArea.h). For what is at the edges; backgrounds go without it. No change on a PC.
+    PROPERTY(Inspector, EditAnywhere, Category = "UI")
+    bool keepInSafeArea = false;
 
     const UIRect& GetComputedRect() const { return m_computedRect; }
     const UIRect& GetComputedClipRect() const { return m_computedClipRect; }

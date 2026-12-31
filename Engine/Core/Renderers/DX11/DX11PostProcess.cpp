@@ -2,23 +2,20 @@
 #include "Core/Renderers/DX11/DX11PostProcess.h"
 #include "Core/Graphics/PostProcess.h"
 #include "Core/Graphics/IGraphicsTexture.h"
-#include <d3dcompiler.h>
+#include "Core/Renderers/D3D.h"
+#include "Core/Renderers/D3DShaderCache.h"
 #include <stdexcept>
 
 namespace Engine::Renderers
 {
 namespace
 {
-Microsoft::WRL::ComPtr<ID3DBlob> Compile(const std::string& source,
+Microsoft::WRL::ComPtr<ID3DBlob> Compile(const std::string& path,
     const char* entry, const char* target)
 {
-    Microsoft::WRL::ComPtr<ID3DBlob> blob, errors;
-    const HRESULT result = D3DCompile(source.data(), source.size(),
-        "PostProcess.hlsl", nullptr, nullptr, entry, target,
-        D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &blob, &errors);
-    if (FAILED(result))
-        throw std::runtime_error(std::string("Post-process shader ") + entry + ": " +
-            (errors ? static_cast<const char*>(errors->GetBufferPointer()) : "compile failed"));
+    std::string error;
+    auto blob = D3DShaderCache::CompileFromFile(path, entry, target, D3DCOMPILE_OPTIMIZATION_LEVEL3, error);
+    if (!blob) throw std::runtime_error(std::string("Post-process shader ") + entry + ": " + error);
     return blob;
 }
 }
@@ -99,26 +96,26 @@ void DX11PostProcess::Create(ID3D11Device* device, uint32_t width, uint32_t heig
 
     if (!m_vertexShader)
     {
-        const std::string source = Engine::Graphics::LoadPostProcessShaderSource();
-        const auto vs = Compile(source, "VSMain", "vs_5_0");
-        const auto ps = Compile(source, "PSMain", "ps_5_0");
-        const auto down = Compile(source, "BloomDownsamplePS", "ps_5_0");
-        const auto up = Compile(source, "BloomUpsamplePS", "ps_5_0");
+        const std::string shaderFile = Engine::Graphics::PostProcessShaderPath();
+        const auto vs = Compile(shaderFile, "VSMain", "vs_5_0");
+        const auto ps = Compile(shaderFile, "PSMain", "ps_5_0");
+        const auto down = Compile(shaderFile, "BloomDownsamplePS", "ps_5_0");
+        const auto up = Compile(shaderFile, "BloomUpsamplePS", "ps_5_0");
         ThrowIfFailed(device->CreateVertexShader(vs->GetBufferPointer(), vs->GetBufferSize(), nullptr, &m_vertexShader));
         ThrowIfFailed(device->CreatePixelShader(ps->GetBufferPointer(), ps->GetBufferSize(), nullptr, &m_pixelShader));
         ThrowIfFailed(device->CreatePixelShader(down->GetBufferPointer(), down->GetBufferSize(), nullptr, &m_bloomDownsampleShader));
         ThrowIfFailed(device->CreatePixelShader(up->GetBufferPointer(), up->GetBufferSize(), nullptr, &m_bloomUpsampleShader));
-        const auto temporal = Compile(source, "TemporalResolvePS", "ps_5_0");
+        const auto temporal = Compile(shaderFile, "TemporalResolvePS", "ps_5_0");
         ThrowIfFailed(device->CreatePixelShader(temporal->GetBufferPointer(), temporal->GetBufferSize(), nullptr, &m_temporalShader));
-        const auto depthOfField = Compile(source, "DepthOfFieldPS", "ps_5_0");
+        const auto depthOfField = Compile(shaderFile, "DepthOfFieldPS", "ps_5_0");
         ThrowIfFailed(device->CreatePixelShader(depthOfField->GetBufferPointer(), depthOfField->GetBufferSize(), nullptr, &m_depthOfFieldShader));
-        const auto motionBlur = Compile(source, "MotionBlurPS", "ps_5_0");
+        const auto motionBlur = Compile(shaderFile, "MotionBlurPS", "ps_5_0");
         ThrowIfFailed(device->CreatePixelShader(motionBlur->GetBufferPointer(), motionBlur->GetBufferSize(), nullptr, &m_motionBlurShader));
-        const auto dofFocus = Compile(source, "DofFocusPS", "ps_5_0");
+        const auto dofFocus = Compile(shaderFile, "DofFocusPS", "ps_5_0");
         ThrowIfFailed(device->CreatePixelShader(dofFocus->GetBufferPointer(), dofFocus->GetBufferSize(), nullptr, &m_dofFocusShader));
         const auto createPass = [&](const char* entry, Microsoft::WRL::ComPtr<ID3D11PixelShader>& shader)
         {
-            const auto blob = Compile(source, entry, "ps_5_0");
+            const auto blob = Compile(shaderFile, entry, "ps_5_0");
             ThrowIfFailed(device->CreatePixelShader(blob->GetBufferPointer(), blob->GetBufferSize(), nullptr, &shader));
         };
         createPass("DofPrefilterPS", m_dofShaders[DofPrefilter]);
@@ -127,9 +124,9 @@ void DX11PostProcess::Create(ID3D11Device* device, uint32_t width, uint32_t heig
         createPass("DofGatherPS", m_dofShaders[DofGather]);
         createPass("DofCompositePS", m_dofCompositeShader);
         createPass("LensFlarePS", m_flareShader);
-        const auto luminance = Compile(source, "ExposureLuminancePS", "ps_5_0");
-        const auto histogram = Compile(source, "ExposureHistogramPS", "ps_5_0");
-        const auto adapt = Compile(source, "ExposureAdaptPS", "ps_5_0");
+        const auto luminance = Compile(shaderFile, "ExposureLuminancePS", "ps_5_0");
+        const auto histogram = Compile(shaderFile, "ExposureHistogramPS", "ps_5_0");
+        const auto adapt = Compile(shaderFile, "ExposureAdaptPS", "ps_5_0");
         ThrowIfFailed(device->CreatePixelShader(luminance->GetBufferPointer(), luminance->GetBufferSize(), nullptr, &m_exposureLuminanceShader));
         ThrowIfFailed(device->CreatePixelShader(histogram->GetBufferPointer(), histogram->GetBufferSize(), nullptr, &m_exposureHistogramShader));
         ThrowIfFailed(device->CreatePixelShader(adapt->GetBufferPointer(), adapt->GetBufferSize(), nullptr, &m_exposureAdaptShader));

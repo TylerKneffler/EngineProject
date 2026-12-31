@@ -2,7 +2,7 @@
 #include <filesystem>
 #include <string>
 #if defined(_WIN32)
-#include <windows.h>
+#include "Core/Platform/WinApi.h"
 #endif
 
 namespace Engine::Editor

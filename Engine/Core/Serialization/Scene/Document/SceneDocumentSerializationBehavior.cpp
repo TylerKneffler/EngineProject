@@ -1,4 +1,5 @@
 #include "Core/Serialization/SceneSerializerInternal.h"
+#include "Core/Platform/DebugOutput.h"
 #include "Core/Serialization/Json.h"
 #include "Core/Serialization/PrefabLoadProfile.h"
 #include "Core/Scene/Scene.h"
@@ -167,7 +168,7 @@ bool SceneSerializer::BeginIncrementalLoadFromValue(Scene& scene,
     }
     catch (const std::exception& error)
     {
-        OutputDebugStringA((std::string("[SceneSerializer] Failed to begin incremental restore: ") +
+        Engine::Core::DebugOutput((std::string("[SceneSerializer] Failed to begin incremental restore: ") +
             error.what() + "\n").c_str());
         return false;
     }
@@ -242,7 +243,7 @@ bool SceneSerializer::ContinueIncrementalLoadFromValue(Scene& scene,
     }
     catch (const std::exception& error)
     {
-        OutputDebugStringA((std::string("[SceneSerializer] Failed during incremental restore: ") +
+        Engine::Core::DebugOutput((std::string("[SceneSerializer] Failed during incremental restore: ") +
             error.what() + "\n").c_str());
         return false;
     }
@@ -262,7 +263,7 @@ bool SceneSerializer::LoadFromString(Engine::Scene::Scene& scene, const std::str
     }
     catch (const std::exception& error)
     {
-        OutputDebugStringA((std::string("[SceneSerializer] Failed to load scene data: ") +
+        Engine::Core::DebugOutput((std::string("[SceneSerializer] Failed to load scene data: ") +
             error.what() + "\n").c_str());
         return false;
     }
@@ -279,7 +280,7 @@ bool SceneSerializer::LoadFromValue(Engine::Scene::Scene& scene, const JsonValue
     }
     catch (const std::exception& error)
     {
-        OutputDebugStringA((std::string("[SceneSerializer] Failed to restore snapshot: ") +
+        Engine::Core::DebugOutput((std::string("[SceneSerializer] Failed to restore snapshot: ") +
             error.what() + "\n").c_str());
         return false;
     }
@@ -297,7 +298,7 @@ bool SceneSerializer::Load(Engine::Scene::Scene& scene, const std::string& path,
     }
     catch (const std::exception& error)
     {
-        OutputDebugStringA((std::string("[SceneSerializer] Failed to load '") + path +
+        Engine::Core::DebugOutput((std::string("[SceneSerializer] Failed to load '") + path +
             "': " + error.what() + "\n").c_str());
         return false;
     }
@@ -339,7 +340,7 @@ Engine::Core::Object* SceneSerializer::InstantiateObjectFromString(
     {
         if (rootObject)
             scene.RemoveObject(rootObject);
-        OutputDebugStringA((std::string(
+        Engine::Core::DebugOutput((std::string(
             "[SceneSerializer] Failed to instantiate copied object: ") +
             error.what() + "\n").c_str());
         return nullptr;

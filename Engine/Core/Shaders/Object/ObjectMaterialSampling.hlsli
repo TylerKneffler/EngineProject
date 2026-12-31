@@ -136,6 +136,16 @@ static float g_detailTexture = 1.0;
 // own colour, so triangle size and count read directly as geometric detail.
 // The entry points record SV_PrimitiveID and the resolved object record.
 static uint g_primitiveId = 0u;
+// PRIMITIVE_ID_INPUT is that parameter, with the comma before it. NO_PRIMITIVE_ID leaves it out:
+// Vulkan has it only on GPUs with geometry shaders, which most phones lack.
+// (No macro with empty brackets: DirectX 11's compiler does not take them.)
+#ifdef NO_PRIMITIVE_ID
+#define PRIMITIVE_ID_INPUT
+#define READ_PRIMITIVE_ID
+#else
+#define PRIMITIVE_ID_INPUT , uint primitiveId : SV_PrimitiveID
+#define READ_PRIMITIVE_ID g_primitiveId = primitiveId
+#endif
 // Set by the entry points terrain never uses (foliage depth-equal, parallax
 // depth), so that the compiler drops the terrain paths there: three full
 // copies of the surface shader tripled fxc's (DX11) compile work.
@@ -167,7 +177,7 @@ float4 SampleMaterialMap(ObjectData data, Texture2D map, float2 uv, float bias)
     {
         uint width, height, levels;
         map.GetDimensions(0, width, height, levels);
-        const float lod = map.CalculateLevelOfDetailUnclamped(materialSampler, uv) + bias;
+        const float lod = LEVEL_OF_DETAIL(map, materialSampler, uv) + bias;
         const uint level = (uint)clamp(round(lod), 0.0, (float)levels - 1.0);
         const float2 size = float2(max(width >> level, 1u), max(height >> level, 1u));
         return map.SampleLevel(materialSampler, (floor(uv * size) + 0.5) / size, (float)level);

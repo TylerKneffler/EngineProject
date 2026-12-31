@@ -1,8 +1,10 @@
 #include "Core/UI/Kit/Context.h"
 
+#include <cstdio>
 #include <algorithm>
 #include <cstdlib>
 #include <sstream>
+#include <utility>
 
 // Docked panels and the layout file. The dock tree is a binary tree: a node is split in two, or it is a leaf with
 // tabs. A leaf keeps its ID when it is split, so the windows in it need no change. The part beside the central
@@ -915,8 +917,8 @@ void Context::ReadLayout(const std::string& text, bool windows)
             WindowSettings& saved = m_savedWindows[Hash(name, 0)];
             saved.name = name;
             float a = 0.f, b = 0.f;
-            if (sscanf_s(line.c_str(), "pos=%f,%f", &a, &b) == 2) saved.position = { a, b };
-            else if (sscanf_s(line.c_str(), "size=%f,%f", &a, &b) == 2) saved.size = { a, b };
+            if (std::sscanf(line.c_str(), "pos=%f,%f", &a, &b) == 2) saved.position = { a, b };
+            else if (std::sscanf(line.c_str(), "size=%f,%f", &a, &b) == 2) saved.size = { a, b };
         }
         else if (type == "Tables" && windows)
         {

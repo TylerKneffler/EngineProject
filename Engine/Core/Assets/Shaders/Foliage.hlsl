@@ -19,10 +19,10 @@ float4 PSMain(
     float4 uvChannels4 : TEXCOORD7,
     nointerpolation uint objectIndex : TEXCOORD11,
     float instanceLodDistance : TEXCOORD12,
-    bool frontFace : SV_IsFrontFace,
-    uint primitiveId : SV_PrimitiveID) : SV_TARGET
+    bool frontFace : SV_IsFrontFace
+    PRIMITIVE_ID_INPUT) : SV_TARGET
 {
-    g_primitiveId = primitiveId; // editor Triangles view
+    READ_PRIMITIVE_ID; // editor Triangles view
     // Instanced LOD bands dissolve per tree (see ApplyGeometryFade).
     ReadInstanceLodDistance(instanceLodDistance);
     // Shrubs and bushes dissolve in at their range edge (see VSMain).

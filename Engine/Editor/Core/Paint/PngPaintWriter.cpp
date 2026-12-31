@@ -1,8 +1,13 @@
 #include "Editor/Core/Paint/PngPaintWriter.h"
 #include <algorithm>
-#include <windows.h>
+#ifdef _WIN32
+#include "Core/Platform/WinApi.h"
 #include <wincodec.h>
 #include <wrl/client.h>
+#else
+#include <fstream>
+#include <miniz.h>
+#endif
 
 namespace Engine::Editor::Paint
 {
@@ -12,6 +17,31 @@ bool SavePng(const std::filesystem::path& path, uint32_t width,
     if (!width || !height || rgba.size() !=
         static_cast<size_t>(width) * height * 4)
     { error = "Invalid RGBA image dimensions."; return false; }
+#ifndef _WIN32
+    std::filesystem::path temporary = path;
+    temporary += ".paint.tmp";
+    size_t size = 0;
+    void* png = tdefl_write_image_to_png_file_in_memory(rgba.data(), static_cast<int>(width), static_cast<int>(height), 4, &size);
+    bool saved = png != nullptr;
+    if (png)
+    {
+        std::ofstream file(temporary, std::ios::binary);
+        file.write(static_cast<const char*>(png), static_cast<std::streamsize>(size));
+        saved = static_cast<bool>(file.flush());
+        mz_free(png);
+    }
+    std::error_code failed;
+    if (saved) std::filesystem::rename(temporary, path, failed);
+    if (!saved || failed)
+    {
+        std::error_code ignored;
+        std::filesystem::remove(temporary, ignored);
+        error = "Could not write " + path.string();
+        return false;
+    }
+    error.clear();
+    return true;
+#else
     const HRESULT initialized = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
     if (FAILED(initialized) && initialized != RPC_E_CHANGED_MODE)
     { error = "Could not initialize the PNG encoder."; return false; }
@@ -65,5 +95,6 @@ bool SavePng(const std::filesystem::path& path, uint32_t width,
     else error.clear();
     if (uninitialize) CoUninitialize();
     return saved;
+#endif
 }
 }

@@ -61,14 +61,6 @@
 #include <glm/ext/matrix_clip_space.hpp>
 #include <glm/ext/matrix_transform.hpp>
 
-#if defined(_WIN32)
-#include "Core/Renderers/DX11/DX11GraphicsProvider.h"
-#include "Core/Renderers/DX12/DX12GraphicsProvider.h"
-#include <d3d11.h>
-#include <d3d12.h>
-#include <wrl/client.h>
-#endif
-
 #if defined(ENGINE_VULKAN_ENABLED)
 #include "Core/Renderers/Vulkan/VulkanGraphicsProvider.h"
 #endif

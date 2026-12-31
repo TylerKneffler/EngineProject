@@ -3,9 +3,7 @@
 #include <chrono>
 #include <cstdint>
 #include <utility>
-#if defined(_WIN32)
-#include <Windows.h>
-#endif
+#include "Core/Platform/ThreadTime.h"
 
 namespace Engine::Graphics
 {
@@ -64,9 +62,7 @@ public:
     {
         if(!probe || !probe->timings.enabled) return;
         m_target=&probe->timings.phases[size_t(probe->phase)][size_t(operation)];
-#if defined(_WIN32)
-        ULONG64 cycles=0; m_haveCycles=QueryThreadCycleTime(GetCurrentThread(),&cycles)!=FALSE; m_cycles=cycles;
-#endif
+        m_cycles=Engine::Core::ThreadProcessorTime(); m_haveCycles=m_cycles!=0;
         m_started=Clock::now();
     }
     ~NativeCallScope()
@@ -75,16 +71,13 @@ public:
         const auto elapsed=std::chrono::duration<double,std::milli>(Clock::now()-m_started).count();
         const bool newMaximum=elapsed>m_target->maximumMs;
         if(newMaximum) m_target->maximumCallCycles=0;
-#if defined(_WIN32)
-        ULONG64 cycles=0;
-        if(m_haveCycles && QueryThreadCycleTime(GetCurrentThread(),&cycles) && cycles>=m_cycles)
+        if(const uint64_t cycles=Engine::Core::ThreadProcessorTime(); m_haveCycles && cycles>=m_cycles)
         {
             m_target->threadCycles+=cycles-m_cycles;
             ++m_target->cycleSamples;
             if(newMaximum)
                 m_target->maximumCallCycles=cycles-m_cycles;
         }
-#endif
         ++m_target->calls; m_target->milliseconds+=elapsed;
         if(newMaximum) m_target->maximumMs=elapsed;
     }

@@ -2,13 +2,13 @@
 #include "Core/Components/Materials/Texture.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Diagnostics/EngineLog.h"
+#include "Core/UI/SystemFonts.h"
 #define STBTT_STATIC
 #define STB_TRUETYPE_IMPLEMENTATION
 #include <stb_truetype.h>
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
-#include <fstream>
 #include <mutex>
 #include <unordered_map>
 #include <vector>
@@ -40,16 +40,9 @@ FontFile* LoadFont(const std::string& path)
     auto found = g_fonts.find(path);
     if (found != g_fonts.end()) return found->second->valid ? found->second.get() : nullptr;
     auto font = std::make_unique<FontFile>();
-    std::ifstream input(path, std::ios::binary | std::ios::ate);
-    if (input)
-    {
-        const std::streamsize size = input.tellg();
-        input.seekg(0);
-        font->bytes.resize(static_cast<size_t>(std::max<std::streamsize>(size, 0)));
-        if (size > 0) input.read(reinterpret_cast<char*>(font->bytes.data()), size);
-        const int offset = font->bytes.empty() ? -1 : stbtt_GetFontOffsetForIndex(font->bytes.data(), 0);
-        font->valid = offset >= 0 && stbtt_InitFont(&font->info, font->bytes.data(), offset) != 0;
-    }
+    font->bytes = Engine::UI::ReadFontFile(path);
+    const int offset = font->bytes.empty() ? -1 : stbtt_GetFontOffsetForIndex(font->bytes.data(), 0);
+    font->valid = offset >= 0 && stbtt_InitFont(&font->info, font->bytes.data(), offset) != 0;
     FontFile* result = font->valid ? font.get() : nullptr;
     g_fonts.emplace(path, std::move(font));
     return result;
@@ -145,11 +138,7 @@ std::string ResolveTextFont(const std::string& font)
         Engine::Core::EngineLogOnce(Engine::Core::EngineLogLevel::Warning, "text-font:" + font,
             "[Text] the font could not be found, the system font is used: " + font);
     }
-#ifdef _WIN32
-    for (const char* fallback : { "C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/arial.ttf" })
-        if (std::filesystem::is_regular_file(fallback, error)) return fallback;
-#endif
-    return {};
+    return Engine::UI::DefaultFont().string();
 }
 
 TextRasterResult RasterizeText(const TextRasterRequest& request)

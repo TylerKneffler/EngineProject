@@ -1,6 +1,7 @@
 #include "pch.h"
 #if defined(ENGINE_VULKAN_ENABLED)
 #include "Core/Renderers/Vulkan/VulkanView.h"
+#include <iterator>
 
 namespace Engine::Renderers
 {
@@ -47,7 +48,7 @@ void VulkanView::CreateResources(uint32_t width, uint32_t height)
     VkImageView attachments[] = { m_color.view, m_depth.view };
     VkFramebufferCreateInfo framebufferInfo{ VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO };
     framebufferInfo.renderPass = m_context.compositionRenderPass;
-    framebufferInfo.attachmentCount = ARRAYSIZE(attachments);
+    framebufferInfo.attachmentCount = static_cast<uint32_t>(std::size(attachments));
     framebufferInfo.pAttachments = attachments;
     framebufferInfo.width = width; framebufferInfo.height = height; framebufferInfo.layers = 1;
     VkCheck(vkCreateFramebuffer(m_context.device, &framebufferInfo, nullptr, &m_framebuffer), "vkCreateFramebuffer(view)");

@@ -2,9 +2,8 @@
 
 #include "Core/Graphics/IGraphicsTexture.h"
 
-#include <d3d12.h>
+#include "Core/Renderers/D3D.h"
 #include <cstdint>
-#include <wrl/client.h>
 #include <functional>
 #include <mutex>
 #include <vector>

@@ -23,6 +23,8 @@
 // b | a << 16; row pitch extent.w pixels), u0 the AO output. Vulkan: binding 0 =
 // t0, 1 = u0.
 
+#include "../Portable.hlsli"
+
 #ifdef VULKAN
 struct ReflectionColorConstants
 {
@@ -77,7 +79,7 @@ float3 LoadColor(uint2 pixel)
     const uint ba = sceneColor[index + 1u];
     const float3 color = float3(f16tof32(rg & 0xFFFFu), f16tof32(rg >> 16), f16tof32(ba & 0xFFFFu));
     // NaN or negative output from a shader must not spread through reflections.
-    return any(isnan(color)) ? float3(0.0, 0.0, 0.0) : max(color, 0.0);
+    return ANY_NAN(color) ? float3(0.0, 0.0, 0.0) : max(color, 0.0);
 }
 
 [numthreads(64, 1, 1)]

@@ -1,5 +1,6 @@
+#ifdef _WIN32
 #include "Core/Window.h"
-#include "Core/Input/NativeInputSnapshot.h"
+#include "Core/Platform/Win32/Win32Input.h"
 #include <shellapi.h>
 #include "Core/Startup/LaunchActivation.h"
 #include "Core/Startup/WindowPlacementStore.h"
@@ -460,3 +461,4 @@ LRESULT CALLBACK Window::WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPar
     return DefWindowProcW(hwnd, msg, wParam, lParam);
 }
 }
+#endif

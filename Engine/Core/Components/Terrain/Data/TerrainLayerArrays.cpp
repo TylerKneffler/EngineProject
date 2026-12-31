@@ -1,4 +1,5 @@
 #include "Core/Components/Terrain/Data/TerrainLayerArrays.h"
+#include "Core/Platform/DebugOutput.h"
 
 #include "Core/Components/Materials/Material.h"
 #include "Core/Components/Materials/Texture.h"
@@ -6,8 +7,6 @@
 #include "Core/Graphics/IGraphicsTexture.h"
 #include "Core/Rendering/RenderJobs.h"
 
-#define NOMINMAX
-#include <Windows.h>
 #include <stb_image.h>
 #include <bc7enc.h>
 #include <rgbcx.h>
@@ -587,7 +586,7 @@ std::shared_ptr<CpuArrays> Build(const std::vector<LayerSources>& sources, bool 
             AppendLevel(level, blockCompressed, *result);
     }
     SaveCache(cachePath, signature, *result);
-    OutputDebugStringA(("[TerrainLayerArrays] built " + std::to_string(sources.size()) +
+    Engine::Core::DebugOutput(("[TerrainLayerArrays] built " + std::to_string(sources.size()) +
         " layers at " + std::to_string(size) + " px in " + std::to_string(
             std::chrono::duration<double>(std::chrono::steady_clock::now() - started).count()) +
         " s (cached for later runs)\n").c_str());

@@ -1,7 +1,7 @@
 #include "Editor/Core/Importers/PmxModelDecoder.h"
 #include "Editor/Core/Importers/AssetJobControl.h"
 
-#include <Windows.h>
+#include "Core/Platform/WinApi.h"
 #include <algorithm>
 #include <array>
 #include <cmath>

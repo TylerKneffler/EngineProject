@@ -97,10 +97,10 @@ float4 PSMain(
     float4 uvChannels0 : TEXCOORD3, float4 uvChannels1 : TEXCOORD4,
     float4 uvChannels2 : TEXCOORD5, float4 uvChannels3 : TEXCOORD6,
     float4 uvChannels4 : TEXCOORD7, nointerpolation uint objectIndex : TEXCOORD11,
-    bool frontFace : SV_IsFrontFace,
-    uint primitiveId : SV_PrimitiveID) : SV_TARGET
+    bool frontFace : SV_IsFrontFace
+    PRIMITIVE_ID_INPUT) : SV_TARGET
 {
-    g_primitiveId = primitiveId; // editor Triangles view
+    READ_PRIMITIVE_ID; // editor Triangles view
     ObjectData objectData = objects[(draw.drawFlags & 0x13080000u) != 0u
         ? objectIndex : draw.objectIndex];
     const float time = objectData.grassAnimation.x;

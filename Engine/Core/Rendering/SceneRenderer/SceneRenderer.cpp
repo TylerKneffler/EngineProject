@@ -35,8 +35,15 @@ SceneRenderer::SceneRenderer(Scene& scene, IGraphicsProvider* graphicsProvider)
     : m_scene(scene), m_graphicsProvider(graphicsProvider), m_caches(std::make_unique<Caches>())
 {
     m_scene.AddObserver(this);
-    if (m_graphicsProvider)
-        Initialize();
+    if (!m_graphicsProvider) return;
+    try { Initialize(); }
+    catch (...)
+    {
+        // No destructor runs for an object that was not finished: the scene
+        // would call it, and the crash would hide why.
+        m_scene.RemoveObserver(this);
+        throw;
+    }
 }
 
 SceneRenderer::~SceneRenderer()

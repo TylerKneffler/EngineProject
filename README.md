@@ -202,7 +202,35 @@ For automatic attach, run the VS Code task **Engine: Install VS Code Auto Attach
 
 For an editor already running, select **Attach to Editor** or **Attach to <project name> Editor**, press VS Code **F5**, and choose that `Editor.exe` process. Save script changes and return focus to the editor to trigger hot reload. Wait for **Scripts compiled and loaded** in the Console before pressing Play; breakpoints in the rebuilt script DLL bind when the new module loads. Use a Debug build for source-level stepping.
 
-Set `-DENGINE_ENABLE_VULKAN=OFF` on the configure command if you only need DirectX. For a distributable game, use **File > Project Preferences > Export > Build Portable Export** in the project editor. Build output and startup diagnostics are written to `project-build.log` and `editor-startup.log` in the project folder.
+Set `-DENGINE_ENABLE_VULKAN=OFF` on the configure command if you only need DirectX. `-DENGINE_ENABLE_DX12=OFF` and `-DENGINE_ENABLE_DX11=OFF` leave the DirectX renderers out of `Game`; the editor needs both. Build output and startup diagnostics are written to `project-build.log` and `editor-startup.log` in the project folder.
+
+### Build targets
+
+**File > Project Preferences > Build Targets** exports the game. Choose the system, which renderers the game contains and which it tries first, and its graphics profile, then **Export Game**. The result is in `Export/<target>` of the project; the build log is `export-build.log`. The settings are saved in the project file (`<BuildTargets>`), and a renderer that is not chosen is not compiled into the exported game.
+
+Windows, Linux, Web and Android work today. iOS and macOS are listed with the renderers they will have, and can be exported once the engine builds for them (`.md/todo.md`).
+
+In a terminal: `engine target list`, `engine export game --target Windows --yes`, `engine target run Windows`, and `engine settings set project.BuildTargets.Windows.Renderers "Vulkan;DirectX12" --save`.
+
+**Window and Input** on the same page chooses what opens the game's window and reads keyboard, mouse, touch and controllers: `Win32` (default) or `SDL3` for Windows, `SDL3` for every other system. A Windows game without SDL3 does not contain it. In a terminal: `engine settings set project.BuildTargets.Windows.Window SDL3 --save`; `ENGINE_GAME_WINDOW=SDL3` or `Win32` overrides it for a run. The editor always uses Win32.
+
+**Icon** is a square picture in the project folder (best 512 x 512 or larger); the export makes the sizes each system wants: the icon of the `.exe` on Windows, the tab's on the web. **App ID** (`com.mystudio.mygame`) and **Orientation** are for the phones. In a terminal: `engine settings set project.BuildTargets.Web.Icon Assets/Startup/Icon.png --save`.
+
+A game with DirectX comes with its shaders compiled (`CompiledShaders/`), so a player's first start takes as long as the others.
+
+**Linux** games are built by a Linux on this PC (WSL2): `wsl --install Ubuntu-24.04` once in a terminal, then `engine target setup Linux --yes` installs the compilers in it, and `engine target check Linux` says whether something is missing. Exporting works as for Windows; beside `Export/Linux` it writes `Export/<project>-Linux.tar.gz` for players, which keeps the mark that the game may be started. **Run Exported Game** opens it in a window on this desktop, slower than on a real Linux PC. `tools/build_linux.sh` is what builds; on a Linux computer it runs by hand (`--project <folder> --out <folder>`). Players need a graphics driver with Vulkan 1.3 and a system no older than the one that built it (glibc 2.39 with Ubuntu 24.04).
+
+**Web** games run in the browser, drawn with WebGPU, and need a browser that has it (Chrome and Edge do; the page says so in others). They are built in WSL2 too: `engine target setup Web --yes` installs Emscripten there (about 2 GB), `tools/build_web.sh` builds. `Export/Web` is a folder for a web host: the page, the program and one file with all assets. **Run Exported Game** serves it to the default browser on this computer, until the editor closes; without the editor `python tools/serve_web.py <folder> --open` does. The game uses threads, which a browser allows only when the server sends two headers (`_headers` has them for hosts that read it); on other hosts the page adds them itself, after one reload. It needs `https`. Saved games stay in the player's browser, per address. A `Web` folder in the project adds files to the page or replaces its own (`Engine/Game/Web`: `index.html`, `isolation.js`). Arguments for the game go into the address: `?arg=--scene&arg=Assets/Scenes/Test.scene`.
+
+A Windows or Linux game can be drawn with WebGPU as well (choose it among the target's renderers), to see on the desktop what a browser will show.
+
+An exported game started without all its files names the missing part (project file, assets, first scene, shaders) and stops.
+
+**Android** games are built in WSL2 as well: `engine target setup Android --yes` installs Java and Google's Android SDK and NDK there (3 GB; using them means accepting [their licence](https://developer.android.com/studio/terms)), Android Studio is not needed. `Export/Android/<project>.apk` holds the game for phones (64-bit ARM) and for the emulator and Chromebooks (x86_64); it needs Android 10 and Vulkan 1.1. The first start unpacks the assets into the app's own folder. A finger is the left mouse button, the back button is Escape, and sound and game time stop while the game is put aside. **Run Exported Game** installs and starts it on a phone that `adb` knows, else in the emulator (`engine target setup Android --emulator --yes`, 5 GB). The emulator draws on the processor, so it says nothing about speed. A phone on a USB cable is not visible in WSL2; use wireless debugging (`adb pair`, `adb connect` in WSL2; `adb` is in `~/.cache/engine-builds/android/platform-tools`). `adb logcat -s Game` shows the game's output.
+
+The app is a test build until you give it a key of your own: a file `%LOCALAPPDATA%\Engine\AndroidSigning\<app id>.txt` with the lines `keystore=`, `alias=` and `password=` (`keytool -genkeypair` makes a keystore). Keep the keystore safe and out of git: without it nobody can publish an update. Google Play wants an `.aab`, which the export does not make yet; other shops and phones take the `.apk`. A test build also takes arguments and environment variables (`tools/build_android.sh --run <app> <app id> ENGINE_PERF_OVERLAY=1`). An `Android` folder in the project adds resources (`res`) and Java files, or replaces `AndroidManifest.xml` (`Engine/Game/Android`).
+
+Linux, Web and Android tell `Assets/Sun.png` and `Assets/sun.png` apart. `engine asset check-paths` lists asset paths written in other upper or lower case than their files, `--fix` corrects them; every export checks too.
 
 ### Faster incremental builds
 
@@ -348,6 +376,7 @@ CMake retrieves these dependencies with `FetchContent`; their versions and optio
 | [stb_image](https://github.com/nothings/stb) (from Assimp), [TinyEXR](https://github.com/syoyo/tinyexr), and [KTX-Software](https://github.com/KhronosGroup/KTX-Software) | Texture decoding and KTX2/BasisU |
 | [miniaudio](https://github.com/mackron/miniaudio) and its `stb_vorbis` extra | Audio playback, mixing, and decoding |
 | [Box2D](https://github.com/erincatto/box2d) v3 | 2D physics (RigidBody2D, Collider2D) |
+| [SDL3](https://github.com/libsdl-org/SDL) | Optional window and input of the game (`-DENGINE_ENABLE_SDL3=OFF` leaves it out) |
 | [Manifold](https://github.com/elalish/manifold) | Editor mesh booleans (union, difference, intersect) |
 | [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers), [volk](https://github.com/zeux/volk), and [DirectX Shader Compiler](https://github.com/microsoft/DirectXShaderCompiler) | Optional Vulkan renderer and SPIR-V shaders |
 

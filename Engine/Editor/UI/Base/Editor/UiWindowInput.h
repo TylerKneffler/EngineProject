@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Core/UI/Kit/Context.h"
-#include <Windows.h>
+#include "Core/Platform/WinApi.h"
 
 namespace Engine::Editor
 {

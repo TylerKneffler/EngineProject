@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "Core/Platform/WinApi.h"
 #include "Editor/Commands/HeadlessRun.h"
 
 #include "Editor/Commands/EditorCommandContext.h"

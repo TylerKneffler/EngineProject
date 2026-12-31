@@ -25,6 +25,9 @@ public:
     void SetBusVolume(const std::string& bus, float volume);
     float GetBusVolume(const std::string& bus) const;
 
+    // Stops the output device, and every sound where it is, until it goes on.
+    void SetPaused(bool paused);
+
     void SetListener(const glm::vec3& position, const glm::vec3& forward,
         const glm::vec3& up, const glm::vec3& velocity = glm::vec3(0.f));
 

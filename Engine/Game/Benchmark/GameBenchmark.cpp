@@ -59,7 +59,11 @@ std::string Timestamp()
         now.time_since_epoch()).count() % 1000;
     const auto time = std::chrono::system_clock::to_time_t(now);
     std::tm local{};
+#ifdef _WIN32
     localtime_s(&local, &time);
+#else
+    localtime_r(&time, &local);
+#endif
     std::ostringstream out;
     out << std::put_time(&local, "%Y%m%d-%H%M%S") << '-'
         << std::setw(3) << std::setfill('0') << milliseconds;

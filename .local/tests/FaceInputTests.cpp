@@ -2,10 +2,16 @@
 #include "Core/Components/Animation/ControlRig.h"
 #include "Core/Components/Animation/FaceReceiver.h"
 #include "Core/Components/Animation/LipSync.h"
+#ifdef _WIN32
 #define NOMINMAX
-#include <algorithm>
 #include <winsock2.h>
 #include <ws2tcpip.h>
+#else
+#include <arpa/inet.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -296,7 +302,7 @@ void Receiving()
     CHECK(receiver.Poll().empty());
     if (!receiver.Start(options, error)) { std::fprintf(stderr, "%s\n", error.c_str()); CHECK(false); return; }
     CHECK(!second.Start(options, error) && error.find("used by another") != std::string::npos);
-    const SOCKET sender = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+    const auto sender = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
     sockaddr_in to {};
     to.sin_family = AF_INET;
     to.sin_port = htons(47311);
@@ -313,7 +319,11 @@ void Receiving()
     }
     CHECK(frames.size() == 5 && receiver.FrameCount() == 5 && receiver.Unknown() == 1 && receiver.Sender() == "127.0.0.1");
     for (size_t i = 1; i < frames.size(); ++i) CHECK(frames[i].time > frames[i - 1].time && frames[i].shapes[Shape("mouthSmileLeft")] > frames[i - 1].shapes[Shape("mouthSmileLeft")]);
+#ifdef _WIN32
     closesocket(sender);
+#else
+    close(sender);
+#endif
     receiver.Stop();
     CHECK(!receiver.Listening() && receiver.Poll().empty() && second.Start(options, error));
 }

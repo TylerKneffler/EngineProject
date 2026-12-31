@@ -1,3 +1,4 @@
+#include "Core/Threading/FrameJob.h"
 #include "Core/Rendering/Lod/DetailBudget.h"
 #include "Core/Rendering/Sprites/SortingLayers.h"
 #include "Core/Rendering/RenderSystem.h"
@@ -14,7 +15,11 @@
 #include "Game/Startup/RendererStartup.h"
 #include "Game/Benchmark/GameBenchmark.h"
 #include "Core/ProjectLoader.h"
-#include "Core/Window.h"
+#include "Core/Audio/AudioMixer.h"
+#include "Core/Platform/WindowThread.h"
+#include "Core/Platform/GameWindow.h"
+#include "Core/Platform/CrashReport.h"
+#include "Core/Platform/Process.h"
 #include "Core/Startup/StartupSplash.h"
 #include "Core/Graphics/IGraphicsContext.h"
 #include "Core/Graphics/GraphicsCommandPacket.h"
@@ -61,9 +66,6 @@
 #include <vector>
 #include "Core/Serialization/SceneSerializer.h"
 #include "Game/Application/PerformanceOverlay.h"
-#include <DbgHelp.h>
-#include <shellapi.h>
-#pragma comment(lib, "Dbghelp.lib")
 #include "Core/Components/Controllers/PathCamera.h"
 #include "Core/Components/Utilities/PerformanceOverlayView.h"
 #include "Core/Scene/SceneCounters.h"
@@ -285,7 +287,7 @@ void RegisterGameComponents()
 
 std::unique_ptr<::Engine::Renderers::IGameRenderer> CreateRenderer(
     const Engine::Model::ProjectSettings& settings,
-    ::Engine::Core::Window& window, bool interactive)
+    ::Engine::Core::IGameWindow& window, bool interactive)
 {
     try
     {
@@ -294,7 +296,7 @@ std::unique_ptr<::Engine::Renderers::IGameRenderer> CreateRenderer(
         if (!renderer)
             throw std::runtime_error("The renderer factory returned no renderer.");
         renderer->SetVsync(settings.gameVsync);
-        if (!renderer->Init(window.GetHWND(), window.GetWidth(), window.GetHeight()))
+        if (!renderer->Init(window.GetNativeHandle(), window.GetWidth(), window.GetHeight()))
             throw std::runtime_error("Renderer initialization returned false.");
         return renderer;
     }
@@ -305,8 +307,7 @@ std::unique_ptr<::Engine::Renderers::IGameRenderer> CreateRenderer(
             settings.gameRenderingAPI + " renderer.\n\n"
             "Please ensure it is installed, supported by your GPU, and that "
             "your graphics driver is current.\n\nDetails: " + error.what();
-        MessageBoxA(window.GetHWND(), message.c_str(),
-            "Renderer Initialization Error", MB_OK | MB_ICONERROR);
+        ::Engine::Core::ShowErrorMessage("Renderer Initialization Error", message, window.GetNativeHandle());
         return nullptr;
     }
 }
@@ -325,6 +326,25 @@ inline bool FlagButtonHit(int x, int y, uint32_t clientWidth, uint32_t clientHei
     const float bottom = static_cast<float>(clientHeight) - FlagButtonMargin * scale;
     return x >= right - FlagButtonWidth * scale && x <= right &&
         y >= bottom - FlagButtonHeight * scale && y <= bottom;
+}
+
+// A browser gives window, GPU and pictures to one thread: updating and drawing then take turns
+// on it, without the two workers. ENGINE_SINGLE_THREAD=1 does the same elsewhere (tests).
+bool RunsOnWindowThread()
+{
+#ifdef __EMSCRIPTEN__
+    return true;
+#else
+    static const bool single = ::Engine::Core::EnvironmentStartsWith("ENGINE_SINGLE_THREAD", '1');
+    return single;
+#endif
+}
+
+std::thread::id WindowThreadId()
+{
+    std::thread::id id;
+    ::Engine::Core::RunOnWindowThread([&id] { id = std::this_thread::get_id(); });
+    return id;
 }
 
 // The scene owner records draw commands after the update. The graphics owner
@@ -382,7 +402,7 @@ public:
     // thread once the frame before it has recorded.
     SimulationLoop(::Engine::Scene::Scene& scene, bool collectBenchmark,
         bool pipelined = false, std::function<void()> beginRecordingSlot = {})
-        : m_scene(scene), m_windowThread(std::this_thread::get_id()),
+        : m_scene(scene), m_windowThread(WindowThreadId()),
           m_collectBenchmark(collectBenchmark), m_pipelined(pipelined),
           m_beginRecordingSlot(std::move(beginRecordingSlot))
     {
@@ -390,6 +410,11 @@ public:
         if (m_pipelined)
             m_scene.SetRenderReaderFence([this](const char* site, ::Engine::Scene::Scene::RenderReaderWait wait)
                 { OnRenderReaderFence(site, wait); });
+        if (m_onWindowThread)
+        {
+            m_scene.TransferOwnerTo(m_windowThread);
+            return;
+        }
         m_worker = std::thread([this] { Run(); });
         m_scene.TransferOwnerTo(m_worker.get_id());
         {
@@ -423,7 +448,8 @@ public:
         m_renderHeight = renderHeight ? renderHeight : m_input.clientHeight;
         m_busy = true;
         m_work = Work::Update;
-        m_wake.notify_one();
+        if (m_onWindowThread) DoWork(lock);
+        else m_wake.notify_one();
     }
 
     // Flicker flag overlay: shown when enabled, with this label. Window
@@ -466,7 +492,8 @@ public:
         }
         m_previousOcclusionCulled = previousOcclusionCulled;
         m_work = Work::Prepare;
-        m_wake.notify_one();
+        if (m_onWindowThread) DoWork(lock);
+        else m_wake.notify_one();
         waitStart = std::chrono::steady_clock::now();
         m_wake.wait(lock, [this] { return m_completed; });
         m_timings.prepareHandoffWaitMs = std::chrono::duration<double, std::milli>(
@@ -498,6 +525,7 @@ public:
 
     void Stop()
     {
+        if (m_onWindowThread && !std::exchange(m_stopping, true)) Finish();
         if (!m_worker.joinable()) return;
         {
             std::lock_guard lock(m_mutex);
@@ -518,122 +546,133 @@ private:
             m_wake.wait(lock, [this]
             { return m_work != Work::None || m_stopping; });
             if (m_stopping) break;
-            const Work work = std::exchange(m_work, Work::None);
-            lock.unlock();
-            const auto workStart = std::chrono::steady_clock::now();
-            std::exception_ptr failure;
-            try
-            {
-                ::Engine::Core::SetCurrentNativeInputSnapshot(&m_input);
-                if (work == Work::Update)
-                {
-                    // Pipelined: last tick's prepared frame starts recording;
-                    // the update waits until its passes are past their front
-                    // halves (they read the live scene), then runs beside the
-                    // rest (they read the packet and mesh render states).
-                    if (m_pendingFrame) LaunchRecording();
-                    const auto updateStart = std::chrono::steady_clock::now();
-                    ++m_frameCount;
-                    // Script counters are per frame (the editor resets its own).
-                    m_scene.GetCounters().Reset();
-                    if (m_cameraPose)
-                        if (auto* camera = m_scene.FindGameCamera())
-                        {
-                            camera->SetWorldPose(*m_cameraPose);
-                            // A body (the explorer's) would write its own
-                            // position back over the transform.
-                            if (auto* body = camera->Owner->GetComponent<::Engine::Components::RigidBody>())
-                            {
-                                body->SetWorldPosition(glm::vec3(m_cameraPose->eye));
-                                body->StopMotion();
-                            }
-                        }
-                    if (auto* game = m_scene.GetGame())
-                        game->Update(m_deltaTime);
-                    if (m_flagOverlay) UpdateFlagOverlay();
-                    if (m_performanceOverlay) m_performanceOverlay->Update(m_scene);
-                    if (m_scene.GetGame()) m_scene.GetGame()->ProcessPendingSceneLoad();
-                    if (g_probeBake.load() == ProbeBakeState::Wanted) UpdateProbeBake();
-                    m_timings.simulationUpdateMs = std::chrono::duration<double,
-                        std::milli>(std::chrono::steady_clock::now() - updateStart).count();
-                    m_timings.pipelined = m_pipelined;
-                }
-                else if (!m_pipelined)
-                {
-                    PreparedFrame frame = PrepareFrame();
-                    RecordedFrame recorded;
-                    RecordFrame(frame, recorded);
-                    PublishRecorded(std::move(recorded));
-                    m_retired = Engine::Rendering::RenderSystem::TakeRetiredGraphicsResources(m_scene);
-                    m_hasFrame = true;
-                }
-                else
-                {
-                    // Pipelined: the frame recorded beside this update goes
-                    // out now; this one is prepared (into the recording slot
-                    // handed out here) and records beside the next update.
-                    RecordedFrame recorded;
-                    // B2a: the next frame is prepared beside the recording
-                    // still running (both read only their own packets), then
-                    // the recording is harvested. Not when the recording
-                    // reads live scene state (live mesh occluders) or with
-                    // ENGINE_PREPARE_BESIDE_RECORDING=0 (A/B): harvest first.
-                    static const bool prepareBesideRecording = [] {
-                        const char* v = std::getenv("ENGINE_PREPARE_BESIDE_RECORDING"); return !(v && v[0] == '0'); }();
-                    const bool prepareFirst = prepareBesideRecording && m_recording.valid() && m_recordingBesidePrepare;
-                    // The scene snapshot that goes with the harvested frame
-                    // (preparation publishes the next one).
-                    auto recordedSnapshot = m_scene.GetPublishedSceneSnapshot();
-                    const auto beginRecordingSlot = [this]
-                    {
-                        if (!m_beginRecordingSlot) return;
-                        const auto slotStart = std::chrono::steady_clock::now();
-                        m_beginRecordingSlot();
-                        m_timings.recordingSlotWaitMs = std::chrono::duration<double, std::milli>(
-                            std::chrono::steady_clock::now() - slotStart).count();
-                    };
-                    if (prepareFirst)
-                    {
-                        beginRecordingSlot();
-                        m_pendingFrame = PrepareFrame();
-                    }
-                    const auto harvestStart = std::chrono::steady_clock::now();
-                    const bool recordedFrame = HarvestRecording(recorded);
-                    m_timings.harvestWaitMs = std::chrono::duration<double, std::milli>(
-                        std::chrono::steady_clock::now() - harvestStart).count();
-                    if (recordedFrame) PublishRecorded(std::move(recorded), std::move(recordedSnapshot));
-                    if (!prepareFirst)
-                    {
-                        beginRecordingSlot();
-                        m_pendingFrame = PrepareFrame();
-                    }
-                    // Retired after the recording: they go out with the frame
-                    // recorded before their retirement, whose GPU work may
-                    // still use them.
-                    m_retired = Engine::Rendering::RenderSystem::TakeRetiredGraphicsResources(m_scene);
-                    m_hasFrame = recordedFrame;
-                    LogRenderReaderFences(false);
-                }
-            }
-            catch (const std::exception& error)
-            {
-                // Rethrown on the window thread; said here too, as teardown may not get to it.
-                std::fprintf(stderr, "[Game] simulation frame failed: %s\n", error.what());
-                failure = std::current_exception();
-            }
-            catch (...) { failure = std::current_exception(); }
-            ::Engine::Core::SetCurrentNativeInputSnapshot(nullptr);
-            const double workMs = std::chrono::duration<double, std::milli>(
-                std::chrono::steady_clock::now() - workStart).count();
-            lock.lock();
-            (work == Work::Update ? m_timings.updateWorkMs : m_timings.prepareWorkMs) = workMs;
-            m_failure = failure;
-            if (work == Work::Update) m_updateCompleted = true;
-            else m_completed = true;
-            m_wake.notify_one();
+            DoWork(lock);
         }
         lock.unlock();
-        if (m_recording.valid()) { m_recording.wait(); m_recording = {}; }
+        Finish();
+    }
+
+    // What was asked for last, with the lock released meanwhile.
+    void DoWork(std::unique_lock<std::mutex>& lock)
+    {
+        const Work work = std::exchange(m_work, Work::None);
+        lock.unlock();
+        const auto workStart = std::chrono::steady_clock::now();
+        std::exception_ptr failure;
+        try
+        {
+            ::Engine::Core::SetCurrentNativeInputSnapshot(&m_input);
+            if (work == Work::Update)
+            {
+                // Pipelined: last tick's prepared frame starts recording;
+                // the update waits until its passes are past their front
+                // halves (they read the live scene), then runs beside the
+                // rest (they read the packet and mesh render states).
+                if (m_pendingFrame) LaunchRecording();
+                const auto updateStart = std::chrono::steady_clock::now();
+                ++m_frameCount;
+                // Script counters are per frame (the editor resets its own).
+                m_scene.GetCounters().Reset();
+                if (m_cameraPose)
+                    if (auto* camera = m_scene.FindGameCamera())
+                    {
+                        camera->SetWorldPose(*m_cameraPose);
+                        // A body (the explorer's) would write its own
+                        // position back over the transform.
+                        if (auto* body = camera->Owner->GetComponent<::Engine::Components::RigidBody>())
+                        {
+                            body->SetWorldPosition(glm::vec3(m_cameraPose->eye));
+                            body->StopMotion();
+                        }
+                    }
+                if (auto* game = m_scene.GetGame())
+                    game->Update(m_deltaTime);
+                if (m_flagOverlay) UpdateFlagOverlay();
+                if (m_performanceOverlay) m_performanceOverlay->Update(m_scene);
+                if (m_scene.GetGame()) m_scene.GetGame()->ProcessPendingSceneLoad();
+                if (g_probeBake.load() == ProbeBakeState::Wanted) UpdateProbeBake();
+                m_timings.simulationUpdateMs = std::chrono::duration<double,
+                    std::milli>(std::chrono::steady_clock::now() - updateStart).count();
+                m_timings.pipelined = m_pipelined;
+            }
+            else if (!m_pipelined)
+            {
+                PreparedFrame frame = PrepareFrame();
+                RecordedFrame recorded;
+                RecordFrame(frame, recorded);
+                PublishRecorded(std::move(recorded));
+                m_retired = Engine::Rendering::RenderSystem::TakeRetiredGraphicsResources(m_scene);
+                m_hasFrame = true;
+            }
+            else
+            {
+                // Pipelined: the frame recorded beside this update goes
+                // out now; this one is prepared (into the recording slot
+                // handed out here) and records beside the next update.
+                RecordedFrame recorded;
+                // B2a: the next frame is prepared beside the recording
+                // still running (both read only their own packets), then
+                // the recording is harvested. Not when the recording
+                // reads live scene state (live mesh occluders) or with
+                // ENGINE_PREPARE_BESIDE_RECORDING=0 (A/B): harvest first.
+                static const bool prepareBesideRecording = [] {
+                    const char* v = std::getenv("ENGINE_PREPARE_BESIDE_RECORDING"); return !(v && v[0] == '0'); }();
+                const bool prepareFirst = prepareBesideRecording && m_recording.Valid() && m_recordingBesidePrepare;
+                // The scene snapshot that goes with the harvested frame
+                // (preparation publishes the next one).
+                auto recordedSnapshot = m_scene.GetPublishedSceneSnapshot();
+                const auto beginRecordingSlot = [this]
+                {
+                    if (!m_beginRecordingSlot) return;
+                    const auto slotStart = std::chrono::steady_clock::now();
+                    m_beginRecordingSlot();
+                    m_timings.recordingSlotWaitMs = std::chrono::duration<double, std::milli>(
+                        std::chrono::steady_clock::now() - slotStart).count();
+                };
+                if (prepareFirst)
+                {
+                    beginRecordingSlot();
+                    m_pendingFrame = PrepareFrame();
+                }
+                const auto harvestStart = std::chrono::steady_clock::now();
+                const bool recordedFrame = HarvestRecording(recorded);
+                m_timings.harvestWaitMs = std::chrono::duration<double, std::milli>(
+                    std::chrono::steady_clock::now() - harvestStart).count();
+                if (recordedFrame) PublishRecorded(std::move(recorded), std::move(recordedSnapshot));
+                if (!prepareFirst)
+                {
+                    beginRecordingSlot();
+                    m_pendingFrame = PrepareFrame();
+                }
+                // Retired after the recording: they go out with the frame
+                // recorded before their retirement, whose GPU work may
+                // still use them.
+                m_retired = Engine::Rendering::RenderSystem::TakeRetiredGraphicsResources(m_scene);
+                m_hasFrame = recordedFrame;
+                LogRenderReaderFences(false);
+            }
+        }
+        catch (const std::exception& error)
+        {
+            // Rethrown on the window thread; said here too, as teardown may not get to it.
+            std::fprintf(stderr, "[Game] simulation frame failed: %s\n", error.what());
+            failure = std::current_exception();
+        }
+        catch (...) { failure = std::current_exception(); }
+        ::Engine::Core::SetCurrentNativeInputSnapshot(nullptr);
+        const double workMs = std::chrono::duration<double, std::milli>(
+            std::chrono::steady_clock::now() - workStart).count();
+        lock.lock();
+        (work == Work::Update ? m_timings.updateWorkMs : m_timings.prepareWorkMs) = workMs;
+        m_failure = failure;
+        if (work == Work::Update) m_updateCompleted = true;
+        else m_completed = true;
+        m_wake.notify_one();
+    }
+
+    void Finish()
+    {
+        if (m_recording.Valid()) { m_recording.Wait(); m_recording = {}; }
         // A prepared frame nobody recorded: its early occlusion build reads
         // the packet's items.
         if (m_pendingFrame)
@@ -809,7 +848,7 @@ private:
                 std::promise<void> prepared;
                 auto preparedFuture = prepared.get_future();
                 double shadowMs = 0.0;
-                auto shadowJob = std::async(std::launch::async, [&] {
+                ::Engine::Threading::FrameJob shadowJob([&] {
                     Engine::Scene::Scene::ReadDelegate delegate(m_scene);
                     std::function<void()> signal = [&] { prepared.set_value(); };
                     Engine::Rendering::SceneRenderer::t_shadowPreparedSignal = &signal;
@@ -827,9 +866,9 @@ private:
                 // already finished leaves the camera on its own
                 // (it used to skip the camera pass: blank frames in
                 // small scenes and the odd bench run).
-                if (shadowJob.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+                if (shadowJob.Ready())
                 {
-                    shadowJob.get();
+                    shadowJob.Get();
                     renderCamera();
                 }
                 else
@@ -839,8 +878,8 @@ private:
                         ~ShareBuffers() { Engine::Rendering::SceneRenderer::t_shareRenderPassBuffers = false; }
                     };
                     try { ShareBuffers share; renderCamera(); }
-                    catch (...) { shadowJob.wait(); throw; }
-                    shadowJob.get();
+                    catch (...) { shadowJob.Wait(); throw; }
+                    shadowJob.Get();
                 }
                 out.postProcess = ::Engine::Graphics::GetPostProcessSettings();
                 const auto end = std::chrono::steady_clock::now();
@@ -940,7 +979,7 @@ private:
             Engine::Rendering::RenderSystem::For(m_scene).RecordsBesidePreparation(*frame->drawPacket);
         m_recorded = std::make_shared<RecordedFrame>();
         m_recordingStarted = launchStart;
-        m_recording = std::async(std::launch::async, [this, frame, latch, out = m_recorded] {
+        m_recording = ::Engine::Threading::FrameJob([this, frame, latch, out = m_recorded] {
             struct Release { FrontHalfLatch& latch; ~Release() { latch.Release(); } } release{*latch};
             Engine::Scene::Scene::ReadDelegate delegate(m_scene);
             ::Engine::Core::SetCurrentNativeInputSnapshot(&frame->input);
@@ -957,13 +996,13 @@ private:
     }
     bool RecordingInFlight() const
     {
-        return m_recording.valid() &&
-            m_recording.wait_for(std::chrono::seconds(0)) != std::future_status::ready;
+        return m_recording.Valid() &&
+            !m_recording.Ready();
     }
     bool HarvestRecording(RecordedFrame& recorded)
     {
-        if (!m_recording.valid()) return false;
-        m_recording.get();   // rethrows a recording failure
+        if (!m_recording.Valid()) return false;
+        m_recording.Get();   // rethrows a recording failure
         recorded = std::move(*m_recorded);
         m_recorded.reset();
         return true;
@@ -991,7 +1030,7 @@ private:
         if (wait && inFlight)
         {
             const auto start = std::chrono::steady_clock::now();
-            m_recording.wait();
+            m_recording.Wait();
             waitedMs = std::chrono::duration<double, std::milli>(
                 std::chrono::steady_clock::now() - start).count();
             m_timings.fenceWaitMs += waitedMs;
@@ -1017,7 +1056,7 @@ private:
     uint64_t m_frameCount = 0;
     std::optional<PreparedFrame> m_pendingFrame;
     std::shared_ptr<RecordedFrame> m_recorded;
-    std::future<void> m_recording;
+    ::Engine::Threading::FrameJob m_recording;
     // The recording in flight reads only its packet: the next frame may be
     // prepared beside it (RecordsWithoutFrontHalfWait's conditions).
     bool m_recordingBesidePrepare = false;
@@ -1094,8 +1133,7 @@ private:
     {
         using Commands = ::Engine::Graphics::GraphicsCommandPacket;
         static const bool reuse = [] {
-            char value[8]{};
-            return GetEnvironmentVariableA("ENGINE_REUSE_GAME_COMMANDS", value, sizeof(value)) == 0 || value[0] != '0';
+            return !::Engine::Core::EnvironmentStartsWith("ENGINE_REUSE_GAME_COMMANDS", '0');
         }();
         if (!reuse) return std::make_shared<Commands>();
         return m_commandPools[stream].Acquire();
@@ -1117,6 +1155,7 @@ private:
     bool m_updateCompleted = false;
     bool m_completed = false;
     bool m_stopping = false;
+    const bool m_onWindowThread = RunsOnWindowThread();
     std::thread m_worker;
 };
 
@@ -1130,25 +1169,16 @@ public:
         : m_renderer(renderer), m_scenePath(std::move(scenePath)),
           m_gameBenchmark(gameBenchmark), m_benchmarkOptions(benchmarkOptions)
     {
-        char workerFlag[2]{};
-        m_workerRecordingEnabled = GetEnvironmentVariableA(
-            "ENGINE_WORKER_COMMAND_RECORDING", workerFlag, sizeof(workerFlag)) == 1 &&
-            workerFlag[0] == '1';
+        m_workerRecordingEnabled = ::Engine::Core::EnvironmentStartsWith("ENGINE_WORKER_COMMAND_RECORDING", '1');
         m_renderer.SetWorkerRecordingEnabled(
             m_workerRecordingEnabled && m_renderer.SupportsWorkerCommands());
         // Pipelined recording: the next frame records while this one replays
         // (Vulkan and DX12; the frame was replay + recording back to back,
         // ~10 + 20 ms in the city, 2026-12-05). ENGINE_PIPELINED_RECORDING=0:
         // in turn (A/B).
-        char pipelinedFlag[2]{};
-        const bool pipelinedOff = GetEnvironmentVariableA(
-            "ENGINE_PIPELINED_RECORDING", pipelinedFlag, sizeof(pipelinedFlag)) == 1 &&
-            pipelinedFlag[0] == '0';
+        const bool pipelinedOff = ::Engine::Core::EnvironmentStartsWith("ENGINE_PIPELINED_RECORDING", '0');
         m_pipelinedRecording = !pipelinedOff && m_renderer.SupportsPipelinedRecording();
-        wchar_t path[32768]{};
-        const DWORD length = GetEnvironmentVariableW(
-            L"ENGINE_COMMAND_RECORD_BENCHMARK", path, 32768);
-        if (length && length < 32768)
+        if (const char* path = std::getenv("ENGINE_COMMAND_RECORD_BENCHMARK"); path && path[0])
         {
             m_benchmark.open(std::filesystem::path(path), std::ios::trunc);
             if (m_benchmark)
@@ -1158,7 +1188,7 @@ public:
                     "present_ms,gpu_valid,gpu_stage_sum_ms,gpu_shadow_ms,gpu_terrain_ms,gpu_grass_ms,"
                     "gpu_opaque_ms,gpu_transparent_ms\n";
         }
-        m_worker = std::thread([this] { Run(); });
+        if (!m_onWindowThread) m_worker = std::thread([this] { Run(); });
     }
 
     ~RenderLoop()
@@ -1247,6 +1277,7 @@ public:
     void Stop()
     {
         std::lock_guard submitLock(m_submitMutex);
+        if (m_onWindowThread && !std::exchange(m_stopping, true)) Finish();
         if (!m_worker.joinable()) return;
         std::exception_ptr pendingFailure;
         try { AwaitPending(); }
@@ -1295,7 +1326,8 @@ private:
         m_packet = std::move(packet);
         m_busy = true;
         m_work = work;
-        m_wake.notify_one();
+        if (m_onWindowThread) DoWork(lock);
+        else m_wake.notify_one();
         m_wake.wait(lock, [this] { return m_completed; });
         m_completed = false;
         m_busy = false;
@@ -1314,13 +1346,14 @@ private:
         AwaitPending();
         packet.submitWaitMs = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - waitStart).count();
-        std::lock_guard lock(m_mutex);
+        std::unique_lock lock(m_mutex);
         if (m_stopping)
             throw std::logic_error("Render handoff is stopping");
         m_packet = std::move(packet);
         m_busy = true;
         m_work = work;
-        m_wake.notify_one();
+        if (m_onWindowThread) DoWork(lock);
+        else m_wake.notify_one();
     }
 
     void AwaitPending()
@@ -1630,44 +1663,54 @@ private:
             m_wake.wait(lock, [this]
             { return m_work != Work::None || m_stopping; });
             if (m_stopping) break;
-            const Work work = std::exchange(m_work, Work::None);
-            Packet packet = std::move(m_packet);
-            lock.unlock();
-            std::exception_ptr failure;
-            try
-            {
-                if (work == Work::BeginFrame)
-                    m_renderer.BeginFrame();
-                else if (work == Work::Resize)
-                {
-                    m_renderer.WaitIdle();
-                    m_inFlightFrames.clear();
-                    m_retiredFrames.clear();
-                    m_renderer.Resize(packet.width, packet.height);
-                }
-                else if (work == Work::RenderScale)
-                {
-                    m_renderer.WaitIdle();
-                    m_inFlightFrames.clear();
-                    m_retiredFrames.clear();
-                    m_renderer.ApplyRenderScale(packet.renderScale);
-                }
-                else if (work == Work::Idle)
-                {
-                    m_renderer.WaitIdle();
-                    m_inFlightFrames.clear();
-                    m_retiredFrames.clear();
-                }
-                else
-                    Draw(std::move(packet));
-            }
-            catch (...) { failure = std::current_exception(); }
-            lock.lock();
-            m_failure = failure;
-            m_completed = true;
-            m_wake.notify_one();
+            DoWork(lock);
         }
         lock.unlock();
+        Finish();
+    }
+
+    void DoWork(std::unique_lock<std::mutex>& lock)
+    {
+        const Work work = std::exchange(m_work, Work::None);
+        Packet packet = std::move(m_packet);
+        lock.unlock();
+        std::exception_ptr failure;
+        try
+        {
+            if (work == Work::BeginFrame)
+                m_renderer.BeginFrame();
+            else if (work == Work::Resize)
+            {
+                m_renderer.WaitIdle();
+                m_inFlightFrames.clear();
+                m_retiredFrames.clear();
+                m_renderer.Resize(packet.width, packet.height);
+            }
+            else if (work == Work::RenderScale)
+            {
+                m_renderer.WaitIdle();
+                m_inFlightFrames.clear();
+                m_retiredFrames.clear();
+                m_renderer.ApplyRenderScale(packet.renderScale);
+            }
+            else if (work == Work::Idle)
+            {
+                m_renderer.WaitIdle();
+                m_inFlightFrames.clear();
+                m_retiredFrames.clear();
+            }
+            else
+                Draw(std::move(packet));
+        }
+        catch (...) { failure = std::current_exception(); }
+        lock.lock();
+        m_failure = failure;
+        m_completed = true;
+        m_wake.notify_one();
+    }
+
+    void Finish()
+    {
         try
         {
             m_renderer.WaitIdle();
@@ -1753,101 +1796,26 @@ private:
     bool m_busy = false;
     bool m_completed = false;
     bool m_stopping = false;
+    const bool m_onWindowThread = RunsOnWindowThread();
     std::thread m_worker;
 };
 }
 
-namespace
-{
-// Crash dumps: any unhandled exception writes a minidump (threads, stacks,
-// module list) to %LOCALAPPDATA%\Engine\crashes and prints where it is, so a
-// crash can be read with a debugger or symbolizer afterwards.
-LONG WINAPI WriteCrashDump(EXCEPTION_POINTERS* exception)
-{
-    wchar_t folder[MAX_PATH]{};
-    if (!GetEnvironmentVariableW(L"LOCALAPPDATA", folder, MAX_PATH)) return EXCEPTION_CONTINUE_SEARCH;
-    std::wstring path = std::wstring(folder) + L"\\Engine\\crashes";
-    CreateDirectoryW((std::wstring(folder) + L"\\Engine").c_str(), nullptr);
-    CreateDirectoryW(path.c_str(), nullptr);
-    SYSTEMTIME now{}; GetLocalTime(&now);
-    wchar_t name[96];
-    swprintf_s(name, L"\\crash-%04u%02u%02u-%02u%02u%02u-%lu.dmp", now.wYear, now.wMonth, now.wDay,
-        now.wHour, now.wMinute, now.wSecond, GetCurrentProcessId());
-    path += name;
-    const HANDLE file = CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr);
-    if (file != INVALID_HANDLE_VALUE)
-    {
-        MINIDUMP_EXCEPTION_INFORMATION info{ GetCurrentThreadId(), exception, FALSE };
-        MiniDumpWriteDump(GetCurrentProcess(), GetCurrentProcessId(), file,
-            MINIDUMP_TYPE(MiniDumpWithThreadInfo | MiniDumpWithIndirectlyReferencedMemory | MiniDumpScanMemory),
-            &info, nullptr, nullptr);
-        CloseHandle(file);
-    }
-    const auto* record = exception ? exception->ExceptionRecord : nullptr;
-    HMODULE module = nullptr;
-    if (record) GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-        static_cast<LPCWSTR>(record->ExceptionAddress), &module);
-    std::fprintf(stderr, "[crash] exception 0x%08lx at module offset 0x%llx; dump: %ls\n",
-        record ? record->ExceptionCode : 0ul,
-        record && module ? static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(record->ExceptionAddress) -
-            reinterpret_cast<uintptr_t>(module)) : 0ull, path.c_str());
-    // The faulting thread's stack as module+offset (unwound from the
-    // exception context), so a crash inside a driver names its caller.
-    if (exception && exception->ContextRecord)
-    {
-        CONTEXT context = *exception->ContextRecord;
-        for (int frame = 0; frame < 32 && context.Rip; ++frame)
-        {
-            HMODULE frameModule = nullptr;
-            wchar_t moduleName[MAX_PATH] = L"?";
-            if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                    reinterpret_cast<LPCWSTR>(context.Rip), &frameModule))
-                GetModuleFileNameW(frameModule, moduleName, MAX_PATH);
-            const wchar_t* shortName = wcsrchr(moduleName, L'\\');
-            std::fprintf(stderr, "[crash]   #%02d %ls+0x%llx\n", frame, shortName ? shortName + 1 : moduleName,
-                static_cast<unsigned long long>(context.Rip - reinterpret_cast<uintptr_t>(frameModule)));
-            DWORD64 imageBase = 0;
-            const auto* function = RtlLookupFunctionEntry(context.Rip, &imageBase, nullptr);
-            if (!function)
-            {
-                // Leaf function: the return address is on top of the stack.
-                context.Rip = *reinterpret_cast<const DWORD64*>(context.Rsp);
-                context.Rsp += 8;
-                continue;
-            }
-            void* handlerData = nullptr;
-            DWORD64 establisher = 0;
-            RtlVirtualUnwind(UNW_FLAG_NHANDLER, imageBase, context.Rip, const_cast<PRUNTIME_FUNCTION>(function),
-                &context, &handlerData, &establisher, nullptr);
-        }
-    }
-    std::fflush(stderr);
-    return EXCEPTION_CONTINUE_SEARCH;
-}
-}
-
-int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchmark)
+int GameApplication::Run(void* instance, const GameBenchmarkOptions* benchmark)
 {
     const auto startupStart = std::chrono::steady_clock::now();
-    SetUnhandledExceptionFilter(WriteCrashDump);
+    ::Engine::Core::InstallCrashReport(benchmark ? std::string() : std::string("The game"));
     // ENGINE_CRASH_FIRST_CHANCE=1 (debugging): also dump the first access
     // violations that are caught later (MSVC turns one inside typeid or
     // dynamic_cast of a dangling object into std::__non_rtti_object, which
     // the benchmark reports as "Access violation - no RTTI data!" with no stack).
     if (const char* firstChance = std::getenv("ENGINE_CRASH_FIRST_CHANCE"); firstChance && firstChance[0] == '1')
-        AddVectoredExceptionHandler(1, [](EXCEPTION_POINTERS* exception) -> LONG
-        {
-            static std::atomic<int> written{0};
-            if (exception && exception->ExceptionRecord &&
-                exception->ExceptionRecord->ExceptionCode == EXCEPTION_ACCESS_VIOLATION && written++ < 3)
-                WriteCrashDump(exception);
-            return EXCEPTION_CONTINUE_SEARCH;
-        });
+        ::Engine::Core::ReportCaughtAccessViolations();
     // Render at the display's real pixel size. A DPI-unaware process on a
     // scaled display (125 % here) gets a virtualized, smaller screen: the
     // game drew 1536 x 960 and Windows stretched it to 1920 x 1200, blurring
     // every frame, and captures asking for 1920 x 1080 were clamped.
-    SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    ::Engine::Core::UseDisplayPixels();
     RegisterGameComponents();
     Engine::Model::ProjectSettings settings = benchmark && !benchmark->project.empty()
         ? Engine::Core::ProjectLoader{}.LoadProject(benchmark->project.string())
@@ -1855,7 +1823,8 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
     if (benchmark)
     {
         settings.gameRenderingAPI = benchmark->backend == "dx11" ? "DirectX11" :
-            benchmark->backend == "dx12" ? "DirectX12" : "Vulkan";
+            benchmark->backend == "dx12" ? "DirectX12" :
+            benchmark->backend == "webgpu" ? "WebGPU" : "Vulkan";
         settings.viewportWidth = benchmark->width;
         settings.viewportHeight = benchmark->height;
         if (!benchmark->device.empty()) settings.graphicsDevice = benchmark->device;
@@ -1900,30 +1869,26 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
             settings.detailBudget.textureBudgetMiB = videoProfile->textureBudgetMiB;
         // The job scheduler reads its worker count when first used.
         if (videoProfile->cpuWorkers > 0)
-            _putenv_s("ENGINE_WORKER_COUNT", std::to_string(videoProfile->cpuWorkers).c_str());
+            ::Engine::Core::SetEnvironment("ENGINE_WORKER_COUNT", std::to_string(videoProfile->cpuWorkers));
         Engine::Rendering::HardwareSimulation::Get().Configure(
             videoProfile->cpuLoadMs, videoProfile->gpuLoadMs);
         Engine::Rendering::HardwareSimulation::Get().SetProfileName(videoProfile->name);
     }
-    // --renderer <DirectX12|DirectX11|Vulkan> (or dx12, dx11, vulkan) picks the
+    // --renderer <DirectX12|DirectX11|Vulkan|WebGPU> (or dx12, dx11, vulkan) picks the
     // renderer for this run without the selection dialog (scripted launches);
     // the saved preference (Game.renderer.json) is left as it is.
     std::string rendererArgument;
     {
-        int count = 0;
-        if (LPWSTR* arguments = CommandLineToArgvW(GetCommandLineW(), &count))
-        {
-            for (int i = 1; i + 1 < count; ++i)
-                if (std::wstring(arguments[i]) == L"--renderer")
-                    rendererArgument = std::filesystem::path(arguments[i + 1]).string();
-            LocalFree(arguments);
-        }
+        const auto arguments = ::Engine::Core::ProgramArguments();
+        for (size_t i = 0; i + 1 < arguments.size(); ++i)
+            if (arguments[i] == "--renderer") rendererArgument = arguments[i + 1].string();
         std::string lower = rendererArgument;
         std::transform(lower.begin(), lower.end(), lower.begin(),
             [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         if (lower == "dx12" || lower == "d3d12" || lower == "directx12") rendererArgument = "DirectX12";
         else if (lower == "dx11" || lower == "d3d11" || lower == "directx11") rendererArgument = "DirectX11";
         else if (lower == "vulkan" || lower == "vk") rendererArgument = "Vulkan";
+        else if (lower == "webgpu") rendererArgument = "WebGPU";
     }
     if (!rendererArgument.empty() &&
         ::Engine::Renderers::RendererFactory::IsRendererAvailable(rendererArgument))
@@ -1955,8 +1920,16 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
         startupBackground, std::wstring(benchmark ? L"GameCapture" : L"Game"));
     splash.SetProgress(0.15f, L"Creating game window...");
 
-    auto window = std::make_unique<::Engine::Core::Window>(instance, L"Game",
-        settings.viewportWidth, settings.viewportHeight);
+    // ENGINE_GAME_WINDOW=Win32/SDL3 overrides the build target's setting for a run.
+    const char* windowOverride = std::getenv("ENGINE_GAME_WINDOW");
+    std::unique_ptr<::Engine::Core::IGameWindow> window;
+    ::Engine::Core::RunOnWindowThread([&]
+    {
+        window = ::Engine::Core::CreateGameWindow({
+            windowOverride ? windowOverride : Engine::Model::CurrentGameWindow(settings.buildTargets), instance,
+            settings.name.empty() ? L"Game" : std::filesystem::path(settings.name).wstring(),
+            settings.viewportWidth, settings.viewportHeight });
+    });
     splash.SetProgress(0.35f, L"Initializing renderer...");
     std::unique_ptr<::Engine::Renderers::IGameRenderer> renderer =
         CreateRenderer(settings, *window, benchmark == nullptr);
@@ -2020,20 +1993,16 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
     float prefabYaw = benchmark ? benchmark->prefabYaw : 35.f;
     float prefabPitch = benchmark ? benchmark->prefabPitch : 20.f;
     {
-        int count = 0;
-        if (LPWSTR* arguments = CommandLineToArgvW(GetCommandLineW(), &count))
+        const auto arguments = ::Engine::Core::ProgramArguments();
+        for (size_t i = 0; i + 1 < arguments.size(); ++i)
         {
-            for (int i = 1; i + 1 < count; ++i)
-            {
-                const std::wstring key = arguments[i];
-                if (key == L"--scene")
-                    sceneArgument = std::filesystem::path(arguments[i + 1]).string();
-                else if (benchmark) continue;
-                else if (key == L"--prefab") prefabArgument = std::filesystem::path(arguments[i + 1]);
-                else if (key == L"--prefab-yaw") prefabYaw = std::wcstof(arguments[i + 1], nullptr);
-                else if (key == L"--prefab-pitch") prefabPitch = std::wcstof(arguments[i + 1], nullptr);
-            }
-            LocalFree(arguments);
+            const std::filesystem::path& key = arguments[i];
+            if (key == "--scene")
+                sceneArgument = arguments[i + 1].string();
+            else if (benchmark) continue;
+            else if (key == "--prefab") prefabArgument = arguments[i + 1];
+            else if (key == "--prefab-yaw") prefabYaw = std::strtof(arguments[i + 1].string().c_str(), nullptr);
+            else if (key == "--prefab-pitch") prefabPitch = std::strtof(arguments[i + 1].string().c_str(), nullptr);
         }
     }
     const std::string defaultScene = benchmark && !benchmark->scene.empty() ? benchmark->scene.string()
@@ -2202,7 +2171,7 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
     const bool pipelinedFrame = [&] {
         const char* value = std::getenv("ENGINE_PIPELINED_UPDATE");
         const bool wanted = value && value[0] ? value[0] != '0' : settings.gamePipelinedFrame;
-        return wanted && renderLoop.PipelinedRecording() &&
+        return wanted && !RunsOnWindowThread() && renderLoop.PipelinedRecording() &&
             Engine::Rendering::RenderSystem::For(scene).SupportsUiOverlay();
     }();
     if (pipelinedFrame) renderer->SetRecordingSlotCount(3);
@@ -2213,10 +2182,7 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
     simulation.SetPerformanceOverlay(&performanceOverlay);
     splash.SetProgress(0.90f, L"Starting game...");
 
-    LARGE_INTEGER performanceFrequency{};
-    LARGE_INTEGER lastCounter{};
-    QueryPerformanceFrequency(&performanceFrequency);
-    QueryPerformanceCounter(&lastCounter);
+    auto lastUpdate = std::chrono::steady_clock::now();
     Engine::Core::FramePacer gameFramePacer;
     bool benchmarkStarted = false;
     bool benchmarkReady = !benchmark || benchmark->residencyTimeoutSeconds == 0;
@@ -2240,15 +2206,17 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
     {
         renderLoop.Resize(width, height);
     };
+    window->OnPause = [&lastUpdate](bool paused)
+    {
+        Engine::Audio::AudioMixer::Get().SetPaused(paused);
+        lastUpdate = std::chrono::steady_clock::now();  // the time away is not the game's
+    };
     window->OnUpdate = [&]()
     {
         gameFramePacer.Wait(settings.gameMaxFps);
-        LARGE_INTEGER currentCounter{};
-        QueryPerformanceCounter(&currentCounter);
-        const float deltaTime =
-            static_cast<float>(currentCounter.QuadPart - lastCounter.QuadPart) /
-            static_cast<float>(performanceFrequency.QuadPart);
-        lastCounter = currentCounter;
+        const auto updateTime = std::chrono::steady_clock::now();
+        const float deltaTime = std::chrono::duration<float>(updateTime - lastUpdate).count();
+        lastUpdate = updateTime;
         // Auto quality holds the frame-time target: the FPS limit when one is
         // set, otherwise the scene's render-scale target. The frame's work
         // time leaves out the limiter's sleep.
@@ -2268,8 +2236,7 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
         // F3 toggles the performance overlay (window focused, not in benchmarks).
         if (!benchmark)
         {
-            const bool f3 = GetForegroundWindow() == window->GetHWND() &&
-                (GetAsyncKeyState(VK_F3) & 0x8000) != 0;
+            const bool f3 = window->IsKeyDown(VK_F3);
             auto* controller = overlayOverride ? nullptr : overlayObject();
             if (f3 && !overlayKeyWasDown)
             {
@@ -2286,14 +2253,12 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
         bool flagPressed = false;
         if (flagButton)
         {
-            const HWND hwnd = window->GetHWND();
-            const bool focused = GetForegroundWindow() == hwnd;
-            const bool f8 = focused && (GetAsyncKeyState(VK_F8) & 0x8000) != 0;
+            const bool f8 = window->IsKeyDown(VK_F8);
             bool click = false;
-            if (focused && (GetAsyncKeyState(VK_LBUTTON) & 0x8000) != 0)
+            if (window->IsKeyDown(VK_LBUTTON))
             {
-                POINT cursor{};
-                if (GetCursorPos(&cursor) && ScreenToClient(hwnd, &cursor))
+                ::Engine::Core::NativePoint cursor;
+                if (window->GetClientCursor(cursor))
                     click = FlagButtonHit(cursor.x, cursor.y, width, height);
             }
             flagPressed = (f8 && !flagKeyWasDown) || (click && !flagClickWasDown);
@@ -2325,7 +2290,7 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
             simulation.SetFlagOverlay(true, flagLabel);
         }
         ++gameFrameCounter;
-        auto input = ::Engine::Core::CaptureNativeInput(window->GetHWND());
+        auto input = window->CaptureInput();
         // Benchmarks never see the host's mouse and keyboard: a capture window
         // that ended up in the foreground let the user's mouse turn the
         // camera during warmup, so runs of the same viewpoint diverged. Only
@@ -2344,9 +2309,8 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
         static bool viewerKeysDown[3]{};
         if (benchmarkRoute)
         {
-            const bool focused = GetForegroundWindow() == window->GetHWND();
             const auto pressed = [&](int key, int slot) {
-                const bool down = focused && (GetAsyncKeyState(key) & 0x8000) != 0;
+                const bool down = window->IsKeyDown(key);
                 const bool edge = down && !viewerKeysDown[slot];
                 viewerKeysDown[slot] = down;
                 return edge;
@@ -2373,7 +2337,7 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
             if (routePaused)
                 simulation.SetFlagOverlay(true, "PAUSED  -  P resume, N step, C capture 10 frames");
             else if (!flagButton)   // the hint only while it can be used (not in captures)
-                simulation.SetFlagOverlay(focused, "P pause, C capture 10 frames");
+                simulation.SetFlagOverlay(window->IsFocused(), "P pause, C capture 10 frames");
         }
         // A route walk moves the camera itself, from the frame W would go
         // down, routeSpeed / 60 metres per frame (see GameBenchmarkOptions).
@@ -2407,18 +2371,18 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
             if (input.hasCenter) input.cursor = input.center;
             const uint64_t clickStart = uint64_t(benchmark->warmup) + 5u;
             if (benchmarkFrame >= clickStart && benchmarkFrame < clickStart + 3u)
-                input.keys[VK_LBUTTON] = static_cast<SHORT>(0x8000);
+                input.keys[VK_LBUTTON] = static_cast<int16_t>(0x8000);
             const uint64_t moveStart = clickStart + 3u;
             if (benchmark->lookYawPixels && benchmarkFrame >= moveStart && input.hasCenter)
                 input.cursor.x = input.center.x + benchmark->lookYawPixels;
             if (benchmarkFrame >= moveStart &&
                 benchmarkFrame < moveStart + benchmark->driveForwardFrames)
             {
-                input.keys['W'] = static_cast<SHORT>(0x8000);
+                input.keys['W'] = static_cast<int16_t>(0x8000);
                 if (benchmark->driveBoost)
                 {
-                    input.keys[VK_CONTROL] = static_cast<SHORT>(0x8000);
-                    input.keys[VK_LCONTROL] = static_cast<SHORT>(0x8000);
+                    input.keys[VK_CONTROL] = static_cast<int16_t>(0x8000);
+                    input.keys[VK_LCONTROL] = static_cast<int16_t>(0x8000);
                 }
             }
         }
@@ -2438,12 +2402,12 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
             previousOcclusionCulled);
         // What the game's scripts asked of the window, once it has been put in its place and shown (the first frame is
         // drawn before that). A capture or benchmark keeps its size and its own end.
-        if (auto* game = scene.GetGame(); game && IsWindowVisible(window->GetHWND()))
+        if (auto* game = scene.GetGame(); game && window->IsVisible())
         {
             const int fullscreen = game->TakeFullscreenRequest();
             const bool quit = game->TakeQuitRequest();
             if (!benchmark && fullscreen >= 0) window->SetFullscreen(fullscreen == 1);
-            if (!benchmark && quit) PostMessageW(window->GetHWND(), WM_CLOSE, 0, 0);
+            if (!benchmark && quit) window->RequestClose();
         }
         // Every frame, not only benchmark ones: the performance overlay reads
         // it too (it showed 0 fps in normal play).
@@ -2461,7 +2425,7 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
                     (!benchmark->requireStreamedCells || state.loadedCells) &&
                     state.farObjectsSettled && state.terrainReady &&
                     g_probeBake.load() != ProbeBakeState::Wanted;
-                if (g_probeBake.load() == ProbeBakeState::Failed) PostQuitMessage(2);
+                if (g_probeBake.load() == ProbeBakeState::Failed) window->Quit(2);
                 if (!benchmarkReady && residencyWaitMs >=
                     1000.0 * benchmark->residencyTimeoutSeconds)
                 {
@@ -2473,7 +2437,7 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
                         << ": cells " << state.farObjectCells << ", queued " << state.farObjectQueuedCells
                         << ", blocks " << state.farObjectBlocks << ", preparing "
                         << state.farObjectPreparingBlocks << ")\n";
-                    PostQuitMessage(2);
+                    window->Quit(2);
                 }
             }
             if (benchmarkReady)
@@ -2499,48 +2463,56 @@ int GameApplication::Run(HINSTANCE instance, const GameBenchmarkOptions* benchma
             }
         }
         if (!benchmark || (!benchmark->driveForwardFrames && !benchmark->lookYawPixels))
-            ::Engine::Core::ApplyNativeCursorRequests(tick.input);
+            window->ApplyCursorRequests(tick.input);
 
         if (width && height && tick.hasFrame)
             renderLoop.Render(width, height, std::move(tick));
         if (benchmarkStarted && benchmarkFrame >
             uint64_t(benchmark->warmup) + benchmark->frames + routePausedFrames)
-            PostQuitMessage(0);
+            window->Quit(0);
     };
 
     // Keep the native window hidden until it has a rendered frame to show.
     splash.SetProgress(0.95f, L"Drawing game...");
-    window->OnUpdate();
-    // Reopen where the game was last left (keeping the configured size), or
-    // where the splash was dragged to. Benchmarks keep no placement and are
-    // never moved: placement clamps to the monitor's work area, which shrank
-    // a 1920x1080 capture to 1520x873 when the splash sat on a smaller
-    // (or DPI-scaled) monitor. Parts off screen still render.
-    const int showCommand = benchmark ? SW_SHOWDEFAULT
-        : splash.PlaceWindow(window->GetHWND(), false);
-    // Benchmark and capture windows remember only where they were left (their
-    // own key, so they do not disturb the game's): moved there by the top-left
-    // corner, never resized or clamped, for the reason above.
-    if (benchmark)
-        if (const auto saved = ::Engine::Core::LoadWindowPlacement(L"GameCapture"))
-            SetWindowPos(window->GetHWND(), nullptr, saved->bounds.left, saved->bounds.top, 0, 0,
-                SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE);
-    window->SetPlacementKey(benchmark ? L"GameCapture" : L"Game");
-    splash.HoldAboveMainWindow();
-    window->Show(showCommand);
-    // Hidden swap chains may discard Present, so submit a visible frame too.
-    window->OnUpdate();
+    ::Engine::Core::RunLongOnWindowThread([&]
+    {
+        window->OnUpdate();
+        // Reopen where the game was last left (keeping the configured size), or
+        // where the splash was dragged to. Benchmarks keep no placement and are
+        // never moved: placement clamps to the monitor's work area, which shrank
+        // a 1920x1080 capture to 1520x873 when the splash sat on a smaller
+        // (or DPI-scaled) monitor. Parts off screen still render.
+        const int showCommand = benchmark ? ::Engine::Core::IGameWindow::ShowNormally
+            : splash.PlaceWindow(window->GetNativeHandle(), false);
+        // Benchmark and capture windows remember only where they were left (their
+        // own key, so they do not disturb the game's): moved there by the top-left
+        // corner, never resized or clamped, for the reason above.
+        if (benchmark)
+            if (const auto saved = ::Engine::Core::LoadWindowPlacement(L"GameCapture"))
+                window->SetPosition(static_cast<int>(saved->bounds.left), static_cast<int>(saved->bounds.top));
+        window->SetPlacementKey(benchmark ? L"GameCapture" : L"Game");
+        splash.HoldAboveMainWindow();
+        window->Show(showCommand);
+        // Hidden swap chains may discard Present, so submit a visible frame too.
+        window->OnUpdate();
+    });
     splash.Close();
     benchmarkWaitStart = std::chrono::steady_clock::now();
     benchmarkStarted = benchmark != nullptr;
     const int result = window->Run();
-    // Shutdown can take seconds without pumping messages; hide the window
-    // so Windows does not ghost it as "Not Responding" meanwhile.
-    ShowWindow(window->GetHWND(), SW_HIDE);
-    simulation.Stop();
-    if (auto* game = scene.GetGame()) game->CancelPendingSceneLoad();
-    scene.FenceBackgroundWork();
-    renderLoop.Stop();
+    ::Engine::Core::RunLongOnWindowThread([&]
+    {
+        // Shutdown can take seconds without pumping messages; hide the window
+        // so Windows does not ghost it as "Not Responding" meanwhile.
+        window->Hide();
+        simulation.Stop();
+        if (auto* game = scene.GetGame()) game->CancelPendingSceneLoad();
+        scene.FenceBackgroundWork();
+        renderLoop.Stop();
+    });
+#ifdef __EMSCRIPTEN__
+    ::Engine::Core::LeavePage(result);
+#endif
     const bool benchmarkValid = !gameBenchmark || gameBenchmark->Finish();
     scene.SetBeforeGpuResourceDestruction({});
     return benchmarkValid ? result : 2;

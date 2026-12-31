@@ -2,45 +2,16 @@
 
 #include <algorithm>
 #include <cmath>
-#include <dxgi1_6.h>
-#include <wrl/client.h>
+#include "Core/Platform/VideoMemory.h"
 
 namespace Engine::Rendering
 {
 namespace
 {
-struct VideoMemory { uint64_t budget = 0, usage = 0; };
+using Engine::Core::QueryVideoMemory;
+using Engine::Core::VideoMemory;
 // Video memory kept free for spikes by the texture and geometry budgets.
 uint64_t VideoMemoryReserve(uint64_t budget) { return std::max<uint64_t>(uint64_t(512) << 20, budget / 10); }
-
-// Local video memory the OS grants this process, and what it uses now, on
-// the high-performance adapter (the one the renderers pick). Works for every
-// backend: WDDM accounts D3D and Vulkan allocations alike.
-VideoMemory QueryVideoMemory()
-{
-    static Microsoft::WRL::ComPtr<IDXGIAdapter3> adapter = [] {
-        Microsoft::WRL::ComPtr<IDXGIAdapter3> result;
-        Microsoft::WRL::ComPtr<IDXGIFactory6> factory;
-        if (FAILED(CreateDXGIFactory1(IID_PPV_ARGS(&factory)))) return result;
-        for (UINT index = 0; ; ++index)
-        {
-            Microsoft::WRL::ComPtr<IDXGIAdapter1> candidate;
-            if (factory->EnumAdapterByGpuPreference(index, DXGI_GPU_PREFERENCE_HIGH_PERFORMANCE,
-                IID_PPV_ARGS(&candidate)) == DXGI_ERROR_NOT_FOUND) break;
-            DXGI_ADAPTER_DESC1 description{};
-            candidate->GetDesc1(&description);
-            if (description.Flags & DXGI_ADAPTER_FLAG_SOFTWARE) continue;
-            candidate.As(&result);
-            break;
-        }
-        return result;
-    }();
-    VideoMemory memory;
-    DXGI_QUERY_VIDEO_MEMORY_INFO info{};
-    if (adapter && SUCCEEDED(adapter->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &info)))
-        memory = { info.Budget, info.CurrentUsage };
-    return memory;
-}
 }
 
 DetailBudget::VideoMemoryUsage DetailBudget::SampleVideoMemory()

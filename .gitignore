@@ -25,6 +25,9 @@ imgui.ini
 !.local/tests/PhysicsSceneRecorder.cpp
 !.local/tests/CharacterController3DTests.cpp
 !.local/tests/ControlRigTests.cpp
+!.local/tests/BuildTargetsTests.cpp
+!.local/tests/GameIconTests.cpp
+!.local/tests/SdlInputTests.cpp
 !.local/tests/BoneRigTests.cpp
 !.local/tests/BoneRigFixture.json
 !.local/tests/BoneRigFeatures.json

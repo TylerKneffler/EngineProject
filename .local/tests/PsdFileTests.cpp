@@ -20,7 +20,9 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#ifdef _WIN32
 #include <objbase.h>
+#endif
 
 using Engine::Editor::PsdFile;
 using Bytes = std::vector<uint8_t>;
@@ -463,7 +465,9 @@ void Order(const std::filesystem::path& folder)
 void Prefabs()
 {
     namespace fs = std::filesystem;
+#ifdef _WIN32
     const HRESULT com = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+#endif
     const fs::path folder = fs::temp_directory_path() / ("PsdFileTests_" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::create_directories(folder);
     Updates(folder, false);
@@ -471,7 +475,9 @@ void Prefabs()
     Order(folder);
     std::error_code ignored;
     fs::remove_all(folder, ignored);
+#ifdef _WIN32
     if (SUCCEEDED(com)) CoUninitialize();
+#endif
 }
 }
 

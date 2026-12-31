@@ -10,8 +10,7 @@
 #include <string_view>
 
 #ifdef _WIN32
-#define NOMINMAX
-#include <Windows.h>
+#include "Core/Platform/WinApi.h"
 #endif
 
 namespace Engine::Editor

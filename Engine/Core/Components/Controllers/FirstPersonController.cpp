@@ -168,7 +168,7 @@ void FirstPersonController::Update()
     // Read both bits in one call. The transition bit preserves a quick
     // down/up click even when the window message queue is fully drained before
     // this update, while the high bit still tracks a held button.
-    const SHORT leftMouseState = Engine::Core::ReadNativeKeyState(VK_LBUTTON);
+    const int16_t leftMouseState = Engine::Core::ReadNativeKeyState(VK_LBUTTON);
     const bool leftMouseDown = (leftMouseState & 0x8000) != 0;
     const bool leftMousePressed = (leftMouseState & 0x0001) != 0;
     if (pointerReleased && focused)
@@ -230,11 +230,11 @@ void FirstPersonController::Update()
     UpdateMovement(dt);
 }
 
-bool FirstPersonController::ReadLookDelta(POINT& lookAnchor, float& deltaX, float& deltaY) const
+bool FirstPersonController::ReadLookDelta(Engine::Core::NativePoint& lookAnchor, float& deltaX, float& deltaY) const
 {
     if (!GetLookAnchor(lookAnchor))
         return false;
-    POINT cursor{};
+    Engine::Core::NativePoint cursor{};
     if (!Engine::Core::ReadNativeCursorPosition(cursor))
         return false;
     // Polling an absolute cursor eventually produces no movement at a monitor
@@ -332,7 +332,7 @@ bool FirstPersonController::LateLatchLook(glm::vec3& forward, glm::vec3& up) con
         !m_hasLastCursorPosition || !m_hasLookForward ||
         !IsApplicationFocused() || IsKeyDown(VK_ESCAPE))
         return false;
-    POINT lookAnchor{};
+    Engine::Core::NativePoint lookAnchor{};
     float deltaX = 0.f, deltaY = 0.f;
     if (!ReadLookDelta(lookAnchor, deltaX, deltaY) || (deltaX == 0.f && deltaY == 0.f))
         return false;
@@ -348,7 +348,7 @@ void FirstPersonController::UpdateLook()
     if (!m_cursorLocked || !Owner)
         return;
 
-    POINT lookAnchor{};
+    Engine::Core::NativePoint lookAnchor{};
     float deltaX = 0.f, deltaY = 0.f;
     if (!ReadLookDelta(lookAnchor, deltaX, deltaY))
         return;
@@ -536,7 +536,7 @@ void FirstPersonController::SetCursorLock(bool locked)
     m_cursorLocked = locked;
     if (locked)
     {
-        POINT center{};
+        Engine::Core::NativePoint center{};
         if (GetLookAnchor(center))
         {
             Engine::Core::RequestNativeCursorPosition(center);
@@ -552,7 +552,7 @@ void FirstPersonController::SetCursorLock(bool locked)
     }
 }
 
-bool FirstPersonController::GetLookAnchor(POINT& anchor) const
+bool FirstPersonController::GetLookAnchor(Engine::Core::NativePoint& anchor) const
 {
     if (auto* input = Engine::Core::CurrentNativeInputSnapshot())
     {
@@ -562,16 +562,10 @@ bool FirstPersonController::GetLookAnchor(POINT& anchor) const
     if (Owner && Owner->GetScene() && Owner->GetScene()->IsGameplayInputManaged())
     {
         const auto& position = Owner->GetScene()->GetGameplayInputAnchor();
-        anchor = { static_cast<LONG>(position.x), static_cast<LONG>(position.y) };
+        anchor = { static_cast<int32_t>(position.x), static_cast<int32_t>(position.y) };
         return true;
     }
-    const HWND foreground = GetForegroundWindow();
-    RECT clientRect{};
-    if (!foreground || !GetClientRect(foreground, &clientRect))
-        return false;
-    anchor = { (clientRect.left + clientRect.right) / 2,
-        (clientRect.top + clientRect.bottom) / 2 };
-    return ClientToScreen(foreground, &anchor) != FALSE;
+    return Engine::Core::ReadForegroundWindowCenter(anchor);
 }
 
 bool FirstPersonController::IsApplicationFocused() const
@@ -580,13 +574,7 @@ bool FirstPersonController::IsApplicationFocused() const
         return false;
     if (Engine::Core::CurrentNativeInputSnapshot())
         return Engine::Core::IsNativeInputFocused();
-    const HWND foreground = GetForegroundWindow();
-    if (!foreground || !GetFocus())
-        return false;
-
-    DWORD foregroundProcess = 0;
-    GetWindowThreadProcessId(foreground, &foregroundProcess);
-    return foregroundProcess == GetCurrentProcessId();
+    return Engine::Core::IsNativeProcessInForeground() && Engine::Core::IsNativeInputFocused();
 }
 
 bool FirstPersonController::IsKeyDown(int virtualKey)

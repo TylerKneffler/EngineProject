@@ -22,6 +22,7 @@
 #include <array>
 #include <chrono>
 #include <fstream>
+#include "Core/Platform/WinApi.h"
 #include <shellapi.h>
 #include <unordered_map>
 #include <pugixml.hpp>

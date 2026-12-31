@@ -4,6 +4,7 @@
 #include "Core/Component.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Serialization/SceneSerializer.h"
+#include "Core/Platform/WinApi.h"
 #include <algorithm>
 #include <array>
 #include <memory>

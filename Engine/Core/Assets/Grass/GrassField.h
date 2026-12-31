@@ -344,6 +344,7 @@ private:
     };
     struct BuildJob
     {
+        BuildJob() {}   // or GCC and Clang find std::optional<BuildJob> cannot make one
         Tile tile;
         int lod = 0;
         uint64_t signature = 0;

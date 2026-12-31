@@ -4,7 +4,7 @@
 // unwinds its stack into preallocated storage, resumes it, then aggregates.
 // Nothing allocates while a target thread is suspended (it may hold the heap
 // lock). Symbols resolve from the PDBs at report time.
-#include <Windows.h>
+#include "Core/Platform/WinApi.h"
 #include <DbgHelp.h>
 #include <TlHelp32.h>
 #include <timeapi.h>

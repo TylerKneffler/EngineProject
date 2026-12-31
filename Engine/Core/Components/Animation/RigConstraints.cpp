@@ -1,4 +1,5 @@
 #include "Core/Components/Animation/RigConstraints.h"
+#include "Core/Platform/Text.h"
 #include "Core/Serialization/JsonVectors.h"
 #include "Core/Components/Animation/Model.h"
 #include "Core/Scene/Object.h"
@@ -399,7 +400,7 @@ bool RigConstraints::DrawProperties(Engine::Core::IInspectorUi& ui)
     if (ui.PropertyGroupHeader("External Parents"))
         for (auto& binding : externalParents) {
             char name[256]{};
-            strncpy_s(name, sizeof(name), binding.targetName.c_str(), _TRUNCATE);
+            Engine::Core::CopyText(name, binding.targetName);
             if (ui.InputText(("Key " + std::to_string(binding.key) + " target object").c_str(), name, sizeof(name))) {
                 binding.targetName = name;
                 m_externalRests.erase(binding.nodeIndex);

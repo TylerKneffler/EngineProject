@@ -32,6 +32,8 @@ UIObject::UIObject()
     RegisterField("visible", visible, "Display");
     RegisterField("zOrder", zOrder, "Display");
     RegisterField("blocksPointer", blocksPointer, "Display");
+    RegisterField("keepInSafeArea", keepInSafeArea, "Display");
+    RegisterFieldTooltip("keepInSafeArea", "Anchored to the part of its parent that a phone's notch, rounded corners and system bars leave free. For what is at the screen's edges; no change on a PC.");
     RegisterFieldTooltip("blocksPointer", "The pointer over this rect goes no further: buttons under it and objects in the scene are not hovered, pressed or picked. For panels and popups.");
 }
 }

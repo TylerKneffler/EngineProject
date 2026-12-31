@@ -1,3 +1,4 @@
+#include "Core/Threading/FrameJob.h"
 #include "Core/Rendering/Lod/LodPriority.h"
 #include "Core/Rendering/SceneRenderer/Passes/SceneRendererLights2D.h"
 #include "Core/Rendering/RenderingEffects.h"
@@ -2537,7 +2538,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             ? RenderClock::now() : RenderClock::time_point{};
         // Reject candidates that cannot contribute to this camera or shadow view.
         const FrameRenderItem* renderItem = sortedItem.source;
-        UINT slot=renderItem->objectSlot;
+        uint32_t slot=renderItem->objectSlot;
         Engine::Core::Object* obj = renderItem->object;
         // Identity only (keys, dumps, the serial run's caches): what this body
         // reads of the mesh is the item's MeshDrawConfig and MeshRenderState
@@ -2917,7 +2918,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             if (!fastOnly)
                 materialPipelineMs += std::chrono::duration<double,std::milli>(
                     RenderClock::now()-pipelineResolveStart).count();
-            draw.constantBufferOffset = static_cast<UINT64>(slot) * kCBStride;
+            draw.constantBufferOffset = static_cast<uint64_t>(slot) * kCBStride;
             const auto geometryBindStart = fastOnly ? RenderClock::time_point{} : RenderClock::now();
             SceneRendererDrawPreparation::BindObjectGeometry(
                 draw, *renderItem, useSoftSurface);
@@ -3725,7 +3726,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     // the draws' inputs, overlapping the rest of recording (~1.1 ms of the
     // camera's main thread), and join when this view returns.
     // ENGINE_ASYNC_FOOTPRINTS=0 runs them inline (A/B).
-    struct FootprintJoin { std::future<void> job; ~FootprintJoin() { if (job.valid()) job.get(); } } footprintJoin;
+    struct FootprintJoin { Engine::Threading::FrameJob job; ~FootprintJoin() { if (job.Valid()) job.Get(); } } footprintJoin;
     if(!shadowOnly || shadowFootprints)
     {
         static const bool asyncFootprints = ReadEnvFlag("ENGINE_ASYNC_FOOTPRINTS", true);
@@ -3738,7 +3739,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
             SceneTextureFootprints::Request(sources, viewProjection, detailWidth, detailHeight,
                 shadowViewProjections, shadowCascadeCount, resolution, &m_caches->textureFootprint, view);
         };
-        if (asyncFootprints) footprintJoin.job = std::async(std::launch::async, std::move(request));
+        if (asyncFootprints) footprintJoin.job = Engine::Threading::FrameJob(std::move(request));
         else request();
     }
     if (performanceHeatMode)
@@ -6573,7 +6574,7 @@ void SceneRenderer::Render(Engine::Graphics::IGraphicsContext* context, float as
     slowRenderLog.Sub("c.debug");
     // Texture footprints join here (not in FootprintJoin's destructor) so the
     // slow-render log times the wait: 1.4 ms median, 7 ms p90 in the city (2026-12-05).
-    if (footprintJoin.job.valid()) footprintJoin.job.get();
+    if (footprintJoin.job.Valid()) footprintJoin.job.Get();
     slowRenderLog.Sub("c.footprints");
     PassTimings().retainedUiMs=std::chrono::duration<double,std::milli>(RenderClock::now()-retainedUiStart).count();
 }

@@ -6,8 +6,7 @@
 #include "Core/Graphics/IGraphicsContext.h"
 #include "Core/Graphics/IGraphicsTexture.h"
 #include "Core/Renderers/DX12/DX12GraphicsBuffer.h"
-#include <wrl/client.h>
-#include <d3d12.h>
+#include "Core/Renderers/D3D.h"
 #include <vector>
 #include <memory>
 #include <mutex>

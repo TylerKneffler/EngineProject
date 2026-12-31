@@ -7,7 +7,8 @@
 #include "Editor/ProjectHub.h"
 #include "Tools/EditorBuild.h"
 
-#include <Windows.h>
+#include "Core/Platform/WinApi.h"
+#include <objbase.h>     // CoInitializeEx
 #include <algorithm>
 #include <cctype>
 #include <cstdio>

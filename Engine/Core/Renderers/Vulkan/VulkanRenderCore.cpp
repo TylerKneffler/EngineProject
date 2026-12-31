@@ -1,7 +1,14 @@
 #include "pch.h"
 #if defined(ENGINE_VULKAN_ENABLED)
 #include "Core/Renderers/Vulkan/VulkanRenderCore.h"
+#include "Core/Graphics/IGraphicsTexture.h"
+#include "Core/Platform/DebugOutput.h"
+#include "Core/Renderers/Vulkan/VulkanPipelineCompiler.h"
 #include "Core/Renderers/Vulkan/VulkanQueueMutex.h"
+#include "Core/Renderers/Vulkan/VulkanSurface.h"
+#include <cstdio>
+#include <iterator>
+#include <utility>
 
 namespace Engine::Renderers
 {
@@ -25,17 +32,18 @@ VulkanRenderCore::~VulkanRenderCore()
     }
     if (m_commandPool) vkDestroyCommandPool(m_device, m_commandPool, nullptr);
     if (m_device) m_picture.Destroy(m_device);
+    if (m_device) VulkanClosePipelineCache(m_device);
     if (m_device) vkDestroyDevice(m_device, nullptr);
     if (m_surface) vkDestroySurfaceKHR(m_instance, m_surface, nullptr);
     vkDestroyInstance(m_instance, nullptr);
 }
 
-bool VulkanRenderCore::Init(HWND hwnd, uint32_t width, uint32_t height, bool mainDepth,
+bool VulkanRenderCore::Init(void* window, uint32_t width, uint32_t height, bool mainDepth,
     const std::string& graphicsDevice)
 {
     try
     {
-        m_hwnd = hwnd;
+        m_window = window;
         m_requestedWidth = width;
         m_requestedHeight = height;
         m_mainDepth = mainDepth;
@@ -43,10 +51,7 @@ bool VulkanRenderCore::Init(HWND hwnd, uint32_t width, uint32_t height, bool mai
         VkCheck(volkInitialize(), "volkInitialize");
         CreateInstance();
         volkLoadInstance(m_instance);
-        VkWin32SurfaceCreateInfoKHR surfaceInfo{ VK_STRUCTURE_TYPE_WIN32_SURFACE_CREATE_INFO_KHR };
-        surfaceInfo.hinstance = GetModuleHandleW(nullptr);
-        surfaceInfo.hwnd = hwnd;
-        VkCheck(vkCreateWin32SurfaceKHR(m_instance, &surfaceInfo, nullptr, &m_surface), "vkCreateWin32SurfaceKHR");
+        m_surface = VulkanCreateWindowSurface(m_instance, window);
         SelectDevice();
         CreateDevice();
         volkLoadDevice(m_device);
@@ -57,12 +62,12 @@ bool VulkanRenderCore::Init(HWND hwnd, uint32_t width, uint32_t height, bool mai
             VK_FORMAT_R16G16B16A16_SFLOAT, true, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
         m_compositionRenderPass = CreateRenderPass(
             VK_FORMAT_R8G8B8A8_UNORM, true, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
-        CreateSwapchain();
+        if (!CreateSwapchain()) throw std::runtime_error("The window was closed while the game started");
         return true;
     }
     catch (const std::exception& error)
     {
-        OutputDebugStringA((std::string("[Vulkan] Initialization failed: ") + error.what() + "\n").c_str());
+        Engine::Core::DebugOutput((std::string("[Vulkan] Initialization failed: ") + error.what() + "\n").c_str());
         return false;
     }
 }
@@ -75,11 +80,11 @@ void VulkanRenderCore::CreateInstance()
     app.pEngineName = "EngineProject";
     app.engineVersion = VK_MAKE_VERSION(1, 0, 0);
     app.apiVersion = VK_API_VERSION_1_1;
-    const char* extensions[] = { VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_WIN32_SURFACE_EXTENSION_NAME };
+    const std::vector<const char*> extensions = VulkanWindowExtensions();
     VkInstanceCreateInfo createInfo{ VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO };
     createInfo.pApplicationInfo = &app;
-    createInfo.enabledExtensionCount = ARRAYSIZE(extensions);
-    createInfo.ppEnabledExtensionNames = extensions;
+    createInfo.enabledExtensionCount = static_cast<uint32_t>(extensions.size());
+    createInfo.ppEnabledExtensionNames = extensions.data();
     VkCheck(vkCreateInstance(&createInfo, nullptr, &m_instance), "vkCreateInstance");
 }
 
@@ -165,13 +170,20 @@ void VulkanRenderCore::CreateDevice()
     enabled.samplerAnisotropy = supported.samplerAnisotropy;
     // Cooked material textures are BC1/4/5/7.
     enabled.textureCompressionBC = supported.textureCompressionBC;
+    if (const char* value = std::getenv("ENGINE_VULKAN_BLOCK_COMPRESSION"); value && value[0] == '0')
+        enabled.textureCompressionBC = VK_FALSE;   // as on a phone
+    Engine::Graphics::GraphicsBlockCompression() = enabled.textureCompressionBC != VK_FALSE;
     // Object pixel shaders read SV_PrimitiveID (editor Triangles view), which
     // SPIR-V gates behind the Geometry capability.
     enabled.geometryShader = supported.geometryShader;
+    // Wireframe views; drawn filled where it is missing (VulkanPipelineStateBuilder).
+    enabled.fillModeNonSolid = supported.fillModeNonSolid;
     createInfo.pEnabledFeatures = &enabled;
     VkCheck(vkCreateDevice(m_physicalDevice, &createInfo, nullptr, &m_device), "vkCreateDevice");
+    VulkanOpenPipelineCache(m_physicalDevice, m_device);
     m_pipelineStatisticsEnabled = enabled.pipelineStatisticsQuery != VK_FALSE;
     VulkanSetPushDescriptorsEnabled(pushDescriptors);
+    VulkanSetWireframeEnabled(enabled.fillModeNonSolid != VK_FALSE);
     vkGetDeviceQueue(m_device, m_queueFamily, 0, &m_queue);
 }
 
@@ -249,17 +261,19 @@ VkRenderPass VulkanRenderCore::CreateRenderPassForDevice(VkDevice device, VkForm
     createInfo.pAttachments = attachments;
     createInfo.subpassCount = 1;
     createInfo.pSubpasses = &subpass;
-    createInfo.dependencyCount = ARRAYSIZE(dependencies);
+    createInfo.dependencyCount = static_cast<uint32_t>(std::size(dependencies));
     createInfo.pDependencies = dependencies;
     VkRenderPass renderPass = VK_NULL_HANDLE;
     VkCheck(vkCreateRenderPass(device, &createInfo, nullptr, &renderPass), "vkCreateRenderPass");
     return renderPass;
 }
 
-void VulkanRenderCore::CreateSwapchain()
+bool VulkanRenderCore::CreateSwapchain()
 {
     VkSurfaceCapabilitiesKHR capabilities{};
-    VkCheck(vkGetPhysicalDeviceSurfaceCapabilitiesKHR(m_physicalDevice, m_surface, &capabilities), "vkGetPhysicalDeviceSurfaceCapabilitiesKHR");
+    const VkResult known = vkGetPhysicalDeviceSurfaceCapabilitiesKHR(m_physicalDevice, m_surface, &capabilities);
+    if (known == VK_ERROR_SURFACE_LOST_KHR) return false;
+    VkCheck(known, "vkGetPhysicalDeviceSurfaceCapabilitiesKHR");
     uint32_t formatCount = 0;
     vkGetPhysicalDeviceSurfaceFormatsKHR(m_physicalDevice, m_surface, &formatCount, nullptr);
     std::vector<VkSurfaceFormatKHR> formats(formatCount);
@@ -287,8 +301,12 @@ void VulkanRenderCore::CreateSwapchain()
     createInfo.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
         (capabilities.supportedUsageFlags & VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
     createInfo.imageSharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    createInfo.preTransform = capabilities.currentTransform;
-    createInfo.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+    // A phone's screen is often built in turned by 90 degrees; without a transform the system turns the picture.
+    createInfo.preTransform = capabilities.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR
+        ? VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR : capabilities.currentTransform;
+    // Android offers only "inherit", where the window decides.
+    createInfo.compositeAlpha = capabilities.supportedCompositeAlpha & VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR
+        ? VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR : VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR;
     uint32_t presentModeCount = 0;
     vkGetPhysicalDeviceSurfacePresentModesKHR(m_physicalDevice, m_surface,
         &presentModeCount, nullptr);
@@ -307,7 +325,9 @@ void VulkanRenderCore::CreateSwapchain()
     else if (!m_vsync && supported(VK_PRESENT_MODE_IMMEDIATE_KHR))
         createInfo.presentMode = VK_PRESENT_MODE_IMMEDIATE_KHR;
     createInfo.clipped = VK_TRUE;
-    VkCheck(vkCreateSwapchainKHR(m_device, &createInfo, nullptr, &m_swapchain), "vkCreateSwapchainKHR");
+    const VkResult created = vkCreateSwapchainKHR(m_device, &createInfo, nullptr, &m_swapchain);
+    if (created == VK_ERROR_SURFACE_LOST_KHR) return false;
+    VkCheck(created, "vkCreateSwapchainKHR");
     vkGetSwapchainImagesKHR(m_device, m_swapchain, &imageCount, nullptr);
     m_images.resize(imageCount);
     vkGetSwapchainImagesKHR(m_device, m_swapchain, &imageCount, m_images.data());
@@ -351,6 +371,7 @@ void VulkanRenderCore::CreateSwapchain()
         framebufferInfo.layers = 1;
         VkCheck(vkCreateFramebuffer(m_device, &framebufferInfo, nullptr, &m_framebuffers[i]), "vkCreateFramebuffer");
     }
+    return true;
 }
 
 void VulkanRenderCore::DestroySwapchain()
@@ -379,16 +400,50 @@ VkCommandBuffer VulkanRenderCore::BeginFrame()
     m_lastQueueSubmissionMilliseconds = 0.0;
     if (m_resizePending)
     {
+        // A phone takes the window away while the game is put aside, also in the middle of a frame:
+        // nothing is drawn until there is one again.
+        VkSurfaceKHR newSurface = VK_NULL_HANDLE;
+        if (m_surfaceLost)
+        {
+            try { newSurface = VulkanCreateWindowSurface(m_instance, m_window); }
+            catch (const std::exception&) { return VK_NULL_HANDLE; }
+        }
         {
             std::lock_guard queueLock(VulkanQueueMutex());
             vkDeviceWaitIdle(m_device);
         }
-        DestroySwapchain(); CreateSwapchain(); m_resizePending = false;
+        DestroySwapchain();
+        if (m_surfaceLost)
+        {
+            vkDestroySurfaceKHR(m_instance, m_surface, nullptr);
+            m_surface = std::exchange(newSurface, VK_NULL_HANDLE);
+            m_surfaceLost = false;
+            std::fprintf(stderr, "[Vulkan] The window's surface was lost; made a new one\n");
+        }
+        if (!CreateSwapchain())
+        {
+            m_surfaceLost = true;
+            return VK_NULL_HANDLE;
+        }
+        m_resizePending = false;
     }
     VkCheck(vkWaitForFences(m_device, 1, &m_inFlight[m_frameIndex], VK_TRUE, UINT64_MAX), "vkWaitForFences");
     NoteCompleted(m_frameSerial[m_frameIndex].load());
-    VkResult acquired = vkAcquireNextImageKHR(m_device, m_swapchain, UINT64_MAX,
+    // ENGINE_VULKAN_LOSE_SURFACE=<n>: every n-th frame finds it lost, as after a pause on a phone.
+    static const uint64_t loseEvery = []
+    {
+        const char* value = std::getenv("ENGINE_VULKAN_LOSE_SURFACE");
+        return value ? std::strtoull(value, nullptr, 10) : 0;
+    }();
+    static uint64_t acquiredFrames = 0;
+    const bool lose = loseEvery && ++acquiredFrames % loseEvery == 0;
+    VkResult acquired = lose ? VK_ERROR_SURFACE_LOST_KHR : vkAcquireNextImageKHR(m_device, m_swapchain, UINT64_MAX,
         m_imageAvailable[m_frameIndex], VK_NULL_HANDLE, &m_imageIndex);
+    if (acquired == VK_ERROR_SURFACE_LOST_KHR)
+    {
+        m_surfaceLost = m_resizePending = true;
+        return VK_NULL_HANDLE;
+    }
     if (acquired == VK_ERROR_OUT_OF_DATE_KHR) { m_resizePending = true; return VK_NULL_HANDLE; }
     if (acquired != VK_SUCCESS && acquired != VK_SUBOPTIMAL_KHR) VkCheck(acquired, "vkAcquireNextImageKHR");
     VkCheck(vkResetFences(m_device, 1, &m_inFlight[m_frameIndex]), "vkResetFences");
@@ -428,7 +483,8 @@ void VulkanRenderCore::EndFrame()
     VkResult result = vkQueuePresentKHR(m_queue, &present);
     m_lastPresentationMilliseconds = std::chrono::duration<double, std::milli>(
         std::chrono::steady_clock::now() - presentationStart).count();
-    if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) m_resizePending = true;
+    if (result == VK_ERROR_SURFACE_LOST_KHR) m_surfaceLost = m_resizePending = true;
+    else if (result == VK_ERROR_OUT_OF_DATE_KHR || result == VK_SUBOPTIMAL_KHR) m_resizePending = true;
     else VkCheck(result, "vkQueuePresentKHR");
     m_currentCommandBuffer = VK_NULL_HANDLE;
     m_preFrameCommandBuffer = VK_NULL_HANDLE;

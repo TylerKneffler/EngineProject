@@ -1,5 +1,6 @@
 #include "Core/Diagnostics/EngineLog.h"
 #include "Core/ProjectLoader.h"
+#include "Core/Serialization/BuildTargetsXml.h"
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -660,6 +661,16 @@ void ProjectLoader::ParseRendering(const pugi::xml_node& projectNode, ProjectSet
             cache.descriptorCacheLimit =
                 cacheNode.attribute("DescriptorCacheLimit").as_uint(384u);
             cache.Normalize();
+        }
+        if (auto targetsNode = prop.child("BuildTargets"))
+            Engine::Serialization::ReadBuildTargets(targetsNode, settings.buildTargets);
+        else if (auto* windows = Engine::Model::FindBuildTarget(settings.buildTargets, "Windows");
+            windows && gameApi && windows->HasRenderer(settings.gameRenderingAPI))
+        {
+            // A project from before build targets: its export starts with the
+            // renderer the game used.
+            windows->renderers.insert(windows->renderers.begin(), settings.gameRenderingAPI);
+            windows->Normalize();
         }
 
         if (!settings.renderingAPI.empty() || !settings.editorRenderingAPI.empty())

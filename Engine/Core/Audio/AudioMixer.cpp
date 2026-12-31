@@ -1,7 +1,9 @@
 #include "Core/Audio/AudioMixer.h"
+#include "Core/Platform/WindowThread.h"
 #include "Core/Startup/LaunchActivation.h"
 
 #include <miniaudio.h>
+#include <iostream>
 #include <algorithm>
 #include <memory>
 #include <mutex>
@@ -54,7 +56,9 @@ AudioMixer& AudioMixer::Get()
 AudioMixer::AudioMixer() : m_impl(new Impl())
 {
     ma_engine_config config = ma_engine_config_init();
-    ma_result result = ma_engine_init(&config, &m_impl->engine);
+    ma_result result = MA_ERROR;
+    // A browser's sound output belongs to the page's thread.
+    Engine::Core::RunOnPageThread([&] { result = ma_engine_init(&config, &m_impl->engine); });
     if (result != MA_SUCCESS)
     {
         // Keep decoding and component tests usable on machines without an
@@ -140,6 +144,15 @@ bool AudioMixer::ReadOfflineFrames(float* samples, uint64_t frameCount)
         return false;
     return ma_engine_read_pcm_frames(&m_impl->engine, samples, frameCount,
         nullptr) == MA_SUCCESS;
+}
+
+void AudioMixer::SetPaused(bool paused)
+{
+    if (!m_impl || !m_impl->initialized || m_impl->offline) return;
+    const ma_result result = paused ? ma_engine_stop(&m_impl->engine) : ma_engine_start(&m_impl->engine);
+    // MA_INVALID_OPERATION: an engine without a device has nothing to stop.
+    if (result != MA_SUCCESS && result != MA_INVALID_OPERATION)
+        std::cerr << "[Audio] The output did not " << (paused ? "stop: " : "start again: ") << ma_result_description(result) << '\n';
 }
 
 void AudioMixer::SetMasterVolume(float volume)

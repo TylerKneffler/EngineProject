@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "Core/Platform/Process.h"
 #include "Core/Graphics/ShaderCompileProgress.h"
 
 #include <chrono>
@@ -63,7 +64,7 @@ void SaveDurations(const State& state)
     // Other processes may write it too: a whole-file rewrite through a
     // temporary, last writer wins (it is only an estimate).
     std::ostringstream suffix;
-    suffix << ".tmp" << GetCurrentProcessId();
+    suffix << ".tmp" << Engine::Core::ProcessId();
     const auto temporary = std::filesystem::path(state.store.string() + suffix.str());
     {
         std::ofstream stream(temporary, std::ios::trunc);

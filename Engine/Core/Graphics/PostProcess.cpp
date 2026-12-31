@@ -7,8 +7,6 @@
 #include <atomic>
 #include <cstring>
 #include <filesystem>
-#include <fstream>
-#include <sstream>
 #include <stdexcept>
 
 namespace Engine::Graphics
@@ -212,17 +210,4 @@ PostProcessConstants MakeBloomPassConstants(uint32_t sourceWidth, uint32_t sourc
     return constants;
 }
 
-std::string LoadPostProcessShaderSource()
-{
-    const auto relative = std::filesystem::path("PostProcess") / "PostProcess.hlsl";
-    std::filesystem::path path = std::filesystem::path("Engine") / "Shaders" / relative;
-    if (!std::filesystem::is_regular_file(path))
-        path = std::filesystem::path(ENGINE_SHADERS_PATH) / relative;
-    std::ifstream file(path, std::ios::binary);
-    if (!file)
-        throw std::runtime_error("Post-process shader not found: " + path.string());
-    std::ostringstream source;
-    source << file.rdbuf();
-    return source.str();
-}
 }

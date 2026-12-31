@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Core/Model/LightingData.h"
+#include "Core/Model/Settings/BuildTargets.h"
 #include "Core/Model/Settings/GraphicsQualitySettings.h"
 #include "Core/Model/Settings/MaterialCacheSettings.h"
 #include "Core/Model/Settings/ProjectLayers.h"
@@ -58,6 +59,9 @@ struct ProjectSettings
     std::string renderingAPI;
     std::string editorRenderingAPI;
     std::string gameRenderingAPI;
+    // The systems the game is exported for, each with its renderers and
+    // settings (Preferences > Build Targets).
+    std::vector<Engine::Model::BuildTargetSettings> buildTargets = Engine::Model::DefaultBuildTargets();
     // "Auto" lets the graphics API choose its preferred adapter. A named
     // adapter selects that device when it is available on this machine.
     std::string graphicsDevice = "Auto";

@@ -13,6 +13,7 @@ Usage:
 Keep the JSON files outside the repository (e.g. a scratch folder).
 """
 import argparse
+import concurrent.futures
 import hashlib
 import json
 import pathlib
@@ -20,6 +21,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 DXC = ROOT / "build/_deps/dxc_spirv-src/bin/x64/dxc.exe"
@@ -57,7 +59,7 @@ def compile_hash(source, stage, entry, mode, scratch):
     merged = scratch / "MergedShaders"
     if source.is_relative_to(SHADERS):
         source = merged / source.relative_to(SHADERS)
-    out = scratch / "out.bin"
+    out = scratch / f"out{threading.get_ident()}.bin"
     out.unlink(missing_ok=True)
     profile = ("vs" if stage == "VS" else "ps") + "_6_0"
     if mode == "spirv":
@@ -79,7 +81,7 @@ def compile_hash(source, stage, entry, mode, scratch):
 
 
 def snapshot():
-    results = {}
+    work = {}
     seen_pp = set()
     with tempfile.TemporaryDirectory() as folder:
         scratch = pathlib.Path(folder)
@@ -87,11 +89,12 @@ def snapshot():
         for source, stage, entry in jobs():
             rel = source.relative_to(ROOT).as_posix()
             for mode in ("spirv", "dxil"):
-                results[f"{rel}|{entry}|{mode}"] = compile_hash(source, stage, entry, mode, scratch)
+                work[f"{rel}|{entry}|{mode}"] = (source, stage, entry, mode, scratch)
             if rel not in seen_pp:
                 seen_pp.add(rel)
-                results[f"{rel}|preprocessed"] = compile_hash(source, stage, entry, "pp", scratch)
-    return results
+                work[f"{rel}|preprocessed"] = (source, stage, entry, "pp", scratch)
+        with concurrent.futures.ThreadPoolExecutor(12) as pool:
+            return dict(zip(work, pool.map(lambda args: compile_hash(*args), work.values())))
 
 
 def main():

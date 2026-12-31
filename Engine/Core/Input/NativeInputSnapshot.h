@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Windows.h>
+#include "Core/Input/KeyCodes.h"
 #include <array>
 #include <cstdint>
 #include <optional>
@@ -8,7 +8,10 @@
 
 namespace Engine::Core
 {
-// One XInput controller: buttons as XINPUT_GAMEPAD_* bits, sticks -1..1 (up is +y) past a small dead zone,
+// A place on the desktop or in a window, in pixels.
+struct NativePoint { int32_t x = 0, y = 0; };
+
+// One controller: buttons as XINPUT_GAMEPAD_* bits (KeyCodes.h), sticks -1..1 (up is +y) past a small dead zone,
 // triggers 0..1.
 struct NativeGamepad
 {
@@ -30,16 +33,17 @@ struct NativeTouch
 // simulation tick; cursor requests return with that tick's render handoff.
 struct NativeInputSnapshot
 {
-    std::array<SHORT, 256> keys{};
-    POINT cursor{};
-    POINT clientCursor{};
-    POINT center{};
+    // By key code (KeyCodes.h): 0x8000 while down, 1 when pressed since the last capture.
+    std::array<int16_t, 256> keys{};
+    NativePoint cursor{};
+    NativePoint clientCursor{};
+    NativePoint center{};
     bool focused = false;
     bool cursorInWindow = false;
     bool hasCenter = false;
     uint32_t clientWidth = 0, clientHeight = 0;
     bool cursorPositionRequested = false;
-    POINT requestedCursorPosition{};
+    NativePoint requestedCursorPosition{};
     std::optional<bool> cursorVisible;
     // Relative mouse motion since the last capture, in raw device counts
     // (WM_INPUT; no pointer acceleration). Mouse-look reads this instead of
@@ -57,14 +61,16 @@ struct NativeInputSnapshot
     float wheel = 0.f;
     std::array<NativeTouch, 10> touches{};
     uint32_t touchCount = 0;
+    // Text typed since the last capture (UTF-8), as the system's keyboard, input
+    // method or on-screen keyboard gives it. False: only the keys are known.
+    bool hasTypedText = false;
+    std::string typedText;
 };
 
-NativeInputSnapshot CaptureNativeInput(HWND window);
-// Window procedures pass WM_INPUT here (Window::WndProc); returns true when
-// it was relative mouse motion and was taken into the next capture.
-bool AccumulateRawMouseInput(LPARAM rawInput);
-// Window procedures pass WM_POINTERDOWN/UPDATE/UP here; touch contacts go into the next capture.
-void AccumulatePointerMessage(HWND window, UINT message, WPARAM wParam);
+// Made by the window: IGameWindow::CaptureInput in the game, Win32Input.h in the editor.
+
+// A stick's -32767..32767 as -1..1, 0 within the dead zone.
+float NativeStickValue(int value, int deadZone);
 // A controller now: the snapshot's when there is one, else read from XInput (disconnected slots are asked once a second).
 NativeGamepad ReadNativeGamepad(int index);
 // "W", "Space", "Shift", "F5", "Up", "MouseLeft"... (case, spaces, '-' and '_' ignored); 0 when unknown.
@@ -74,10 +80,17 @@ int FindVirtualKeyByName(const std::string& name);
 bool ReadNativeRawMouseDelta(long& x, long& y);
 void SetCurrentNativeInputSnapshot(NativeInputSnapshot* snapshot);
 NativeInputSnapshot* CurrentNativeInputSnapshot();
-SHORT ReadNativeKeyState(int virtualKey);
-bool ReadNativeCursorPosition(POINT& cursor);
+int16_t ReadNativeKeyState(int virtualKey);
+bool ReadNativeCursorPosition(NativePoint& cursor);
 bool IsNativeInputFocused();
-void RequestNativeCursorPosition(POINT cursor);
+// Without a snapshot: whether a window of this process is the one in use, and
+// the middle of that window on the desktop.
+bool IsNativeProcessInForeground();
+bool ReadForegroundWindowCenter(NativePoint& center);
+void RequestNativeCursorPosition(NativePoint cursor);
 void RequestNativeCursorVisible(bool visible);
-void ApplyNativeCursorRequests(const NativeInputSnapshot& snapshot);
+// A text field is being edited: the window asks the system for typed text (and
+// opens the on-screen keyboard of a phone).
+void SetTextInputWanted(bool wanted);
+bool IsTextInputWanted();
 }

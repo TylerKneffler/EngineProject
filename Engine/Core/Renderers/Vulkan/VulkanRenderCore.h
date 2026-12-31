@@ -2,7 +2,6 @@
 #if defined(ENGINE_VULKAN_ENABLED)
 #include "Core/Renderers/Vulkan/VulkanCommon.h"
 #include "Core/Renderers/Vulkan/VulkanWindowPicture.h"
-#include <Windows.h>
 #include <atomic>
 #include <vector>
 
@@ -14,7 +13,8 @@ public:
     static VkRenderPass CreateRenderPassForDevice(VkDevice device, VkFormat colorFormat,
         bool depth, VkImageLayout finalLayout, bool load = false);
     ~VulkanRenderCore();
-    bool Init(HWND hwnd, uint32_t width, uint32_t height, bool mainDepth,
+    // window: as in VulkanSurface.h.
+    bool Init(void* window, uint32_t width, uint32_t height, bool mainDepth,
         const std::string& graphicsDevice = "Auto");
     void Resize(uint32_t width, uint32_t height);
     // FIFO present mode (waits for the refresh); read when the swapchain is
@@ -57,7 +57,7 @@ public:
     uint32_t GetMinImageCount() const { return m_minImageCount; }
     VkFormat GetSwapchainFormat() const { return m_surfaceFormat.format; }
     uint32_t GetFrameIndex() const { return m_frameIndex; }
-    HWND GetWindow() const { return m_hwnd; }
+    void* GetWindow() const { return m_window; }
     VulkanWindowPicture& Picture() { return m_picture; }
 
 private:
@@ -66,11 +66,12 @@ private:
     void CreateDevice();
     void CreateCommandResources();
     void CreateSyncResources();
-    void CreateSwapchain();
+    // False when the window's surface is lost; any other failure throws.
+    bool CreateSwapchain();
     void DestroySwapchain();
     VkRenderPass CreateRenderPass(VkFormat colorFormat, bool depth, VkImageLayout finalLayout);
 
-    HWND m_hwnd = nullptr;
+    void* m_window = nullptr;
     VulkanWindowPicture m_picture;
     uint32_t m_requestedWidth = 0;
     uint32_t m_requestedHeight = 0;
@@ -80,6 +81,7 @@ private:
     bool m_resizePending = false;
     VkInstance m_instance = VK_NULL_HANDLE;
     VkSurfaceKHR m_surface = VK_NULL_HANDLE;
+    bool m_surfaceLost = false;     // a phone takes it away while the app is in the background
     VkPhysicalDevice m_physicalDevice = VK_NULL_HANDLE;
     VkDevice m_device = VK_NULL_HANDLE;
     VkQueue m_queue = VK_NULL_HANDLE;

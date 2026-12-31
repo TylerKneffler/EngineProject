@@ -2,6 +2,7 @@
 #include "Editor/Commands/EditorCommandScene.h"
 
 #include "Editor/Core/View/Views/PreferencesView.h"
+#include "Editor/Export/GameExporter.h"
 #include "Editor/GameBuildManager.h"
 #include "Editor/State/EditorState.h"
 
@@ -25,22 +26,27 @@ std::string WhyNot(const EditorCommandContext& context, Export kind)
     return {};
 }
 
-CommandOutcome Start(EditorCommandContext& context, Export kind, const char* job)
+// `target`: the build target of a game export.
+CommandOutcome Start(EditorCommandContext& context, Export kind, const char* job, const std::string& target = {})
 {
     auto& preferences = *context.state.GetPreferences();
-    preferences.StartExport(kind);
+    if (target.empty()) preferences.StartExport(kind);
+    else preferences.StartGameExport(target);
     if (!preferences.IsExporting(kind)) return CommandResult::Failure(preferences.GetExportStatus(kind).message);
     return context.jobs.Follow(job);
 }
 
-CommandOutcome ExportGame(EditorCommandContext& context, const CommandArguments& arguments)
+CommandOutcome RunGameExport(EditorCommandContext& context, const CommandArguments& arguments)
 {
     if (const std::string problem = WhyNot(context, Export::Game); !problem.empty()) return CommandResult::Failure(problem);
-    const fs::path folder = fs::path(context.projectFile).parent_path() / "Export";
+    const std::string target = arguments.String("target", "Windows");
+    if (const auto* info = Engine::Model::FindBuildTargetInfo(target); info && !info->notReady.empty())
+        return CommandResult::Failure(info->notReady + " 'engine target list' shows what can be exported.");
+    const fs::path folder = GameExportFolder(context.projectFile, target);
     std::error_code ignored;
     if (fs::exists(folder, ignored) && !arguments.Flag("yes"))
         return CommandResult::Failure(folder.string() + " is deleted and written again. Add --yes to export.", UsageError);
-    return Start(context, Export::Game, "export.game");
+    return Start(context, Export::Game, "export.game", target);
 }
 
 // The Export tab's fields by name, as `settings get export` shows them. The
@@ -121,10 +127,11 @@ void RegisterExportCommands()
 {
     Command command;
     command.name = "export.game";
-    command.help = "Builds the Release game and packages it into the project's Export folder; takes minutes. Log: export-build.log.";
-    command.examples = { "export game --yes", "--headless export game --yes" };
+    command.help = "Builds the Release game for a build target and packages it into Export/<target> of the project; takes minutes. Log: export-build.log.";
+    command.arguments = { { "target", ArgumentType::String, "the build target, see 'target list' (default: Windows)", false, false, false, BuildTargetNames() } };
+    command.examples = { "export game --yes", "--headless export game --target Windows --yes" };
     command.changesData = true;
-    RegisterEditorCommand(command, ExportGame);
+    RegisterEditorCommand(command, RunGameExport);
 
     command = {};
     command.name = "export.video";

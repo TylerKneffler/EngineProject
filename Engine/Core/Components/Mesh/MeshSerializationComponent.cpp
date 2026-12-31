@@ -27,10 +27,6 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <glm/gtc/quaternion.hpp>
-#ifdef _WIN32
-#define NOMINMAX
-#include <Windows.h>
-#endif
 
 namespace Engine::Components
 {

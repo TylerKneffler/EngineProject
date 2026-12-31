@@ -409,7 +409,7 @@ void VSMain(
         // dot(viewProjection[2], p)); either sign is the same line, take the
         // upper one.
         float3 toView = shadowView
-            ? -objectData.viewProjection[2].xyz
+            ? -MATRIX_ROWS(objectData.viewProjection)[2].xyz
             : objectData.viewPositionAlphaCutoff.xyz - center;
         if (shadowView && dot(toView, axis) < 0.0)
             toView = -toView;

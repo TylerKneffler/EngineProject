@@ -1,6 +1,7 @@
 #include "pch.h"
 #if defined(ENGINE_VULKAN_ENABLED)
 #include "Core/Renderers/Vulkan/VulkanGraphicsContext.h"
+#include "Core/Platform/DebugOutput.h"
 #include "Core/Renderers/Vulkan/VulkanRenderPassScope.h"
 #include "Core/Renderers/Vulkan/VulkanGraphicsBuffer.h"
 #include "Core/Renderers/Vulkan/VulkanPipelineStateBuilder.h"
@@ -611,7 +612,7 @@ bool VulkanGraphicsContext::BindMaterial()
     }
     catch (const std::exception& error)
     {
-        OutputDebugStringA((std::string("[Vulkan] Material binding failed: ") +
+        Engine::Core::DebugOutput((std::string("[Vulkan] Material binding failed: ") +
             error.what() + "\n").c_str());
         m_boundSet = VK_NULL_HANDLE;
         return false;
@@ -947,6 +948,16 @@ void VulkanGraphicsContext::GlobalStorageBarrier()
         0, 1, &barrier, 0, nullptr, 0, nullptr);
 }
 
+// Buffer copies are not allowed inside a render pass: pauses the open one, if
+// any (a caller's own BeginComputePass has paused it already). False when it
+// cannot be paused.
+bool VulkanGraphicsContext::PausePassForCopy(bool& paused)
+{
+    const auto* scene = FindVulkanScenePass(m_commandBuffer);
+    paused = !m_pausedDepthTarget && (m_activeDepthTarget || (scene && !scene->paused));
+    return !paused || BeginComputePass();
+}
+
 bool VulkanGraphicsContext::CopyBuffer(
     const Engine::Graphics::IGraphicsBuffer* source,
     Engine::Graphics::IGraphicsBuffer* destination, uint64_t bytes)
@@ -959,6 +970,8 @@ bool VulkanGraphicsContext::CopyBuffer(
     const uint64_t size = bytes ? bytes : source->GetSize();
     if (!size || size > source->GetSize() || size > destination->GetSize())
         return false;
+    bool paused = false;
+    if (!PausePassForCopy(paused)) return false;
     VkBufferMemoryBarrier before{ VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER };
     before.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
     before.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
@@ -980,6 +993,7 @@ bool VulkanGraphicsContext::CopyBuffer(
     vkCmdPipelineBarrier(m_commandBuffer,
         VK_PIPELINE_STAGE_TRANSFER_BIT,
         VK_PIPELINE_STAGE_HOST_BIT, 0, 0, nullptr, 1, &after, 0, nullptr);
+    if (paused) EndComputePass();
     return true;
 }
 
@@ -994,6 +1008,8 @@ bool VulkanGraphicsContext::CopyBufferRegion(
         source->GetAccessMode() != Access::Upload || destination->GetAccessMode() != Access::Default ||
         sourceOffset + bytes > source->GetSize() || destinationOffset + bytes > destination->GetSize())
         return false;
+    bool paused = false;
+    if (!PausePassForCopy(paused)) return false;
     constexpr VkPipelineStageFlags shaders = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT |
         VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
     // Earlier frames' reads of the region (and copies into it) finish first.
@@ -1011,6 +1027,7 @@ bool VulkanGraphicsContext::CopyBufferRegion(
     barrier.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
     vkCmdPipelineBarrier(m_commandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT, shaders,
         0, 0, nullptr, 1, &barrier, 0, nullptr);
+    if (paused) EndComputePass();
     return true;
 }
 
@@ -1021,6 +1038,8 @@ void VulkanGraphicsContext::CopyBuffers(const BufferCopy* copies, size_t count)
 {
     if (!m_commandBuffer || !count) return;
     if (count == 1) { CopyBuffer(copies[0].source, copies[0].destination, copies[0].bytes); return; }
+    bool paused = false;
+    if (!PausePassForCopy(paused)) return;
     VkMemoryBarrier before{ VK_STRUCTURE_TYPE_MEMORY_BARRIER };
     before.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
     before.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT | VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -1043,6 +1062,7 @@ void VulkanGraphicsContext::CopyBuffers(const BufferCopy* copies, size_t count)
     after.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
     vkCmdPipelineBarrier(m_commandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT,
         VK_PIPELINE_STAGE_HOST_BIT, 0, 1, &after, 0, nullptr, 0, nullptr);
+    if (paused) EndComputePass();
 }
 
 void VulkanGraphicsContext::SetViewport(const Viewport& value)

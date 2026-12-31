@@ -1,9 +1,7 @@
+#ifdef _WIN32
 #include "Core/Commands/CommandPipe.h"
 
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <Windows.h>
+#include "Core/Platform/WinApi.h"
 #include <sddl.h>
 
 #include <algorithm>
@@ -296,3 +294,4 @@ void CommandPipeServer::Stop()
     m_stop = nullptr;
 }
 }
+#endif

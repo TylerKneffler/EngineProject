@@ -2,7 +2,9 @@
 
 #include "Core/Startup/WindowPlacementStore.h"
 
-#include <Windows.h>
+#ifdef _WIN32
+#include "Core/Platform/WinApi.h"
+#endif
 #include <atomic>
 #include <condition_variable>
 #include <optional>
@@ -12,6 +14,7 @@
 
 namespace Engine::Core
 {
+#ifdef _WIN32
 // A small native window shown while the renderer and scene initialize on the
 // main thread. It runs its own message loop on a separate thread, so it stays
 // responsive and can be dragged (anywhere on it) during long startup stages;
@@ -23,7 +26,8 @@ namespace Engine::Core
 class StartupSplash
 {
 public:
-    StartupSplash(HINSTANCE instance, std::wstring title,
+    // instance: the HINSTANCE on Windows.
+    StartupSplash(void* instance, std::wstring title,
         const std::wstring& backgroundPath = {}, std::wstring placementKey = {});
     ~StartupSplash();
     StartupSplash(const StartupSplash&) = delete;
@@ -34,7 +38,7 @@ public:
     // show command to use. It goes back to its saved placement (size too
     // when restoreSize, and maximized), unless the user dragged the splash:
     // then it is centred on the splash, on the splash's monitor.
-    int PlaceWindow(HWND window, bool restoreSize) const;
+    int PlaceWindow(void* window, bool restoreSize) const;
     void HoldAboveMainWindow();
     // Closes the splash, or, while shaders are compiling (ShaderCompileProgress),
     // leaves it up showing them until they have been quiet for a moment; the
@@ -64,4 +68,23 @@ private:
     ULONG_PTR m_gdiplusToken = 0;
     void* m_background = nullptr;
 };
+#else
+// Other systems have no window of their own for it yet: the game's window opens
+// when its first frame is there.
+class StartupSplash
+{
+public:
+    StartupSplash(void*, std::wstring, const std::wstring& = {}, std::wstring placementKey = {})
+        : m_saved(placementKey.empty() ? std::nullopt : LoadWindowPlacement(placementKey)) {}
+    // In a browser the page shows it; elsewhere there is no splash.
+    void SetProgress(float fraction, std::wstring status);
+    // window: the SDL_Window. The show command is as on Windows (IGameWindow::Show).
+    int PlaceWindow(void* window, bool restoreSize) const;
+    void HoldAboveMainWindow() {}
+    void Close() { SetProgress(1.f, {}); }
+
+private:
+    std::optional<SavedWindowPlacement> m_saved;
+};
+#endif
 }

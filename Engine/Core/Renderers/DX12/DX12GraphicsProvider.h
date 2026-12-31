@@ -6,7 +6,7 @@
 #include "Core/Renderers/DX12/DX12GraphicsContext.h"
 #include "Core/Renderers/DX12/DX12GraphicsTexture.h"
 #include <memory>
-#include <d3d12.h>
+#include "Core/Renderers/D3D.h"
 
 namespace Engine::Renderers
 {

@@ -6,6 +6,8 @@ Texture2D fontAtlas : register(t0);
 SamplerState fontSampler : register(s0);
 #endif
 
+#include "../Portable.hlsli"
+
 struct VSInput
 {
     float2 position : POSITION;
@@ -40,7 +42,7 @@ float4 PSImage(PSInput input) : SV_TARGET
         const float2 uv = input.uv - NEAREST_UV_OFFSET;
         uint width = 1u, height = 1u, levels = 1u;
         fontAtlas.GetDimensions(0, width, height, levels);
-        const float lod = fontAtlas.CalculateLevelOfDetailUnclamped(fontSampler, uv);
+        const float lod = LEVEL_OF_DETAIL(fontAtlas, fontSampler, uv);
         const uint level = (uint)clamp(round(lod), 0.0, (float)levels - 1.0);
         const float2 size = float2(max(width >> level, 1u), max(height >> level, 1u));
         const float2 texel = clamp(floor(uv * size), 0.0, size - 1.0);

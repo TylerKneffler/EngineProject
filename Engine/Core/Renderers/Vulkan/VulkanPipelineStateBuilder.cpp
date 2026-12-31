@@ -1,7 +1,9 @@
 #include "pch.h"
 #if defined(ENGINE_VULKAN_ENABLED)
+#include "Core/Renderers/Vulkan/VulkanPipelineCompiler.h"
 #include "Core/Renderers/Vulkan/VulkanPipelineStateBuilder.h"
 #include "Core/Components/Mesh/Mesh.h"
+#include <iterator>
 
 
 namespace Engine::Renderers
@@ -74,7 +76,7 @@ VulkanPipelineStateFactory::CreateComputePipeline(
     pipelineInfo.stage.module = module;
     pipelineInfo.stage.pName = "main";
     VkPipeline pipeline = VK_NULL_HANDLE;
-    const VkResult result = vkCreateComputePipelines(m_device, VK_NULL_HANDLE,
+    const VkResult result = vkCreateComputePipelines(m_device, VulkanPipelineCacheOf(m_device),
         1, &pipelineInfo, nullptr, &pipeline);
     vkDestroyShaderModule(m_device, module, nullptr);
     if (result != VK_SUCCESS)
@@ -86,8 +88,23 @@ VulkanPipelineStateFactory::CreateComputePipeline(
     return std::make_unique<VulkanComputePipeline>(m_device, pipeline,
         layout, setLayout);
 }
+VulkanPipelineState::VulkanPipelineState(VkDevice device, std::shared_ptr<const VulkanPipelineStateBuilder> source,
+    VkPipelineLayout layout, VkDescriptorSetLayout materialLayout)
+    : m_device(device), m_pipeline(VK_NULL_HANDLE), m_deferred(std::move(source)), m_layout(layout), m_materialLayout(materialLayout)
+{
+    VulkanCompileLater(this);
+}
+
+VkPipeline VulkanPipelineState::Compile() const
+{
+    std::lock_guard lock(m_compileMutex);
+    if (!m_pipeline.load() && m_deferred) m_pipeline.store(m_deferred->CreatePipeline(m_layout, false), std::memory_order_release);
+    return m_pipeline.load();
+}
+
 VulkanPipelineState::~VulkanPipelineState()
 {
+    if (m_deferred) VulkanForgetCompile(this);
     if (m_depthOnly) vkDestroyPipeline(m_device, m_depthOnly, nullptr);
     if (m_pipeline) vkDestroyPipeline(m_device, m_pipeline, nullptr);
     if (m_layout) vkDestroyPipelineLayout(m_device, m_layout, nullptr);
@@ -108,7 +125,7 @@ VkPipeline VulkanPipelineState::GetDepthOnlyPipeline() const
             }
         }
     }
-    return m_depthOnly ? m_depthOnly : m_pipeline;
+    return m_depthOnly ? m_depthOnly : GetPipeline();
 }
 
 static void CopyShader(std::vector<uint8_t>& target, const Engine::Graphics::IShader* shader)
@@ -121,7 +138,7 @@ static void CopyShader(std::vector<uint8_t>& target, const Engine::Graphics::ISh
 
 Engine::Graphics::IPipelineStateBuilder& VulkanPipelineStateBuilder::SetVertexShader(const Engine::Graphics::IShader* s) { CopyShader(m_vs, s); return *this; }
 Engine::Graphics::IPipelineStateBuilder& VulkanPipelineStateBuilder::SetPixelShader(const Engine::Graphics::IShader* s) { CopyShader(m_ps, s); return *this; }
-Engine::Graphics::IPipelineStateBuilder& VulkanPipelineStateBuilder::SetFillMode(bool w) { m_polygonMode = w ? VK_POLYGON_MODE_LINE : VK_POLYGON_MODE_FILL; return *this; }
+Engine::Graphics::IPipelineStateBuilder& VulkanPipelineStateBuilder::SetFillMode(bool w) { m_polygonMode = w && VulkanWireframeEnabled() ? VK_POLYGON_MODE_LINE : VK_POLYGON_MODE_FILL; return *this; }
 Engine::Graphics::IPipelineStateBuilder& VulkanPipelineStateBuilder::SetCullMode(bool b) { m_cullMode = b ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE; return *this; }
 Engine::Graphics::IPipelineStateBuilder& VulkanPipelineStateBuilder::SetFrontCounterClockwise(bool c) { m_frontFace = c ? VK_FRONT_FACE_COUNTER_CLOCKWISE : VK_FRONT_FACE_CLOCKWISE; return *this; }
 Engine::Graphics::IPipelineStateBuilder& VulkanPipelineStateBuilder::SetDepthClipEnable(bool) { return *this; }
@@ -243,7 +260,7 @@ VkPipeline VulkanPipelineStateBuilder::CreatePipeline(VkPipelineLayout layout, b
         VkDynamicState states[] = { VK_DYNAMIC_STATE_VIEWPORT,
             VK_DYNAMIC_STATE_SCISSOR, VK_DYNAMIC_STATE_STENCIL_REFERENCE };
         VkPipelineDynamicStateCreateInfo dynamic{ VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO };
-        dynamic.dynamicStateCount = ARRAYSIZE(states); dynamic.pDynamicStates = states;
+        dynamic.dynamicStateCount = static_cast<uint32_t>(std::size(states)); dynamic.pDynamicStates = states;
         VkGraphicsPipelineCreateInfo pipelineInfo{ VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO };
         pipelineInfo.stageCount = 2; pipelineInfo.pStages = stages; pipelineInfo.pVertexInputState = &vertex;
         pipelineInfo.pInputAssemblyState = &assembly; pipelineInfo.pViewportState = &viewport;
@@ -251,7 +268,7 @@ VkPipeline VulkanPipelineStateBuilder::CreatePipeline(VkPipelineLayout layout, b
         pipelineInfo.pColorBlendState = &blend; pipelineInfo.pDepthStencilState = &depth;
         pipelineInfo.pDynamicState = &dynamic; pipelineInfo.layout = layout; pipelineInfo.renderPass = depthOnly ? m_depthOnlyPass : m_renderPass;
         VkPipeline pipeline = VK_NULL_HANDLE;
-        VkResult result = vkCreateGraphicsPipelines(m_device, VK_NULL_HANDLE, 1, &pipelineInfo, nullptr, &pipeline);
+        VkResult result = vkCreateGraphicsPipelines(m_device, VulkanPipelineCacheOf(m_device), 1, &pipelineInfo, nullptr, &pipeline);
         vkDestroyShaderModule(m_device, vs, nullptr); vkDestroyShaderModule(m_device, ps, nullptr);
         VkCheck(result, depthOnly ? "vkCreateGraphicsPipelines(depth only)" : "vkCreateGraphicsPipelines");
         return pipeline;
@@ -270,11 +287,13 @@ std::unique_ptr<Engine::Graphics::IPipelineState> VulkanPipelineStateBuilder::Bu
         layoutInfo.pSetLayouts = m_materialLayout ? setLayouts : nullptr;
         layoutInfo.pushConstantRangeCount = 1; layoutInfo.pPushConstantRanges = &push;
         VkCheck(vkCreatePipelineLayout(m_device, &layoutInfo, nullptr, &layout), "vkCreatePipelineLayout");
-        const VkPipeline pipeline = CreatePipeline(layout, false);
-        auto state = std::make_unique<VulkanPipelineState>(m_device, pipeline, layout, m_materialLayout);
+        const bool defers = VulkanDefersPipelines() && !m_vs.empty() && !m_ps.empty();
+        const bool depthOnly = m_depthOnlyPass && m_renderPass != m_presentationPass;
+        const auto source = defers || depthOnly ? std::make_shared<VulkanPipelineStateBuilder>(*this) : nullptr;
+        auto state = defers ? std::make_unique<VulkanPipelineState>(m_device, source, layout, m_materialLayout)
+            : std::make_unique<VulkanPipelineState>(m_device, CreatePipeline(layout, false), layout, m_materialLayout);
         // Scene-pass pipelines can draw into shadow maps: their twin is made from this state.
-        if (m_depthOnlyPass && m_renderPass != m_presentationPass)
-            state->SetDepthOnlySource(std::make_shared<VulkanPipelineStateBuilder>(*this));
+        if (depthOnly) state->SetDepthOnlySource(source);
         return state;
     }
     catch (const std::exception& error)

@@ -1,6 +1,8 @@
 #include "pch.h"
 #if defined(ENGINE_VULKAN_ENABLED)
 #include "Core/Renderers/Vulkan/VulkanEditorRenderer.h"
+#include "Core/Renderers/Vulkan/VulkanPipelineCompiler.h"
+#include "Core/Platform/DebugOutput.h"
 #include "Core/Renderers/Vulkan/VulkanView.h"
 #include "Core/Renderers/Vulkan/VulkanGraphicsTexture.h"
 
@@ -9,6 +11,7 @@ namespace Engine::Renderers
 {
 VulkanEditorRenderer::~VulkanEditorRenderer()
 {
+    if (m_core.GetDevice()) VulkanStopCompiling(m_core.GetDevice());
     m_core.WaitIdle();
     // Textures kept alive for UI frames die while their device still lives.
     VulkanUiTextures::SetHooks({}, {});
@@ -19,7 +22,7 @@ bool VulkanEditorRenderer::Init(void* hwnd, uint32_t width, uint32_t height)
     try
     {
         m_width = width; m_height = height;
-        if (!m_core.Init(static_cast<HWND>(hwnd), width, height, false, m_graphicsDevice)) return false;
+        if (!m_core.Init(hwnd, width, height, false, m_graphicsDevice)) return false;
         m_viewContext = { m_core.GetPhysicalDevice(), m_core.GetDevice(),
             m_core.GetOffscreenRenderPass(), m_core.GetCompositionRenderPass() };
         m_provider = std::make_unique<VulkanGraphicsProvider>(
@@ -32,7 +35,7 @@ bool VulkanEditorRenderer::Init(void* hwnd, uint32_t width, uint32_t height)
     }
     catch (const std::exception& error)
     {
-        OutputDebugStringA((std::string("[VulkanEditorRenderer] ") + error.what() + "\n").c_str());
+        Engine::Core::DebugOutput((std::string("[VulkanEditorRenderer] ") + error.what() + "\n").c_str());
         return false;
     }
 }
@@ -79,7 +82,7 @@ void VulkanEditorRenderer::RenderIfNeeded(std::function<void()> drawFn)
     }
     catch (const std::exception& error)
     {
-        OutputDebugStringA((std::string("[VulkanEditorRenderer] Frame failed: ") +
+        Engine::Core::DebugOutput((std::string("[VulkanEditorRenderer] Frame failed: ") +
             error.what() + "\n").c_str());
         m_commandBuffer = VK_NULL_HANDLE;
         m_dirty = false;

@@ -47,6 +47,8 @@
 //        lean x | z (half)
 //  row2: phase (float bits), terrain normal x | z (half), pocket shade (float
 //        bits, 1 = none), how far the blade stands for the mean of many (float bits, 0-1)
+#include "../Portable.hlsli"
+
 struct OutputRecord { uint4 row0; uint4 row1; uint4 row2; };
 struct BladeConstants
 {
@@ -212,7 +214,7 @@ bool IsBoxOccluded(float3 center, float3 extent)
     {
         const float3 offset = float3((corner & 1u) ? 1.0 : -1.0, (corner & 2u) ? 1.0 : -1.0,
             (corner & 4u) ? 1.0 : -1.0);
-        const float4 clip = mul(viewProjection, float4(center + extent * offset, 1.0));
+        const float4 clip = mul(MATRIX_ROWS(viewProjection), float4(center + extent * offset, 1.0));
         if (clip.w <= 0.05) return false;
         const float2 screen = float2((clip.x / clip.w * 0.5 + 0.5) * width,
             (0.5 - clip.y / clip.w * 0.5) * height);
@@ -302,7 +304,7 @@ void CSMain(uint3 group : SV_GroupID, uint3 thread : SV_GroupThreadID)
     const float3 boxCentre = float3(centre.x, (lowY + highY + tallest) * 0.5, centre.y);
     const float3 boxExtent = float3(patch * 0.5 + 0.3, (highY + tallest - lowY) * 0.5 + 0.1, patch * 0.5 + 0.3);
     float4 rows[4];
-    [unroll] for (uint row = 0u; row < 4u; ++row) rows[row] = constants.viewProjection[row];
+    [unroll] for (uint row = 0u; row < 4u; ++row) rows[row] = MATRIX_ROWS(constants.viewProjection)[row];
     const float4 planes[6] = { rows[3] + rows[0], rows[3] - rows[0], rows[3] + rows[1],
         rows[3] - rows[1], rows[2], rows[3] - rows[2] };
     [unroll] for (uint plane = 0u; plane < 6u; ++plane)

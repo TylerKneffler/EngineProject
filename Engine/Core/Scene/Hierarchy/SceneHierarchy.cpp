@@ -1294,11 +1294,7 @@ bool Scene::HasGameInput() const
 {
     if (!IsGameplayInputEnabled() || m_uiTextInput) return false;
     if (Engine::Core::CurrentNativeInputSnapshot()) return Engine::Core::IsNativeInputFocused();
-    const HWND foreground = GetForegroundWindow();
-    DWORD process = 0;
-    if (!foreground) return false;
-    GetWindowThreadProcessId(foreground, &process);
-    return process == GetCurrentProcessId();
+    return Engine::Core::IsNativeProcessInForeground();
 }
 
 }

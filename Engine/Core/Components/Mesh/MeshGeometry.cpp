@@ -24,10 +24,6 @@
 #include <glm/gtc/quaternion.hpp>
 #include <mutex>
 #include <vector>
-#ifdef _WIN32
-#define NOMINMAX
-#include <Windows.h>
-#endif
 
 namespace Engine::Components
 {

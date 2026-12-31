@@ -22,6 +22,8 @@
 // Vulkan SPIR-V is prebuilt by CMakeLists.txt (DepthPyramid.CS.spv).
 // Vulkan: binding 0 = t0, 1 = u0.
 
+#include "../Portable.hlsli"
+
 struct PyramidConstants
 {
     float4x4 viewProjection; // row-major
@@ -70,7 +72,7 @@ void CSMain(uint3 id : SV_DispatchThreadID)
         }
         [unroll] for (uint row = 0u; row < 4u; ++row)
             [unroll] for (uint column = 0u; column < 4u; ++column)
-                pyramidOutput[64u + row * 4u + column] = cb.viewProjection[row][column];
+                pyramidOutput[64u + row * 4u + column] = MATRIX_ROWS(cb.viewProjection)[row][column];
     }
     if (id.x >= cb.pyramid.z)
         return;

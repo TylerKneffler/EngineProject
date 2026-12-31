@@ -22,6 +22,57 @@ struct TerrainBrushShape;
 struct TerrainRegionMask;
 struct TerrainRegionOperation;
 struct TerrainHeightGrid;
+// How a dab acts (Terrain::BrushOptions).
+struct TerrainBrushOptions
+{
+    // Fraction of the radius at full strength before the falloff to the
+    // edge. Negative keeps the legacy linear cone.
+    float hardness = -1.f;
+    // The round brush's falloff past `hardness` (a brush's: 0 hard,
+    // 1 linear, 2 smooth; TerrainBrushShape::Falloff).
+    int falloff = 2;
+    // Where the stroke acts (a brush's terrain rules: height and slope
+    // bands, paint layers it needs or avoids), judged at each point
+    // before the dab; null acts everywhere. Not owned.
+    const Engine::Brushes::BrushRules* rules = nullptr;
+    // Metres to the nearest trail's centre line at a point of this
+    // terrain (its local X, Z and height), for rules with a trail
+    // clearance; unset: no trails. TerrainManager sets it per cell.
+    std::function<float(float x, float z, float height)> trailDistance;
+    float flattenHeight = 0.f;
+    // Paint only: remove the layer, handing its weight to the others.
+    bool erase = false;
+    // Paint only: paint `lushness` (0..1 per vertex) instead of a layer
+    // (the layer is ignored); erase lowers it.
+    bool lushness = false;
+    // A shaped brush (a stamp, TerrainBrushShape): its mask replaces the
+    // round falloff for every brush, and Raise and Lower also scale by its
+    // height map, so a stroke raises the stamp's high places fastest and
+    // builds up its shape. The shape's square spans 2 x radius, turned by
+    // shapeYaw (radians about +Y). Null keeps the round brush.
+    std::shared_ptr<const TerrainBrushShape> shape;
+    float shapeYaw = 0.f;
+    // Shaped Raise only: the stamp builds only against terrain behind it
+    // (back from each point, opposite the shape's facing, across its
+    // footprint): a point rises at most to the highest ground found
+    // there. Where the stamp hangs past a wall's top or end, or lies on
+    // open ground, nothing changes.
+    bool backed = false;
+    // The ground heights `backed` reads, in the terrain's local X/Z;
+    // false where unknown. Unset: this cell's heights before the dab.
+    // TerrainManager sets one over every loaded cell, so strokes across
+    // cell borders see the same ground.
+    std::function<bool(float x, float z, float& height)> backingHeight;
+    // Shaped Raise only: stop at the stamp's surface, stampBase plus the
+    // shape's height there (scaled with the radius, so the stamp keeps its
+    // proportions, times stampHeightScale). Strength is then only how fast
+    // a stroke grows into the stamp; holding or overlapping strokes cannot
+    // pile up past it.
+    bool stopAtStamp = false;
+    float stampBase = 0.f;   // terrain-local Y the stamp stands on
+    float stampHeightScale = 1.f;
+};
+
 class Terrain : public Engine::Core::Component
 {
 public:
@@ -36,55 +87,7 @@ public:
     // Blend smooths toward the local average; Flatten pulls toward
     // BrushOptions::flattenHeight (terrain-local Y).
     enum class Brush { Raise, Lower, Blend, Paint, Flatten };
-    struct BrushOptions
-    {
-        // Fraction of the radius at full strength before the falloff to the
-        // edge. Negative keeps the legacy linear cone.
-        float hardness = -1.f;
-        // The round brush's falloff past `hardness` (a brush's: 0 hard,
-        // 1 linear, 2 smooth; TerrainBrushShape::Falloff).
-        int falloff = 2;
-        // Where the stroke acts (a brush's terrain rules: height and slope
-        // bands, paint layers it needs or avoids), judged at each point
-        // before the dab; null acts everywhere. Not owned.
-        const Engine::Brushes::BrushRules* rules = nullptr;
-        // Metres to the nearest trail's centre line at a point of this
-        // terrain (its local X, Z and height), for rules with a trail
-        // clearance; unset: no trails. TerrainManager sets it per cell.
-        std::function<float(float x, float z, float height)> trailDistance;
-        float flattenHeight = 0.f;
-        // Paint only: remove the layer, handing its weight to the others.
-        bool erase = false;
-        // Paint only: paint `lushness` (0..1 per vertex) instead of a layer
-        // (the layer is ignored); erase lowers it.
-        bool lushness = false;
-        // A shaped brush (a stamp, TerrainBrushShape): its mask replaces the
-        // round falloff for every brush, and Raise and Lower also scale by its
-        // height map, so a stroke raises the stamp's high places fastest and
-        // builds up its shape. The shape's square spans 2 x radius, turned by
-        // shapeYaw (radians about +Y). Null keeps the round brush.
-        std::shared_ptr<const TerrainBrushShape> shape;
-        float shapeYaw = 0.f;
-        // Shaped Raise only: the stamp builds only against terrain behind it
-        // (back from each point, opposite the shape's facing, across its
-        // footprint): a point rises at most to the highest ground found
-        // there. Where the stamp hangs past a wall's top or end, or lies on
-        // open ground, nothing changes.
-        bool backed = false;
-        // The ground heights `backed` reads, in the terrain's local X/Z;
-        // false where unknown. Unset: this cell's heights before the dab.
-        // TerrainManager sets one over every loaded cell, so strokes across
-        // cell borders see the same ground.
-        std::function<bool(float x, float z, float& height)> backingHeight;
-        // Shaped Raise only: stop at the stamp's surface, stampBase plus the
-        // shape's height there (scaled with the radius, so the stamp keeps its
-        // proportions, times stampHeightScale). Strength is then only how fast
-        // a stroke grows into the stamp; holding or overlapping strokes cannot
-        // pile up past it.
-        bool stopAtStamp = false;
-        float stampBase = 0.f;   // terrain-local Y the stamp stands on
-        float stampHeightScale = 1.f;
-    };
+    using BrushOptions = TerrainBrushOptions;
     // Brush weight at a distance from the brush center (0 outside).
     static float BrushFalloff(float distance, float radius, float hardness, int falloff = 2);
     // How much `options.rules` let a stroke act at a vertex (1 without

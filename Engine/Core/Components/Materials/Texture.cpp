@@ -1,4 +1,5 @@
 #include "Core/Components/Materials/Texture.h"
+#include "Core/Platform/DebugOutput.h"
 
 #include "Core/Graphics/IGraphicsProvider.h"
 #include "Core/Graphics/IGraphicsTexture.h"
@@ -9,9 +10,11 @@
 #include "Core/Rendering/Lod/DetailBudget.h"
 #include "Core/Rendering/Textures/TextureResidency.h"
 
-#include <Windows.h>
+#ifdef _WIN32
+#include "Core/Platform/WinApi.h"
 #include <wincodec.h>
 #include <wrl/client.h>
+#endif
 
 #define STB_IMAGE_IMPLEMENTATION
 #include <stb_image.h>
@@ -528,8 +531,10 @@ bool Texture::Load()
             if (compressed)
             {
                 const uint32_t levels = std::max(1u, texture->numLevels);
+                const bool decode = !Engine::Graphics::GraphicsBlockCompression();
+                const GraphicsTextureFormat keptFormat = decode ? GraphicsTextureFormat::Rgba8 : blockFormat;
                 uint64_t total = Engine::Graphics::GraphicsTextureChainBytes(
-                    blockFormat, texture->baseWidth, texture->baseHeight, levels);
+                    keptFormat, texture->baseWidth, texture->baseHeight, levels);
                 std::vector<uint8_t> chain;
                 chain.reserve(static_cast<size_t>(total));
                 uint32_t w = texture->baseWidth, h = texture->baseHeight;
@@ -544,7 +549,12 @@ bool Texture::Load()
                     if (complete)
                     {
                         const uint8_t* source = ktxTexture_GetData(ktxTexture(texture.get())) + offset;
-                        chain.insert(chain.end(), source, source + expected);
+                        if (decode)
+                        {
+                            const auto level8 = DecodeBlockLevel(blockFormat, source, w, h);
+                            chain.insert(chain.end(), level8.begin(), level8.end());
+                        }
+                        else chain.insert(chain.end(), source, source + expected);
                     }
                     w = std::max(1u, w / 2); h = std::max(1u, h / 2);
                 }
@@ -552,11 +562,11 @@ bool Texture::Load()
                 {
                     m_width = texture->baseWidth;
                     m_height = texture->baseHeight;
-                    m_format = blockFormat;
+                    m_format = keptFormat;
                     m_mipLevels = m_generateMips ? levels : 1u;
                     if (!m_generateMips)
                         chain.resize(static_cast<size_t>(Engine::Graphics::GraphicsTextureMipBytes(
-                            blockFormat, m_width, m_height)));
+                            keptFormat, m_width, m_height)));
                     m_pixels = std::move(chain);
                     storedMips = true;
                     success = true;
@@ -605,6 +615,7 @@ bool Texture::Load()
         extension != ".tga" && extension != ".sph" &&
         extension != ".spa" && extension != ".ktx2")
     {
+#ifdef _WIN32
         const HRESULT comResult = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
         const bool uninitialize = SUCCEEDED(comResult);
         if (FAILED(comResult) && comResult != RPC_E_CHANGED_MODE)
@@ -642,6 +653,18 @@ bool Texture::Load()
 
         if (uninitialize)
             CoUninitialize();
+#else
+        int width = 0, height = 0, channels = 0;
+        std::unique_ptr<stbi_uc, decltype(&stbi_image_free)> decoded(
+            stbi_load(m_filePath.c_str(), &width, &height, &channels, 4), stbi_image_free);
+        if (decoded && width > 0 && height > 0)
+        {
+            m_width = static_cast<uint32_t>(width);
+            m_height = static_cast<uint32_t>(height);
+            m_pixels.assign(decoded.get(), decoded.get() + static_cast<size_t>(width) * static_cast<size_t>(height) * 4);
+            success = true;
+        }
+#endif
     }
     if (success)
     {
@@ -928,7 +951,7 @@ bool Texture::UploadMipTail(IGraphicsProvider* provider, uint32_t firstMip, bool
     try { resource=factory->CreateTexture2D(w,h,pixels.data()+offset,m_mipLevels-firstMip,m_format,m_srgb); }
     catch (const std::exception& error)
     {
-        OutputDebugStringA(("[Texture streaming] "+m_filePath+": "+error.what()+"\n").c_str());
+        Engine::Core::DebugOutput(("[Texture streaming] "+m_filePath+": "+error.what()+"\n").c_str());
         std::fprintf(stderr, "[Texture] %s: %s\n", m_filePath.c_str(), error.what());
         return false;
     }
@@ -1225,7 +1248,7 @@ bool Texture::PrepareImmediate(IGraphicsProvider* graphicsProvider)
     if (Engine::Graphics::GraphicsTextureIsBlockCompressed(m_format) &&
         !factory->SupportsBlockCompression())
     {
-        OutputDebugStringA(("[Texture] Device cannot sample BC textures: " + m_filePath + "\n").c_str());
+        Engine::Core::DebugOutput(("[Texture] Device cannot sample BC textures: " + m_filePath + "\n").c_str());
         m_decodeFailed = true;
         return false;
     }
@@ -1278,7 +1301,7 @@ bool Texture::PrepareImmediate(IGraphicsProvider* graphicsProvider)
     }
     catch (const std::exception& error)
     {
-        OutputDebugStringA(("[Texture] GPU upload failed for " + m_filePath +
+        Engine::Core::DebugOutput(("[Texture] GPU upload failed for " + m_filePath +
             ": " + error.what() + "\n").c_str());
         return false;
     }

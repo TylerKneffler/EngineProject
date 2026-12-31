@@ -18,10 +18,7 @@
 #include <unordered_set>
 
 #ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
+#include "Core/Platform/WinApi.h"
 #endif
 
 namespace Engine::Scene::StaticObjects

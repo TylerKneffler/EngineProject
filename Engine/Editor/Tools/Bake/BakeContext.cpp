@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "Core/Platform/WinApi.h"
 #include "Editor/Tools/Bake/BakeContext.h"
 
 #include "Core/Components/Materials/Texture.h"

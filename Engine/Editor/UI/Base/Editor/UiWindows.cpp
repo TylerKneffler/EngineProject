@@ -1,7 +1,7 @@
 #include "pch.h"
 #include "Editor/UI/Base/Editor/UiWindows.h"
 
-#include "Core/Input/NativeInputSnapshot.h"
+#include "Core/Platform/Win32/Win32Input.h"
 #include <dwmapi.h>
 #include <shellapi.h>
 #include <shellscalingapi.h>

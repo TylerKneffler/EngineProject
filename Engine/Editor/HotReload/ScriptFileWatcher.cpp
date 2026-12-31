@@ -1,5 +1,6 @@
 #include "Editor/HotReload/ScriptFileWatcher.h"
 #include "pch.h"
+#include "Core/Platform/WinApi.h"
 #include <cwctype>
 
 namespace Engine::Editor

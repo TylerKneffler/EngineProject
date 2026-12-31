@@ -2,6 +2,7 @@
 #include "Core/Components/Script.h"
 #include "Core/Components/Camera/CameraLateLatch.h"
 #include "Core/Components/PropertyMacros.h"
+#include "Core/Input/NativeInputSnapshot.h"
 #include <glm/glm.hpp>
 
 // FirstPersonController — simple free-look movement for a camera-bearing player.
@@ -77,7 +78,7 @@ private:
     void UpdateLook();
     // The look anchor and this tick's mouse delta (raw counts, else the
     // cursor's offset from the anchor); reads only the input snapshot.
-    bool ReadLookDelta(POINT& lookAnchor, float& deltaX, float& deltaY) const;
+    bool ReadLookDelta(Engine::Core::NativePoint& lookAnchor, float& deltaX, float& deltaY) const;
     struct LookResult
     {
         glm::vec3 forward{0.f, 0.f, 1.f}, cameraUp{0.f, 1.f, 0.f}, worldPosition{0.f};
@@ -89,14 +90,14 @@ private:
     void UpdateMovement(float deltaTime);
     void SetCursorLock(bool locked);
     bool IsApplicationFocused() const;
-    bool GetLookAnchor(POINT& anchor) const;
+    bool GetLookAnchor(Engine::Core::NativePoint& anchor) const;
     static bool IsKeyDown(int virtualKey);
 
     bool m_cursorLocked = false;
     bool m_inputSuspended = false;
     bool m_leftMouseWasDown = false;
     bool m_hasLastCursorPosition = false;
-    POINT m_lastCursorPosition{};
+    Engine::Core::NativePoint m_lastCursorPosition{};
     bool m_hasLookForward = false;
     glm::vec3 m_lookForward { 0.f, 0.f, 1.f };
     bool m_hasBodyFrame = false;

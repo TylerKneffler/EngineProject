@@ -3,7 +3,12 @@
 #include "Core/ProjectLoader.h"
 #include "Core/Renderers/RendererFactory.h"
 #include "Core/Serialization/Json.h"
+#include "Core/Platform/Process.h"
+#ifdef _WIN32
+#include "Core/Platform/WinApi.h"
 #include <commctrl.h>
+#endif
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <optional>
@@ -16,21 +21,15 @@ namespace Engine::Game
 {
 namespace
 {
-constexpr int RendererButtonBase = 2000;
-
 std::filesystem::path PreferencePath()
 {
-    std::wstring executable(32768, L'\0');
-    const DWORD length = GetModuleFileNameW(nullptr, executable.data(),
-        static_cast<DWORD>(executable.size()));
-    if (length == 0 || length >= executable.size())
-        return std::filesystem::current_path() / "Game.renderer.json";
-    executable.resize(length);
-    const std::filesystem::path path(executable);
+    const std::filesystem::path path = Engine::Core::ExecutablePath();
+    if (path.empty()) return std::filesystem::current_path() / "Game.renderer.json";
     return path.parent_path() / (path.stem().wstring() + L".renderer.json");
 }
 
-std::optional<std::string> LoadPreference(const std::filesystem::path& path)
+std::optional<std::string> LoadPreference(const std::filesystem::path& path,
+    const Engine::Model::BuildTargetSettings* target)
 {
     try
     {
@@ -42,7 +41,8 @@ std::optional<std::string> LoadPreference(const std::filesystem::path& path)
             !root.Has("renderer") || !root["renderer"].IsString())
             return std::nullopt;
         const std::string renderer = root["renderer"].AsString();
-        return ::Engine::Renderers::RendererFactory::IsRendererAvailable(renderer)
+        return (!target || target->HasRenderer(renderer)) &&
+            ::Engine::Renderers::RendererFactory::IsRendererAvailable(renderer)
             ? std::optional<std::string>(renderer) : std::nullopt;
     }
     catch (...)
@@ -50,6 +50,9 @@ std::optional<std::string> LoadPreference(const std::filesystem::path& path)
         return std::nullopt;
     }
 }
+
+#ifdef _WIN32
+constexpr int RendererButtonBase = 2000;
 
 bool SavePreference(const std::filesystem::path& path, const std::string& renderer)
 {
@@ -64,12 +67,15 @@ bool SavePreference(const std::filesystem::path& path, const std::string& render
     output << Engine::Serialization::JsonWrite(root);
     return output.good();
 }
+#endif
 }
 
 bool SelectStartupRenderer(Engine::Model::ProjectSettings& settings)
 {
+    // Only what the project's build target allows (Preferences > Build Targets).
+    const auto* target = Engine::Model::FindBuildTarget(settings.buildTargets, Engine::Model::CurrentBuildTarget());
     const std::filesystem::path preferencePath = PreferencePath();
-    if (const std::optional<std::string> saved = LoadPreference(preferencePath))
+    if (const std::optional<std::string> saved = LoadPreference(preferencePath, target))
     {
         settings.gameRenderingAPI = *saved;
         return true;
@@ -81,6 +87,7 @@ bool SelectStartupRenderer(Engine::Model::ProjectSettings& settings)
     for (const Engine::Model::RendererOption& option :
         ::Engine::Renderers::RendererFactory::GetRendererOptions())
     {
+        if (target && !target->HasRenderer(option.name)) continue;
         if (option.available)
         {
             available.push_back(option.name);
@@ -95,11 +102,23 @@ bool SelectStartupRenderer(Engine::Model::ProjectSettings& settings)
     }
     if (available.empty())
     {
-        MessageBoxW(nullptr, L"No supported graphics renderer is available.",
-            L"Renderer Selection", MB_OK | MB_ICONERROR);
+        Engine::Core::ShowErrorMessage("Renderer Selection", "No supported graphics renderer is available.\n\n" +
+            std::filesystem::path(unavailableDetails).string());
         return false;
     }
 
+    if (available.size() == 1)      // nothing to choose
+    {
+        settings.gameRenderingAPI = available.front();
+        return true;
+    }
+
+#ifndef _WIN32
+    // No dialog to ask with: the project's own renderer, else the first there is.
+    if (std::find(available.begin(), available.end(), settings.gameRenderingAPI) == available.end())
+        settings.gameRenderingAPI = available.front();
+    return true;
+#else
     std::vector<TASKDIALOG_BUTTON> buttons;
     buttons.reserve(available.size());
     int defaultButton = RendererButtonBase;
@@ -155,5 +174,6 @@ bool SelectStartupRenderer(Engine::Model::ProjectSettings& settings)
             MB_OK | MB_ICONWARNING);
     }
     return true;
+#endif
 }
 }

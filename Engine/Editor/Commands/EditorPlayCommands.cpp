@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "Core/Platform/WinApi.h"
 #include <Xinput.h>
 #include <algorithm>
 #include <cctype>

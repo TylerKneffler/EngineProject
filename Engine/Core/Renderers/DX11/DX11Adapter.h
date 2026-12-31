@@ -2,8 +2,7 @@
 
 #include "Core/Renderers/GraphicsDeviceName.h"
 
-#include <dxgi1_6.h>
-#include <wrl/client.h>
+#include "Core/Renderers/D3D.h"
 
 #include <stdexcept>
 #include <string>

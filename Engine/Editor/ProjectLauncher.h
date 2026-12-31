@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Core/Platform/WinApi.h"
 #include <string>
 
 namespace Engine::Editor

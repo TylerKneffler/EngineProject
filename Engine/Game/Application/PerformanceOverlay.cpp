@@ -17,15 +17,7 @@
 #include <cstdio>
 #include <string>
 
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <Windows.h>
-#include <pdh.h>
-#include <pdhmsg.h>
-#include <psapi.h>
-#pragma comment(lib, "pdh.lib")
-#pragma comment(lib, "psapi.lib")
+#include "Core/Platform/SystemUsage.h"
 #include <condition_variable>
 #include <thread>
 #include <unordered_map>
@@ -276,74 +268,16 @@ private:
 
     void Run()
     {
-        PDH_HQUERY query = nullptr;
-        PDH_HCOUNTER cpuCounter = nullptr, gpuCounter = nullptr;
-        if (PdhOpenQueryW(nullptr, 0, &query) == ERROR_SUCCESS)
-        {
-            // Task Manager's CPU figure: processor utility (time scaled by
-            // the clock's share of base frequency), capped at 100.
-            if (PdhAddEnglishCounterW(query, L"\\Processor Information(_Total)\\% Processor Utility", 0, &cpuCounter) != ERROR_SUCCESS)
-                cpuCounter = nullptr;
-            if (PdhAddEnglishCounterW(query, L"\\GPU Engine(*)\\Utilization Percentage", 0, &gpuCounter) != ERROR_SUCCESS)
-                gpuCounter = nullptr;
-            if (!cpuCounter && !gpuCounter) { PdhCloseQuery(query); query = nullptr; }
-            else PdhCollectQueryData(query);
-        }
-        // Without the utility counter: busy time over all processors.
-        const auto ticks = [](const FILETIME& time) { return (uint64_t(time.dwHighDateTime) << 32) | time.dwLowDateTime; };
-        uint64_t previousIdle = 0, previousTotal = 0;
-        std::vector<unsigned char> buffer;
-        std::unordered_map<std::wstring, double> engines;
+        Engine::Core::SystemLoadCounter counter;
         for (;;)
         {
             {
                 std::unique_lock lock(m_mutex);
                 if (m_wake.wait_for(lock, std::chrono::milliseconds(500), [&] { return m_stop; })) break;
             }
-            if (query && PdhCollectQueryData(query) == ERROR_SUCCESS)
-            {
-                PDH_FMT_COUNTERVALUE value{};
-                if (cpuCounter && PdhGetFormattedCounterValue(cpuCounter, PDH_FMT_DOUBLE | PDH_FMT_NOCAP100,
-                        nullptr, &value) == ERROR_SUCCESS && value.CStatus == PDH_CSTATUS_VALID_DATA)
-                    m_cpu = float(std::clamp(value.doubleValue, 0.0, 100.0));
-                // Task Manager's GPU figure: each engine's utilisation summed
-                // over the processes using it, then the busiest engine.
-                DWORD size = 0, count = 0;
-                if (gpuCounter && PdhGetFormattedCounterArrayW(gpuCounter, PDH_FMT_DOUBLE, &size, &count, nullptr) == PDH_MORE_DATA)
-                {
-                    buffer.resize(size);
-                    auto* items = reinterpret_cast<PDH_FMT_COUNTERVALUE_ITEM_W*>(buffer.data());
-                    if (PdhGetFormattedCounterArrayW(gpuCounter, PDH_FMT_DOUBLE, &size, &count, items) == ERROR_SUCCESS)
-                    {
-                        // Instance: pid_<n>_luid_<a>_<b>_phys_<n>_eng_<n>_engtype_<type>.
-                        engines.clear();
-                        for (DWORD index = 0; index < count; ++index)
-                        {
-                            if (items[index].FmtValue.CStatus != PDH_CSTATUS_VALID_DATA || !items[index].szName) continue;
-                            const std::wstring name(items[index].szName);
-                            const size_t engine = name.find(L"luid_");
-                            engines[engine == std::wstring::npos ? name : name.substr(engine)] += items[index].FmtValue.doubleValue;
-                        }
-                        double busiest = 0.0;
-                        for (const auto& [engine, utilisation] : engines) busiest = std::max(busiest, utilisation);
-                        m_gpu = float(std::clamp(busiest, 0.0, 100.0));
-                    }
-                }
-            }
-            if (!cpuCounter)
-            {
-                FILETIME idle{}, kernel{}, user{};
-                if (GetSystemTimes(&idle, &kernel, &user))
-                {
-                    const uint64_t idleTicks = ticks(idle), total = ticks(kernel) + ticks(user); // kernel includes idle
-                    if (previousTotal && total > previousTotal)
-                        m_cpu = float(std::clamp(100.0 * (1.0 - double(idleTicks - previousIdle) /
-                            double(total - previousTotal)), 0.0, 100.0));
-                    previousIdle = idleTicks; previousTotal = total;
-                }
-            }
+            const auto load = counter.Sample();
+            m_cpu = load.cpu; m_gpu = load.gpu;
         }
-        if (query) PdhCloseQuery(query);
     }
 };
 
@@ -354,15 +288,12 @@ std::string PerformanceOverlay::SampleCpu()
         return value < 0.f ? std::string("   ") + label + " --" : Number((std::string("   ") + label + " %.0f%%").c_str(), value);
     };
     std::string text = percent("CPU", m_usage->Cpu()) + percent("GPU", m_usage->Gpu());
-    const auto ticks = [](const FILETIME& time) { return (uint64_t(time.dwHighDateTime) << 32) | time.dwLowDateTime; };
-    FILETIME creation{}, exit{}, kernel{}, user{};
-    if (!GetThreadTimes(GetCurrentThread(), &creation, &exit, &kernel, &user)) return text;
-    const uint64_t thread = ticks(kernel) + ticks(user);
+    const uint64_t thread = Engine::Core::ThreadBusyNanoseconds();
+    if (!thread) return text;
     const auto now = std::chrono::steady_clock::now();
     if (m_cpuSampled.time_since_epoch().count() && thread >= m_cpuThreadTicks)
     {
-        // 100 ns ticks over the elapsed wall time.
-        const double elapsed = std::chrono::duration<double>(now - m_cpuSampled).count() * 1.e7;
+        const double elapsed = std::chrono::duration<double>(now - m_cpuSampled).count() * 1.e9;
         if (elapsed > 0.0)
             text += Number("   SIM %.0f%%", std::clamp(100.0 * double(thread - m_cpuThreadTicks) / elapsed, 0.0, 100.0));
     }
@@ -382,23 +313,15 @@ void PerformanceOverlay::UpdateMemory(Engine::Scene::Scene& scene)
     // System: the process's working set and private commit (its virtual
     // memory), bars the whole system's RAM and commit charge against the
     // physical memory and the commit limit.
-    MEMORYSTATUSEX system{};
-    system.dwLength = sizeof(system);
-    PROCESS_MEMORY_COUNTERS_EX process{};
-    process.cb = sizeof(process);
-    const bool haveSystem = GlobalMemoryStatusEx(&system) != FALSE;
-    const bool haveProcess = GetProcessMemoryInfo(GetCurrentProcess(),
-        reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&process), sizeof(process)) != FALSE;
-    if (haveSystem)
+    const Engine::Core::SystemMemory memory = Engine::Core::QuerySystemMemory();
+    if (memory.ram)
     {
-        const uint64_t ramUsed = system.ullTotalPhys - system.ullAvailPhys;
-        const uint64_t commitUsed = system.ullTotalPageFile - system.ullAvailPageFile;
-        rows[RamRow] = usedOf(ramUsed, system.ullTotalPhys);
-        rows[CommitRow] = usedOf(commitUsed, system.ullTotalPageFile);
-        if (haveProcess)
+        rows[RamRow] = usedOf(memory.ramUsed, memory.ram);
+        rows[CommitRow] = usedOf(memory.commitUsed, memory.commitLimit);
+        if (memory.processRam)
         {
-            rows[RamRow].text = Bytes(process.WorkingSetSize) + "  |  SYS " + rows[RamRow].text;
-            rows[CommitRow].text = Bytes(process.PrivateUsage) + "  |  SYS " + rows[CommitRow].text;
+            rows[RamRow].text = Bytes(memory.processRam) + "  |  SYS " + rows[RamRow].text;
+            rows[CommitRow].text = Bytes(memory.processCommit) + "  |  SYS " + rows[CommitRow].text;
         }
     }
 

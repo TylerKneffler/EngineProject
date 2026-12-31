@@ -320,7 +320,7 @@ void Tilemap::DecodeTiles()
     {
         int x = 0, y = 0, tile = -1;
         if (entry.find_first_not_of(" \t\r\n") == std::string::npos) continue;
-        if (sscanf_s(entry.c_str(), " %d , %d , %d", &x, &y, &tile) != 3 || tile < 0) { ++bad; continue; }
+        if (std::sscanf(entry.c_str(), " %d , %d , %d", &x, &y, &tile) != 3 || tile < 0) { ++bad; continue; }
         const ChunkKey key = ChunkOf(x, y);
         auto found = m_chunks.find(key);
         if (found == m_chunks.end())

@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "Core/Platform/WinApi.h"
 #include "Editor/Tools/Bake/BakeImage.h"
 
 #include "Editor/Core/Paint/PngPaintWriter.h"

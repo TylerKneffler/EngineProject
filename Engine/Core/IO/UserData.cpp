@@ -1,4 +1,5 @@
 #include "Core/IO/UserData.h"
+#include "Core/Platform/Process.h"
 
 #include <cstdlib>
 #include <fstream>
@@ -9,14 +10,19 @@ namespace Engine::Core
 {
 namespace
 {
-std::filesystem::path EnvironmentFolder(const wchar_t* name)
+std::filesystem::path EnvironmentFolder()
 {
+#ifdef _WIN32
     wchar_t* value = nullptr;
     size_t length = 0;
     std::filesystem::path folder;
-    if (_wdupenv_s(&value, &length, name) == 0 && value) folder = value;
+    if (_wdupenv_s(&value, &length, L"ENGINE_USER_DATA") == 0 && value) folder = value;
     std::free(value);
     return folder;
+#else
+    const char* value = std::getenv("ENGINE_USER_DATA");
+    return value ? value : "";
+#endif
 }
 
 // A plain name: nothing that leads to another folder.
@@ -28,13 +34,8 @@ bool PlainName(const std::string& name)
 
 std::filesystem::path UserDataFolder(const std::string& game)
 {
-    std::filesystem::path base = EnvironmentFolder(L"ENGINE_USER_DATA");
-    if (base.empty())
-    {
-        base = EnvironmentFolder(L"LOCALAPPDATA");
-        if (base.empty()) base = std::filesystem::temp_directory_path();
-        base = base / L"Engine" / L"UserData";
-    }
+    std::filesystem::path base = EnvironmentFolder();
+    if (base.empty()) base = LocalDataFolder() / "UserData";
     return base / game;
 }
 

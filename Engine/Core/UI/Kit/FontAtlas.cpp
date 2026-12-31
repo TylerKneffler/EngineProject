@@ -13,7 +13,7 @@
 #endif
 
 #include <cstring>
-#include <fstream>
+#include "Core/UI/SystemFonts.h"
 #include <initializer_list>
 
 namespace Engine::UiKit
@@ -92,14 +92,9 @@ FontAtlas::~FontAtlas() = default;
 
 std::unique_ptr<FontAtlas::Font> FontAtlas::Open(const std::string& path)
 {
-    std::ifstream file(path, std::ios::binary | std::ios::ate);
-    if (!file) return nullptr;
-    const std::streamsize size = file.tellg();
-    if (size <= 0) return nullptr;
     auto font = std::make_unique<Font>();
-    font->data.resize(static_cast<size_t>(size));
-    file.seekg(0);
-    if (!file.read(reinterpret_cast<char*>(font->data.data()), size)) return nullptr;
+    font->data = Engine::UI::ReadFontFile(path);
+    if (font->data.empty()) return nullptr;
     const int offset = stbtt_GetFontOffsetForIndex(font->data.data(), 0);
     if (offset < 0 || !stbtt_InitFont(&font->info, font->data.data(), offset)) return nullptr;
     stbtt_GetFontVMetrics(&font->info, &font->ascent, &font->descent, &font->lineGap);
@@ -132,16 +127,13 @@ bool FontAtlas::LoadSystemFonts()
             if (Load(face, std::string("C:/Windows/Fonts/") + name)) return true;
         return false;
     };
-    const bool text = first(FontFace::Regular, { "segoeui.ttf", "arial.ttf" });
-    first(FontFace::Semibold, { "seguisb.ttf", "segoeuib.ttf", "arialbd.ttf" });
+    const bool text = Load(FontFace::Regular, Engine::UI::DefaultFont().string());
+    Load(FontFace::Semibold, Engine::UI::DefaultFont(true).string());
     first(FontFace::Mono, { "CascadiaMono.ttf", "consola.ttf" });
     first(FontFace::Icons, { "SegoeIcons.ttf", "segmdl2.ttf" });
-    // Imported names (bones, morphs) are often Japanese. A fallback's file stays in memory, so one per script.
-    for (const auto& names : { std::initializer_list<const char*>{ "YuGothR.ttc", "msgothic.ttc" },
-        std::initializer_list<const char*>{ "seguisym.ttf" }, std::initializer_list<const char*>{ "malgun.ttf" },
-        std::initializer_list<const char*>{ "msyh.ttc" } })
-        for (const char* name : names)
-            if (AddFallback(std::string("C:/Windows/Fonts/") + name)) break;
+    // Imported names (bones, morphs) are often Japanese.
+    for (const std::string& path : Engine::UI::ScriptFonts())
+        if (path != Engine::UI::DefaultFont()) AddFallback(path);
     return text;
 }
 

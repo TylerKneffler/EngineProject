@@ -1,3 +1,4 @@
+#ifdef _WIN32
 #include "Core/Startup/StartupSplash.h"
 #include "Core/Startup/LaunchActivation.h"
 #include "Core/Graphics/ShaderCompileProgress.h"
@@ -5,6 +6,8 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <objidl.h>     // gdiplus.h needs both
+#include <propidl.h>
 #include <gdiplus.h>
 
 namespace Engine::Core
@@ -28,14 +31,14 @@ std::wstring Clock(double seconds)
 }
 }
 
-StartupSplash::StartupSplash(HINSTANCE instance, std::wstring title,
+StartupSplash::StartupSplash(void* instance, std::wstring title,
     const std::wstring& backgroundPath, std::wstring placementKey)
     : m_title(std::move(title)), m_backgroundPath(backgroundPath),
       m_saved(LoadWindowPlacement(placementKey))
 {
     if (IsHiddenLaunch())
         return;
-    m_thread = std::thread([this, instance] { ThreadMain(instance); });
+    m_thread = std::thread([this, instance] { ThreadMain(static_cast<HINSTANCE>(instance)); });
     std::unique_lock lock(m_mutex);
     m_created.wait(lock, [this] { return m_ready; });
 }
@@ -133,8 +136,9 @@ void StartupSplash::SetProgress(float fraction, std::wstring status)
         InvalidateRect(window, nullptr, FALSE);
 }
 
-int StartupSplash::PlaceWindow(HWND window, bool restoreSize) const
+int StartupSplash::PlaceWindow(void* handle, bool restoreSize) const
 {
+    const auto window = static_cast<HWND>(handle);
     RECT current{};
     if (!window || !GetWindowRect(window, &current))
         return SW_SHOWDEFAULT;
@@ -371,3 +375,4 @@ void StartupSplash::Paint(HDC dc)
     Gdiplus::Graphics(dc).DrawImage(&buffer, 0, 0, kWidth, kHeight);
 }
 }
+#endif

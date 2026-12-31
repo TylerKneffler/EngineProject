@@ -14,6 +14,7 @@
 namespace Engine::Editor
 {
 class IEditorUi;
+struct GameExportProgress;
 
 // ---------------------------------------------------------------------------
 // PreferencesView
@@ -55,8 +56,8 @@ public:
     // The Export tab's video settings; they last as long as the editor runs.
     Engine::Serialization::JsonValue GetExportSettings();
     void SetExportSettings(const Engine::Serialization::JsonValue& values);
-    // The Export tab's two buttons. Both run on a thread of their own; starting
-    // one that cannot start leaves the reason in its status.
+    // Build Targets > Export Game and Export > the video. Both run on a thread
+    // of their own; starting one that cannot start leaves the reason in its status.
     enum class Export { Game, Video };
     struct ExportStatus
     {
@@ -65,11 +66,13 @@ public:
         std::string message;        // what it is doing, or how it ended
     };
     void StartExport(Export kind);
+    // The game for one build target (Core/Model/Settings/BuildTargets.h).
+    void StartGameExport(const std::string& target);
     bool IsExporting(Export kind) const { return kind == Export::Game ? m_exporting : m_videoExporting; }
     ExportStatus GetExportStatus(Export kind) const;
     void CancelExport(Export kind);
     // Once per frame: takes in the ones that have ended.
-    void UpdateExports() { UpdatePortableExport(); UpdateVideoExport(); }
+    void UpdateExports() { UpdateGameExport(); UpdateVideoExport(); }
     bool HasUnsavedSettings() const { return m_hasUnsavedSettings; }
     const std::string& GetProjectFile() const { return m_projFilePath; }
 
@@ -99,8 +102,8 @@ private:
     void DrawLayersSection(IEditorUi& ui);
     void DrawVideoProfilesSection(IEditorUi& ui);
     void DrawExportSection(IEditorUi& ui);
-    void StartPortableExport();
-    void UpdatePortableExport();
+    void DrawBuildTargetsSection(IEditorUi& ui);  // PreferencesBuildTargets.cpp
+    void UpdateGameExport();
     void StartVideoExport();
     void UpdateVideoExport();
     template<typename Visitor> void VisitExportSettings(Visitor&& visit);
@@ -132,9 +135,9 @@ private:
     bool m_exporting = false;
     bool m_exportSucceeded = false;
     std::string m_exportStatus;
-    std::shared_ptr<std::atomic<float>> m_exportProgress;
-    std::shared_ptr<std::atomic<int>> m_exportStage;
-    std::shared_ptr<std::atomic<bool>> m_exportCancel;
+    std::string m_buildTarget = "Windows";      // shown on the Build Targets tab
+    std::string m_exportTarget;                 // of the running export
+    std::shared_ptr<GameExportProgress> m_exportProgress;
     std::future<std::pair<bool, std::string>> m_exportFuture;
 
     char m_videoSceneBuf[512] = {};

@@ -6,7 +6,7 @@
 #include <map>
 #include <string>
 #if defined(_WIN32)
-#include <Windows.h>
+#include "Core/Platform/WinApi.h"
 #endif
 
 namespace Engine::IO

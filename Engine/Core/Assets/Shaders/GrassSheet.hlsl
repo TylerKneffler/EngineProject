@@ -21,7 +21,7 @@ void MaterialVertexOffset(ObjectData object, float2 uv1, inout float3 position, 
     // would otherwise cover the screen under the near grass in the depth prepass.
     if (stand <= 0.0)
     {
-        position = asfloat(0x7fc00000u).xxx;
+        position = NAN_VALUE(range).xxx;
         return;
     }
     const float3 up = float3(0.0, 1.0, 0.0);

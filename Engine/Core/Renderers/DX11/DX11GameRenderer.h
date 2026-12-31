@@ -2,10 +2,7 @@
 #include "Core/Renderers/IGameRenderer.h"
 #include "Core/Renderers/DX11/DX11GraphicsProvider.h"
 #include "Core/Renderers/DX11/DX11PostProcess.h"
-#include <wrl/client.h>
-#include <d3d11.h>
-#include <dxgi.h>
-#include <dxgi1_5.h>
+#include "Core/Renderers/D3D.h"
 #include <vector>
 #include <deque>
 #include <utility>

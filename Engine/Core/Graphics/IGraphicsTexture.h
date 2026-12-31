@@ -58,6 +58,14 @@ inline uint64_t GraphicsTextureMipBytes(GraphicsTextureFormat format, uint32_t w
     return uint64_t(GraphicsTextureRowBytes(format, width)) * GraphicsTextureRowCount(format, height);
 }
 
+// Whether the GPU reads BC1/4/5/7, set by the renderer when it creates its device. Phones mostly do not:
+// textures are then loaded as RGBA8, which takes four times (BC1, BC4: eight times) the memory.
+inline std::atomic<bool>& GraphicsBlockCompression()
+{
+    static std::atomic<bool> available{true};
+    return available;
+}
+
 // D3D rejects block-compressed textures whose top level is not a whole number
 // of blocks, so only such levels can start a streamed mip tail.
 inline bool GraphicsTextureIsValidBase(GraphicsTextureFormat format, uint32_t width, uint32_t height)
@@ -156,8 +164,7 @@ public:
     virtual ~IGraphicsTextureFactory() = default;
     virtual void PollUploads() {}
     virtual uint64_t GetPendingUploadBytes() const { return 0; }
-    // False when the device cannot sample BC1/4/5/7; loaders then decode the
-    // uncompressed source instead of a cooked texture.
+    // False when the device cannot sample BC1/4/5/7 (see GraphicsBlockCompression).
     virtual bool SupportsBlockCompression() const { return true; }
     // Conservative fallback for backends without an allocation query (DX11).
     virtual uint64_t EstimateAllocationBytes(uint32_t width, uint32_t height,

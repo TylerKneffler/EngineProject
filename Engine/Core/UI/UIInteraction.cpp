@@ -10,10 +10,10 @@
 #include "Core/Components/UI/UITabs.h"
 #include "Core/Components/UI/UITextField.h"
 #include "Core/Input/NativeInputSnapshot.h"
+#include "Core/Platform/WinApi.h"
 #include "Core/Scene/Object.h"
 #include "Core/Scene/Scene.h"
 #include "Core/UI/Kit/FontAtlas.h"
-#include <Xinput.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -266,6 +266,12 @@ void UIFocus::Type(Engine::Scene::Scene& scene, const Engine::Core::NativeInputS
     if (Pressed(input, m_previousKeys, VK_BACK)) field->Backspace();
     const bool control = (input.keys[VK_CONTROL] & 0x8000) != 0;
     if (control) return;
+    if (input.hasTypedText)
+    {
+        if (!input.typedText.empty()) field->Type(input.typedText);
+        return;
+    }
+#ifdef _WIN32
     BYTE state[256] = {};
     for (int key = 0; key < 256; ++key) state[key] = (input.keys[key] & 0x8000) ? 0x80 : 0;
     if (GetKeyState(VK_CAPITAL) & 1) state[VK_CAPITAL] = 1;
@@ -284,12 +290,17 @@ void UIFocus::Type(Engine::Scene::Scene& scene, const Engine::Core::NativeInputS
             if (buffer[index] >= 32 && (buffer[index] < 0xD800 || buffer[index] > 0xDFFF)) UiKit::AppendUtf8(typed, buffer[index]);
     }
     if (!typed.empty()) field->Type(typed);
+#endif
 }
 
 void UIFocus::Update(Engine::Scene::Scene& scene, const Engine::Core::NativeInputSnapshot& input, float viewportAspect)
 {
     m_clock += std::max(0.0, static_cast<double>(scene.GetDeltaTime()));
     m_aspect = viewportAspect;
+    {
+        const auto* field = m_focused ? m_focused->GetComponent<UITextField>() : nullptr;
+        Engine::Core::SetTextInputWanted(field && field->IsEditing());
+    }
     // A focus on something gone or hidden is dropped.
     const auto candidates = Candidates(scene, viewportAspect);
     const auto known = [&](Object* object) { return std::any_of(candidates.begin(), candidates.end(),

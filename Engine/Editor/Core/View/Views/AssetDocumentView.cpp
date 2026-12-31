@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include "Core/Platform/WinApi.h"
 #include <commdlg.h>
 
 namespace Engine::Editor

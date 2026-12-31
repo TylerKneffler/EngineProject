@@ -1,4 +1,5 @@
 #include "Core/Components/Sprite/SpriteAnimationManager.h"
+#include "Core/Platform/Text.h"
 #include "Core/Components/Materials/Texture.h"
 #include "Core/Components/Mesh/Mesh.h"
 #include "Core/Graphics/IGraphicsProvider.h"
@@ -307,7 +308,7 @@ bool SpriteAnimationManager::DrawProperties(Engine::Core::IInspectorUi& ui)
     ui.Separator();
     ui.Label("Shared .spriteanim (every object that uses it)");
     char sheet[512]{};
-    strncpy_s(sheet, sizeof(sheet), m_asset.spriteSheetFile.c_str(), _TRUNCATE);
+    Engine::Core::CopyText(sheet, m_asset.spriteSheetFile);
     if (ui.InputText("Sprite Sheet", sheet, sizeof(sheet)))
     {
         m_asset.spriteSheetFile = sheet;
@@ -315,7 +316,7 @@ bool SpriteAnimationManager::DrawProperties(Engine::Core::IInspectorUi& ui)
         changed = true;
     }
     char animationName[256]{};
-    strncpy_s(animationName, sizeof(animationName), m_asset.animation.c_str(), _TRUNCATE);
+    Engine::Core::CopyText(animationName, m_asset.animation);
     if (ui.InputText("Animation", animationName, sizeof(animationName)))
     {
         m_asset.animation = animationName;

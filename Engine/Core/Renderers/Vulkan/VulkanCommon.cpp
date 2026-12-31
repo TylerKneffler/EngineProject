@@ -18,6 +18,10 @@ namespace { std::atomic<bool> g_pushDescriptors{false}; }
 bool VulkanPushDescriptorsEnabled() { return g_pushDescriptors.load(std::memory_order_relaxed); }
 void VulkanSetPushDescriptorsEnabled(bool enabled) { g_pushDescriptors.store(enabled, std::memory_order_relaxed); }
 
+static std::atomic<bool> g_wireframe{ false };
+bool VulkanWireframeEnabled() { return g_wireframe.load(std::memory_order_relaxed); }
+void VulkanSetWireframeEnabled(bool enabled) { g_wireframe.store(enabled, std::memory_order_relaxed); }
+
 namespace
 {
 thread_local const char* t_memoryTag = nullptr;

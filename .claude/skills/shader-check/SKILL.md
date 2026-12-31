@@ -19,4 +19,6 @@ and DXIL with the DXC that CMake downloads, and hashes them (and the preprocesse
 4. Build the Vulkan binaries the engine loads: `cmake --build --preset devoptimized --target VulkanShaders`.
 5. A behaviour change (hashes differ on purpose) still needs a look: use the `capture` skill with `ab`.
 
-DX11 compiles with fxc at runtime and is not covered; identical preprocessed text implies identical fxc input.
+DX11 compiles with fxc at runtime and is not covered; identical preprocessed text implies identical fxc input. When the text
+differs, run `python tools/check_dx11_shaders.py` (under a minute): fxc refuses some things DXC takes, and then no game
+starts with DX11.

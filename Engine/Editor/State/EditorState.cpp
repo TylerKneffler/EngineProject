@@ -62,6 +62,7 @@
 #include "Editor/Core/Paint/BrushTipMask.h"
 #include "Editor/Core/Paint/MeshTexturePaint.h"
 #include "Editor/Core/Paint/PngPaintWriter.h"
+#include "Core/Platform/WinApi.h"
 #include <commdlg.h>
 #include <glm/gtc/matrix_inverse.hpp>
 

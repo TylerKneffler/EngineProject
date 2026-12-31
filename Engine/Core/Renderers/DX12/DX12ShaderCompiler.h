@@ -1,7 +1,6 @@
 #pragma once
 #include "Core/Graphics/IShader.h"
-#include <wrl/client.h>
-#include <d3d12.h>
+#include "Core/Renderers/D3D.h"
 #include <string>
 
 namespace Engine::Renderers

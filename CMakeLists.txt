@@ -24,6 +24,13 @@ if(MSVC)
             "in the top-level CMakeLists.txt (see ProjectTemplate/CMakeLists.txt.in).")
     endif()
 endif()
+if(EMSCRIPTEN)
+    # The browser (tools/build_web.sh): threads on shared memory, exceptions and vectors
+    # of WebAssembly itself. Libraries too: one built without threads does not link.
+    # SSE2, because the physics uses it: Emscripten turns it into WebAssembly's vectors.
+    add_compile_options(-pthread -fwasm-exceptions -msimd128 -msse2)
+    add_link_options(-pthread -fwasm-exceptions)
+endif()
 # This CMake project can be built directly for engine development or consumed
 # by a generated game project via add_subdirectory(). Generated projects set
 # ENGINE_PROJECT_DIR and ENGINE_PROJECT_FILE before referencing the engine.
@@ -55,6 +62,27 @@ engine_libraries_setup()
 set(FETCHCONTENT_UPDATES_DISCONNECTED ON)
 
 option(ENGINE_ENABLE_VULKAN "Build the Vulkan renderer" ON)
+# A game export compiles in only its build target's renderers. The editor and
+# the video exporter need both DirectX renderers.
+option(ENGINE_ENABLE_DX12 "Build the DirectX 12 renderer" ON)
+option(ENGINE_ENABLE_DX11 "Build the DirectX 11 renderer" ON)
+# Off by default: it needs Dawn, a download of 25 to 110 MB. Exports for a build
+# target with WebGPU turn it on.
+option(ENGINE_ENABLE_WEBGPU "Build the WebGPU renderer" OFF)
+if(NOT ENGINE_ENABLE_DX12 AND NOT ENGINE_ENABLE_DX11 AND NOT ENGINE_ENABLE_VULKAN AND NOT ENGINE_ENABLE_WEBGPU)
+    message(FATAL_ERROR "Engine: no renderer. Turn on ENGINE_ENABLE_DX12, ENGINE_ENABLE_DX11, ENGINE_ENABLE_VULKAN or ENGINE_ENABLE_WEBGPU.")
+endif()
+option(ENGINE_ENABLE_SDL3 "Build the SDL3 game window (the only one on other systems than Windows)" ON)
+if(NOT WIN32)
+    # Only Windows has these; the game and the server are what other systems build.
+    set(ENGINE_ENABLE_DX12 OFF)
+    set(ENGINE_ENABLE_DX11 OFF)
+    set(ENGINE_ENABLE_SDL3 ON)
+endif()
+if(EMSCRIPTEN)
+    set(ENGINE_ENABLE_VULKAN OFF)
+    set(ENGINE_ENABLE_WEBGPU ON)
+endif()
 option(ENGINE_PORTABLE_EXPORT "Link the game with the static MSVC runtime for portable exports" OFF)
 option(ENGINE_DISTRIBUTION_BUILD "Use paths relative to a packaged engine release" OFF)
 option(ENGINE_SHADER_UNOPTIMIZED_DEBUG "Compile D3D shaders without optimization for shader stepping" OFF)
@@ -111,6 +139,14 @@ if(ENGINE_DISTRIBUTION_BUILD)
     set(ENGINE_COMPILED_SHADERS_PATH "Engine/Core/Shaders/")
     set(ENGINE_COMPILED_BUILD_DIR ".")
     set(ENGINE_COMPILED_GAME_PATH "Game.exe")
+elseif(ENGINE_PORTABLE_EXPORT)
+    # An exported game only knows its own folder (Editor/Export/GameExporter.cpp
+    # puts these there), never this computer's.
+    set(ENGINE_COMPILED_ROOT_PATH ".")
+    set(ENGINE_COMPILED_ASSETS_PATH "Engine/Core/Assets/")
+    set(ENGINE_COMPILED_SHADERS_PATH "Engine/Shaders/")
+    set(ENGINE_COMPILED_BUILD_DIR ".")
+    set(ENGINE_COMPILED_GAME_PATH "Game.exe")
 else()
     set(ENGINE_COMPILED_ROOT_PATH "${ENGINE_ROOT}")
     set(ENGINE_COMPILED_ASSETS_PATH "${ENGINE_ROOT}/Engine/Core/Assets/")
@@ -133,24 +169,46 @@ if(ENGINE_ENABLE_VULKAN)
         GIT_TAG        vulkan-sdk-1.4.341.0
     )
     target_link_libraries(volk PUBLIC Vulkan::Headers)
-    target_compile_definitions(volk PUBLIC VK_USE_PLATFORM_WIN32_KHR)
+    if(WIN32)
+        target_compile_definitions(volk PUBLIC VK_USE_PLATFORM_WIN32_KHR)
+    endif()
+endif()
 
+if(ENGINE_ENABLE_VULKAN OR ENGINE_ENABLE_WEBGPU)
     set(DXC_SPIRV_EXECUTABLE "" CACHE FILEPATH "DXC executable with SPIR-V CodeGen")
     if(NOT DXC_SPIRV_EXECUTABLE)
-        engine_fetch_library(
-            dxc_spirv
-            URL      https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.9.2602.24/dxc_2026_05_27.zip
-            URL_HASH SHA256=cf658aacf070d3045e31b8f1f8a696c2945f37c1095019481ef7c513368db3b4
-            DOWNLOAD_EXTRACT_TIMESTAMP TRUE
-        )
-        set(DXC_SPIRV_EXECUTABLE "${dxc_spirv_SOURCE_DIR}/bin/x64/dxc.exe")
+        # Runs on the computer that builds, not on the target.
+        if(CMAKE_HOST_WIN32)
+            engine_fetch_library(
+                dxc_spirv
+                URL      https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.9.2602.24/dxc_2026_05_27.zip
+                URL_HASH SHA256=cf658aacf070d3045e31b8f1f8a696c2945f37c1095019481ef7c513368db3b4
+                DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+            )
+            set(DXC_SPIRV_EXECUTABLE "${dxc_spirv_SOURCE_DIR}/bin/x64/dxc.exe")
+        elseif(CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+            engine_fetch_library(
+                dxc_spirv
+                URL      https://github.com/microsoft/DirectXShaderCompiler/releases/download/v1.9.2602.24/linux_dxc_2026_05_26.x86_64.tar.gz
+                URL_HASH SHA256=928b3e9986d11dc4279050e02340950c29bcbd1e5efb9d3ded9669dade37639d
+                DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+            )
+            file(GLOB_RECURSE _dxc_files "${dxc_spirv_SOURCE_DIR}/*/dxc" "${dxc_spirv_SOURCE_DIR}/dxc")
+            list(FILTER _dxc_files INCLUDE REGEX "/bin/")
+            list(GET _dxc_files 0 DXC_SPIRV_EXECUTABLE)
+        endif()
     endif()
 
-    if(EXISTS "${DXC_SPIRV_EXECUTABLE}")
-        set(ENGINE_VULKAN_ENABLED ON)
-        message(STATUS "[Renderer] Vulkan enabled; SPIR-V DXC: ${DXC_SPIRV_EXECUTABLE}")
+    if(NOT EXISTS "${DXC_SPIRV_EXECUTABLE}")
+        message(WARNING "[Renderer] Vulkan and WebGPU disabled: SPIR-V DXC was not found. Set DXC_SPIRV_EXECUTABLE to override it.")
     else()
-        message(WARNING "[Renderer] Vulkan disabled: SPIR-V DXC was not found. Set DXC_SPIRV_EXECUTABLE to override it.")
+        if(ENGINE_ENABLE_VULKAN)
+            set(ENGINE_VULKAN_ENABLED ON)
+            message(STATUS "[Renderer] Vulkan enabled; SPIR-V DXC: ${DXC_SPIRV_EXECUTABLE}")
+        endif()
+        if(ENGINE_ENABLE_WEBGPU)
+            include("${ENGINE_ROOT}/cmake/WebGPU.cmake")
+        endif()
     endif()
 endif()
 
@@ -219,6 +277,25 @@ file(GLOB_RECURSE SERVER_HEADERS CONFIGURE_DEPENDS
 )
 
 engine_overlay_apply()
+
+if(NOT ENGINE_ENABLE_DX12)
+    list(FILTER ENGINE_SOURCES EXCLUDE REGEX "/Core/Renderers/DX12/")
+endif()
+if(NOT ENGINE_ENABLE_DX11)
+    list(FILTER ENGINE_SOURCES EXCLUDE REGEX "/Core/Renderers/DX11/")
+endif()
+if(NOT ENGINE_WEBGPU_ENABLED)
+    list(FILTER ENGINE_SOURCES EXCLUDE REGEX "/Core/Renderers/WebGPU/")
+else()
+    # webgpu_cpp.h needs C++20; the rest of the engine is C++17, with its precompiled header.
+    set(_webgpu_sources ${ENGINE_SOURCES})
+    list(FILTER _webgpu_sources INCLUDE REGEX "/Core/Renderers/WebGPU/.*\\.cpp$")
+    set_source_files_properties(${_webgpu_sources} PROPERTIES SKIP_PRECOMPILE_HEADERS ON
+        COMPILE_OPTIONS "$<IF:$<BOOL:${MSVC}>,/std:c++20,-std=c++20>")
+endif()
+if(NOT ENGINE_ENABLE_DX12 AND NOT ENGINE_ENABLE_DX11)
+    list(FILTER ENGINE_SOURCES EXCLUDE REGEX "/Core/Renderers/D3DShaderCache\\.cpp$")
+endif()
 
 set(PROJECT_BROWSE_FILES)
 set(PROJECT_ROOT_FILES)
@@ -319,6 +396,8 @@ engine_fetch_library(
     GIT_REPOSITORY https://github.com/syoyo/tinyexr.git
     GIT_TAG        v1.0.12
 )
+# It asks Clang for every warning there is, as errors: a newer Clang always has new ones.
+set_source_files_properties("${tinyexr_SOURCE_DIR}/tinyexr.cc" TARGET_DIRECTORY tinyexr PROPERTIES COMPILE_FLAGS "")
 
 set(KTX_FEATURE_TESTS OFF CACHE BOOL "" FORCE)
 set(KTX_FEATURE_TOOLS OFF CACHE BOOL "" FORCE)
@@ -329,10 +408,17 @@ set(KTX_FEATURE_KTX1 ON CACHE BOOL "" FORCE)
 set(KTX_FEATURE_KTX2 ON CACHE BOOL "" FORCE)
 set(KTX_FEATURE_ETC_UNPACK ON CACHE BOOL "" FORCE)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+# Its submodule is 265 MB of test files. Windows trees have it already, and
+# another declaration would download the library again there.
+set(_ktx_submodules "")
+if(NOT WIN32)
+    set(_ktx_submodules GIT_CONFIG submodule.tests/cts.update=none)
+endif()
 engine_fetch_library(
     ktx
     GIT_REPOSITORY https://github.com/KhronosGroup/KTX-Software.git
     GIT_TAG        v4.4.2
+    ${_ktx_submodules}
 )
 
 # BC1/BC4/BC5/BC7 block encoders (TextureCook) and decoders (CPU readback of
@@ -379,6 +465,22 @@ engine_fetch_library(
 )
 if(TARGET box2d AND MSVC)
     target_compile_options(box2d PRIVATE /w)
+endif()
+
+# SDL3: the game's window, keyboard, mouse, touch and controllers on every
+# system (Core/Platform/Sdl). Rendering and sound are the engine's own.
+if(ENGINE_ENABLE_SDL3)
+    set(SDL_SHARED OFF CACHE BOOL "" FORCE)
+    set(SDL_STATIC ON CACHE BOOL "" FORCE)
+    foreach(_sdl_part TEST_LIBRARY TESTS EXAMPLES INSTALL AUDIO GPU RENDER CAMERA DIALOG TRAY)
+        set(SDL_${_sdl_part} OFF CACHE BOOL "" FORCE)
+    endforeach()
+    engine_fetch_library(
+        sdl3
+        URL      https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.tar.gz
+        URL_HASH SHA256=60311d7eb782ba4db8dcf29c01c25e04071973a464a31dd96016dcdbe3ec9427
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    )
 endif()
 
 # Mesh booleans for the editor (Tools > Mesh boolean, Core/Mesh/MeshBoolean):
@@ -429,19 +531,24 @@ target_include_directories(Engine SYSTEM PRIVATE
     ${miniaudio_SOURCE_DIR}/extras
 )
 target_precompile_headers(Engine PRIVATE Engine/pch.h)
+target_compile_definitions(Engine PUBLIC
+    $<$<BOOL:${ENGINE_ENABLE_DX12}>:ENGINE_DX12_ENABLED>
+    $<$<BOOL:${ENGINE_ENABLE_DX11}>:ENGINE_DX11_ENABLED>)
 if(TARGET ShaderMerge)
     add_dependencies(Engine ShaderMerge)
 endif()
+if(ENGINE_ENABLE_SDL3)
+    target_compile_definitions(Engine PUBLIC ENGINE_SDL3_ENABLED)
+    target_link_libraries(Engine PUBLIC SDL3::SDL3-static)
+endif()
 target_link_libraries(Engine PUBLIC
-    d3d12.lib 
-    xinput.lib
-    dxgi.lib 
-    d3dcompiler.lib 
-    d3d11.lib 
-    d2d1.lib 
-    dwrite.lib
-    gdiplus.lib
-    windowscodecs.lib
+    $<$<BOOL:${ENGINE_ENABLE_DX12}>:d3d12.lib>
+    $<$<BOOL:${ENGINE_ENABLE_DX11}>:d3d11.lib>
+    $<$<OR:$<BOOL:${ENGINE_ENABLE_DX12}>,$<BOOL:${ENGINE_ENABLE_DX11}>>:d3dcompiler.lib>
+    $<$<BOOL:${WIN32}>:dxgi.lib>
+    $<$<BOOL:${WIN32}>:xinput.lib>
+    $<$<BOOL:${WIN32}>:gdiplus.lib>
+    $<$<BOOL:${WIN32}>:windowscodecs.lib>
     glm::glm
     pugixml
     tinyexr
@@ -455,322 +562,17 @@ target_compile_definitions(Engine PUBLIC
     ENGINE_ASSETS_PATH="${ENGINE_COMPILED_ASSETS_PATH}"
 )
 
-if(ENGINE_VULKAN_ENABLED)
+if(ENGINE_VULKAN_ENABLED OR ENGINE_WEBGPU_ENABLED)
+    include("${ENGINE_ROOT}/cmake/Shaders.cmake")
     set(VULKAN_SHADER_DIR "${CMAKE_BINARY_DIR}/VulkanShaders")
+    set(WEBGPU_SHADER_DIR "${CMAKE_BINARY_DIR}/WebGPUShaders")
     set(VULKAN_SHADER_OUTPUTS)
+    set(WEBGPU_SHADER_OUTPUTS)
     # Shared headers, including the Object/*.hlsli parts of Object.hlsl: an edit
     # to any of them rebuilds the built-in shaders that may include it.
     file(GLOB_RECURSE ENGINE_SHADER_HEADERS CONFIGURE_DEPENDS
         "${ENGINE_SHADER_ROOT}/*.hlsli")
-    foreach(SHADER_NAME Grid Object ObjectOutline Sprite Particle Skybox Clouds UI UIFont UIShape UiKit PostProcess)
-        foreach(STAGE VS PS)
-            if(STAGE STREQUAL "VS")
-                set(SHADER_PROFILE vs_6_0)
-                set(SHADER_ENTRY VSMain)
-            else()
-                set(SHADER_PROFILE ps_6_0)
-                set(SHADER_ENTRY PSMain)
-            endif()
-            set(SHADER_SOURCE
-                "${ENGINE_SHADER_ROOT}/${SHADER_NAME}/${SHADER_NAME}.hlsl")
-            set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/${SHADER_NAME}.${STAGE}.spv")
-            add_custom_command(
-                OUTPUT "${SHADER_OUTPUT}"
-                COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
-                COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
-                        -fvk-use-dx-layout -D VULKAN=1 -T ${SHADER_PROFILE}
-                        -E ${SHADER_ENTRY} -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
-                DEPENDS "${SHADER_SOURCE}" "${ENGINE_SHADER_ROOT}/UI/UI.hlsl" ${ENGINE_SHADER_HEADERS}
-                VERBATIM
-                COMMENT "Compiling ${SHADER_NAME}.${STAGE} for Vulkan"
-            )
-            list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
-        endforeach()
-    endforeach()
-    # Bloom mip-chain and auto exposure passes share PostProcess.hlsl with the
-    # compose shader.
-    # UI drawn on the presented image after post-processing (sRGB-encoded), and the
-    # engine's own UI toolkit with a texture (Core/UI/Kit).
-    # Sprite:PSMask draws the masks of clipped sprites into the stencil.
-    foreach(SHADER_SPEC "UI:PSOutput" "UIFont:PSOutput" "UIShape:PSOutput" "UiKit:PSTextured" "Sprite:PSMask")
-        string(REPLACE ":" ";" SHADER_PARTS "${SHADER_SPEC}")
-        list(GET SHADER_PARTS 0 SHADER_NAME)
-        list(GET SHADER_PARTS 1 SHADER_ENTRY)
-        set(SHADER_SOURCE "${ENGINE_SHADER_ROOT}/${SHADER_NAME}/${SHADER_NAME}.hlsl")
-        set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/${SHADER_NAME}.${SHADER_ENTRY}.PS.spv")
-        add_custom_command(OUTPUT "${SHADER_OUTPUT}"
-            COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
-            COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
-                -fvk-use-dx-layout -fspv-entrypoint-name=PSMain -D VULKAN=1 -T ps_6_0
-                -E ${SHADER_ENTRY} -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
-            DEPENDS "${SHADER_SOURCE}" "${ENGINE_SHADER_ROOT}/UI/UI.hlsl" VERBATIM
-            COMMENT "Compiling ${SHADER_NAME}.${SHADER_ENTRY}.PS for Vulkan")
-        list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
-    endforeach()
-    foreach(SHADER_SPEC "BloomDown:BloomDownsamplePS" "BloomUp:BloomUpsamplePS"
-        "ExposureLuminance:ExposureLuminancePS" "ExposureHistogram:ExposureHistogramPS"
-        "ExposureAdapt:ExposureAdaptPS" "Temporal:TemporalResolvePS"
-        "DepthOfField:DepthOfFieldPS" "DofFocus:DofFocusPS" "MotionBlur:MotionBlurPS"
-        "DofPrefilter:DofPrefilterPS" "DofTile:DofTilePS" "DofDilate:DofDilatePS"
-        "DofGather:DofGatherPS" "DofComposite:DofCompositePS" "LensFlare:LensFlarePS")
-        string(REPLACE ":" ";" SHADER_PARTS "${SHADER_SPEC}")
-        list(GET SHADER_PARTS 0 SHADER_PASS)
-        list(GET SHADER_PARTS 1 SHADER_ENTRY)
-        set(SHADER_SOURCE "${ENGINE_SHADER_ROOT}/PostProcess/PostProcess.hlsl")
-        set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/PostProcess.${SHADER_PASS}.PS.spv")
-        add_custom_command(OUTPUT "${SHADER_OUTPUT}"
-            COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
-            COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
-                -fvk-use-dx-layout -fspv-entrypoint-name=PSMain -D VULKAN=1 -T ps_6_0
-                -E ${SHADER_ENTRY} -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
-            DEPENDS "${SHADER_SOURCE}" VERBATIM
-            COMMENT "Compiling PostProcess.${SHADER_PASS}.PS for Vulkan")
-        list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
-    endforeach()
-    set(SHADER_SOURCE "${ENGINE_SHADER_ROOT}/InstanceCull/InstanceCull.hlsl")
-    set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/InstanceCull.CS.spv")
-    add_custom_command(OUTPUT "${SHADER_OUTPUT}"
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
-        COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
-            -fvk-use-dx-layout -fspv-entrypoint-name=main -D VULKAN=1 -T cs_6_0 -E CSMain
-            -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
-        DEPENDS "${SHADER_SOURCE}" VERBATIM)
-    list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
-    # The same cull for many batches in one dispatch (job tables); includes InstanceCull.hlsl.
-    set(SHADER_SOURCE "${ENGINE_SHADER_ROOT}/InstanceCullJobs/InstanceCullJobs.hlsl")
-    set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/InstanceCullJobs.CSJobs.CS.spv")
-    add_custom_command(OUTPUT "${SHADER_OUTPUT}"
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
-        COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
-            -fvk-use-dx-layout -fspv-entrypoint-name=main -D VULKAN=1 -T cs_6_0 -E CSJobs
-            -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
-        DEPENDS "${SHADER_SOURCE}" "${ENGINE_SHADER_ROOT}/InstanceCull/InstanceCull.hlsl" VERBATIM)
-    list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
-    # A project's own compute shaders (overlay Engine/Core/Shaders) and the asset
-    # features' (EngineShaders): the project's CMakeLists, before adding the
-    # engine, and each feature.cmake add to ENGINE_PROJECT_VULKAN_COMPUTE_SHADERS,
-    # one "<path under Core/Shaders>|<output name>" per shader, e.g.
-    # "GrassBlades/GrassBlades.hlsl|GrassBlades.CS". Entry point CSMain.
-    foreach(_project_shader IN LISTS ENGINE_PROJECT_VULKAN_COMPUTE_SHADERS)
-        string(REPLACE "|" ";" _project_shader "${_project_shader}")
-        list(GET _project_shader 0 _project_shader_source)
-        list(GET _project_shader 1 _project_shader_name)
-        set(SHADER_SOURCE "${ENGINE_SHADER_ROOT}/${_project_shader_source}")
-        set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/${_project_shader_name}.spv")
-        add_custom_command(OUTPUT "${SHADER_OUTPUT}"
-            COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
-            COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
-                -fvk-use-dx-layout -fspv-entrypoint-name=main -D VULKAN=1 -T cs_6_0 -E CSMain
-                -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
-            DEPENDS "${SHADER_SOURCE}" VERBATIM)
-        list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
-    endforeach()
-    # Volumetric cloud march (Clouds.hlsl CSMain): CLOUD_MARCH selects the
-    # compute bindings; the VS/PS above use the graphics ones.
-    set(SHADER_SOURCE "${ENGINE_SHADER_ROOT}/Clouds/Clouds.hlsl")
-    set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/Clouds.CS.spv")
-    add_custom_command(OUTPUT "${SHADER_OUTPUT}"
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
-        COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
-            -fvk-use-dx-layout -fspv-entrypoint-name=main -D VULKAN=1 -D CLOUD_MARCH=1
-            -T cs_6_0 -E CSMain -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
-        DEPENDS "${SHADER_SOURCE}" VERBATIM)
-    list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
-    # Screen-space ambient occlusion (GTAO compute).
-    set(SHADER_SOURCE "${ENGINE_SHADER_ROOT}/AmbientOcclusion/AmbientOcclusion.hlsl")
-    set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/AmbientOcclusion.CS.spv")
-    add_custom_command(OUTPUT "${SHADER_OUTPUT}"
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
-        COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
-            -fvk-use-dx-layout -fspv-entrypoint-name=main -D VULKAN=1 -T cs_6_0 -E CSMain
-            -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
-        DEPENDS "${SHADER_SOURCE}" VERBATIM)
-    list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
-    # Screen-space reflections' half-resolution colour plane.
-    set(SHADER_SOURCE "${ENGINE_ROOT}/Engine/Core/Shaders/ReflectionColor/ReflectionColor.hlsl")
-    set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/ReflectionColor.CS.spv")
-    add_custom_command(OUTPUT "${SHADER_OUTPUT}"
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
-        COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
-            -fvk-use-dx-layout -fspv-entrypoint-name=main -D VULKAN=1 -T cs_6_0 -E CSMain
-            -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
-        DEPENDS "${SHADER_SOURCE}" VERBATIM)
-    list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
-    # Screen-space indirect light, gathered from that colour plane.
-    set(SHADER_SOURCE "${ENGINE_ROOT}/Engine/Core/Shaders/ScreenSpaceGI/ScreenSpaceGI.hlsl")
-    set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/ScreenSpaceGI.CS.spv")
-    add_custom_command(OUTPUT "${SHADER_OUTPUT}"
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
-        COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
-            -fvk-use-dx-layout -fspv-entrypoint-name=main -D VULKAN=1 -T cs_6_0 -E CSMain
-            -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
-        DEPENDS "${SHADER_SOURCE}" VERBATIM)
-    list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
-    # GPU occlusion pyramid from the scene depth (DepthPyramid.hlsl).
-    set(SHADER_SOURCE "${ENGINE_SHADER_ROOT}/DepthPyramid/DepthPyramid.hlsl")
-    set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/DepthPyramid.CS.spv")
-    add_custom_command(OUTPUT "${SHADER_OUTPUT}"
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
-        COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
-            -fvk-use-dx-layout -fspv-entrypoint-name=main -D VULKAN=1 -T cs_6_0 -E CSMain
-            -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
-        DEPENDS "${SHADER_SOURCE}" VERBATIM)
-    list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
-    set(SHADER_SOURCE "${ENGINE_SHADER_ROOT}/GpuLoad/GpuLoad.hlsl")
-    set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/GpuLoad.CS.spv")
-    add_custom_command(OUTPUT "${SHADER_OUTPUT}"
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
-        COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
-            -fvk-use-dx-layout -fspv-entrypoint-name=main -D VULKAN=1 -T cs_6_0 -E CSMain
-            -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
-        DEPENDS "${SHADER_SOURCE}" VERBATIM)
-    list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
-    foreach(SHADER_ENTRY CSClear CSUpdate CSSpawn)
-        set(SHADER_SOURCE
-            "${ENGINE_SHADER_ROOT}/ParticleGpu/ParticleGpu.hlsl")
-        set(SHADER_OUTPUT
-            "${VULKAN_SHADER_DIR}/ParticleGpu.${SHADER_ENTRY}.CS.spv")
-        add_custom_command(
-            OUTPUT "${SHADER_OUTPUT}"
-            COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
-            COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
-                    -fvk-use-dx-layout -fspv-entrypoint-name=main
-                    -D VULKAN=1 -T cs_6_0
-                    -E ${SHADER_ENTRY} -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
-            DEPENDS "${SHADER_SOURCE}"
-            VERBATIM
-            COMMENT "Compiling ParticleGpu.${SHADER_ENTRY}.CS for Vulkan"
-        )
-        list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
-    endforeach()
-    foreach(SHADER_SPEC
-            "ParticleNeighborBuild:CSClear"
-            "ParticleNeighborBuild:CSBuild"
-            "ParticleNeighborQuery:CSQuery")
-        string(REPLACE ":" ";" SHADER_PARTS "${SHADER_SPEC}")
-        list(GET SHADER_PARTS 0 SHADER_NAME)
-        list(GET SHADER_PARTS 1 SHADER_ENTRY)
-        set(SHADER_SOURCE
-            "${ENGINE_SHADER_ROOT}/ParticleGpu/${SHADER_NAME}.hlsl")
-        set(SHADER_OUTPUT
-            "${VULKAN_SHADER_DIR}/${SHADER_NAME}.${SHADER_ENTRY}.CS.spv")
-        add_custom_command(
-            OUTPUT "${SHADER_OUTPUT}"
-            COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
-            COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
-                    -fvk-use-dx-layout -fspv-entrypoint-name=main
-                    -D VULKAN=1 -T cs_6_0
-                    -E ${SHADER_ENTRY} -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
-            DEPENDS "${SHADER_SOURCE}"
-            VERBATIM
-            COMMENT "Compiling ${SHADER_NAME}.${SHADER_ENTRY}.CS for Vulkan"
-        )
-        list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
-    endforeach()
-    set(SHADER_SOURCE
-        "${ENGINE_SHADER_ROOT}/Particle/Particle.hlsl")
-    set(SHADER_OUTPUT
-        "${VULKAN_SHADER_DIR}/Particle.VSMainGpu.VS.spv")
-    add_custom_command(
-        OUTPUT "${SHADER_OUTPUT}"
-        COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
-        COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
-                -fvk-use-dx-layout -fspv-entrypoint-name=VSMain
-                -D VULKAN=1 -T vs_6_0
-                -E VSMainGpu -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
-        DEPENDS "${SHADER_SOURCE}"
-        VERBATIM
-        COMMENT "Compiling Particle.VSMainGpu.VS for Vulkan"
-    )
-    list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
-    foreach(SHADER_SPEC "VSMainFluid:VS:vs_6_0:VSMain" "PSMainFluid:PS:ps_6_0:PSMain")
-        string(REPLACE ":" ";" SHADER_PARTS "${SHADER_SPEC}")
-        list(GET SHADER_PARTS 0 SHADER_ENTRY)
-        list(GET SHADER_PARTS 1 SHADER_STAGE)
-        list(GET SHADER_PARTS 2 SHADER_PROFILE)
-        list(GET SHADER_PARTS 3 SPIRV_ENTRY)
-        set(SHADER_OUTPUT
-            "${VULKAN_SHADER_DIR}/Particle.${SHADER_ENTRY}.${SHADER_STAGE}.spv")
-        add_custom_command(
-            OUTPUT "${SHADER_OUTPUT}"
-            COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
-            COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
-                    -fvk-use-dx-layout -fspv-entrypoint-name=${SPIRV_ENTRY}
-                    -D VULKAN=1 -T ${SHADER_PROFILE}
-                    -E ${SHADER_ENTRY} -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
-            DEPENDS "${SHADER_SOURCE}"
-            VERBATIM
-            COMMENT "Compiling Particle.${SHADER_ENTRY}.${SHADER_STAGE} for Vulkan"
-        )
-        list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
-    endforeach()
-    # VSTerrainMain: compact terrain vertices; VSSurfaceMain: lean static
-    # mesh vertices (Model::SurfaceVertex).
-    foreach(SHADER_NAME Object ObjectOutline)
-      foreach(SHADER_ENTRY VSTerrainMain VSSurfaceMain)
-        set(SHADER_SOURCE
-            "${ENGINE_SHADER_ROOT}/${SHADER_NAME}/${SHADER_NAME}.hlsl")
-        set(SHADER_OUTPUT
-            "${VULKAN_SHADER_DIR}/${SHADER_NAME}.${SHADER_ENTRY}.VS.spv")
-        add_custom_command(
-            OUTPUT "${SHADER_OUTPUT}"
-            COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
-            COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
-                    -fvk-use-dx-layout -fspv-entrypoint-name=VSMain
-                    -D VULKAN=1 -T vs_6_0
-                    -E ${SHADER_ENTRY} -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
-            DEPENDS "${SHADER_SOURCE}" ${ENGINE_SHADER_HEADERS}
-            VERBATIM
-            COMMENT "Compiling ${SHADER_NAME}.${SHADER_ENTRY}.VS for Vulkan"
-        )
-        list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
-      endforeach()
-    endforeach()
-    foreach(SHADER_ENTRY PSShadowMain PSDepthEqualMain PSParallaxDepthMain)
-        set(SHADER_SOURCE
-            "${ENGINE_SHADER_ROOT}/Object/Object.hlsl")
-        set(SHADER_OUTPUT
-            "${VULKAN_SHADER_DIR}/Object.${SHADER_ENTRY}.PS.spv")
-        add_custom_command(
-            OUTPUT "${SHADER_OUTPUT}"
-            COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
-            COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
-                    -fvk-use-dx-layout -fspv-entrypoint-name=PSMain
-                    -D VULKAN=1 -T ps_6_0
-                    -E ${SHADER_ENTRY} -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
-            DEPENDS "${SHADER_SOURCE}" ${ENGINE_SHADER_HEADERS}
-            VERBATIM
-            COMMENT "Compiling Object.${SHADER_ENTRY}.PS for Vulkan"
-        )
-        list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
-    endforeach()
-    foreach(SHADER_ENTRY VSMmdMain PSMmdMain)
-        if(SHADER_ENTRY STREQUAL "VSMmdMain")
-            set(SHADER_PROFILE vs_6_0)
-            set(SHADER_STAGE VS)
-            set(SHADER_SPIRV_ENTRY VSMain)
-        else()
-            set(SHADER_PROFILE ps_6_0)
-            set(SHADER_STAGE PS)
-            set(SHADER_SPIRV_ENTRY PSMain)
-        endif()
-        set(SHADER_SOURCE
-            "${ENGINE_SHADER_ROOT}/ObjectOutline/ObjectOutline.hlsl")
-        set(SHADER_OUTPUT
-            "${VULKAN_SHADER_DIR}/ObjectOutline.${SHADER_ENTRY}.${SHADER_STAGE}.spv")
-        add_custom_command(
-            OUTPUT "${SHADER_OUTPUT}"
-            COMMAND ${CMAKE_COMMAND} -E make_directory "${VULKAN_SHADER_DIR}"
-            COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
-                    -fvk-use-dx-layout -fspv-entrypoint-name=${SHADER_SPIRV_ENTRY}
-                    -D VULKAN=1 -T ${SHADER_PROFILE}
-                    -E ${SHADER_ENTRY} -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
-            DEPENDS "${SHADER_SOURCE}" ${ENGINE_SHADER_HEADERS}
-            VERBATIM
-            COMMENT "Compiling ObjectOutline.${SHADER_ENTRY} for Vulkan"
-        )
-        list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
-    endforeach()
+    engine_builtin_shaders()
     # Material shader assets keep their relative paths in the binary tree.
     # Headers remain .hlsli; .hlsl files with mesh entry points are draw passes.
     set(MATERIAL_SHADER_ROOTS "${ENGINE_ROOT}/Engine/Core/Assets")
@@ -856,37 +658,41 @@ if(ENGINE_VULKAN_ENABLED)
                 if(SHADER_ENTRY STREQUAL "VSTerrainMain" OR SHADER_ENTRY STREQUAL "VSSurfaceMain")
                     set(SHADER_SUFFIX ".${SHADER_ENTRY}")
                 endif()
-                set(SHADER_OUTPUT "${VULKAN_SHADER_DIR}/Materials/${MATERIAL_SHADER_NAMESPACE}/${MATERIAL_SHADER_RELATIVE}${SHADER_SUFFIX}.${SHADER_STAGE}.spv")
-                get_filename_component(SHADER_OUTPUT_DIR "${SHADER_OUTPUT}" DIRECTORY)
-                add_custom_command(
-                    OUTPUT "${SHADER_OUTPUT}"
-                    COMMAND ${CMAKE_COMMAND} -E make_directory "${SHADER_OUTPUT_DIR}"
-                    COMMAND "${DXC_SPIRV_EXECUTABLE}" -spirv -fspv-target-env=vulkan1.1
-                        -fvk-use-dx-layout -fspv-entrypoint-name=${SHADER_SPIRV_ENTRY}
-                        -D VULKAN=1 -T ${SHADER_PROFILE} -E ${SHADER_ENTRY}
-                        -I "${ENGINE_SHADER_ROOT}"
-                        -I "${ENGINE_ROOT}/Engine/Core/Assets"
-                        -Fo "${SHADER_OUTPUT}" "${SHADER_SOURCE}"
+                engine_shader("Materials/${MATERIAL_SHADER_NAMESPACE}/${MATERIAL_SHADER_RELATIVE}${SHADER_SUFFIX}.${SHADER_STAGE}"
+                    "${SHADER_SOURCE}" ${SHADER_ENTRY} ${SHADER_PROFILE} SPIRV_ENTRY ${SHADER_SPIRV_ENTRY}
+                    INCLUDES "${ENGINE_SHADER_ROOT}" "${ENGINE_ROOT}/Engine/Core/Assets"
                     DEPENDS ${MATERIAL_SHADER_DEPENDENCIES} ${MATERIAL_SHADER_HEADERS}
-                        "${ENGINE_SHADER_ROOT}/Object/Object.hlsl" "${ENGINE_SHADER_ROOT}/Sprite/Sprite.hlsl"
-                    VERBATIM
-                    COMMENT "Compiling material ${MATERIAL_SHADER_RELATIVE} (${SHADER_ENTRY})")
-                list(APPEND VULKAN_SHADER_OUTPUTS "${SHADER_OUTPUT}")
+                        "${ENGINE_SHADER_ROOT}/Object/Object.hlsl" "${ENGINE_SHADER_ROOT}/Sprite/Sprite.hlsl")
             endforeach()
         endforeach()
     endforeach()
-    add_custom_target(VulkanShaders DEPENDS ${VULKAN_SHADER_OUTPUTS})
-    # Not a dependency of Engine, which would wait for them all to compile: the
+    # Not dependencies of Engine, which would wait for them all to compile: the
     # programs that load them depend on them (end of this file).
-    if(TARGET ShaderMerge)
-        add_dependencies(VulkanShaders ShaderMerge)
+    if(ENGINE_VULKAN_ENABLED)
+        add_custom_target(VulkanShaders DEPENDS ${VULKAN_SHADER_OUTPUTS})
     endif()
+    if(ENGINE_WEBGPU_ENABLED)
+        add_custom_target(WebGPUShaders DEPENDS ${WEBGPU_SHADER_OUTPUTS})
+    endif()
+    foreach(_shader_target VulkanShaders WebGPUShaders)
+        if(TARGET ${_shader_target} AND TARGET ShaderMerge)
+            add_dependencies(${_shader_target} ShaderMerge)
+        endif()
+    endforeach()
+endif()
+if(ENGINE_WEBGPU_ENABLED)
+    target_link_libraries(Engine PUBLIC engine_webgpu)
+    target_compile_definitions(Engine PUBLIC
+        ENGINE_WEBGPU_ENABLED
+        ENGINE_WEBGPU_SHADER_PATH="$<IF:$<OR:$<BOOL:${ENGINE_DISTRIBUTION_BUILD}>,$<BOOL:${ENGINE_PORTABLE_EXPORT}>>,WebGPUShaders/,${WEBGPU_SHADER_DIR}/>")
+endif()
+if(ENGINE_VULKAN_ENABLED)
     target_link_libraries(Engine PUBLIC volk::volk Vulkan::Headers)
     target_compile_definitions(Engine PUBLIC
         ENGINE_VULKAN_ENABLED
-        VK_USE_PLATFORM_WIN32_KHR
+        $<$<BOOL:${WIN32}>:VK_USE_PLATFORM_WIN32_KHR>
         VK_NO_PROTOTYPES
-        ENGINE_VULKAN_SHADER_PATH="$<IF:$<BOOL:${ENGINE_DISTRIBUTION_BUILD}>,VulkanShaders/,${VULKAN_SHADER_DIR}/>"
+        ENGINE_VULKAN_SHADER_PATH="$<IF:$<OR:$<BOOL:${ENGINE_DISTRIBUTION_BUILD}>,$<BOOL:${ENGINE_PORTABLE_EXPORT}>>,VulkanShaders/,${VULKAN_SHADER_DIR}/>"
     )
 endif()
 
@@ -944,6 +750,11 @@ function(engine_add_executable_icon target icon_path)
     target_sources(${target} PRIVATE "${icon_resource}")
 endfunction()
 
+# Reads the game's icon with the stb_image that the engine is built with.
+set_source_files_properties("${ENGINE_ROOT}/Engine/Editor/Export/GameIcon.cpp" PROPERTIES
+    INCLUDE_DIRECTORIES "${assimp_SOURCE_DIR}/contrib/stb")
+
+if(WIN32)   # the editor and its script module
 add_executable(Editor WIN32
     ${EDITOR_SOURCES}
     ${EDITOR_HEADERS}
@@ -1015,38 +826,63 @@ set_target_properties(Editor PROPERTIES
 # default. Setting this on the top-level directory also applies when the engine
 # is referenced by a generated project's add_subdirectory().
 set_property(DIRECTORY "${CMAKE_SOURCE_DIR}" PROPERTY VS_STARTUP_PROJECT Editor)
+endif()
 
 # ---------------------------------------------------------------------------
 # Game — standalone runtime built when pressing Play in the editor
 # ---------------------------------------------------------------------------
-add_executable(Game WIN32
-    ${GAME_SOURCES}
-    ${GAME_HEADERS}
-    ${ASSET_SOURCES}
-    ${PROJECT_BROWSE_FILES}
-)
+set(ENGINE_GAME_FILES ${GAME_SOURCES} ${GAME_HEADERS} ${ASSET_SOURCES} ${PROJECT_BROWSE_FILES})
+if(ANDROID)
+    # An app loads its game as a library (Engine/Game/Android, tools/build_android.sh).
+    add_library(Game SHARED ${ENGINE_GAME_FILES})
+    target_link_libraries(Game PRIVATE log android)
+    set_target_properties(Game PROPERTIES LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/$<CONFIG>")
+else()
+    add_executable(Game WIN32 ${ENGINE_GAME_FILES})
+endif()
 engine_add_executable_icon(Game "${ENGINE_GAME_ICON}")
 engine_source_group(FILES ${GAME_SOURCES} ${GAME_HEADERS})
 if(ENGINE_PROJECT_DIR)
     source_group(TREE "${ENGINE_PROJECT_DIR}" PREFIX "Project" FILES
         ${PROJECT_ASSET_SOURCES} ${PROJECT_BROWSE_FILES})
 endif()
-target_link_libraries(Game PRIVATE Engine comctl32.lib)
+target_link_libraries(Game PRIVATE Engine $<$<BOOL:${WIN32}>:comctl32.lib>)
 target_precompile_headers(Game REUSE_FROM Engine)
 target_include_directories(Game PRIVATE
     ${ENGINE_ROOT}/Engine
     ${ENGINE_ROOT}/Engine/Core/Assets
     ${ENGINE_PROJECT_DIR}/Assets
 )
+set(ENGINE_GAME_PROJECT_ROOT "${ENGINE_PROJECT_DIR}/")
+set(ENGINE_GAME_PROJECT_FILE "${ENGINE_PROJECT_FILE}")
+if(ENGINE_PORTABLE_EXPORT)
+    set(ENGINE_GAME_PROJECT_ROOT "")
+    get_filename_component(ENGINE_GAME_PROJECT_FILE "${ENGINE_PROJECT_FILE}" NAME)
+endif()
 target_compile_definitions(Game PRIVATE
-    ASSETS_PATH="${ENGINE_PROJECT_DIR}/Assets/"
-    PROJECT_FILE="${ENGINE_PROJECT_FILE}"
+    ASSETS_PATH="${ENGINE_GAME_PROJECT_ROOT}Assets/"
+    PROJECT_FILE="${ENGINE_GAME_PROJECT_FILE}"
     ENGINE_ASSETS_PATH="${ENGINE_COMPILED_ASSETS_PATH}"
     $<$<NOT:$<BOOL:${ENGINE_PROJECT_DIR}>>:ENGINE_BUILTIN_ASSET_SCRIPTS>
+    $<$<BOOL:${ENGINE_PORTABLE_EXPORT}>:ENGINE_PORTABLE_EXPORT>
 )
 set_target_properties(Game PROPERTIES
     VS_DEBUGGER_WORKING_DIRECTORY "${ENGINE_RUNTIME_WORKING_DIRECTORY}"
 )
+
+if(EMSCRIPTEN)
+    # Game.js, Game.wasm; the page around them is Engine/Game/Web (tools/build_web.sh).
+    # The pool: the window's and the game's own thread, the job workers (JobScheduler::DefaultWorkerCount), sound,
+    # file reading. More are made when they are needed.
+    target_link_options(Game PRIVATE
+        -sWASMFS -sFORCE_FILESYSTEM -sALLOW_MEMORY_GROWTH -sINITIAL_MEMORY=268435456 -sMAXIMUM_MEMORY=4294967296
+        -sSTACK_SIZE=2097152 -sDEFAULT_PTHREAD_STACK_SIZE=2097152 -sPTHREAD_POOL_SIZE=16
+        # The window's thread draws into the page's canvas, and helps while it waits (WindowThread.cpp).
+        -sOFFSCREENCANVAS_SUPPORT -Wl,--wrap=pthread_cond_wait,--wrap=pthread_cond_timedwait,--wrap=pthread_mutex_lock
+        -sMODULARIZE -sEXPORT_NAME=createGame -sENVIRONMENT=web,worker
+        -sEXPORTED_RUNTIME_METHODS=UTF8ToString,FS_createPath,FS_createDataFile,addRunDependency,removeRunDependency
+        -Wno-pthreads-mem-growth)
+endif()
 
 # ---------------------------------------------------------------------------
 # VideoExporter — deterministic offline scene renderer. It is deliberately a
@@ -1056,13 +892,17 @@ set_target_properties(Game PROPERTIES
 # Editor or Game builds, so a shader edit costs build time instead of a stall
 # at the next launch (Engine/Tools/ShaderPrecompile.cpp; requests.txt in the
 # cache lists them). ENGINE_SHADER_PRECOMPILE=0 skips it.
-if(WIN32)
+if(WIN32 AND (ENGINE_ENABLE_DX12 OR ENGINE_ENABLE_DX11))
     add_executable(ShaderPrecompile "${ENGINE_ROOT}/Engine/Tools/ShaderPrecompile.cpp")
     target_link_libraries(ShaderPrecompile PRIVATE Engine)
     target_include_directories(ShaderPrecompile PRIVATE "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
     target_compile_definitions(ShaderPrecompile PRIVATE NOMINMAX)
     foreach(shader_precompile_target Editor Game)
         add_dependencies(${shader_precompile_target} ShaderPrecompile)
+        # An export knows its shaders only by their place in the package; the exporter compiles them there.
+        if(ENGINE_PORTABLE_EXPORT)
+            continue()
+        endif()
         add_custom_command(TARGET ${shader_precompile_target} POST_BUILD
             COMMAND $<TARGET_FILE:ShaderPrecompile>
             COMMENT "Precompiling shaders into the shader cache"
@@ -1091,6 +931,7 @@ if(WIN32)
     add_dependencies(Editor EngineCli)
 endif()
 
+if(WIN32)
 add_executable(VideoExporter
     ${VIDEO_EXPORTER_SOURCES}
     ${VIDEO_EXPORTER_HEADERS}
@@ -1119,6 +960,7 @@ target_compile_definitions(VideoExporter PRIVATE
 set_target_properties(VideoExporter PROPERTIES
     VS_DEBUGGER_WORKING_DIRECTORY "${ENGINE_RUNTIME_WORKING_DIRECTORY}"
 )
+endif()
 
 # ---------------------------------------------------------------------------
 # TextureCook — offline PNG/JPG/TGA -> block-compressed KTX2 (BC7/BC5/BC4)
@@ -1135,7 +977,7 @@ if(NOT ENGINE_PROJECT_DIR)
     # PropCook — offline FBX/OBJ -> native .mesh LOD chains and prefabs for
     # terrain props (tools/PropCook).
     add_executable(PropCook EXCLUDE_FROM_ALL "${ENGINE_ROOT}/tools/PropCook/PropCook.cpp")
-    target_link_libraries(PropCook PRIVATE Engine ufbx comctl32.lib)
+    target_link_libraries(PropCook PRIVATE Engine ufbx $<$<BOOL:${WIN32}>:comctl32.lib>)
     target_include_directories(PropCook PRIVATE "${ENGINE_ROOT}/Engine")
     target_compile_features(PropCook PRIVATE cxx_std_20)
 endif()
@@ -1183,13 +1025,13 @@ if(MSVC)
 endif()
 
 set(ENGINE_LOCAL_TEST_ROOT "${ENGINE_ROOT}/.local/tests")
-if(WIN32)
+if(NOT ANDROID AND NOT IOS AND NOT EMSCRIPTEN)
     set(GAME_BENCHMARK_SOURCES ${GAME_SOURCES})
     list(FILTER GAME_BENCHMARK_SOURCES EXCLUDE REGEX "[/\\\\]Main\\.cpp$")
     add_executable(GameBackendCapture EXCLUDE_FROM_ALL
         "${ENGINE_ROOT}/tools/GameBackendCapture/GameBackendCapture.cpp"
         ${GAME_BENCHMARK_SOURCES} ${ASSET_SOURCES})
-    target_link_libraries(GameBackendCapture PRIVATE Engine comctl32.lib)
+    target_link_libraries(GameBackendCapture PRIVATE Engine $<$<BOOL:${WIN32}>:comctl32.lib>)
     target_include_directories(GameBackendCapture PRIVATE
         "${ENGINE_ROOT}/Engine" "${ENGINE_ROOT}/Engine/Core/Assets" "${ENGINE_PROJECT_DIR}/Assets")
     target_compile_definitions(GameBackendCapture PRIVATE
@@ -1198,10 +1040,11 @@ if(WIN32)
         ENGINE_BUILD_CONFIGURATION="$<CONFIG>"
         $<$<NOT:$<BOOL:${ENGINE_PROJECT_DIR}>>:ENGINE_BUILTIN_ASSET_SCRIPTS>)
     target_precompile_headers(GameBackendCapture REUSE_FROM Engine)
-    if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_LOCAL_TEST_ROOT}/GameBackendPlayable.scene")
+    if(WIN32 AND NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_LOCAL_TEST_ROOT}/GameBackendPlayable.scene")
         enable_testing()
-        foreach(backend dx11 dx12 vulkan)
-            if(backend STREQUAL "vulkan" AND NOT ENGINE_VULKAN_ENABLED)
+        foreach(backend dx11 dx12 vulkan webgpu)
+            if((backend STREQUAL "vulkan" AND NOT ENGINE_VULKAN_ENABLED) OR
+                (backend STREQUAL "webgpu" AND NOT ENGINE_WEBGPU_ENABLED))
                 continue()
             endif()
             foreach(lighting clustered unclustered)
@@ -1282,6 +1125,7 @@ if(NOT ENGINE_PROJECT_DIR AND
    EXISTS "${ENGINE_LOCAL_TEST_ROOT}/UiKitTests.cpp")
     enable_testing()
     file(GLOB UI_KIT_SOURCES CONFIGURE_DEPENDS "${ENGINE_ROOT}/Engine/Core/UI/Kit/*.cpp")
+    list(APPEND UI_KIT_SOURCES "${ENGINE_ROOT}/Engine/Core/UI/SystemFonts.cpp")
     add_executable(UiKitTests EXCLUDE_FROM_ALL
         "${ENGINE_LOCAL_TEST_ROOT}/UiKitTests.cpp"
         "${ENGINE_ROOT}/Engine/Core/UI/Gui/Gui.cpp"
@@ -1304,7 +1148,7 @@ if(NOT ENGINE_PROJECT_DIR AND
 endif()
 
 # The Base UI's window side: window messages, windows beside the main one, text from an input method.
-if(NOT ENGINE_PROJECT_DIR AND
+if(WIN32 AND NOT ENGINE_PROJECT_DIR AND
    EXISTS "${ENGINE_LOCAL_TEST_ROOT}/UiWindowTests.cpp")
     enable_testing()
     set(_ui_editor "${ENGINE_ROOT}/Engine/Editor/UI/Base/Editor")
@@ -1491,7 +1335,7 @@ if(NOT ENGINE_PROJECT_DIR AND
         "${ENGINE_ROOT}/Engine/Editor/Core/Importers/PsdUpdate.cpp"
         "${ENGINE_ROOT}/Engine/Editor/Core/Importers/ModelAssetWriterSupport.cpp"
         "${ENGINE_ROOT}/Engine/Editor/Core/Paint/PngPaintWriter.cpp")
-    target_link_libraries(PsdFileTests PRIVATE Engine windowscodecs ole32)
+    target_link_libraries(PsdFileTests PRIVATE Engine "$<$<BOOL:${WIN32}>:windowscodecs;ole32>")
     target_include_directories(PsdFileTests PRIVATE
         "${ENGINE_ROOT}/Engine")
     add_test(NAME PsdFile COMMAND PsdFileTests)
@@ -1588,6 +1432,50 @@ if(NOT ENGINE_PROJECT_DIR AND
         WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 60)
 endif()
 
+if(NOT ENGINE_PROJECT_DIR AND ENGINE_ENABLE_SDL3 AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/SdlInputTests.cpp")
+    enable_testing()
+    add_executable(SdlInputTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/SdlInputTests.cpp")
+    target_link_libraries(SdlInputTests PRIVATE Engine)
+    target_include_directories(SdlInputTests PRIVATE
+        "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(SdlInputTests PRIVATE NOMINMAX)
+    add_test(NAME SdlInput COMMAND SdlInputTests)
+    set_tests_properties(SdlInput PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 60)
+endif()
+
+if(NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/BuildTargetsTests.cpp")
+    enable_testing()
+    add_executable(BuildTargetsTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/BuildTargetsTests.cpp")
+    target_link_libraries(BuildTargetsTests PRIVATE Engine)
+    target_include_directories(BuildTargetsTests PRIVATE
+        "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(BuildTargetsTests PRIVATE NOMINMAX)
+    add_test(NAME BuildTargets COMMAND BuildTargetsTests)
+    set_tests_properties(BuildTargets PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 60)
+endif()
+
+if(WIN32 AND NOT ENGINE_PROJECT_DIR AND
+   EXISTS "${ENGINE_LOCAL_TEST_ROOT}/GameIconTests.cpp")
+    enable_testing()
+    add_executable(GameIconTests EXCLUDE_FROM_ALL
+        "${ENGINE_LOCAL_TEST_ROOT}/GameIconTests.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Export/GameIcon.cpp"
+        "${ENGINE_ROOT}/Engine/Editor/Core/Paint/PngPaintWriter.cpp")
+    target_link_libraries(GameIconTests PRIVATE Engine)
+    target_include_directories(GameIconTests PRIVATE
+        "${ENGINE_ROOT}" "${ENGINE_ROOT}/Engine")
+    target_compile_definitions(GameIconTests PRIVATE NOMINMAX)
+    add_test(NAME GameIcon COMMAND GameIconTests)
+    set_tests_properties(GameIcon PROPERTIES
+        WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 60)
+endif()
+
 if(NOT ENGINE_PROJECT_DIR AND
    EXISTS "${ENGINE_LOCAL_TEST_ROOT}/GraphicsProfileTests.cpp")
     enable_testing()
@@ -1602,7 +1490,7 @@ if(NOT ENGINE_PROJECT_DIR AND
         WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 60)
 endif()
 
-if(NOT ENGINE_PROJECT_DIR AND
+if(WIN32 AND NOT ENGINE_PROJECT_DIR AND
    EXISTS "${ENGINE_LOCAL_TEST_ROOT}/D3DShaderCacheTests.cpp")
     enable_testing()
     add_executable(D3DShaderCacheTests EXCLUDE_FROM_ALL
@@ -1788,9 +1676,9 @@ if(NOT ENGINE_PROJECT_DIR AND EXISTS "${ENGINE_LOCAL_TEST_ROOT}/SplineEditingTes
     set_tests_properties(SplineEditing PROPERTIES WORKING_DIRECTORY "${ENGINE_ROOT}" TIMEOUT 120)
 endif()
 
-# The programs that link Engine load the Vulkan shaders at run time. Lib too:
-# the editor's hot reload builds only it, new shaders included.
-if(TARGET VulkanShaders)
+# The programs that link Engine load the Vulkan and WebGPU shaders at run time.
+# Lib too: the editor's hot reload builds only it, new shaders included.
+if(TARGET VulkanShaders OR TARGET WebGPUShaders)
     get_property(_engine_targets DIRECTORY PROPERTY BUILDSYSTEM_TARGETS)
     foreach(_target IN LISTS _engine_targets)
         get_target_property(_target_type ${_target} TYPE)
@@ -1799,7 +1687,11 @@ if(TARGET VulkanShaders)
         endif()
         get_target_property(_target_libraries ${_target} LINK_LIBRARIES)
         if("Engine" IN_LIST _target_libraries)
-            add_dependencies(${_target} VulkanShaders)
+            foreach(_shader_target VulkanShaders WebGPUShaders)
+                if(TARGET ${_shader_target})
+                    add_dependencies(${_target} ${_shader_target})
+                endif()
+            endforeach()
         endif()
     endforeach()
 endif()

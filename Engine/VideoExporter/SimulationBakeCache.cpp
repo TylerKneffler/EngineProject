@@ -13,7 +13,7 @@
 #include "Core/Scene/Scene.h"
 #include "Core/Serialization/Json.h"
 
-#include <Windows.h>
+#include "Core/Platform/Files.h"
 #include <algorithm>
 #include <cstring>
 #include <iomanip>
@@ -380,9 +380,7 @@ bool SimulationBakeCache::Complete()
     m_output.flush();
     m_output.close();
     if (!m_output.good()) return false;
-    if (!MoveFileExW(m_temporaryPath.c_str(), m_path.c_str(),
-        MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH))
-        return false;
+    if (!Engine::Core::PutFileInPlace(m_temporaryPath, m_path)) return false;
     m_mode = Mode::Disabled;
     return true;
 }

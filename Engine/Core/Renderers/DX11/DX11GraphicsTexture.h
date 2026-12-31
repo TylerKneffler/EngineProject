@@ -2,8 +2,7 @@
 
 #include "Core/Graphics/IGraphicsTexture.h"
 
-#include <d3d11.h>
-#include <wrl/client.h>
+#include "Core/Renderers/D3D.h"
 
 namespace Engine::Renderers
 {

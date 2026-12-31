@@ -1,5 +1,6 @@
 #pragma once
 #if defined(ENGINE_VULKAN_ENABLED)
+#include "Core/Platform/WinApi.h"     // before volk, which includes Windows.h on Windows
 #include <volk.h>
 #include <cstdint>
 #include <stdexcept>
@@ -24,6 +25,9 @@ uint32_t VulkanFindMemoryType(VkPhysicalDevice physicalDevice, uint32_t typeBits
 // writing a descriptor set (D1 stage 4). Set before any pipeline is created.
 bool VulkanPushDescriptorsEnabled();
 void VulkanSetPushDescriptorsEnabled(bool enabled);
+// Whether the device draws lines instead of filled triangles (many phones do not).
+bool VulkanWireframeEnabled();
+void VulkanSetWireframeEnabled(bool enabled);
 
 // Debug (ENGINE_VULKAN_MEMORY_LOG=1): every device memory allocation tallied by what it was made
 // for (the VulkanMemoryTag around it on that thread), the totals by tag and memory type and the

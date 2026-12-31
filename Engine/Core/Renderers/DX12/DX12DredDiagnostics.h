@@ -1,7 +1,6 @@
 #pragma once
 
-#include <d3d12.h>
-#include <wrl/client.h>
+#include "Core/Renderers/D3D.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>

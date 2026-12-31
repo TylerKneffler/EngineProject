@@ -13,10 +13,7 @@
 #include <glm/gtc/quaternion.hpp>
 #define GLM_ENABLE_EXPERIMENTAL
 #include <glm/gtx/matrix_decompose.hpp>
-#ifdef _WIN32
-#define NOMINMAX
-#include <Windows.h>
-#endif
+#include "Core/Platform/Files.h"
 
 namespace Engine::Model
 {
@@ -296,21 +293,7 @@ bool AnimationClipAsset::Save(const std::string& path) const
         if (!file)
         { std::filesystem::remove(temporary, error); return false; }
     }
-    bool replaced = false;
-#ifdef _WIN32
-    replaced = std::filesystem::exists(target)
-        ? ReplaceFileW(target.wstring().c_str(), temporary.wstring().c_str(),
-            nullptr, REPLACEFILE_IGNORE_MERGE_ERRORS, nullptr, nullptr) != 0
-        : MoveFileExW(temporary.wstring().c_str(), target.wstring().c_str(),
-            MOVEFILE_WRITE_THROUGH) != 0;
-    if (!replaced)
-        replaced = MoveFileExW(temporary.wstring().c_str(),
-            target.wstring().c_str(), MOVEFILE_REPLACE_EXISTING |
-                MOVEFILE_WRITE_THROUGH) != 0;
-#else
-    std::filesystem::rename(temporary, target, error);
-    replaced = !error;
-#endif
+    const bool replaced = Engine::Core::PutFileInPlace(temporary, target);
     if (!replaced) std::filesystem::remove(temporary, error);
     return replaced;
 }

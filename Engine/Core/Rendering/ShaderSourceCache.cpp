@@ -9,10 +9,7 @@
 #include <set>
 #include <utility>
 #if defined(_WIN32)
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <Windows.h>
+#include "Core/Platform/WinApi.h"
 #endif
 
 namespace Engine::Rendering

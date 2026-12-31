@@ -11,7 +11,7 @@
 #include "Editor/Diagnostics/EditorFrameProfiler.h"
 #include "Editor/Diagnostics/FrameActivity.h"
 #include "Core/Window.h"
-#include "Core/Input/NativeInputSnapshot.h"
+#include "Core/Platform/Win32/Win32Input.h"
 #include "Core/Serialization/PrefabLoadProfile.h"
 #include "Core/Startup/LaunchActivation.h"
 #include "Core/Startup/StartupSplash.h"

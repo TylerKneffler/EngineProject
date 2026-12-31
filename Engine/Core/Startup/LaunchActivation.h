@@ -1,6 +1,8 @@
 #pragma once
 
-#include <Windows.h>
+#ifdef _WIN32
+#include "Core/Platform/WinApi.h"
+#endif
 
 namespace Engine::Core
 {
@@ -16,6 +18,7 @@ namespace Engine::Core
 //     grandparent process owns the foreground window (Explorer, Visual Studio
 //     F5, the Editor starting the Game) the launch is focused.
 // Anything else (shells and scripts behind another app, agents) is background.
+// On other systems only the first two count, and a launch is focused without them.
 bool IsBackgroundLaunch();
 void SetBackgroundLaunch(bool background);
 
@@ -30,7 +33,9 @@ void SetHiddenLaunch();
 // to another process (never on top of it, even for a frame: covering a
 // fullscreen game knocks it out of fullscreen), so typing there is not
 // interrupted.
+#ifdef _WIN32
 void ShowStartupWindow(HWND window, int showCommand = SW_SHOWDEFAULT);
+#endif
 
 // True while another process owns the foreground window.
 bool IsAnotherProcessInForeground();

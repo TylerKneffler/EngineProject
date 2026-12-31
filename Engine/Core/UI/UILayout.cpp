@@ -1,4 +1,5 @@
 #include "Core/UI/UILayout.h"
+#include "Core/UI/SafeArea.h"
 #include "Core/Components/UI/UIObject.h"
 
 #include "Core/Components/UI/Canvas.h"
@@ -242,7 +243,8 @@ void ResolveObject(Engine::Core::Object* object, Engine::Components::Canvas* can
         return;
     }
     if (!layout->visible) return;
-    layout->SetComputedLayout(AnchoredRect(*layout, parentRect), parentClip);
+    const bool safe = layout->keepInSafeArea && !canvas->IsWorld();
+    layout->SetComputedLayout(AnchoredRect(*layout, safe ? Intersect(parentRect, SafeCanvasRect(canvasSize)) : parentRect), parentClip);
     const int ownLayer = layers.Place(*layout, layer);
     if (Engine::Components::UIText* text = object->GetComponent<Engine::Components::UIText>())
         output.push_back({ canvas, layout, text, canvasSize });

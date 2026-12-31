@@ -1,6 +1,7 @@
 #include "pch.h"
 #if defined(ENGINE_VULKAN_ENABLED)
 #include "Core/Renderers/Vulkan/VulkanGameRenderer.h"
+#include "Core/Renderers/Vulkan/VulkanPipelineCompiler.h"
 #include "Core/Graphics/GraphicsCommandPacket.h"
 #include "Core/Rendering/Lod/DetailBudget.h"
 
@@ -10,6 +11,7 @@ VulkanGameRenderer::~VulkanGameRenderer()
 {
     // Provider-owned query pools, textures and buffers are destroyed before
     // VulkanRenderCore because of member order. Finish their GPU use first.
+    if (m_core.GetDevice()) VulkanStopCompiling(m_core.GetDevice());
     m_core.WaitIdle();
     DestroySceneCapture();
     for (auto pool : m_workerCommandPools)
@@ -20,7 +22,7 @@ bool VulkanGameRenderer::Init(void* hwnd, uint32_t width, uint32_t height)
 {
     m_width = width; m_height = height;
     UpdateRenderExtent();
-    if (!m_core.Init(static_cast<HWND>(hwnd), width, height, true, m_graphicsDevice)) return false;
+    if (!m_core.Init(hwnd, width, height, true, m_graphicsDevice)) return false;
     m_provider = std::make_unique<VulkanGraphicsProvider>(
         m_core.GetPhysicalDevice(), m_core.GetDevice(), m_core.GetOffscreenRenderPass(),
         m_core.GetQueue(), m_core.GetQueueFamily(), m_core.PipelineStatisticsEnabled());

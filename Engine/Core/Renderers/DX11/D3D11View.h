@@ -1,7 +1,6 @@
 #pragma once
 #include "Core/Renderers/IView.h"
-#include <wrl/client.h>
-#include <d3d11.h>
+#include "Core/Renderers/D3D.h"
 #include "Core/Renderers/DX11/DX11PostProcess.h"
 
 namespace Engine::Renderers

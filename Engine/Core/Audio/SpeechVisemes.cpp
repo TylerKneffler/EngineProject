@@ -126,7 +126,12 @@ bool Load(const std::string& path, std::vector<float>& samples, std::string& err
     samples.clear();
     const auto config = ma_decoder_config_init(ma_format_f32, 1, static_cast<ma_uint32>(SampleRate));
     ma_decoder decoder;
-    if (const ma_result opened = ma_decoder_init_file_w(std::filesystem::u8path(path).c_str(), &config, &decoder); opened != MA_SUCCESS)
+#ifdef _WIN32
+    const ma_result opened = ma_decoder_init_file_w(std::filesystem::u8path(path).c_str(), &config, &decoder);
+#else
+    const ma_result opened = ma_decoder_init_file(path.c_str(), &config, &decoder);
+#endif
+    if (opened != MA_SUCCESS)
     { error = "'" + path + "' could not be read as audio: " + ma_result_description(opened) + "."; return false; }
     std::vector<float> block(65536);
     for (;;)

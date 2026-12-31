@@ -1,3 +1,5 @@
+#include "../Portable.hlsli"
+
 struct InstanceRecord { float4 sphere; uint4 meta; float4 lod; };
 struct PersistentInstance { float4 row0; float4 row1; float4 row2; uint4 identity; };
 struct OutputRecord { uint4 row0; uint4 row1; uint4 row2; };
@@ -120,7 +122,7 @@ bool IsBoxOccluded(float3 center, float3 extent)
     {
         const float3 offset = float3((corner & 1u) ? 1.0 : -1.0, (corner & 2u) ? 1.0 : -1.0,
             (corner & 4u) ? 1.0 : -1.0);
-        const float4 clip = mul(viewProjection, float4(center + extent * offset, 1.0));
+        const float4 clip = mul(MATRIX_ROWS(viewProjection), float4(center + extent * offset, 1.0));
         if (clip.w <= 0.05) { g_probeExit = 2u; return false; }
         const float2 screen = float2((clip.x / clip.w * 0.5 + 0.5) * width,
             (0.5 - clip.y / clip.w * 0.5) * height);
@@ -248,7 +250,7 @@ void CullTile(uint tile, uint threadX)
     const float3 worldX=world.sphere.xyz,worldY=asfloat(world.meta.xyz),worldZ=world.lod.xyz;
     const float4 worldRow1=asfloat(world.meta);
     float4 rows[4];
-    [unroll] for(uint row=0;row<4;++row) rows[row]=constants.viewProjection[row];
+    [unroll] for(uint row=0;row<4;++row) rows[row]=MATRIX_ROWS(constants.viewProjection)[row];
     float4 planes[6]={rows[3]+rows[0],rows[3]-rows[0],rows[3]+rows[1],rows[3]-rows[1],rows[2],rows[3]-rows[2]};
     if(threadX<4u) g_rejected[threadX]=0u;
     GroupMemoryBarrierWithGroupSync();
@@ -448,7 +450,7 @@ void CSMain(uint3 id : SV_DispatchThreadID, uint3 group : SV_GroupID, uint3 thre
     float4 center = float4(instance.sphere.xyz,1);
     float4 rows[4];
     [unroll] for (uint row=0;row<4;++row)
-        rows[row] = constants.viewProjection[row];
+        rows[row] = MATRIX_ROWS(constants.viewProjection)[row];
     float4 planes[6] = {rows[3]+rows[0],rows[3]-rows[0],rows[3]+rows[1],rows[3]-rows[1],rows[2],rows[3]-rows[2]};
     // Shadow passes (selection.w bit 0) skip the near plane: depth-clamped casters.
     const uint planeCount = (constants.selection.w & 1) != 0 ? 5u : 6u;

@@ -12,6 +12,7 @@
 #include "Core/Scene/Scene.h"
 #include "Core/Window.h"
 #include "Core/UI/Gui/Gui.h"
+#include "Core/Platform/WinApi.h"
 #include <commdlg.h>
 #include <cstdio>
 #include <filesystem>

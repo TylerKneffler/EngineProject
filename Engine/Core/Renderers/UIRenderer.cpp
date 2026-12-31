@@ -18,6 +18,7 @@
 #include "Core/Components/UI/UIScrollView.h"
 #include "Core/Diagnostics/EngineLog.h"
 #include "Core/UI/Kit/FontAtlas.h"
+#include "Core/UI/SystemFonts.h"
 #include "Core/UI/UIInteraction.h"
 #include "Core/UI/UITextFlow.h"
 #include <unordered_map>
@@ -46,7 +47,7 @@
 #include <unordered_map>
 #include <vector>
 #ifdef _WIN32
-#include <Windows.h>
+#include "Core/Platform/WinApi.h"
 #endif
 
 #ifndef ENGINE_SHADERS_PATH
@@ -168,25 +169,7 @@ std::filesystem::path ResolveFontPath(const std::string& requested)
             if (std::filesystem::is_regular_file(enginePath, error)) return enginePath;
         }
     }
-#ifdef _WIN32
-    const std::filesystem::path segoe("C:/Windows/Fonts/segoeui.ttf");
-    if (std::filesystem::is_regular_file(segoe)) return segoe;
-    const std::filesystem::path arial("C:/Windows/Fonts/arial.ttf");
-    if (std::filesystem::is_regular_file(arial)) return arial;
-#endif
-    return {};
-}
-
-std::vector<unsigned char> ReadBinary(const std::filesystem::path& path)
-{
-    std::ifstream input(path, std::ios::binary | std::ios::ate);
-    if (!input) return {};
-    const std::streamsize size = input.tellg();
-    if (size <= 0) return {};
-    std::vector<unsigned char> data(static_cast<std::size_t>(size));
-    input.seekg(0);
-    input.read(reinterpret_cast<char*>(data.data()), size);
-    return input ? data : std::vector<unsigned char>{};
+    return Engine::UI::DefaultFont();
 }
 
 float Measure(const std::string& value, const FontAtlas& atlas, float scale)
@@ -397,7 +380,7 @@ struct UIRenderer::Impl
         if (!file)
         {
             file = std::make_unique<FontFile>();
-            file->data = ReadBinary(path);
+            file->data = Engine::UI::ReadFontFile(path);
             const int offset = file->data.empty() ? -1 : stbtt_GetFontOffsetForIndex(file->data.data(), 0);
             file->valid = offset >= 0 && stbtt_InitFont(&file->info, file->data.data(), offset) != 0;
         }
@@ -406,11 +389,10 @@ struct UIRenderer::Impl
     // The font's own glyph if it has one, else a system font's for the script (as the editor's UI, UI/Kit/FontAtlas.cpp).
     const FontFile* FindFont(const std::string& own, uint32_t codepoint)
     {
-        for (const char* path : { own.c_str(), "C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/YuGothR.ttc",
-            "C:/Windows/Fonts/msgothic.ttc", "C:/Windows/Fonts/seguisym.ttf", "C:/Windows/Fonts/malgun.ttf",
-            "C:/Windows/Fonts/msyh.ttc" })
-            if (const FontFile* file = OpenFont(path); file && stbtt_FindGlyphIndex(&file->info, static_cast<int>(codepoint)))
-                return file;
+        const auto has = [&](const FontFile* file) { return file && stbtt_FindGlyphIndex(&file->info, static_cast<int>(codepoint)); };
+        if (const FontFile* file = OpenFont(own); has(file)) return file;
+        for (const std::string& path : Engine::UI::ScriptFonts())
+            if (const FontFile* file = OpenFont(path); has(file)) return file;
         return nullptr;
     }
     // Makes the atlas again with these characters too. Lists already built keep the old texture and its places.
@@ -518,7 +500,7 @@ struct UIRenderer::Impl
         if (auto found = atlases.find(key); found != atlases.end())
             return resolvedFont.bySize[pixelHeight] = found->second.get();
 
-        const std::vector<unsigned char> fontData = ReadBinary(fontPath);
+        const std::vector<unsigned char> fontData = Engine::UI::ReadFontFile(fontPath);
         if (fontData.empty()) return nullptr;
         stbtt_fontinfo font{};
         const int offset = stbtt_GetFontOffsetForIndex(fontData.data(), 0);
@@ -752,10 +734,10 @@ bool UIRenderer::CaptureEmbeddedPointer(Engine::Core::NativeInputSnapshot& input
     if (!m_impl || !m_impl->hasExternalPointerInput) return false;
     input.clientWidth = static_cast<uint32_t>(m_impl->pointerViewportSize.x);
     input.clientHeight = static_cast<uint32_t>(m_impl->pointerViewportSize.y);
-    input.clientCursor = {static_cast<LONG>(m_impl->pointerPosition.x),
-        static_cast<LONG>(m_impl->pointerPosition.y)};
+    input.clientCursor = {static_cast<int32_t>(m_impl->pointerPosition.x),
+        static_cast<int32_t>(m_impl->pointerPosition.y)};
     input.cursorInWindow = input.focused && m_impl->externalPointerHovered;
-    input.keys[VK_LBUTTON] = input.focused && m_impl->externalPointerDown ? SHORT(0x8000) : 0;
+    input.keys[VK_LBUTTON] = input.focused && m_impl->externalPointerDown ? static_cast<int16_t>(0x8000) : int16_t(0);
     return true;
 }
 

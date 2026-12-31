@@ -1,8 +1,12 @@
 #include "Game/Application/GameApplication.h"
+#ifdef _WIN32
 #include "CpuSampler.h"
+#endif
 #include "Core/Startup/LaunchActivation.h"
 #include <memory>
+#ifdef _WIN32
 #pragma comment(lib, "winmm.lib")
+#endif
 #include <array>
 #include <cmath>
 #include <cstdlib>
@@ -168,7 +172,7 @@ Engine::Game::GameBenchmarkOptions Parse(int argc, char** argv)
         {
             std::cout << "GameBackendCapture [--scene <file.scene>] [--prefab <file.prefab> "
                 "[--prefab-yaw <deg, default 35>] [--prefab-pitch <deg, default 20>]] [--project <file.proj>] "
-                "[--backend dx11|dx12|vulkan] [--device <adapter>] [--width 1920 --height 1080] "
+                "[--backend dx11|dx12|vulkan|webgpu] [--device <adapter>] [--width 1920 --height 1080] "
                 "[--warmup 120 --frames 300 --out .local/performance-logs] "
                 "[--require-terrain] [--require-streamed-cells] [--wait-for-residency <seconds>] "
                 "[--drive-forward <frames>] [--look-yaw <pixels/frame>] [--require-movement] [--max-fps <fps>] [--profile <video profile>] "
@@ -207,8 +211,9 @@ Engine::Game::GameBenchmarkOptions Parse(int argc, char** argv)
         if (!std::filesystem::is_regular_file(options.project))
             throw std::runtime_error("project file not found: " + options.project.string());
     }
-    if (options.backend != "dx11" && options.backend != "dx12" && options.backend != "vulkan")
-        throw std::runtime_error("backend must be dx11, dx12, or vulkan");
+    if (options.backend != "dx11" && options.backend != "dx12" && options.backend != "vulkan" &&
+        options.backend != "webgpu")
+        throw std::runtime_error("backend must be dx11, dx12, vulkan or webgpu (in a build with ENGINE_ENABLE_WEBGPU)");
     if (!options.route.empty())
     {
         if (options.lookYawPixels || options.driveBoost || options.cameraPosition ||
@@ -239,6 +244,8 @@ int main(int argc, char** argv)
         // ...and keep full speed while unfocused, or Windows moves the
         // process to efficiency cores and the timings measure that instead.
         Engine::Core::DisablePowerThrottling();
+#ifdef _WIN32
+        void* const instance = GetModuleHandleW(nullptr);
         std::unique_ptr<CpuSampler> sampler;
         if (g_hangReport)
         {
@@ -263,7 +270,12 @@ int main(int argc, char** argv)
             options.onMeasurementStart = [&sampler] { sampler->Begin(); };
             options.onMeasurementEnd = [&sampler] { sampler->End(); };
         }
-        const int result = Engine::Game::GameApplication::Run(GetModuleHandleW(nullptr), &options);
+#else
+        void* const instance = nullptr;
+        if (g_hangReport || g_cpuSample) throw std::runtime_error("the CPU sampler and the hang report need Windows");
+#endif
+        const int result = Engine::Game::GameApplication::Run(instance, &options);
+#ifdef _WIN32
         if (sampler)
         {
             std::filesystem::create_directories(options.output);
@@ -271,6 +283,7 @@ int main(int argc, char** argv)
             sampler->Report(report);
             std::cout << "CPU profile: " << std::filesystem::absolute(report).string() << std::endl;
         }
+#endif
         return result;
     }
     catch (const std::exception& error)

@@ -1,8 +1,7 @@
 #pragma once
 #include "Core/Graphics/IPipelineState.h"
 #include <array>
-#include <wrl/client.h>
-#include <d3d12.h>
+#include "Core/Renderers/D3D.h"
 #include <vector>
 #include <memory>
 #include <mutex>

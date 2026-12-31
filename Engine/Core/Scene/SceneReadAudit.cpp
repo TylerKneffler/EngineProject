@@ -7,9 +7,11 @@
 #include <string>
 #include <tuple>
 #include <vector>
-#include <windows.h>
+#ifdef _WIN32
+#include "Core/Platform/WinApi.h"
 #include <dbghelp.h>
 #pragma comment(lib, "dbghelp.lib")
+#endif
 
 namespace Engine::Scene
 {
@@ -43,6 +45,7 @@ struct State
         }
     }
     static State& Get() { static State state; return state; }
+#ifdef _WIN32
     static std::string Describe(HANDLE process, void* address)
     {
         if (!address) return "";
@@ -63,12 +66,16 @@ struct State
         }
         return text;
     }
+#else   // the reads are counted, but not told apart by call site
+    static std::string Describe(int, void*) { return ""; }
+#endif
     static void Write()
     {
         auto& state = Get();
         std::lock_guard lock(state.mutex);
         FILE* out = std::fopen(state.path.c_str(), "w");
         if (!out) return;
+#ifdef _WIN32
         const HANDLE process = GetCurrentProcess();
         static bool symbols = false;
         if (!symbols)
@@ -77,6 +84,9 @@ struct State
             SymInitialize(process, nullptr, TRUE);
             symbols = true;
         }
+#else
+        const int process = 0;
+#endif
         std::fprintf(out, "# frames\t%llu\n", static_cast<unsigned long long>(state.frames));
         const double frames = double(state.frames ? state.frames : 1);
         for (const auto& [key, count] : state.reads)
@@ -111,7 +121,9 @@ void SceneReadAudit::Record(const char* kind, const char* type)
     auto& state = State::Get();
     Key key{kind, type, {}};
     // Frame 0 is this function, 1 the hook's (inlined) site.
+#ifdef _WIN32
     CaptureStackBackTrace(1, 3, key.frames, nullptr);
+#endif
     std::lock_guard lock(state.mutex);
     ++state.reads[key];
 }

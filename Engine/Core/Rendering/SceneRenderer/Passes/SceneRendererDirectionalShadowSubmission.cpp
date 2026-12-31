@@ -18,9 +18,7 @@
 #include <cstdlib>
 #include <memory>
 
-#if defined(_WIN32)
-#include <windows.h>
-#endif
+#include "Core/Platform/ThreadTime.h"
 
 namespace Engine::Rendering
 {
@@ -35,18 +33,9 @@ void SceneRendererDirectionalShadowSubmission::Submit(
     {
         return std::chrono::duration<double, std::milli>(end - start).count();
     };
-    const auto threadCycles = []() -> uint64_t
-    {
-#if defined(_WIN32)
-        ULONG64 cycles = 0;
-        QueryThreadCycleTime(GetCurrentThread(), &cycles);
-        return cycles;
-#else
-        return 0;
-#endif
-    };
+    using Engine::Core::ThreadProcessorTime;
     const auto submissionCyclesStart = scene.IsUpdateProfilingEnabled()
-        ? threadCycles() : 0;
+        ? ThreadProcessorTime() : 0;
     const uint32_t tileResolution = input.cascadeCount > 1u
         ? input.atlasResolution / 2u : input.atlasResolution;
     // Hoisted culls: list every instanced group each redrawn cascade draws,
@@ -302,7 +291,7 @@ void SceneRendererDirectionalShadowSubmission::Submit(
     if (scene.IsUpdateProfilingEnabled())
     {
         renderer.m_lastShadowCpuTiming.submissionThreadCycles =
-            threadCycles() - submissionCyclesStart;
+            ThreadProcessorTime() - submissionCyclesStart;
         renderer.m_lastShadowCpuTiming.submissionWallMs = elapsedMs(
             input.recordsUploadedAt, Clock::now());
     }

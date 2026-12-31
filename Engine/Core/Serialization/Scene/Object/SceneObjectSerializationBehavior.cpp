@@ -1,4 +1,5 @@
 #include "Core/Serialization/SceneSerializerInternal.h"
+#include "Core/Platform/DebugOutput.h"
 #include "Core/Serialization/Scene/Object/OldComponents.h"
 #include "Core/Serialization/Json.h"
 #include "Core/Serialization/PrefabLoadProfile.h"
@@ -198,7 +199,7 @@ bool DeserializeExpandedObjectShallow(
             std::string message =
                 "[SceneSerializer] Unknown component type '" +
                 type + "' on object '" + object.name + "' (skipped)\n";
-            OutputDebugStringA(message.c_str());
+            Engine::Core::DebugOutput(message.c_str());
             continue;
         }
 

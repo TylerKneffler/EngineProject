@@ -11,6 +11,9 @@
 #include "Core/Assets/Scripts/Gameplay/MainMenuGameManager.h"
 #include "Core/Assets/Scripts/Physics/FoxRagdollBlend.h"
 #endif
+#ifdef _WIN32
+#include "Core/Platform/WinApi.h"
+#endif
 
 #include <algorithm>
 #include <cmath>
@@ -280,20 +283,24 @@ int ServerApplication::Run(int argc, char** argv)
     int lastFrame = 0;
     auto* lastUpdateLabel = "start";
     bool crashed = false;
+    const auto simulate = [&]() {
+        for (int frame = 1; frame <= options.frames; ++frame)
+        {
+            lastFrame = frame;
+            lastUpdateLabel = "Update";
+            game.Update(options.deltaTime);
+            if (frame % options.every == 0 || frame == options.frames)
+            {
+                lastUpdateLabel = "WriteState";
+                WriteSceneState(scene, frame, frame * options.deltaTime);
+            }
+            lastUpdateLabel = "loop_top";
+        }
+    };
+#ifdef _WIN32
     [&]() {
         __try {
-            for (int frame = 1; frame <= options.frames; ++frame)
-            {
-                lastFrame = frame;
-                lastUpdateLabel = "Update";
-                game.Update(options.deltaTime);
-                if (frame % options.every == 0 || frame == options.frames)
-                {
-                    lastUpdateLabel = "WriteState";
-                    WriteSceneState(scene, frame, frame * options.deltaTime);
-                }
-                lastUpdateLabel = "loop_top";
-            }
+            simulate();
         } __except(
             fprintf(stderr, "[CRASH] Frame %d during %s: code=0x%08lX fault=0x%p base=0x%p rva=0x%llX\n",
                 lastFrame, lastUpdateLabel,
@@ -310,6 +317,9 @@ int ServerApplication::Run(int argc, char** argv)
             fflush(stderr),
             EXCEPTION_EXECUTE_HANDLER) { crashed = true; }
     }();
+#else
+    simulate();
+#endif
     return crashed ? 2 : 0;
 }
 }

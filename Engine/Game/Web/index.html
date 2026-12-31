@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<!-- The page around a game exported for the browser. Engine/Game/Web in the engine;
+     @...@ is filled in by tools/build_web.sh. A project can have its own: Web/index.html. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>@TITLE@</title>
+<link rel="icon" href="@ICON@">
+<link rel="apple-touch-icon" href="@ICON@">
+<style>
+  html, body { margin: 0; height: 100%; background: #14110f; overflow: hidden; }
+  body { color: #e9e2d6; font: 16px/1.5 system-ui, sans-serif; }
+  canvas { display: block; width: 100%; height: 100%; outline: none; touch-action: none; }
+  #cover { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 14px;
+           padding: 24px; text-align: center; background: #14110f; transition: opacity .4s; }
+  #cover.gone { opacity: 0; pointer-events: none; }
+  h1 { margin: 0; font-size: 30px; font-weight: 600; }
+  p { margin: 0; max-width: 34em; color: #b7ad9d; overflow-wrap: anywhere; }
+  progress { width: min(320px, 70vw); height: 6px; appearance: none; border: 0; background: #2c2723; border-radius: 3px; overflow: hidden; }
+  progress::-webkit-progress-bar { background: #2c2723; }
+  progress::-webkit-progress-value { background: #d8a24a; transition: width .2s; }
+  progress::-moz-progress-bar { background: #d8a24a; }
+  button { padding: 8px 20px; border: 0; border-radius: 6px; background: #d8a24a; color: #14110f; font: inherit; font-weight: 600; cursor: pointer; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<canvas id="canvas" tabindex="0"></canvas>
+<div id="cover" role="status">
+  <h1>@TITLE@</h1>
+  <progress id="bar" max="1" value="0" aria-label="Loading"></progress>
+  <p id="text">Loading</p>
+  <button id="again" hidden>Play again</button>
+</div>
+<script>
+'use strict';
+const version = '?v=@VERSION@', part = id => document.getElementById(id);
+const canvas = part('canvas'), cover = part('cover'), bar = part('bar'), text = part('text'), again = part('again');
+let over = false;
+
+function progress(fraction, message) {
+  if (over) return;
+  bar.value = fraction;
+  if (message) text.textContent = message;
+}
+function stop(message, button) {
+  over = true;
+  cover.classList.remove('gone');
+  bar.hidden = true;
+  text.textContent = message;
+  again.textContent = button || 'Try again';
+  again.hidden = false;
+}
+again.onclick = () => location.reload();
+
+// Threads share memory, which a browser only allows a page that is cut off from other
+// sites: two headers from the server (tools/serve_web.py sends them). Where the server
+// cannot send them, isolation.js adds them in the browser, after one reload.
+async function isolate() {
+  if (window.crossOriginIsolated) { sessionStorage.removeItem('isolating'); return true; }
+  if (window.isSecureContext && 'serviceWorker' in navigator && !sessionStorage.getItem('isolating')) {
+    sessionStorage.setItem('isolating', '1');
+    await navigator.serviceWorker.register('isolation.js');
+    await navigator.serviceWorker.ready;
+    location.reload();
+    return false;
+  }
+  stop(window.isSecureContext ? 'This browser does not let the game use threads. Try a current Chrome, Edge, Firefox or Safari.'
+    : 'The game needs a secure address (https, or localhost).');
+  return false;
+}
+
+async function download(name, onPart) {
+  const answer = await fetch(name + version);
+  if (!answer.ok) throw new Error(name + ' could not be loaded (' + answer.status + ').');
+  const parts = [], reader = answer.body.getReader();
+  let length = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    parts.push(value);
+    onPart(length += value.length);
+  }
+  const whole = new Uint8Array(length);
+  let at = 0;
+  for (const one of parts) { whole.set(one, at); at += one.length; }
+  return whole;
+}
+
+async function start() {
+  if (!await isolate()) return;
+  if (!navigator.gpu || !await navigator.gpu.requestAdapter()) {
+    stop('This browser or graphics card has no WebGPU, which the game draws with. Try a current Chrome or Edge.');
+    return;
+  }
+  // The game's files, one after the other in Game.data; Game.files.json says where each begins.
+  const index = await (await fetch('Game.files.json' + version)).json();
+  const data = await download('Game.data', done => progress(.5 * done / index.size, 'Downloading'));
+  progress(.5, 'Starting');
+  const options = new URLSearchParams(location.search);
+  await createGame({
+    canvas,
+    arguments: options.getAll('arg'),
+    locateFile: file => file + version,
+    preRun: [module => {
+      for (const [path, begin, length] of index.files) {
+        const slash = path.lastIndexOf('/');
+        if (slash > 0) module.FS_createPath('/', path.slice(1, slash), true, true);
+        module.FS_createDataFile(path.slice(0, slash) || '/', path.slice(slash + 1), data.subarray(begin, begin + length), true, true, true);
+      }
+    }],
+    onGameProgress(fraction, message) {
+      progress(.5 + .5 * fraction, message);
+      if (fraction >= 1) { cover.classList.add('gone'); canvas.focus(); }
+    },
+    onGameEnd(code) { stop(code ? 'The game stopped because of an error.' : 'Thanks for playing.', code ? 'Try again' : 'Play again'); },
+    onAbort(reason) { stop('The game stopped because of an error: ' + reason); },
+  });
+}
+canvas.addEventListener('contextmenu', event => event.preventDefault());
+</script>
+<script src="Game.js?v=@VERSION@"></script>
+<script>start().catch(error => { console.error(error); stop(error.message || String(error)); });</script>
+</body>
+</html>

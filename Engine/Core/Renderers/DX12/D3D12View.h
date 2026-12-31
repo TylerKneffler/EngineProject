@@ -1,7 +1,6 @@
 #pragma once
 #include "Core/Renderers/IView.h"
-#include <wrl/client.h>
-#include <d3d12.h>
+#include "Core/Renderers/D3D.h"
 #include <functional>
 #include <memory>
 #include <vector>

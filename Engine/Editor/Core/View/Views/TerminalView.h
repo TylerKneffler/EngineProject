@@ -1,5 +1,6 @@
 #pragma once
 #include "pch.h"
+#include "Core/Platform/WinApi.h"
 #include "Editor/Core/View/IEditorPanel.h"
 
 namespace Engine::Editor

@@ -2,7 +2,7 @@
 
 #include "Core/Serialization/Json.h"
 
-#include <Windows.h>
+#include "Core/Platform/WinApi.h"
 #include <shobjidl.h>
 #include <wrl/client.h>
 #include <algorithm>

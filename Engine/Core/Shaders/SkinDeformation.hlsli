@@ -1,3 +1,5 @@
+#include "Portable.hlsli"
+
 float4 SkinQuatMultiply(float4 a, float4 b)
 {
     return float4(a.w * b.xyz + b.w * a.xyz + cross(a.xyz, b.xyz),
@@ -55,8 +57,8 @@ void SkinDeform(inout float4 position, inout float3 normal,
         float4x4 bone0 = boneMatrices[paletteOffset + (uint)joints0.x];
         float4x4 bone1 = boneMatrices[paletteOffset + (uint)joints0.y];
         float weight = weights0.x;
-        float4 q0 = SkinMatrixQuat(bone0);
-        float4 q1 = SkinMatrixQuat(bone1);
+        float4 q0 = SkinMatrixQuat(MATRIX_ROWS(bone0));
+        float4 q1 = SkinMatrixQuat(MATRIX_ROWS(bone1));
         if (dot(q0, q1) < 0.0) q1 = -q1;
         float cosine = clamp(dot(q1, q0), -1.0, 1.0);
         float4 rotation;

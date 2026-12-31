@@ -5,6 +5,7 @@
 #include "Core/Renderers/Vulkan/VulkanGraphicsBuffer.h"
 #include "Core/Renderers/Vulkan/VulkanQueueMutex.h"
 #include "Core/Rendering/Textures/MaterialCachePolicy.h"
+#include <iterator>
 
 
 namespace Engine::Renderers
@@ -28,9 +29,7 @@ VkFormat VulkanTextureFormat(Engine::Graphics::GraphicsTextureFormat format, boo
 
 bool VulkanTextureSystem::SupportsBlockCompression() const
 {
-    VkPhysicalDeviceFeatures features{};
-    vkGetPhysicalDeviceFeatures(m_physicalDevice, &features);
-    return features.textureCompressionBC != VK_FALSE;
+    return Engine::Graphics::GraphicsBlockCompression();
 }
 
 size_t VulkanTextureSystem::TextureKeyHash::operator()(const TextureKey& key) const
@@ -59,7 +58,7 @@ VkDescriptorPool VulkanTextureSystem::CreateDescriptorPool(uint32_t setsPerPool)
     VkDescriptorPoolCreateInfo poolInfo{
         VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO };
     poolInfo.maxSets = setsPerPool;
-    poolInfo.poolSizeCount = ARRAYSIZE(sizes);
+    poolInfo.poolSizeCount = static_cast<uint32_t>(std::size(sizes));
     poolInfo.pPoolSizes = sizes;
     VkDescriptorPool pool=VK_NULL_HANDLE;
     VkCheck(vkCreateDescriptorPool(m_device,&poolInfo,nullptr,&pool),"vkCreateDescriptorPool");
@@ -197,7 +196,7 @@ VulkanTextureSystem::VulkanTextureSystem(
     bindings[48].stageFlags = VK_SHADER_STAGE_FRAGMENT_BIT;
     VkDescriptorSetLayoutCreateInfo layoutInfo{
         VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO };
-    layoutInfo.bindingCount = ARRAYSIZE(bindings);
+    layoutInfo.bindingCount = static_cast<uint32_t>(std::size(bindings));
     layoutInfo.pBindings = bindings;
     VkCheck(vkCreateDescriptorSetLayout(
         m_device, &layoutInfo, nullptr, &m_layout), "vkCreateDescriptorSetLayout");
@@ -721,7 +720,7 @@ VkDescriptorSet VulkanTextureSystem::Bind(
             writes[binding].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
             writes[binding].pBufferInfo = &bufferInfos[index];
         }
-        vkUpdateDescriptorSets(m_device, ARRAYSIZE(writes), writes, 0, nullptr);
+        vkUpdateDescriptorSets(m_device, static_cast<uint32_t>(std::size(writes)), writes, 0, nullptr);
         frame.sets.emplace(key, set);
     }
     vkCmdBindDescriptorSets(

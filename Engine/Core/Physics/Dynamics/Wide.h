@@ -1,14 +1,66 @@
 #pragma once
 
-// Four floats at once (SSE2, which every x64 processor has), for the solver's
-// own files only.
+// Four floats at once (SSE2, which every x64 processor has, or ARM's NEON), for the
+// solver's own files only.
 #include "Core/Physics/Dynamics/DynamicsMath.h"
 #include <atomic>
-#include <emmintrin.h>
 #include <thread>
+#if defined(__aarch64__) || defined(_M_ARM64)
+#define ENGINE_DYNAMICS_NEON
+#include <arm_neon.h>
+#else
+#include <emmintrin.h>
+#endif
 
 namespace Engine::Dynamics
 {
+#ifdef ENGINE_DYNAMICS_NEON
+// The same with the vectors of ARM processors.
+struct F4
+{
+    float32x4_t v;
+    F4() : v(vdupq_n_f32(0.f)) {}
+    F4(float32x4_t value) : v(value) {}
+    F4(uint32x4_t mask) : v(vreinterpretq_f32_u32(mask)) {}
+    F4(float value) : v(vdupq_n_f32(value)) {}
+    uint32x4_t Mask() const { return vreinterpretq_u32_f32(v); }
+};
+inline F4 operator+(F4 a, F4 b) { return vaddq_f32(a.v, b.v); }
+inline F4 operator-(F4 a, F4 b) { return vsubq_f32(a.v, b.v); }
+inline F4 operator*(F4 a, F4 b) { return vmulq_f32(a.v, b.v); }
+inline F4 operator/(F4 a, F4 b) { return vdivq_f32(a.v, b.v); }
+inline F4 operator>(F4 a, F4 b) { return vcgtq_f32(a.v, b.v); }
+inline F4 operator<=(F4 a, F4 b) { return vcleq_f32(a.v, b.v); }
+inline F4 operator&(F4 a, F4 b) { return vandq_u32(a.Mask(), b.Mask()); }
+// As SSE picks: the second one when the two do not compare.
+inline F4 Min(F4 a, F4 b) { return vbslq_f32(vcltq_f32(a.v, b.v), a.v, b.v); }
+inline F4 Max(F4 a, F4 b) { return vbslq_f32(vcgtq_f32(a.v, b.v), a.v, b.v); }
+inline F4 Sqrt(F4 a) { return vsqrtq_f32(a.v); }
+inline F4 Select(F4 mask, F4 yes, F4 no) { return vbslq_f32(mask.Mask(), yes.v, no.v); }
+inline int Bits(F4 mask)
+{
+    static const int32_t places[4] { 0, 1, 2, 3 };
+    return int(vaddvq_u32(vshlq_u32(vshrq_n_u32(mask.Mask(), 31), vld1q_s32(places))));
+}
+inline F4 Not(F4 mask) { return vmvnq_u32(mask.Mask()); }
+inline F4 Load(const float* from) { return vld1q_f32(from); }
+inline void Store(float* to, F4 a) { vst1q_f32(to, a.v); }
+// Rows to columns.
+inline void Transpose(F4& a, F4& b, F4& c, F4& d)
+{
+    const float32x4x2_t ab = vtrnq_f32(a.v, b.v), cd = vtrnq_f32(c.v, d.v);
+    a = vcombine_f32(vget_low_f32(ab.val[0]), vget_low_f32(cd.val[0]));
+    b = vcombine_f32(vget_low_f32(ab.val[1]), vget_low_f32(cd.val[1]));
+    c = vcombine_f32(vget_high_f32(ab.val[0]), vget_high_f32(cd.val[0]));
+    d = vcombine_f32(vget_high_f32(ab.val[1]), vget_high_f32(cd.val[1]));
+}
+// a and b of the lanes 0 and 1, and of 2 and 3, side by side.
+inline F4 LowPairs(F4 a, F4 b) { return vzip1q_f32(a.v, b.v); }
+inline F4 HighPairs(F4 a, F4 b) { return vzip2q_f32(a.v, b.v); }
+inline void StoreFirstPair(float* to, F4 a) { vst1_f32(to, vget_low_f32(a.v)); }
+inline void StoreSecondPair(float* to, F4 a) { vst1_f32(to, vget_high_f32(a.v)); }
+inline void Pause() { __asm__ __volatile__("yield"); }
+#else
 struct F4
 {
     __m128 v;
@@ -28,6 +80,18 @@ inline F4 Max(F4 a, F4 b) { return _mm_max_ps(a.v, b.v); }
 inline F4 Sqrt(F4 a) { return _mm_sqrt_ps(a.v); }
 inline F4 Select(F4 mask, F4 yes, F4 no) { return _mm_or_ps(_mm_and_ps(mask.v, yes.v), _mm_andnot_ps(mask.v, no.v)); }
 inline int Bits(F4 mask) { return _mm_movemask_ps(mask.v); }
+inline F4 Not(F4 mask) { return _mm_andnot_ps(mask.v, _mm_castsi128_ps(_mm_set1_epi32(-1))); }
+inline F4 Load(const float* from) { return _mm_loadu_ps(from); }
+inline void Store(float* to, F4 a) { _mm_storeu_ps(to, a.v); }
+// Rows to columns.
+inline void Transpose(F4& a, F4& b, F4& c, F4& d) { _MM_TRANSPOSE4_PS(a.v, b.v, c.v, d.v); }
+// a and b of the lanes 0 and 1, and of 2 and 3, side by side.
+inline F4 LowPairs(F4 a, F4 b) { return _mm_unpacklo_ps(a.v, b.v); }
+inline F4 HighPairs(F4 a, F4 b) { return _mm_unpackhi_ps(a.v, b.v); }
+inline void StoreFirstPair(float* to, F4 a) { _mm_storel_pi(reinterpret_cast<__m64*>(to), a.v); }
+inline void StoreSecondPair(float* to, F4 a) { _mm_storeh_pi(reinterpret_cast<__m64*>(to), a.v); }
+inline void Pause() { _mm_pause(); }
+#endif
 inline float& Lane(F4& f, int lane) { return reinterpret_cast<float*>(&f)[lane]; }
 inline float Lane(const F4& f, int lane) { return reinterpret_cast<const float*>(&f)[lane]; }
 
@@ -80,7 +144,7 @@ public:
         m_stage = (m_stage + 1) & 0xffffffu;
         m_state.store(uint64_t(m_stage) << 40 | uint64_t(blocks) << 20, std::memory_order_release);
         while (Take()) {}
-        while (m_done.load(std::memory_order_acquire) != blocks) _mm_pause();
+        while (m_done.load(std::memory_order_acquire) != blocks) Pause();
     }
 
 private:
@@ -104,7 +168,7 @@ private:
         for (int idle = 0; !m_finished.load(std::memory_order_acquire);)
         {
             if (Take()) { idle = 0; continue; }
-            if (++idle < 4000) _mm_pause(); else std::this_thread::yield();
+            if (++idle < 4000) Pause(); else std::this_thread::yield();
         }
     }
     std::atomic<uint64_t> m_state { 0 };      // stage, blocks, next block

@@ -1,5 +1,6 @@
 #include "pch.h"
 #include "Core/Inspection/ComponentInspector.h"
+#include "Core/Platform/Text.h"
 #include "Core/Inspection/IInspectorUi.h"
 #include "Core/Components/Component.h"
 #include "Core/Components/ComponentReference.h"
@@ -15,8 +16,10 @@
 #include <filesystem>
 #include <map>
 #include <unordered_set>
-#include <Windows.h>
+#ifdef _WIN32
+#include "Core/Platform/WinApi.h"
 #include <commdlg.h>
+#endif
 
 #ifndef ENGINE_ASSETS_PATH
 #define ENGINE_ASSETS_PATH "Engine/Core/Assets/"
@@ -757,7 +760,7 @@ bool ComponentInspector::DrawGeneric(Component& inspected,
                     // Get current edit value
                     std::string editValue = isEditing ? s_editingProperty[stateKey] : stringValue;
                     char buffer[512];
-                    strncpy_s(buffer, sizeof(buffer), editValue.c_str(), _TRUNCATE);
+                    Engine::Core::CopyText(buffer, editValue);
                     
                     if (ui.InputText("##path", buffer, sizeof(buffer)))
                     {
@@ -768,6 +771,7 @@ bool ComponentInspector::DrawGeneric(Component& inspected,
                     if (ui.Button("Browse...", 80.f, 0.f))
                     {
                         // Open file picker dialog
+#ifdef _WIN32
                         wchar_t filename[MAX_PATH] = {};
                         wchar_t initialDir[MAX_PATH] = {};
 
@@ -816,6 +820,7 @@ bool ComponentInspector::DrawGeneric(Component& inspected,
                             WideCharToMultiByte(CP_UTF8, 0, filename, -1, narrowPath, MAX_PATH, nullptr, nullptr);
                             s_editingProperty[stateKey] = std::string(narrowPath);
                         }
+#endif
                     }
                     
                     // Apply/Cancel buttons
@@ -954,7 +959,7 @@ bool ComponentInspector::DrawGeneric(Component& inspected,
             {
                 // Regular string property - make editable
                 char buffer[256];
-                strncpy_s(buffer, sizeof(buffer), stringValue.c_str(), _TRUNCATE);
+                Engine::Core::CopyText(buffer, stringValue);
                 ui.SetNextItemMixedValue(mixedValue);
                 if (ui.InputText(displayName.c_str(), buffer, sizeof(buffer)))
                 {

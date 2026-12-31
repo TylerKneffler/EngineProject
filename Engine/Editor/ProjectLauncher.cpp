@@ -8,8 +8,10 @@
 #include "Core/Renderers/RendererFactory.h"
 #include "Core/Renderers/IEditorRenderer.h"
 #include "Core/UI/Gui/Gui.h"
+#include "Core/Platform/WinApi.h"
 #include <commdlg.h>
 #include <shobjidl.h>
+#include <wrl/client.h>
 #include <future>
 
 #ifndef ENGINE_ROOT_PATH

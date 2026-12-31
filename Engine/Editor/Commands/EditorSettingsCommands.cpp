@@ -109,7 +109,8 @@ private:
     static bool IsString(const std::string& name)
     {
         static const char* const Names[] = { "ProjectName", "AssetsDirectory", "DefaultScene", "Libraries", "EditorRenderingAPI",
-            "GameRenderingAPI", "GraphicsDevice", "EditorTheme", "EditorUi", "CodeEditor", "AspectRatioMode", "Name", "Active" };
+            "GameRenderingAPI", "GraphicsDevice", "EditorTheme", "EditorUi", "CodeEditor", "AspectRatioMode", "Name", "Active", "Renderers", "GraphicsProfile", "Window",
+            "AppId", "Orientation", "Icon" };
         return std::any_of(std::begin(Names), std::end(Names), [&](const char* known) { return name == known; });
     }
     static std::string Tab(const std::string& name)
@@ -123,7 +124,8 @@ private:
             { "LetterboxColorG", "Game" }, { "LetterboxColorB", "Game" }, { "LetterboxColorA", "Game" },
             { "CodeEditor", "Editor" }, { "EditorMaxFPS", "Editor" }, { "EditorTheme", "Editor" }, { "EditorUi", "Editor" }, { "EditorUiScale", "Editor" },
             { "EditorHistoryLimit", "Editor" }, { "CommandAccess", "Editor" },
-            { "DebugHierarchyInteractions", "Debug" }, { "EditorCountGpuWork", "Performance panel" } };
+            { "DebugHierarchyInteractions", "Debug" }, { "EditorCountGpuWork", "Performance panel" },
+            { "BuildTargets", "Build Targets" } };
         for (const auto& [element, tab] : Tabs) if (name == element) return tab;
         return "Rendering";
     }
@@ -228,6 +230,15 @@ std::vector<std::string> Choices(const EditorCommandContext& context, const std:
         choices.push_back("None");
         for (const auto& editor : DetectCodeEditors()) choices.push_back(editor.id);
     }
+    else if (path.rfind("project.BuildTargets.", 0) == 0 && path.size() > 16 &&
+        path.compare(path.size() - 16, 16, ".GraphicsProfile") == 0)
+        for (const auto& [value, name] : Engine::Model::BuildTargetProfiles()) choices.push_back(name);
+    else if (path.rfind("project.BuildTargets.", 0) == 0 && path.size() > 28 && path.compare(path.size() - 7, 7, ".Window") == 0)
+    {
+        if (const auto* target = Engine::Model::FindBuildTargetInfo(path.substr(21, path.size() - 28))) choices = target->windows;
+    }
+    else if (path.rfind("project.BuildTargets.", 0) == 0 && path.size() > 12 && path.compare(path.size() - 12, 12, ".Orientation") == 0)
+        choices = Engine::Model::BuildTargetOrientations();
     else if (path == "project.VideoProfiles.Active")
     {
         choices.push_back("");      // none

@@ -2,7 +2,8 @@
 #include "Core/Renderers/DX12/DX12PostProcess.h"
 #include "Core/Graphics/PostProcess.h"
 #include "Core/Graphics/IGraphicsTexture.h"
-#include <d3dcompiler.h>
+#include "Core/Renderers/D3D.h"
+#include "Core/Renderers/D3DShaderCache.h"
 #include <stdexcept>
 
 namespace Engine::Renderers
@@ -66,16 +67,12 @@ constexpr uint32_t ExposureTable(uint32_t index)
 }
 constexpr uint32_t SrvCount = ExposureTable(ExposureTableCount);
 
-Microsoft::WRL::ComPtr<ID3DBlob> Compile(const std::string& source,
+Microsoft::WRL::ComPtr<ID3DBlob> Compile(const std::string& path,
     const char* entry, const char* target)
 {
-    Microsoft::WRL::ComPtr<ID3DBlob> blob, errors;
-    const HRESULT result = D3DCompile(source.data(), source.size(),
-        "PostProcess.hlsl", nullptr, nullptr, entry, target,
-        D3DCOMPILE_OPTIMIZATION_LEVEL3, 0, &blob, &errors);
-    if (FAILED(result))
-        throw std::runtime_error(std::string("Post-process shader ") + entry + ": " +
-            (errors ? static_cast<const char*>(errors->GetBufferPointer()) : "compile failed"));
+    std::string error;
+    auto blob = D3DShaderCache::CompileFromFile(path, entry, target, D3DCOMPILE_OPTIMIZATION_LEVEL3, error);
+    if (!blob) throw std::runtime_error(std::string("Post-process shader ") + entry + ": " + error);
     return blob;
 }
 
@@ -622,11 +619,11 @@ void DX12PostProcess::Create(ID3D12Device* device, uint32_t width, uint32_t heig
         Microsoft::WRL::ComPtr<ID3DBlob> signature, error;
         ThrowIfFailed(D3D12SerializeRootSignature(&root, D3D_ROOT_SIGNATURE_VERSION_1, &signature, &error));
         ThrowIfFailed(device->CreateRootSignature(0, signature->GetBufferPointer(), signature->GetBufferSize(), IID_PPV_ARGS(&m_rootSignature)));
-        const std::string source = Engine::Graphics::LoadPostProcessShaderSource();
-        const auto vs = Compile(source, "VSMain", "vs_5_0");
-        const auto ps = Compile(source, "PSMain", "ps_5_0");
-        const auto down = Compile(source, "BloomDownsamplePS", "ps_5_0");
-        const auto up = Compile(source, "BloomUpsamplePS", "ps_5_0");
+        const std::string shaderFile = Engine::Graphics::PostProcessShaderPath();
+        const auto vs = Compile(shaderFile, "VSMain", "vs_5_0");
+        const auto ps = Compile(shaderFile, "PSMain", "ps_5_0");
+        const auto down = Compile(shaderFile, "BloomDownsamplePS", "ps_5_0");
+        const auto up = Compile(shaderFile, "BloomUpsamplePS", "ps_5_0");
         D3D12_GRAPHICS_PIPELINE_STATE_DESC pso{}; pso.pRootSignature = m_rootSignature.Get();
         pso.VS = { vs->GetBufferPointer(), vs->GetBufferSize() }; pso.PS = { ps->GetBufferPointer(), ps->GetBufferSize() };
         pso.BlendState.RenderTarget[0].RenderTargetWriteMask = D3D12_COLOR_WRITE_ENABLE_ALL;
@@ -646,9 +643,9 @@ void DX12PostProcess::Create(ID3D12Device* device, uint32_t width, uint32_t heig
         pso.PS = { up->GetBufferPointer(), up->GetBufferSize() };
         ThrowIfFailed(device->CreateGraphicsPipelineState(&pso, IID_PPV_ARGS(&m_bloomUpsamplePipeline)));
         blend.BlendEnable = FALSE;
-        const auto luminance = Compile(source, "ExposureLuminancePS", "ps_5_0");
-        const auto histogram = Compile(source, "ExposureHistogramPS", "ps_5_0");
-        const auto adapt = Compile(source, "ExposureAdaptPS", "ps_5_0");
+        const auto luminance = Compile(shaderFile, "ExposureLuminancePS", "ps_5_0");
+        const auto histogram = Compile(shaderFile, "ExposureHistogramPS", "ps_5_0");
+        const auto adapt = Compile(shaderFile, "ExposureAdaptPS", "ps_5_0");
         pso.PS = { luminance->GetBufferPointer(), luminance->GetBufferSize() };
         ThrowIfFailed(device->CreateGraphicsPipelineState(&pso, IID_PPV_ARGS(&m_exposureLuminancePipeline)));
         pso.PS = { histogram->GetBufferPointer(), histogram->GetBufferSize() };
@@ -656,24 +653,24 @@ void DX12PostProcess::Create(ID3D12Device* device, uint32_t width, uint32_t heig
         pso.RTVFormats[0] = ExposureFormat;
         pso.PS = { adapt->GetBufferPointer(), adapt->GetBufferSize() };
         ThrowIfFailed(device->CreateGraphicsPipelineState(&pso, IID_PPV_ARGS(&m_exposureAdaptPipeline)));
-        const auto temporal = Compile(source, "TemporalResolvePS", "ps_5_0");
+        const auto temporal = Compile(shaderFile, "TemporalResolvePS", "ps_5_0");
         pso.RTVFormats[0] = HdrFormat;
         pso.PS = { temporal->GetBufferPointer(), temporal->GetBufferSize() };
         ThrowIfFailed(device->CreateGraphicsPipelineState(&pso, IID_PPV_ARGS(&m_temporalPipeline)));
-        const auto depthOfField = Compile(source, "DepthOfFieldPS", "ps_5_0");
+        const auto depthOfField = Compile(shaderFile, "DepthOfFieldPS", "ps_5_0");
         pso.PS = { depthOfField->GetBufferPointer(), depthOfField->GetBufferSize() };
         ThrowIfFailed(device->CreateGraphicsPipelineState(&pso, IID_PPV_ARGS(&m_depthOfFieldPipeline)));
-        const auto motionBlur = Compile(source, "MotionBlurPS", "ps_5_0");
+        const auto motionBlur = Compile(shaderFile, "MotionBlurPS", "ps_5_0");
         pso.PS = { motionBlur->GetBufferPointer(), motionBlur->GetBufferSize() };
         ThrowIfFailed(device->CreateGraphicsPipelineState(&pso, IID_PPV_ARGS(&m_motionBlurPipeline)));
-        const auto dofFocus = Compile(source, "DofFocusPS", "ps_5_0");
+        const auto dofFocus = Compile(shaderFile, "DofFocusPS", "ps_5_0");
         pso.RTVFormats[0] = ExposureFormat;
         pso.PS = { dofFocus->GetBufferPointer(), dofFocus->GetBufferSize() };
         ThrowIfFailed(device->CreateGraphicsPipelineState(&pso, IID_PPV_ARGS(&m_dofFocusPipeline)));
         pso.RTVFormats[0] = HdrFormat;
         const auto createPass = [&](const char* entry, Microsoft::WRL::ComPtr<ID3D12PipelineState>& pipeline)
         {
-            const auto shader = Compile(source, entry, "ps_5_0");
+            const auto shader = Compile(shaderFile, entry, "ps_5_0");
             pso.PS = { shader->GetBufferPointer(), shader->GetBufferSize() };
             ThrowIfFailed(device->CreateGraphicsPipelineState(&pso, IID_PPV_ARGS(&pipeline)));
         };
@@ -683,7 +680,7 @@ void DX12PostProcess::Create(ID3D12Device* device, uint32_t width, uint32_t heig
         createPass("DofGatherPS", m_dofPipelines[DofGather]);
         createPass("DofCompositePS", m_dofCompositePipeline);
         createPass("LensFlarePS", m_flarePipeline);
-        const auto upscale = Compile(source, "UpscalePS", "ps_5_0");
+        const auto upscale = Compile(shaderFile, "UpscalePS", "ps_5_0");
         pso.PS = { upscale->GetBufferPointer(), upscale->GetBufferSize() };
         ThrowIfFailed(device->CreateGraphicsPipelineState(&pso, IID_PPV_ARGS(&m_upscalePipeline)));
     }

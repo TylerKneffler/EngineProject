@@ -1,4 +1,5 @@
 #include "Core/Components/Physics2D/Collider2D.h"
+#include "Core/Platform/Text.h"
 #include "Core/Inspection/IInspectorUi.h"
 #include "Core/Physics2D/Physics2D.h"
 #include "Core/Scene/Object.h"
@@ -68,7 +69,7 @@ bool Collider2D::GetPoints(std::vector<glm::vec2>& out, std::string* error) cons
         if (entry.find_first_not_of(" \t\r\n") == std::string::npos) continue;
         float x = 0.f, y = 0.f;
         char rest = 0;
-        if (sscanf_s(entry.c_str(), " %f , %f %c", &x, &y, &rest, 1) != 2)
+        if (std::sscanf(entry.c_str(), " %f , %f %c", &x, &y, &rest) != 2)
         {
             if (error) *error = "'" + entry + "' is not x,y";
             out.clear();
@@ -90,7 +91,7 @@ bool Collider2D::ParseSolidTiles(std::vector<std::pair<int, int>>& ranges, std::
     {
         int first = 0, last = 0;
         char dash = 0, rest = 0;
-        const int read = sscanf_s(entry.c_str(), "%d%c%d%c", &first, &dash, 1, &last, &rest, 1);
+        const int read = std::sscanf(entry.c_str(), "%d%c%d%c", &first, &dash, &last, &rest);
         if (read == 1) last = first;
         else if (read != 3 || dash != '-')
         {
@@ -139,7 +140,7 @@ bool Collider2D::DrawProperties(Engine::Core::IInspectorUi& ui)
     if (kind == Shape::Polygon || kind == Shape::Edge)
     {
         char buffer[1024]{};
-        strncpy_s(buffer, sizeof(buffer), points.c_str(), _TRUNCATE);
+        Engine::Core::CopyText(buffer, points);
         if (ui.InputText("Points", buffer, sizeof(buffer))) { points = buffer; changed = true; }
         if (ui.IsItemHovered()) ui.Tooltip(FindEditorFieldTooltip("points"));
         std::string error;
@@ -150,7 +151,7 @@ bool Collider2D::DrawProperties(Engine::Core::IInspectorUi& ui)
     if (kind == Shape::Tilemap)
     {
         char buffer[256]{};
-        strncpy_s(buffer, sizeof(buffer), solidTiles.c_str(), _TRUNCATE);
+        Engine::Core::CopyText(buffer, solidTiles);
         if (ui.InputText("Solid Tiles", buffer, sizeof(buffer))) { solidTiles = buffer; changed = true; }
         if (ui.IsItemHovered()) ui.Tooltip(FindEditorFieldTooltip("solidTiles"));
         std::string error;

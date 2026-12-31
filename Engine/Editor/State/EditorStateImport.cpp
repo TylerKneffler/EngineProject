@@ -37,6 +37,7 @@
 #include "Editor/Core/Importers/PortableAssetCopy.h"
 #include "Editor/Tools/WrittenAssets.h"
 #include "Core/Threading/JobScheduler.h"
+#include "Core/Platform/WinApi.h"
 #include <commdlg.h>
 
 #include "Editor/State/EditorStateDocuments.h"

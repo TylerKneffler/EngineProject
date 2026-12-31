@@ -24,6 +24,8 @@
 // meters the scene into a log-luminance histogram and eases an adapted EV
 // toward its trimmed mean; compose maps that EV to mid grey (0.18).
 
+#include "../Portable.hlsli"
+
 #ifdef VULKAN
 [[vk::binding(0, 0)]] Texture2D<float4> sceneColor;
 [[vk::binding(1, 0)]] SamplerState sceneSampler;
@@ -655,10 +657,10 @@ float3 AgxToneMap(float3 color)
         -0.0980208811401368, 1.15190312990417, -0.0980434501171241,
         -0.0990297440797205, -0.0989611768448433, 1.15107367264116);
     const float minEv = -12.47393, maxEv = 4.026069;
-    float3 encoded = mul(max(color, 1e-10), inset);
+    float3 encoded = mul(max(color, 1e-10), MATRIX_ROWS(inset));
     encoded = saturate((clamp(log2(encoded), minEv, maxEv) - minEv) / (maxEv - minEv));
     encoded = AgxContrast(encoded);
-    return pow(saturate(mul(encoded, outset)), 2.2);
+    return pow(saturate(mul(encoded, MATRIX_ROWS(outset))), 2.2);
 }
 
 float3 ToneMap(uint op, float3 color)
@@ -880,9 +882,9 @@ float4 PSMain(VertexOutput input) : SV_Target
         return float4(color, source.a);
     if (op == 3u)
     {
-        color = mul(float3x3(0.6274, 0.3293, 0.0433,
-                             0.0691, 0.9195, 0.0114,
-                             0.0164, 0.0880, 0.8956), color);
+        color = mul(MATRIX_ROWS(float3x3(0.6274, 0.3293, 0.0433,
+                                         0.0691, 0.9195, 0.0114,
+                                         0.0164, 0.0880, 0.8956)), color);
         return float4(LinearToPq(color), 1.0);
     }
     color = ApplyColorGrade(ToneMap(op, color));

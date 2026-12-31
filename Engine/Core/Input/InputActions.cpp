@@ -2,7 +2,6 @@
 #include "Core/Diagnostics/EngineLog.h"
 #include "Core/Input/NativeInputSnapshot.h"
 
-#include <Xinput.h>
 #include <algorithm>
 #include <cctype>
 #include <cmath>

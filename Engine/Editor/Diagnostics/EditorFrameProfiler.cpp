@@ -15,7 +15,7 @@
 
 #include <cstdlib>
 #if defined(_WIN32)
-#include <windows.h>
+#include "Core/Platform/WinApi.h"
 #include <psapi.h>
 #endif
 #include <filesystem>

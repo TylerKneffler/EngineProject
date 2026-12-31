@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Windows.h>
+#include "Core/Platform/WinApi.h"
 
 namespace Engine::Video
 {

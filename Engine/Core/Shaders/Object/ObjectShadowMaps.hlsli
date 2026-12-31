@@ -246,7 +246,7 @@ float SampleSoftShadowTile(ObjectData objectData, uint cascade, uint tile,
     const float2 center = float2(tileMinimum) + shadowUv * float(tileSize) - 0.5;
 
     // The projection is orthographic: its rows give clip units per metre.
-    const float4x4 m = objectData.shadowViewProjections[cascade];
+    const float4x4 m = MATRIX_ROWS(objectData.shadowViewProjections[cascade]);
     const float3 r0 = m[0].xyz, r1 = m[1].xyz, r2 = m[2].xyz;
     const float texelsPerMetre = length(r0) * 0.5 * tileSize;
     const float depthPerMetre = max(length(r2), 1.0e-9);

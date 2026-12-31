@@ -1,4 +1,5 @@
 #pragma once
+#include <filesystem>
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
@@ -286,7 +287,13 @@ inline uint32_t BloomLevelExtent(uint32_t fullExtent, uint32_t level)
     return std::max(1u, (fullExtent / 2u) >> level);
 }
 
-// HLSL source of Shaders/PostProcess/PostProcess.hlsl for backends that
-// compile at runtime. Throws when the file cannot be found.
-std::string LoadPostProcessShaderSource();
+// Shaders/PostProcess/PostProcess.hlsl, for backends that compile at runtime:
+// a project's own beside it, else the engine's.
+inline std::string PostProcessShaderPath()
+{
+    const auto relative = std::filesystem::path("PostProcess") / "PostProcess.hlsl";
+    const auto own = std::filesystem::path("Engine") / "Shaders" / relative;
+    std::error_code ignored;
+    return (std::filesystem::is_regular_file(own, ignored) ? own : std::filesystem::path(ENGINE_SHADERS_PATH) / relative).string();
+}
 }

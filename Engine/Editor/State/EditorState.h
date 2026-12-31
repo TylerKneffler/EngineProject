@@ -6,6 +6,7 @@
 #include "Core/Model/ImportedModel.h"
 #include "Core/Model/Animation/RigAsset.h"
 #include "pch.h"
+#include "Core/Platform/WinApi.h"
 #include "Core/Scene/Scene.h"
 #include "Core/Serialization/Json.h"
 #include "Core/Serialization/SceneSerializer.h"

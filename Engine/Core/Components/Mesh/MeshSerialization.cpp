@@ -21,10 +21,7 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <glm/gtc/quaternion.hpp>
-#ifdef _WIN32
-#define NOMINMAX
-#include <Windows.h>
-#endif
+#include "Core/Platform/Files.h"
 
 namespace Engine::Components
 {
@@ -168,23 +165,7 @@ bool Mesh::SaveNativeFile(const std::string& path,
     file.flush();
     const bool written = file.good();
     file.close();
-    bool replaced = false;
-    if (written)
-    {
-#ifdef _WIN32
-        const std::wstring source = temporary.wstring();
-        const std::wstring destination = target.wstring();
-        replaced = std::filesystem::exists(target)
-            ? ReplaceFileW(destination.c_str(), source.c_str(), nullptr,
-                REPLACEFILE_IGNORE_MERGE_ERRORS, nullptr, nullptr) != 0
-            : MoveFileExW(source.c_str(), destination.c_str(),
-                MOVEFILE_WRITE_THROUGH) != 0;
-#else
-        std::error_code renameError;
-        std::filesystem::rename(temporary, target, renameError);
-        replaced = !renameError;
-#endif
-    }
+    const bool replaced = written && Engine::Core::PutFileInPlace(temporary, target);
     if (!replaced)
     {
         std::error_code removeError;

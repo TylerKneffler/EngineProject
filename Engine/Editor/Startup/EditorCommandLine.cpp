@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
+#include "Core/Platform/WinApi.h"
 #include <shellapi.h>
 
 #ifndef PROJECT_FILE

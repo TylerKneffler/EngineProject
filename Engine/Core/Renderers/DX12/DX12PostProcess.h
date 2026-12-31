@@ -1,8 +1,7 @@
 #pragma once
 
 #include "Core/Graphics/PostProcess.h"
-#include <d3d12.h>
-#include <wrl/client.h>
+#include "Core/Renderers/D3D.h"
 #include <cstdint>
 #include <memory>
 #include <mutex>

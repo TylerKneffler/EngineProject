@@ -1,6 +1,6 @@
 #pragma once
 #include "Core/Scene/Scene.h"
-#include "Core/Input/NativeInputSnapshot.h"
+#include "Core/Platform/Win32/Win32Input.h"
 #include "Core/Graphics/GraphicsCommandPacket.h"
 #include <condition_variable>
 #include <deque>

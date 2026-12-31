@@ -13,10 +13,7 @@
 #include <fstream>
 #include <iterator>
 #include <unordered_map>
-#ifdef _WIN32
-#define NOMINMAX
-#include <Windows.h>
-#endif
+#include "Core/Platform/Files.h"
 
 namespace Engine::Model
 {
@@ -255,22 +252,7 @@ bool WriteRigAsset(const std::string& path,
         if (!output)
         { std::filesystem::remove(temporary, error); return false; }
     }
-    bool replaced = false;
-#ifdef _WIN32
-    const std::wstring source = temporary.wstring();
-    const std::wstring destination = target.wstring();
-    replaced = std::filesystem::exists(target)
-        ? ReplaceFileW(destination.c_str(), source.c_str(), nullptr,
-            REPLACEFILE_IGNORE_MERGE_ERRORS, nullptr, nullptr) != 0
-        : MoveFileExW(source.c_str(), destination.c_str(),
-            MOVEFILE_WRITE_THROUGH) != 0;
-    if (!replaced)
-        replaced = MoveFileExW(source.c_str(), destination.c_str(),
-            MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
-#else
-    std::filesystem::rename(temporary, target, error);
-    replaced = !error;
-#endif
+    const bool replaced = Engine::Core::PutFileInPlace(temporary, target);
     if (!replaced) std::filesystem::remove(temporary, error);
     return replaced;
 }

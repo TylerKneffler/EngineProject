@@ -1,7 +1,7 @@
 #include "Core/Startup/WindowPlacementStore.h"
+#include "Core/Platform/Process.h"
 
 #include <algorithm>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 
@@ -11,19 +11,10 @@ namespace
 {
 std::filesystem::path PlacementPath(const std::wstring& key)
 {
-    wchar_t* base = nullptr;
-    size_t length = 0;
-    std::filesystem::path directory;
-    if (_wdupenv_s(&base, &length, L"LOCALAPPDATA") == 0 && base)
-    {
-        directory = std::filesystem::path(base) / L"Engine";
-        std::free(base);
-    }
-    else
-        directory = std::filesystem::temp_directory_path() / L"Engine";
-    return directory / (L"window-" + key + L".txt");
+    return LocalDataFolder() / (L"window-" + key + L".txt");
 }
 
+#ifdef _WIN32
 bool WorkArea(POINT point, RECT& work)
 {
     MONITORINFO monitor{};
@@ -38,6 +29,7 @@ POINT Center(const RECT& rect)
 {
     return { (rect.left + rect.right) / 2, (rect.top + rect.bottom) / 2 };
 }
+#endif
 }
 
 std::optional<SavedWindowPlacement> LoadWindowPlacement(const std::wstring& key)
@@ -51,15 +43,29 @@ std::optional<SavedWindowPlacement> LoadWindowPlacement(const std::wstring& key)
         placement.bounds.right >> placement.bounds.bottom >> maximized))
         return std::nullopt;
     placement.maximized = maximized != 0;
-    const LONG width = placement.bounds.right - placement.bounds.left;
-    const LONG height = placement.bounds.bottom - placement.bounds.top;
+    const auto width = placement.bounds.right - placement.bounds.left;
+    const auto height = placement.bounds.bottom - placement.bounds.top;
     // Ignore placements on a monitor that is no longer connected.
-    if (width < 64 || height < 64 ||
-        !MonitorFromRect(&placement.bounds, MONITOR_DEFAULTTONULL))
-        return std::nullopt;
+    if (width < 64 || height < 64) return std::nullopt;
+#ifdef _WIN32
+    if (!MonitorFromRect(&placement.bounds, MONITOR_DEFAULTTONULL)) return std::nullopt;
+#endif
     return placement;
 }
 
+void SaveWindowPlacement(const std::wstring& key, const SavedWindowPlacement& placement)
+{
+    if (key.empty()) return;
+    const auto path = PlacementPath(key);
+    std::error_code error;
+    std::filesystem::create_directories(path.parent_path(), error);
+    std::ofstream file(path, std::ios::trunc);
+    file << placement.bounds.left << ' ' << placement.bounds.top << ' '
+        << placement.bounds.right << ' ' << placement.bounds.bottom << ' '
+        << (placement.maximized ? 1 : 0) << '\n';
+}
+
+#ifdef _WIN32
 void SaveWindowPlacement(const std::wstring& key, HWND window)
 {
     if (key.empty() || !window)
@@ -88,13 +94,7 @@ void SaveWindowPlacement(const std::wstring& key, HWND window)
     if (!placement.maximized && WorkArea(Center(placement.bounds), work) &&
         EqualRect(&work, &placement.bounds))
         placement.maximized = true;
-    const auto path = PlacementPath(key);
-    std::error_code error;
-    std::filesystem::create_directories(path.parent_path(), error);
-    std::ofstream file(path, std::ios::trunc);
-    file << placement.bounds.left << ' ' << placement.bounds.top << ' '
-        << placement.bounds.right << ' ' << placement.bounds.bottom << ' '
-        << (placement.maximized ? 1 : 0) << '\n';
+    SaveWindowPlacement(key, placement);
 }
 
 void MoveWindowCentered(HWND window, POINT center, SIZE size)
@@ -119,4 +119,5 @@ void MoveWindowClamped(HWND window, const RECT& target)
     SetWindowPos(window, nullptr, x, y, width, height,
         SWP_NOZORDER | SWP_NOACTIVATE | (resized ? 0u : SWP_NOSIZE));
 }
+#endif
 }

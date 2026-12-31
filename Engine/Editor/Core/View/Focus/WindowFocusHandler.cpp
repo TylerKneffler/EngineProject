@@ -1,4 +1,5 @@
 #include "pch.h"
+#include "Core/Platform/WinApi.h"
 #include "Editor/Core/View/Focus/WindowFocusHandler.h"
 #include "Editor/Core/View/IEditorPanel.h"
 

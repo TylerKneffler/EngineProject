@@ -80,6 +80,7 @@ public:
     void TransitionResource(void* resource, ResourceState before, ResourceState after) override;
     void* GetNativeHandle() const override { return reinterpret_cast<void*>(m_commandBuffer); }
 private:
+    bool PausePassForCopy(bool& paused);
     // Compute writes before later shader and indirect reads, for every buffer.
     void GlobalStorageBarrier();
     VkCommandBuffer m_commandBuffer;

@@ -86,6 +86,29 @@ int main()
     Require(!failed && !error.empty(), "error reported");
     Require(CachedFiles(cache) == 3, "failed compile not stored");
 
+    // An exported game's shaders: found by name, without compiling.
+    const fs::path game = root / "game";
+    fs::create_directories(game / "Engine" / "Shaders");
+    fs::current_path(game);
+    Write("Engine/Shaders/part.hlsli", "float4 BlurDownPS() : SV_Target { return 1; }\n");
+    Write("Engine/Shaders/All.hlsl", "#include \"part.hlsli\"\nstruct Out { float4 p : SV_Position; };\nOut VSMain() { return (Out)0; }\n"
+        "static const float PSHelperCall = 1;\nfloat Helper() { return 1; }\nfloat4 PSMain() : SV_Target\n{\n    return PSHelperCall; }\n");
+    const auto entries = D3DShaderCache::EntryPoints("Engine/Shaders/All.hlsl");
+    Require(entries.size() == 3 && entries[0] == "BlurDownPS" && entries[1] == "VSMain" && entries[2] == "PSMain", "entry points, also of includes");
+    Require(std::string(D3DShaderCache::StageOf("BlurDownPS")) == "PS" && !*D3DShaderCache::StageOf("Helper"), "stage by name");
+    Require(D3DShaderCache::PackagedFile("C", "Engine/Shaders/../Shaders/All.hlsl", "VSMain", "vs_5_0") == "C/dxbc/Engine/Shaders/All.hlsl.VSMain.vs_5_0.dxbc" &&
+        D3DShaderCache::PackagedFile("C", (game / "Engine/Shaders/All.hlsl").string(), "VSMain", "vs_6_0") == "C/dxil/Engine/Shaders/All.hlsl.VSMain.vs_6_0.dxbc" &&
+        D3DShaderCache::PackagedFile("C", (root / "other.hlsl").string(), "VSMain", "vs_5_0").empty(), "names in the package");
+    const fs::path packed = D3DShaderCache::PackagedFile("CompiledShaders", "Engine/Shaders/All.hlsl", "PSMain", "ps_5_0");
+    fs::create_directories(packed.parent_path());
+    Write(packed, "ready made");
+    D3DShaderCache::SetPackagedDirectory("CompiledShaders");
+    auto ready = D3DShaderCache::CompileFromFile("Engine/Shaders/All.hlsl", "PSMain", "ps_5_0", 0, error);
+    Require(ready && std::string(static_cast<const char*>(ready->GetBufferPointer()), ready->GetBufferSize()) == "ready made", "taken from the package");
+    Require(D3DShaderCache::CompileFromFile("Engine/Shaders/All.hlsl", "VSMain", "vs_5_0", 0, error) != nullptr, "missing in the package: compiled");
+    Require(!D3DShaderCache::PackagedModel6(), "no shader model 6 in this package");
+
+    fs::current_path(fs::temp_directory_path());
     fs::remove_all(root);
     std::printf("D3DShaderCacheTests passed\n");
     return 0;

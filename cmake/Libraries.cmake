@@ -27,6 +27,11 @@ macro(engine_libraries_setup)
         endif()
         unset(_libraries_xml)
     endif()
+    # -DENGINE_LIBRARIES_OVERRIDE=<folder>: for one build, whatever the project says
+    # (tools/build_linux.sh, whose sources are a copy).
+    if(ENGINE_LIBRARIES_OVERRIDE)
+        set(ENGINE_LIBRARIES "${ENGINE_LIBRARIES_OVERRIDE}")
+    endif()
     if(NOT ENGINE_LIBRARIES)
         set(ENGINE_LIBRARIES Engine)
     endif()

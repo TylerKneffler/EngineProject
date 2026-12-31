@@ -135,7 +135,12 @@ unsigned JobScheduler::DefaultWorkerCount()
     }
 #endif
     const unsigned hardware=std::thread::hardware_concurrency();
+#ifdef __EMSCRIPTEN__
+    // Threads come from a pool of fixed size there (CMakeLists.txt, PTHREAD_POOL_SIZE).
+    return hardware>2 ? std::min(hardware-2,6u):1;
+#else
     return hardware>2 ? hardware-2:1;
+#endif
 }
 
 JobScheduler::JobScheduler(unsigned workers)

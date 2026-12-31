@@ -1,9 +1,6 @@
 #pragma once
 
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <Windows.h>
+#include "Core/Platform/WinApi.h"
 #include <filesystem>
 
 namespace Engine::Editor

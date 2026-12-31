@@ -1,5 +1,5 @@
 #pragma once
-#include <d3dcompiler.h>
+#include "Core/Renderers/D3D.h"
 #include <filesystem>
 #include <fstream>
 #include <limits>

@@ -62,7 +62,7 @@ void EditorGameInput::Apply(Engine::Scene::Scene& scene, Engine::Core::NativeInp
     input.keys.fill(0);
     if (!released)
         for (const int key : m_press.keys)
-            input.keys[static_cast<size_t>(key)] = static_cast<SHORT>(0x8000 | (m_first ? 1 : 0));
+            input.keys[static_cast<size_t>(key)] = static_cast<int16_t>(0x8000 | (m_first ? 1 : 0));
     input.gamepads = {};
     if (m_press.hasPad && !released) input.gamepads[0] = m_press.pad;
     input.wheel = m_first ? m_press.wheel : 0.f;
