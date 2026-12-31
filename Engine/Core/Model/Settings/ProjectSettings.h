@@ -6,6 +6,7 @@
 #include "Core/Model/Settings/MaterialCacheSettings.h"
 #include "Core/Model/Settings/ProjectLayers.h"
 #include "Core/Model/Settings/RenderingEffectsSettings.h"
+#include "Core/Model/Settings/StartupSplashSettings.h"
 #include "Core/Model/Settings/VideoProfiles.h"
 #include <cstdint>
 #include <glm/glm.hpp>
@@ -85,6 +86,8 @@ struct ProjectSettings
     // Live performance overlay (frame/GPU/CPU graph, top right) in the
     // standalone game; F3 toggles it while playing.
     bool showPerformanceOverlay = true;
+    // The game's window while it starts.
+    Engine::Model::StartupSplashSettings startupSplash;
     // GPU work counters (vertex, triangle, clipper and pixel counts per
     // stage; Graphics::SetGpuWorkloadCounters). They cost GPU time, so both
     // are off by default. The standalone game and GameBackendCapture apply

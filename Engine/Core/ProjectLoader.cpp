@@ -384,6 +384,17 @@ void ProjectLoader::ParseRendering(const pugi::xml_node& projectNode, ProjectSet
         }
         if (auto overlay = prop.child("ShowPerformanceOverlay"))
             settings.showPerformanceOverlay = overlay.text().as_bool(true);
+        if (auto splash = prop.child("StartupSplash"))
+        {
+            const Engine::Model::StartupSplashSettings usual;
+            auto& look = settings.startupSplash;
+            look.details = splash.attribute("Details").as_bool(usual.details);
+            look.fillWindow = splash.attribute("FillWindow").as_bool(usual.fillWindow);
+            look.barColor = Engine::Model::ColorFromHex(splash.attribute("BarColor").as_string(), usual.barColor);
+            look.barBackColor = Engine::Model::ColorFromHex(splash.attribute("BarBackColor").as_string(), usual.barBackColor);
+            look.fadeSeconds = std::clamp(splash.attribute("FadeSeconds").as_float(usual.fadeSeconds), 0.f, 3.f);
+            look.waitSeconds = std::clamp(splash.attribute("WaitSeconds").as_float(usual.waitSeconds), 0.f, 60.f);
+        }
         if (auto counters = prop.child("CountGpuWork"))
             settings.countGpuWorkload = counters.text().as_bool(false);
         if (auto counters = prop.child("EditorCountGpuWork"))

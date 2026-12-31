@@ -186,7 +186,7 @@ bool DrawRendererCombo(IEditorUi& ui, const char* label, std::string& selectedAp
     return true;
 }
 
-// Writes GameVsync and the GraphicsProfile node (read in ProjectLoader.cpp).
+// Writes GameVsync, the StartupSplash and the GraphicsProfile node (read in ProjectLoader.cpp).
 void WriteGraphicsSettings(pugi::xml_node prop, const Engine::Model::ProjectSettings& settings)
 {
     auto vsync = prop.child("GameVsync");
@@ -195,6 +195,15 @@ void WriteGraphicsSettings(pugi::xml_node prop, const Engine::Model::ProjectSett
     auto pipelined = prop.child("GamePipelinedFrame");
     if (!pipelined) pipelined = prop.append_child("GamePipelinedFrame");
     pipelined.text().set(settings.gamePipelinedFrame);
+    auto splash = prop.child("StartupSplash");
+    if (!splash) splash = prop.append_child("StartupSplash");
+    splash.remove_attributes();
+    splash.append_attribute("Details").set_value(settings.startupSplash.details);
+    splash.append_attribute("FillWindow").set_value(settings.startupSplash.fillWindow);
+    splash.append_attribute("BarColor").set_value(Engine::Model::ColorToHex(settings.startupSplash.barColor).c_str());
+    splash.append_attribute("BarBackColor").set_value(Engine::Model::ColorToHex(settings.startupSplash.barBackColor).c_str());
+    splash.append_attribute("FadeSeconds").set_value(settings.startupSplash.fadeSeconds);
+    splash.append_attribute("WaitSeconds").set_value(settings.startupSplash.waitSeconds);
     auto node = prop.child("GraphicsProfile");
     if (!node) node = prop.append_child("GraphicsProfile");
     node.remove_attributes();
@@ -1046,6 +1055,29 @@ void PreferencesView::DrawRenderingSection(IEditorUi& ui)
     if (ui.Checkbox("Show performance overlay", &m_settings.showPerformanceOverlay))
         NotifyChanged();
     ui.Tooltip("Live frame, GPU and CPU timing graph in the top right of the standalone game. F3 toggles it while playing.");
+
+    auto& splash = m_settings.startupSplash;
+    if (ui.Checkbox("Start Splash: Name and Progress Text", &splash.details))
+        NotifyChanged();
+    ui.Tooltip("While the standalone game starts (Windows), a dark panel over its picture (Startup/Game.png in the assets folder) "
+        "says the game's name and what is loading. Off: only the picture and a thin bar.");
+    if (ui.Checkbox("Start Splash: Fill the Game Window", &splash.fillWindow))
+        NotifyChanged();
+    ui.Tooltip("The splash is as large as the game's picture and lies where its window will open, so the game appears in place. "
+        "The picture fills it and is cut at the edges. Off: a window of 640 x 360 in the middle.");
+    if (ui.ColorEdit3("Start Splash: Bar", &splash.barColor.x))
+        NotifyChanged();
+    ui.Tooltip("The part of the progress bar that is done.");
+    if (ui.ColorEdit3("Start Splash: Bar Background", &splash.barBackColor.x))
+        NotifyChanged();
+    ui.Tooltip("The part of the progress bar that is still to come.");
+    if (ui.SliderFloat("Start Splash: Fade (seconds)", &splash.fadeSeconds, 0.f, 3.f))
+        NotifyChanged();
+    ui.Tooltip("The splash fades out over the running game, which already gets every click and key. 0: it goes at once.");
+    if (ui.SliderFloat("Start Splash: Wait for the Scene (seconds)", &splash.waitSeconds, 0.f, 60.f))
+        NotifyChanged();
+    ui.Tooltip("How long at most the splash stays until the scene is ready for play: what its components wait for (terrain, "
+        "a script's IsReadyForPlay), and its textures. Needs the scene's 'Wait for world before play'. 0: until the first frame is drawn.");
 
     if (ui.Checkbox("Count GPU work in the game", &m_settings.countGpuWorkload))
         NotifyChanged();

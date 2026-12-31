@@ -140,6 +140,8 @@ public:
     // updates (UpdateWorldReadyGate); scripts skip their Update while held.
     void UpdateWorldReadyGate();
     bool ScriptsHeld() const { return m_scriptsHeld; }
+    // Whether that wait is over, or the scene has none; false until the first update decided it.
+    bool IsWorldReady() const { return !settings.waitForWorldBeforePlay || m_worldReadyLatched; }
 
     // ---- Simulation-step support (used by Game::Update) ----------------------
     // Marks the update pass: structural edits are deferred to the next commit.

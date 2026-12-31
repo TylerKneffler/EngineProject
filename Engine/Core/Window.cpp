@@ -88,7 +88,11 @@ Window::Window(HINSTANCE hInstance, const wchar_t* title, uint32_t width, uint32
     wc.hIcon         = LoadIconW(hInstance, MAKEINTRESOURCEW(1));
     if (!wc.hIcon)
         wc.hIcon = LoadIconW(nullptr, IDI_APPLICATION);
-    wc.hIconSm = wc.hIcon;
+    // The title bar's: the size drawn for it, else Windows shrinks the large one.
+    wc.hIconSm = static_cast<HICON>(LoadImageW(hInstance, MAKEINTRESOURCEW(1), IMAGE_ICON,
+        GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_DEFAULTCOLOR));
+    if (!wc.hIconSm)
+        wc.hIconSm = wc.hIcon;
     wc.lpszClassName = className;
     RegisterClassExW(&wc);
 

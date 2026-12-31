@@ -1,5 +1,6 @@
 #pragma once
 
+#include "Core/Model/Settings/StartupSplashSettings.h"
 #include "Core/Startup/WindowPlacementStore.h"
 
 #ifdef _WIN32
@@ -21,14 +22,17 @@ namespace Engine::Core
 // the main window then opens where the splash was left (PlaceWindow).
 // With a placement key it opens centred on where that main window was last
 // left (WindowPlacementStore), otherwise on the monitor under the mouse.
+// The settings can make it fill the place of the game's window instead (StartupSplashSettings).
 // Background launches
 // (LaunchActivation) show it without focus and never topmost, hidden ones not at all.
 class StartupSplash
 {
 public:
-    // instance: the HINSTANCE on Windows.
+    // instance: the HINSTANCE on Windows. windowWidth, windowHeight: the main window's picture, for a
+    // splash that fills it.
     StartupSplash(void* instance, std::wstring title,
-        const std::wstring& backgroundPath = {}, std::wstring placementKey = {});
+        const std::wstring& backgroundPath = {}, std::wstring placementKey = {},
+        const Engine::Model::StartupSplashSettings& look = {}, int windowWidth = 0, int windowHeight = 0);
     ~StartupSplash();
     StartupSplash(const StartupSplash&) = delete;
     StartupSplash& operator=(const StartupSplash&) = delete;
@@ -51,6 +55,8 @@ private:
     void ThreadMain(HINSTANCE instance);
     void Paint(HDC dc);
     void OnTimer(HWND window);
+    void OnFadeTimer(HWND window);
+    void PlaceOverMainWindow(HWND window, POINT center);
 
     std::thread m_thread;
     std::mutex m_mutex;
@@ -61,6 +67,9 @@ private:
     std::wstring m_status = L"Starting...";
     std::wstring m_backgroundPath;
     std::optional<SavedWindowPlacement> m_saved;
+    Engine::Model::StartupSplashSettings m_look;
+    int m_width = 640, m_height = 360;
+    ULONGLONG m_fadeStart = 0;      // splash thread only; 0: not fading
     std::atomic<bool> m_userMoved{ false };
     bool m_closeWhenIdle = false;   // splash thread only
     bool m_showedCompile = false;   // splash thread only
@@ -74,7 +83,8 @@ private:
 class StartupSplash
 {
 public:
-    StartupSplash(void*, std::wstring, const std::wstring& = {}, std::wstring placementKey = {})
+    StartupSplash(void*, std::wstring, const std::wstring& = {}, std::wstring placementKey = {},
+        const Engine::Model::StartupSplashSettings& = {}, int = 0, int = 0)
         : m_saved(placementKey.empty() ? std::nullopt : LoadWindowPlacement(placementKey)) {}
     // In a browser the page shows it; elsewhere there is no splash.
     void SetProgress(float fraction, std::wstring status);

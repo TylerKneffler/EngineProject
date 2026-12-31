@@ -256,6 +256,19 @@ For the bundled Engine Sandbox, place them under `Engine/Core/Assets/Startup/`.
 The images are stretched to the 640 × 360 splash canvas. The colors, overlay,
 text, and progress bar are drawn in `Engine/Core/Startup/StartupSplash.cpp`.
 
+The game's splash (Windows) has settings in **File > Project Preferences > Rendering**, saved in
+the project file as `<StartupSplash>`; in a terminal `engine settings set project.StartupSplash.FillWindow true --save`:
+
+- `Details` (default on): the dark panel with name and status. Off: only the picture and a thin bar.
+- `FillWindow` (default off): as large as the game's picture and where its window will open, so that the
+  game appears in place. The picture then fills it and is cut at the edges; pixel art stays sharp at a
+  whole multiple of its size.
+- `BarColor`, `BarBackColor`: the progress bar, as `#5fbced`.
+- `FadeSeconds` (default 0): it fades out over the running game, which already gets all input.
+- `WaitSeconds` (default 0): how long at most it stays until the scene is ready for play, with the game's
+  window hidden behind it: what the scene's components wait for (`Component::IsReadyForPlay`, which a script
+  can override) and its textures. Needs the scene's *Wait for world before play*. 0: until the first frame.
+
 Set executable icons at configure time with `.ico` files (relative paths are
 resolved from the top-level project directory):
 

@@ -1915,9 +1915,12 @@ int GameApplication::Run(void* instance, const GameBenchmarkOptions* benchmark)
 
     const auto startupBackground =
         (std::filesystem::path(settings.assetsDirectory) / "Startup" / "Game.png").wstring();
+    auto splashLook = settings.startupSplash;
+    if (benchmark) splashLook.fadeSeconds = splashLook.waitSeconds = 0.f;   // nothing over the frames that are measured
     ::Engine::Core::StartupSplash splash(instance,
         settings.name.empty() ? L"Game" : std::filesystem::path(settings.name).wstring(),
-        startupBackground, std::wstring(benchmark ? L"GameCapture" : L"Game"));
+        startupBackground, std::wstring(benchmark ? L"GameCapture" : L"Game"), splashLook,
+        static_cast<int>(settings.viewportWidth), static_cast<int>(settings.viewportHeight));
     splash.SetProgress(0.15f, L"Creating game window...");
 
     // ENGINE_GAME_WINDOW=Win32/SDL3 overrides the build target's setting for a run.
@@ -2477,6 +2480,16 @@ int GameApplication::Run(void* instance, const GameBenchmarkOptions* benchmark)
     ::Engine::Core::RunLongOnWindowThread([&]
     {
         window->OnUpdate();
+#ifdef _WIN32
+        // And, where the project asks for it, until the scene is ready for play: what a scene loads or makes
+        // beside the game would come up in front of the player otherwise.
+        const auto waitStart = std::chrono::steady_clock::now();
+        const auto waited = [&] { return std::chrono::duration<float>(std::chrono::steady_clock::now() - waitStart).count(); };
+        while (!scene.IsWorldReady() && waited() < splashLook.waitSeconds)
+            window->OnUpdate();
+        if (splashLook.waitSeconds > 0.f)
+            std::printf("[Game] splash waited %.1f s for the scene%s\n", waited(), scene.IsWorldReady() ? "" : ", which is not ready yet");
+#endif
         // Reopen where the game was last left (keeping the configured size), or
         // where the splash was dragged to. Benchmarks keep no placement and are
         // never moved: placement clamps to the monitor's work area, which shrank
