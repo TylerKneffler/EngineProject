@@ -1,7 +1,7 @@
 # Agent instructions
 
-C++17 game engine and editor for Windows x64 (DX11, DX12 and Vulkan renderers, scene editor, C++ scene
-scripts). Larger work lives in project repositories that build against this checkout (see Projects
+C++17 game engine with an editor for Windows x64 (DX11, DX12, Vulkan; scene editor, C++ scene scripts). Games
+export to Windows, Linux, Web and Android (`Renderers/WebGPU` draws the web). Larger work lives in project repositories that build against this checkout (see Projects
 below). `README.md` covers the user-facing build;
 this file is what an agent needs on top of the code. Read the task guide that matches your task (bottom)
 before starting it.
@@ -35,7 +35,7 @@ before starting it.
   the prefab first); `ui` and `layout` drive the window by label, for testing the UI
   and for what has no command. `ENGINE_EDITOR_PROFILE_LAYOUT=<file>` keeps the user's panel layout out of it.
 - The editor's UI is the engine's own, Base UI (`.md/base_ui.md`). Editor code calls `Gui::` (`Core/UI/Gui/Gui.h`), not the
-  toolkit in `Core/UI/Kit`. Dear ImGui was removed on 2026-12-29.
+  toolkit in `Core/UI/Kit`.
 - `engine run <file>` runs a list of commands, one a line, and stops at the first failure (`--keep-going`: runs the rest).
   With `--headless` one unseen editor runs them all.
 - After an engine change, `engine build --restart --background` (`--save` or `--discard` for unsaved changes) closes the
@@ -101,9 +101,8 @@ yourself as part of the task, not later:
 - Budget: `.local` stays under 20 GB. At the end of a task that captured, flew or profiled, run
   `python tools/local_usage.py` (exit code 1 when over; `--prunable` lists what to delete) and remove your own
   finished output.
-- Never delete: `.local/tests`, `reference-images`, `worktree-leftovers`, `tree-lod-oak-validation` (CTest
-  reference images), `cache`, `city/streets`, source models in `apocalypse` and `polyhaven`, and scripts
-  (`*.py`, `*.sh`). Ask before deleting anything else you did not create.
+- Never delete, here or in a project's `.local`: `tests`, `reference-images`, `worktree-leftovers`, `cache`,
+  LandscapeCity's `city/streets`, `apocalypse` and `polyhaven` (source models), and scripts (`*.py`, `*.sh`). Ask before deleting anything else you did not create.
 
 ## Git
 
@@ -114,9 +113,9 @@ yourself as part of the task, not later:
 
 ## Projects (user decision, 2026-12-14)
 
-- LandscapeCity (landscape content, grass feature, city, apocalypse), NonEuclidean (portals, spatial
-  warps) and MMD (characters, dances; the PMX/VMD importers are in the engine) are separate repositories
-  named `EngineProject-<Name>` (checked out beside this repository). Each has its own `Assets/` and an `Engine/` overlay that replaces or adds engine
+- LandscapeCity (landscape content, city, apocalypse), NonEuclidean (portals, spatial warps), MMD (characters,
+  dances; the PMX/VMD importers are in the engine), CardGame (village-building card battler) and FPS (first
+  person shooter) are separate repositories named `EngineProject-<Name>` (checked out beside this repository). Each has its own `Assets/` and an `Engine/` overlay that replaces or adds engine
   files at the same path (README, "Projects in their own repositories").
 - The landscaping base is in the engine (user decision, 2026-12-16): terrain, its streaming, volume and paint
   tools, object layers, decals and impostors. Grass (with GPU blades and vegetation bending) and trails are asset
@@ -137,9 +136,10 @@ yourself as part of the task, not later:
 
 ## Notes and todo (`.md/`)
 
-- `todo.md`: open engine work as checkboxes. Finished items move to `todo_history.md` (search it, never
-  read it whole). Project work is tracked in each project's own `.md/`.
-- `ATTRIBUTION.md` is generated, do not edit.
+- `todo.md`: open engine work as checkboxes. Remove an item when it is finished; git has the history. Project
+  work is tracked in each project's own `.md/`.
+- `base_ui.md` (the editor's and the games' UI) and `physics.md` (3D physics): how they work and are tested.
+- Keep no finished plans, run logs or research in `.md/`: what still holds goes into the notes or the code.
 - Open only the file your task needs.
 
 ## Components and scene scripts

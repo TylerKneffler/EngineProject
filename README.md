@@ -1,6 +1,6 @@
 # EngineProject
 
-A C++17 game engine and editor for Windows x64. It includes scene editing and serialization, C++ gameplay scripts, physics, audio, animation, and DirectX 11, DirectX 12, and Vulkan renderers. The editor can run the bundled Engine Sandbox or create a separate game project.
+A C++17 game engine with an editor for Windows x64. It includes scene editing and serialization, C++ gameplay scripts, physics, audio, animation, and DirectX 11, DirectX 12, Vulkan and WebGPU renderers. Games export to Windows, Linux, Web and Android ([build targets](#build-targets)). The editor can run the bundled Engine Sandbox or create a separate game project.
 
 Skeletal animations are saved as individual `.anim` assets. A `.rig` records the skeleton and paths to the animations it can use; prefabs choose the active clip through `AnimationManager`. Double-click an animation asset, or select it and choose **Open Animation Editor**, to edit it with its preview rig. In the Animation Editor, use **Add to rig** to reference a compatible animation asset from another rig. Animation assets include a lightweight base skeleton without mesh weights for standalone asset previews.
 
@@ -79,7 +79,7 @@ Imported motion keeps only the keys it needs. VMD curves are sampled up to 120 t
 
 ## Start with a packaged build
 
-1. Download the [current Windows x64 ZIP (v1.0.0)](../ReleaseBuilds/EngineProject-v1.0.0-windows-x64.zip?raw=1). Browse [all packaged builds](../ReleaseBuilds/) for other versions.
+1. Download the [Windows x64 ZIP (v1.0.0)](ReleaseBuilds/EngineProject-v1.0.0-windows-x64.zip?raw=1). It is from November 2026: much of what this page describes is newer and needs a build from source.
 2. Extract the ZIP and keep the complete `v1.0.0` folder together.
 3. Run `Editor.exe` inside that folder.
 
@@ -93,14 +93,14 @@ Requirements: Windows 10 or 11, Visual Studio 2022 with **Desktop development wi
 git clone https://github.com/TylerKneffler/EngineProject.git
 cd EngineProject
 cmake --preset debug
-cmake --build --preset debug --target Editor --parallel
-.\build\Debug\Editor.exe
+cmake --build --preset devoptimized --target Editor --parallel
+.\build\RelWithDebInfo\Editor.exe
 ```
 
 Opening the editor from the repository starts **Engine Sandbox** with `Engine/Core/Assets`. Use F5 to play the current scene. To open the Project Hub, choose **File > Project Hub** or run:
 
 ```powershell
-.\build\Debug\Editor.exe --project-hub
+.\build\RelWithDebInfo\Editor.exe --project-hub
 ```
 
 The Project Hub creates or opens a project and provides a shortcut in each generated project folder. That folder owns its `Assets/` content and `.proj` file. From a generated project folder, you can also build and run manually:
@@ -115,7 +115,7 @@ cmake --build --preset devoptimized --target Game --parallel
 
 ### Projects in their own repositories
 
-A larger project keeps its own git repository, named `EngineProject-<Name>`, and uses a checkout of this engine. EngineProject-LandscapeCity, EngineProject-NonEuclidean and EngineProject-MMD are set up this way (checked out beside this repository):
+A larger project keeps its own git repository, named `EngineProject-<Name>`, and uses a checkout of this engine. EngineProject-LandscapeCity, EngineProject-NonEuclidean, EngineProject-MMD, EngineProject-CardGame and EngineProject-FPS are set up this way (checked out beside this repository):
 
 | Path | What |
 | --- | --- |
@@ -159,7 +159,7 @@ Asset features are self-contained feature code among the engine's assets: `Engin
 
 `tools/project_asset_paths.py` rewrites engine-rooted asset paths (`Engine/Core/Assets/...`) in content that moved into a project to portable `Assets/...` paths.
 
-Executables of a project build land in `build/<config>/`, as in an engine build.
+Executables of a project build land in `build/<config>/`, as in an engine build, or in `build/Debug/<config>/` with the presets of a generated project.
 
 ### Control the editor from a terminal
 
@@ -200,7 +200,7 @@ With VS Code and its Microsoft C/C++ extension installed, click **Code Editor** 
 
 For automatic attach, run the VS Code task **Engine: Install VS Code Auto Attach** once, then reopen the VS Code workspace. On editor startup, the editor opens that workspace and requests a debugger attach. Every Play requests attach again if needed and waits up to four seconds before running scene `Start()`, so breakpoints in `Start()` can bind. If VS Code is unavailable, Play continues after the wait. The bridge uses a local VSIX package from `Engine/Editor/VSCodeBridge`; it does not publish anything.
 
-For an editor already running, select **Attach to Editor** or **Attach to <project name> Editor**, press VS Code **F5**, and choose that `Editor.exe` process. Save script changes and return focus to the editor to trigger hot reload. Wait for **Scripts compiled and loaded** in the Console before pressing Play; breakpoints in the rebuilt script DLL bind when the new module loads. Use a Debug build for source-level stepping.
+For an editor already running, select **Attach to Editor** or **Attach to <project name> Editor**, press VS Code **F5**, and choose that `Editor.exe` process. Save script changes and return focus to the editor to trigger hot reload. Wait for **Scripts compiled and loaded** in the Console before pressing Play; breakpoints in the rebuilt script DLL bind when the new module loads. The `devoptimized` build steps through source lines as a Debug build does (C++ Dynamic Debugging, Visual Studio 2022 17.14 or newer).
 
 Set `-DENGINE_ENABLE_VULKAN=OFF` on the configure command if you only need DirectX. `-DENGINE_ENABLE_DX12=OFF` and `-DENGINE_ENABLE_DX11=OFF` leave the DirectX renderers out of `Game`; the editor needs both. Build output and startup diagnostics are written to `project-build.log` and `editor-startup.log` in the project folder.
 
@@ -234,7 +234,7 @@ Linux, Web and Android tell `Assets/Sun.png` and `Assets/sun.png` apart. `engine
 
 ### Faster incremental builds
 
-Keep the same `build` directory between builds (Debug, RelWithDebInfo and Release share it); CMake and MSBuild reuse unchanged objects and downloaded dependencies. Build only the executable you need, for example `cmake --build --preset debug --target Editor --parallel`. Building `Editor` also builds its `ProjectScripts` dependency. A build without `--target` compiles the other applications too.
+Keep the same `build` directory between builds (Debug, RelWithDebInfo and Release share it); CMake and MSBuild reuse unchanged objects and downloaded dependencies. Build only the executable you need, for example `cmake --build --preset devoptimized --target Editor --parallel`. Building `Editor` also builds its `ProjectScripts` dependency. A build without `--target` compiles the other applications too.
 
 The engine, editor, game, and script targets use MSVC `/MP` to compile source files concurrently within each target. `--parallel` additionally runs independent targets concurrently. If a full build exhausts memory, limit target concurrency with `--parallel 2`.
 
@@ -274,7 +274,7 @@ resolved from the top-level project directory):
 
 ```powershell
 cmake --preset debug -DENGINE_EDITOR_ICON=Assets/Startup/Editor.ico -DENGINE_GAME_ICON=Assets/Startup/Game.ico
-cmake --build --preset debug --target Editor Game --parallel
+cmake --build --preset devoptimized --target Editor Game --parallel
 ```
 
 The icon is embedded into each EXE and used by its native window. If an icon
@@ -290,7 +290,7 @@ rebuild after changing an `.ico` file.
 [Load Project Settings]
           |
           v
-[Create Win32 Window + Selected Renderer]
+[Create Window + Selected Renderer]
           |
           v
 [Create / Load Scene]
@@ -305,7 +305,7 @@ rebuild after changing an `.ico` file.
 ### Frame loop
 
 ```text
-[Input Begin] -> [Drain Win32 Messages] -> [Input End] -> [Apply Pending Resize]
+[Input Begin] -> [Drain Window Events] --> [Input End] -> [Apply Pending Resize]
                                                            |
                                                            v
                                                [OnUpdate: Calculate Delta Time]
@@ -374,11 +374,11 @@ The standalone game renders every frame. The editor updates the scene only in Pl
      [Present Frame]
 ```
 
-Core scene and component code lives in `Engine/Core/`; the editor, standalone game, and built-in demo scripts live in `Engine/Editor/`, `Engine/Game/`, and `Engine/Core/Assets/Scripts/`. See the [feature list](FEATURE_LIST.md) and [open work](todo.md).
+Core scene and component code lives in `Engine/Core/`; the editor, standalone game, and built-in demo scripts live in `Engine/Editor/`, `Engine/Game/`, and `Engine/Core/Assets/Scripts/`. See the [open work](.md/todo.md).
 
 ## Third-party libraries and includes
 
-CMake retrieves these dependencies with `FetchContent`; their versions and options are defined in [CMakeLists.txt](../CMakeLists.txt). No separate manual install is needed for the source build.
+CMake retrieves these dependencies with `FetchContent`; their versions and options are defined in [CMakeLists.txt](CMakeLists.txt). No separate manual install is needed for the source build.
 
 | Dependency | Used for |
 | --- | --- |
@@ -392,5 +392,6 @@ CMake retrieves these dependencies with `FetchContent`; their versions and optio
 | [SDL3](https://github.com/libsdl-org/SDL) | Optional window and input of the game (`-DENGINE_ENABLE_SDL3=OFF` leaves it out) |
 | [Manifold](https://github.com/elalish/manifold) | Editor mesh booleans (union, difference, intersect) |
 | [Vulkan-Headers](https://github.com/KhronosGroup/Vulkan-Headers), [volk](https://github.com/zeux/volk), and [DirectX Shader Compiler](https://github.com/microsoft/DirectXShaderCompiler) | Optional Vulkan renderer and SPIR-V shaders |
+| [Dawn and Tint](https://github.com/google/dawn) | Optional WebGPU renderer and its shaders (`cmake/WebGPU.cmake`), downloaded only when it is built |
 
 The Windows SDK supplies Win32 and DirectX headers and libraries. The DirectX 11 and 12 renderers use those system libraries.

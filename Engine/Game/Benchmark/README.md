@@ -1,17 +1,17 @@
 # Standalone Game capture
 
-Build the standalone C++ capture target from the engine checkout:
+Build the capture target from the engine checkout (in a project: its own build folder):
 
 ```powershell
-cmake --build build --config Debug --target GameBackendCapture -- /m:1
-.\build\Debug\GameBackendCapture.exe --backend dx11 --width 1920 --height 1080 --warmup 120 --frames 300
+cmake --build --preset devoptimized --target GameBackendCapture --parallel
+.\build\RelWithDebInfo\GameBackendCapture.exe --backend vulkan --width 1920 --height 1080 --warmup 120 --frames 300
 ```
 
-After building, `ctest --test-dir build -C Debug -R "^GameStandalone_" --output-on-failure`
+After building, `ctest --test-dir build -C RelWithDebInfo -R "^GameStandalone_" --output-on-failure`
 runs the available backend regressions with clustered lighting on and off. They
 require a graphics device and verify geometry, image capture, and camera movement.
 
-The default scene is `Engine/Core/Assets/Scenes/terrain/oak_meadow.scene`; use
+The default scene is `Engine/Core/Assets/Scenes/Showcases/lighting_showcase.scene`; use
 `--scene` to select another scene. Use `--project path\to\project.proj` to load a specific project's Game settings,
 and `--device "adapter name"` to override its adapter. The target uses the
 assets and scripts selected at CMake configuration time, just like Game. Run
@@ -88,8 +88,8 @@ the lighting-stage time.
 For a Release large-map measurement using the existing multi-configuration build:
 
 ```powershell
-cmake --build build/Debug --config Release --target GameBackendCapture --parallel 4
-.\build\Debug\Release\GameBackendCapture.exe --backend dx12 --scene Engine/Core/Assets/Scenes/terrain/oak_meadow_expanded.scene --width 1920 --height 1080 --warmup 1200 --frames 240 --max-fps 0 --require-terrain --require-streamed-cells --wait-for-residency 120 --out .local/oak-release
+cmake --build build --config Release --target GameBackendCapture --parallel
+.\build\Release\GameBackendCapture.exe --backend dx12 --scene Engine/Core/Assets/Scenes/terrain/landscape_demo.scene --width 1920 --height 1080 --warmup 1200 --frames 240 --max-fps 0 --require-terrain --require-streamed-cells --wait-for-residency 120 --out .local/landscape-release
 ```
 
 The summary is valid only when all requested sample frames have a camera,
@@ -125,10 +125,8 @@ eight), and stays at the end if it gets there. Steps are per frame, not per
 second, so every run renders the same poses whatever the frame rate. The
 camera object's rigid body is moved with it. `--capture-every` and
 `--moving-captures` work as with W. The landscape demo has two routes along
-its trails (`tools/add_landscape_viewpoints.py`): `ForestTrailWalk` (forest,
+its trails: `ForestTrailWalk` (forest,
 forest edge, meadow, forest) and `MeadowTrailWalk` (open meadow, sun behind),
 400 m each; `--route-speed 23` matches the W drive's pace.
 
-DX12 and Vulkan Debug captures have been exercised with rendered geometry and
-synthetic first-person input on the NVIDIA RTX A2000 Laptop GPU. Physical input
-and focus handling still require an interactive desktop check.
+Physical input and focus handling still need a check by hand.

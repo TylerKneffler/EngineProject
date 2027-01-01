@@ -1,14 +1,12 @@
 # Base UI
 
-The editor and in-game UI of the engine, written from scratch (user request, 2026-12-29). It was called Custom while Dear
-ImGui was still the default and the baseline to compare with; ImGui was removed the same day (user decision). Open work is
-in `todo.md`, "Base UI".
+The editor and in-game UI of the engine, written from scratch (2026-12-29).
 
 ## Another UI for the editor
 
 Base is the only UI package. The way to add one is kept: `Editor/UI/EditorUiPackages.cpp` lists the packages. With more than
 one, **File > Project Preferences > Editor > Editor UI** offers the choice (`<EditorUi>` in the project file, used from the next
-start), and `engine editor open --ui <name>` takes one for a run. An unknown name, such as ImGui in an old project, starts
+start), and `engine editor open --ui <name>` takes one for a run. An unknown name starts
 Base and says so in the startup log. `engine status` says which one runs.
 
 ## Parts
@@ -22,7 +20,7 @@ Base and says so in the startup log. `engine status` says which one runs.
 | `Editor/UI/Base/Rendering/` | One small renderer each for DX11, DX12 and Vulkan, all with `Core/Shaders/UiKit/UiKit.hlsl`. |
 | `Editor/UI/Base/Editor/` | The toolkit as an editor UI: window input, text input, clipboard, layout file, outside windows, automation. |
 
-The toolkit was moved out of the editor folder on 2026-12-29 (user decision), so that games can link it.
+The toolkit is outside the editor folder so that games can link it.
 
 How the toolkit draws: shapes are quads with a distance function in the pixel shader, so corners, borders and shadows
 are smooth at every size. Glyphs are rasterized when first used. Each window has its own draw list, in pixels from the
@@ -35,7 +33,7 @@ Floating windows can hold several panels, as tabs or beside each other: drop one
 bar moves them all, also back into the main window. When one panel is left, it floats by itself again. In the code this is
 a `DockFrame`, a dock tree of its own (`Kit/ContextDocking.cpp`), and in the layout file a `[Dock][Frame <n>]` section.
 
-The dock layout is saved to `.local/editor/ui_layout.txt` in the project folder. Layouts from ImGui's time (`imgui.ini`) are not read.
+The dock layout is saved to `.local/editor/ui_layout.txt` in the project folder.
 `ENGINE_EDITOR_PROFILE_LAYOUT=<file>` names another one for a run; hidden editors never write it.
 
 ### Size
@@ -63,23 +61,6 @@ window that others cover. Elsewhere it asks Windows, and again if the picture ha
 
 A new `Gui::` function must be implemented by every package: `IGuiBackend` has no default bodies except `Scale`, so
 the build says what is missing.
-
-## Compared with ImGui, before it was removed
-
-The same 40 steps (`.local/base_ui/scenario.txt`: fields, undo, menus, drag and drop, docking, saving and loading the
-layout, typing, scrolling) gave the same results on both. Pictures of both: `.local/base_ui/compare/index.html`.
-
-| | ImGui | Base |
-| --- | --- | --- |
-| Everything the editor calls | yes | yes |
-| Docking, tabs, saved layouts | yes | yes |
-| Panels outside the main window | yes, several docked together | yes, several docked together |
-| Size | stretched by Windows, blurred | drawn at each monitor's scaling and the user's own size |
-| Themes | files | three built in, and files edited in Preferences |
-| Smooth corners, shadows and icons at every size | no | yes |
-| Too many tabs for the strip | shorten | shorten, then scroll |
-| Frame in the landscape demo, same panels (2026-12-29, DX12, RTX 4090) | 9.1 ms | 9.7 ms |
-| ImGui's debug windows | available, not used by the editor | no |
 
 ## In-game UI
 

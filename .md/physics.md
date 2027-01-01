@@ -1,8 +1,7 @@
 # 3D physics
 
 Scenes run on the engine's own simulation, `Engine::Dynamics`. The user's order: correct first, stability before speed,
-only what the engine uses. 2D physics is Box2D and not part of this. The library used before it was removed on
-2026-12-30; how the two compared is in `todo_history.md`.
+only what the engine uses. 2D physics is Box2D and not part of this.
 
 ## Where things are
 
